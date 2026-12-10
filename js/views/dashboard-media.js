@@ -14,7 +14,7 @@
 // must stay one-screen (S11) and touch inputs are 44px tall; the gallery/viewer
 // layering and every dismissal path are S30/S40's subject.
 
-import { el, clear, toast, houseDialog, field } from '../dom.js';
+import { el, clear, toast, houseDialog, field, cancelButton, primaryButton } from '../dom.js';
 import { safeImageUrl, parsePhotoUrls } from '../media.js';
 
 /** Build the Photos (N) and Listing-details buttons, each fully wired to
@@ -95,11 +95,11 @@ function openGallery() {
     d.setDirty(true);
     window.House.message(ta, `${fresh.length} photo${fresh.length > 1 ? 's' : ''} added. Save to keep ${fresh.length > 1 ? 'them' : 'it'}.`, { kind: 'ok' });
   });
-  const save = el('button', { class: 'btn btn-primary', type: 'button', text: 'Save' });
+  const save = primaryButton('Save');
   d = houseDialog({
     title: 'Photos', className: 'gallery-modal', opener: photosBtn,
     body: [grid, field('Add photo links', ta), el('div', { class: 'gallery__add' }, [addBtn])],
-    footer: [el('button', { class: 'btn', type: 'button', 'data-dialog-close': '', text: 'Cancel' }), save],
+    footer: [cancelButton(), save],
   });
   renderThumbs();
   save.addEventListener('click', () => {
@@ -162,7 +162,7 @@ function openListing() {
   syncLink();
   const ta = el('textarea', { class: 'input desc-ta', rows: '6', 'aria-label': 'Property description', placeholder: 'e.g. highlights, building and business extras' });
   ta.value = prop.info.description || '';
-  const save = el('button', { class: 'btn btn-primary', type: 'button', text: 'Save' });
+  const save = primaryButton('Save');
   const d = houseDialog({
     title: 'Listing details', className: 'desc-modal', opener: listingBtn,
     body: [
@@ -170,7 +170,7 @@ function openListing() {
       field('Photos link', linkInp, [' ', linkOpen]),
       field('Description', ta),
     ],
-    footer: [el('button', { class: 'btn', type: 'button', 'data-dialog-close': '', text: 'Cancel' }), save],
+    footer: [cancelButton(), save],
   });
   save.addEventListener('click', () => {
     const next = { photosLink: linkInp.value, description: ta.value };

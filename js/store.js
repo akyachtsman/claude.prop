@@ -72,24 +72,32 @@ function makeCache(key) {
   };
 }
 
+// The reads every backend serves straight from its cache: both backends spread
+// this, then add their own writes.
+function cacheReads(cache) {
+  return {
+    probe: () => cache.probe(),
+    isStorageOK: () => cache.isStorageOK(),
+    list() { return cache.read().slice(); },
+    get(id) { return cache.read().find((p) => p.id === id) || null; },
+    exportAll() {
+      return JSON.stringify({ schemaVersion: SCHEMA, exportedAt: new Date().toISOString(), properties: cache.read().slice() }, null, 2);
+    },
+  };
+}
+
 // ── local backend — the logged-out repository (key `propanalytics.v1`) ─────
 function makeLocalBackend() {
   const cache = makeCache(LOCAL_KEY);
   return {
     kind: 'local',
-    probe: () => cache.probe(),
-    isStorageOK: () => cache.isStorageOK(),
-    list() { return cache.read().slice(); },
-    get(id) { return cache.read().find((p) => p.id === id) || null; },
+    ...cacheReads(cache),
     save(property) {
       const { list, rec } = upsertInto(cache.read(), property);
       cache.write(list);
       return rec;
     },
     remove(id) { cache.write(cache.read().filter((p) => p.id !== id)); return true; },
-    exportAll() {
-      return JSON.stringify({ schemaVersion: SCHEMA, exportedAt: new Date().toISOString(), properties: cache.read().slice() }, null, 2);
-    },
     importAll(text) {
       const r = parseImport(text);
       if (!r.ok) return { ok: false, error: r.error };
@@ -109,7 +117,7 @@ function makeLocalBackend() {
 // logged-out `propanalytics.v1` key). Writes go to the cache AND enqueue a
 // serialized write-through to Supabase. Signed-in + offline REJECTS the write
 // (the choke-point) — there is no offline edit to lose or reconcile (spec Q3).
-function isOnline() {
+export function isOnline() {
   try { return typeof navigator === 'undefined' ? true : navigator.onLine !== false; }
   catch (e) { return true; }
 }
@@ -150,20 +158,19 @@ function makeCloudBackend(uid, ops, hooks) {
     hooks.notify("Couldn't save that change, so it was reloaded from your account.", { error: true });
     resyncFromCloud();
   }
+  // Send one saved record to Supabase, in order behind any earlier write of it.
+  function writeThrough(rec) { enqueue(rec.id, () => ops.upsert(rec)).catch(onWriteError); }
   function rejectOffline() { hooks.notify("You're offline. Reconnect to edit.", { error: true }); }
 
   return {
     kind: 'cloud',
     uid,
-    probe: () => cache.probe(),
-    isStorageOK: () => cache.isStorageOK(),
-    list() { return cache.read().slice(); },
-    get(id) { return cache.read().find((p) => p.id === id) || null; },
+    ...cacheReads(cache),
     save(property) {
       if (!isOnline()) { rejectOffline(); return null; }             // choke-point (T10): no cache mutation
       const { list, rec } = upsertInto(cache.read(), property);
       cache.write(list);
-      enqueue(rec.id, () => ops.upsert(rec)).catch(onWriteError);
+      writeThrough(rec);
       return rec;
     },
     remove(id) {
@@ -171,9 +178,6 @@ function makeCloudBackend(uid, ops, hooks) {
       cache.write(cache.read().filter((p) => p.id !== id));
       enqueue(id, () => ops.remove(id)).catch(onWriteError);
       return true;
-    },
-    exportAll() {
-      return JSON.stringify({ schemaVersion: SCHEMA, exportedAt: new Date().toISOString(), properties: cache.read().slice() }, null, 2);
     },
     // Import while signed in is additive (upsert) — never wipes account rows that
     // aren't in the file. Online-gated like any write.
@@ -185,7 +189,7 @@ function makeCloudBackend(uid, ops, hooks) {
       for (const p of r.props) {
         const res = upsertInto(merged, p);
         merged = res.list;
-        enqueue(res.rec.id, () => ops.upsert(res.rec)).catch(onWriteError);
+        writeThrough(res.rec);
       }
       cache.write(merged);
       return { ok: true, count: r.props.length };

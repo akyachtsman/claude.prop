@@ -4,9 +4,9 @@
 //   • Side by side — each property a column, every metric a row.
 // Both share the property picker; best/worst is direction-aware, no-data neutral.
 
-import { el, render, dragScroll } from '../dom.js';
+import { el, render, scrollWrap } from '../dom.js';
 import * as fmt from '../format.js';
-import { compute, capVerdict, dscrVerdict } from '../model.js';
+import { compute, dealVerdict } from '../model.js';
 
 // The single, ordered metric set shared by both layouts: [label, selector(m, p),
 // formatter, direction]. Asking leads (context only — no winner), then the 12
@@ -29,7 +29,9 @@ export const METRICS = [
   ['1% Rule', (m) => m.onePctRule, fmt.money, 'up'],
 ];
 
-export const fnum = (v) => (v === null || v === undefined || !Number.isFinite(v));
+// True when a metric value has no data ("—"): null, undefined, NaN, ±Infinity,
+// or anything that is not a number at all.
+export const fnum = (v) => !Number.isFinite(v);
 
 // Best/worst value for a set given a direction; null when it can't be decided.
 export function extremes(vals, dir) {
@@ -42,15 +44,47 @@ export function extremes(vals, dir) {
   return { best, worst };
 }
 
+// Best/worst of every metric over a set of { p, m } rows, in METRICS order.
+export function bestWorst(rows) {
+  return METRICS.map(([, sel, , dir]) => extremes(rows.map(({ m, p }) => sel(m, p)), dir));
+}
+
+// One metric's <td>: "—" for no data, else the formatted value, marked best or
+// worst against `ext` (from extremes); with no `ext` it stays plain.
+function metricCell(v, f, ext) {
+  if (fnum(v)) return el('td', { class: 'num', text: '—' });
+  const mark = !ext ? '' : v === ext.best ? ' cell--best' : v === ext.worst ? ' cell--worst' : '';
+  return el('td', { class: 'num' + mark, text: f(v) });
+}
+
+// A row's metric cells, in METRICS order. `bw` comes from bestWorst; null (an
+// excluded row) leaves every cell plain.
+export function metricCells(p, m, bw) {
+  return METRICS.map(([, sel, f], ci) => metricCell(sel(m, p), f, bw && bw[ci]));
+}
+
+// compute(p) once per property object for the life of a view: sorting,
+// toggling and switching layouts redraw the table but never change a deal.
+export function metricsCache() {
+  const memo = new WeakMap();
+  return (p) => { let m = memo.get(p); if (!m) memo.set(p, (m = compute(p))); return m; };
+}
+
 export function verdictPill(p, m) {
-  const cap = capVerdict(m.cap);
-  const dscr = dscrVerdict(m.dscr);
-  const none = cap === null && dscr === null;
-  const pass = cap !== false && dscr !== false && (cap !== null || dscr !== null);
+  const pass = dealVerdict(m);
   return el('span', { class: 'compare-verdict' }, [el('span', {
-    class: 'pill' + (none ? '' : pass ? ' pill-success' : ' pill-danger'),
-    text: none ? '—' : pass ? 'Meets' : 'Below',
+    class: 'pill' + (pass === null ? '' : pass ? ' pill-success' : ' pill-danger'),
+    text: pass === null ? '—' : pass ? 'Meets' : 'Below',
   })]);
+}
+
+// A row's name, the button that opens the deal (design.md §6), with its verdict
+// pill beside it (none when `m` is null: an excluded Compare row).
+export function prospect(p, m, open, openClass = '') {
+  return el('div', { class: 'compare-prospect' }, [
+    el('button', { class: 'row-open' + (openClass ? ' ' + openClass : ''), type: 'button', onclick: () => open(p.id), text: p.name || 'Untitled' }),
+    m ? verdictPill(p, m) : null,
+  ]);
 }
 
 // The house sortable header (design.md §6): a native .th-sort button inside the
@@ -133,15 +167,10 @@ export function renderCompare(container, ctx) {
     checkbox.addEventListener('change', () => toggleSelected(p, checkbox.checked));
     return checkbox;
   }
-  // The row's name opens the deal (design.md §6); its verdict pill sits beside it.
-  function prospect(p, m) {
-    return el('div', { class: 'compare-prospect' }, [
-      el('button', { class: 'row-open', type: 'button', onclick: () => ctx.open(p.id), text: p.name || 'Untitled' }),
-      m ? verdictPill(p, m) : null,
-    ]);
-  }
-  const included = () => all.filter((p) => selected.some((s) => s.id === p.id));
-  const excluded = () => all.filter((p) => !selected.some((s) => s.id === p.id));
+  const isSelected = (p) => selected.some((s) => s.id === p.id);
+  const included = () => all.filter(isSelected);
+  const excluded = () => all.filter((p) => !isSelected(p));
+  const metricsOf = metricsCache();
 
   // The layout switch is the house segmented control (§11): two tabs, each
   // showing its own panel. Only the selected panel is drawn.
@@ -153,11 +182,7 @@ export function renderCompare(container, ctx) {
   const colsPanel = el('div', { id: 'compare-panel-cols', role: 'tabpanel', 'aria-labelledby': 'compare-tab-cols', hidden: true });
   tabs.addEventListener('house:select', (e) => { layout = e.detail.tab.id === 'compare-tab-cols' ? 'cols' : 'table'; draw(); });
 
-  function tableWrap(table) {
-    const wrap = el('div', { class: 'table-wrap compare-wrap' }, [table]);
-    dragScroll(wrap);
-    return wrap;
-  }
+  const tableWrap = (table) => scrollWrap('table-wrap compare-wrap', table);
 
   function draw() {
     if (layout === 'table') { render(colsPanel, []); drawTable(); }
@@ -169,10 +194,10 @@ export function renderCompare(container, ctx) {
   // excludes it from the comparison and sorting, and sinks its row below a
   // divider row; the divider only appears once something is excluded.
   function drawTable() {
-    const cols = included().map((p) => ({ p, m: compute(p) }));
+    const cols = included().map((p) => ({ p, m: metricsOf(p) }));
     const out = excluded();
     // best/worst is computed over the included set only, independent of row order.
-    const bw = METRICS.map(([label, sel, f, dir]) => extremes(cols.map(({ m, p }) => sel(m, p)), dir));
+    const bw = bestWorst(cols);
     const colCount = METRICS.length + 2;   // checkbox + prospect + metrics
     const head = el('tr', {}, [
       el('th', { scope: 'col', class: 'compare-check-col', 'aria-label': 'Include in comparison' }),
@@ -182,13 +207,8 @@ export function renderCompare(container, ctx) {
     head.children[1].classList.add('compare-name-col');
     const includedRows = sortRows(cols, sortKey, sortDir).map(({ p, m }) => el('tr', {}, [
       el('td', { class: 'compare-check-col' }, [pickerCheckbox(p, true)]),
-      el('td', { class: 'compare-name-col' }, [prospect(p, m)]),
-      ...METRICS.map(([label, sel, f], ci) => {
-        const v = sel(m, p);
-        const { best, worst } = bw[ci];
-        const cls = 'num' + (fnum(v) ? '' : v === best ? ' cell--best' : v === worst ? ' cell--worst' : '');
-        return el('td', { class: cls, text: fnum(v) ? '—' : f(v) });
-      }),
+      el('td', { class: 'compare-name-col' }, [prospect(p, m, ctx.open)]),
+      ...metricCells(p, m, bw),
     ]));
     let excludedRows = [];
     if (out.length) {
@@ -196,17 +216,11 @@ export function renderCompare(container, ctx) {
         el('tr', { class: 'compare-divider-row' }, [
           el('td', { colspan: String(colCount), text: 'Not included in comparison' }),
         ]),
-        ...out.map((p) => {
-          const m = compute(p);
-          return el('tr', { class: 'compare-table-row--off' }, [
-            el('td', { class: 'compare-check-col' }, [pickerCheckbox(p, false)]),
-            el('td', { class: 'compare-name-col' }, [prospect(p, null)]),
-            ...METRICS.map(([label, sel, f]) => {
-              const v = sel(m, p);
-              return el('td', { class: 'num', text: fnum(v) ? '—' : f(v) });
-            }),
-          ]);
-        }),
+        ...out.map((p) => el('tr', { class: 'compare-table-row--off' }, [
+          el('td', { class: 'compare-check-col' }, [pickerCheckbox(p, false)]),
+          el('td', { class: 'compare-name-col' }, [prospect(p, null, ctx.open)]),
+          ...metricCells(p, metricsOf(p), null),
+        ])),
       ];
     }
     const table = el('table', { class: 'table compare-table compare-table--rows compare-table--check' }, [
@@ -228,20 +242,14 @@ export function renderCompare(container, ctx) {
       ...inc.map((p) => pickerRow(p, true)),
       ...(out.length ? [el('div', { class: 'compare-divider', text: 'Not included in comparison' }), ...out.map((p) => pickerRow(p, false))] : []),
     ]);
-    const cols = selected.map((p) => ({ p, m: compute(p) }));
+    const cols = selected.map((p) => ({ p, m: metricsOf(p) }));
     const headRow = el('tr', {}, [el('th', { scope: 'col', text: 'Metric' }),
       ...cols.map(({ p }) => el('th', { scope: 'col', class: 'num', text: p.name || 'Untitled' }))]);
     const verdictRow = el('tr', { class: 'compare-verdict-row' }, [el('th', { scope: 'row', text: 'Vs targets' }),
       ...cols.map(({ p, m }) => el('td', { class: 'num' }, [verdictPill(p, m)]))]);
-    const rows = METRICS.map(([label, sel, f, dir]) => {
-      const vals = cols.map(({ m, p }) => sel(m, p));
-      const { best, worst } = extremes(vals, dir);
-      return el('tr', {}, [el('th', { scope: 'row', text: label }),
-        ...vals.map((v) => el('td', {
-          class: 'num' + (fnum(v) ? '' : v === best ? ' cell--best' : v === worst ? ' cell--worst' : ''),
-          text: fnum(v) ? '—' : f(v),
-        }))]);
-    });
+    const bw = bestWorst(cols);
+    const rows = METRICS.map(([label, sel, f], ci) => el('tr', {}, [el('th', { scope: 'row', text: label }),
+      ...cols.map(({ m, p }) => metricCell(sel(m, p), f, bw[ci]))]));
     render(colsPanel, [picker, tableWrap(el('table', { class: 'table compare-table compare-table--cols' }, [
       el('thead', {}, headRow), el('tbody', {}, [verdictRow, ...rows]),
     ]))]);

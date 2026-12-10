@@ -7,8 +7,7 @@
 // design.md §7's Archived (N) pop-over, recorded in CLAUDE.md).
 
 import { el, render, dragScroll } from '../dom.js';
-import { compute } from '../model.js';
-import { METRICS, fnum, extremes, verdictPill, sortHeader, bindSort, sortRows, backLink } from './compare.js';
+import { METRICS, bestWorst, metricCells, metricsCache, prospect, sortHeader, bindSort, sortRows, backLink } from './compare.js';
 
 export function renderArchive(container, ctx) {
   const all = ctx.archived();
@@ -39,10 +38,11 @@ export function renderArchive(container, ctx) {
     ]);
   }
 
+  const metricsOf = metricsCache();
   function draw() {
-    const cols = all.map((p) => ({ p, m: compute(p) }));
+    const cols = all.map((p) => ({ p, m: metricsOf(p) }));
     // best/worst over the full set — independent of row order.
-    const bw = METRICS.map(([label, sel, f, dir]) => extremes(cols.map(({ m, p }) => sel(m, p)), dir));
+    const bw = bestWorst(cols);
     const head = el('tr', {}, [
       sortHeader('name', 'Prospect', false, sortKey, sortDir),
       ...METRICS.map(([label], i) => sortHeader(i, label, true, sortKey, sortDir)),
@@ -50,18 +50,8 @@ export function renderArchive(container, ctx) {
     ]);
     head.firstChild.classList.add('compare-name-col');
     const body = sortRows(cols, sortKey, sortDir).map(({ p, m }) => el('tr', {}, [
-      el('td', { class: 'compare-name-col' }, [
-        el('div', { class: 'compare-prospect' }, [
-          el('button', { class: 'row-open archive-name', type: 'button', onclick: () => ctx.open(p.id), text: p.name || 'Untitled' }),
-          verdictPill(p, m),
-        ]),
-      ]),
-      ...METRICS.map(([label, sel, f], ci) => {
-        const v = sel(m, p);
-        const { best, worst } = bw[ci];
-        const cls = 'num' + (fnum(v) ? '' : v === best ? ' cell--best' : v === worst ? ' cell--worst' : '');
-        return el('td', { class: cls, text: fnum(v) ? '—' : f(v) });
-      }),
+      el('td', { class: 'compare-name-col' }, [prospect(p, m, ctx.open, 'archive-name')]),
+      ...metricCells(p, m, bw),
       el('td', { class: 'compare-actions-col' }, [actions(p)]),
     ]));
     const table = el('table', { class: 'table compare-table compare-table--rows archive-table' }, [

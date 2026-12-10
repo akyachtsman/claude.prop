@@ -14,16 +14,19 @@ export function orDash(v, fmt) {
   return isBlank(v) ? DASH : fmt(v);
 }
 
+// "-$" or "$", then `digits` (formatted from the absolute value).
+const dollars = (n, digits) => (n < 0 ? '-$' : '$') + digits;
+
 /** $1,234 (no cents). */
 export function money(v) {
-  return orDash(v, (n) => (n < 0 ? '-$' : '$') + Math.round(Math.abs(n)).toLocaleString('en-US'));
+  return orDash(v, (n) => dollars(n, Math.round(Math.abs(n)).toLocaleString('en-US')));
 }
 
 /** $1,234.56 (two cents) — used for rent/SF and similar. */
 export function moneyCents(v) {
-  return orDash(v, (n) => (n < 0 ? '-$' : '$') + Math.abs(n).toLocaleString('en-US', {
+  return orDash(v, (n) => dollars(n, Math.abs(n).toLocaleString('en-US', {
     minimumFractionDigits: 2, maximumFractionDigits: 2,
-  }));
+  })));
 }
 
 /** Whole-number percent from a ratio (0.073 → "7%"). design.md default. */
@@ -64,7 +67,7 @@ export function compact(v) {
 
 /** Compact money for card KPIs: "$1.2K", "$2.4M", "-$400". */
 export function moneyCompact(v) {
-  return orDash(v, (n) => (n < 0 ? '-$' : '$') + compact(Math.abs(n)));
+  return orDash(v, (n) => dollars(n, compact(Math.abs(n))));
 }
 
 /** Plain integer with thousands separators (2400 → "2,400"). */

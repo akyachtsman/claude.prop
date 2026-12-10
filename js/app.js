@@ -1,7 +1,7 @@
 // app.js — hash router + shared state. Wires views to store + model, owns the
 // topbar center slot (switcher/pills or view title), first-run, export/import.
 
-import { el, clear, toast, houseDialog, field } from './dom.js';
+import { el, clear, toast, houseDialog, field, cancelButton, primaryButton } from './dom.js';
 import * as store from './store.js';
 import * as fmt from './format.js';
 import { capVerdict, dscrVerdict, BENCHMARK_CAP, BENCHMARK_DSCR } from './model.js';
@@ -11,16 +11,11 @@ import { renderList } from './views/list.js';
 import { renderCompare } from './views/compare.js';
 import { renderArchive } from './views/archive.js';
 import { classifyImportInput, parseLoopNetHtml } from './importparse.js';
+import { newProperty, normalizeLoans, isActive, isArchived } from './property.js';
 
 const view = document.getElementById('view');
 const center = document.getElementById('topbar-center');
 const navProps = document.getElementById('nav-properties');
-
-// Active vs. archived split. `archived: true` hides a property from the
-// Properties list, Compare, and the dashboard switcher; it lives on only in the
-// Archive view until restored. Absent/false = active (fixtures have no flag).
-const isActive = (p) => !p.archived;
-const isArchived = (p) => !!p.archived;
 
 let account = null;     // the (dynamically imported) account layer; null if auth infra failed to load
 let undoStack = [];     // committed prior states of the property being edited (undo history)
@@ -33,46 +28,12 @@ let committedState = null;   // the current committed state, in memory (drives u
 // it (see showDashboard()).
 let justCreatedId = null;
 
-// ── blank property factory (for "+ Add property") ────────────────────────────────
-function blankProperty() {
-  return {
-    id: store.newId(), schemaVersion: 1, name: 'New property', archived: false,
-    info: { propertyType: 'Commercial', askingPrice: 0, rentableSF: 0, lotSize: '', yearBuilt: '', zoning: '', hvacAge: '', roofAge: '', parking: '', ceilingHeight: '', appraisedValue: 0, apn: '', bedrooms: '', baths: '', subtype: '', broker: '', source: '', photosLink: '', description: '' },
-    targets: { desiredCap: 0, desiredDscr: 0 },   // empty by default; pills use the hard-coded benchmark until a Target is set
-    offer: { offerPrice: 0, fees: 0, improvements: 0 },
-    locked: false,   // dashboard-wide edit lock — see js/views/dashboard.js applyGlobalLock()
-    loans: [{ ltv: 0.7, rate: 0.065, termYears: 25, maturityYears: 0, type: 'CONV' }, { ltv: 0, rate: 0.065, termYears: 25, maturityYears: 0, type: 'IO' }],
-    tenants: Array.from({ length: 4 }, () => ({ name: '', sf: 0, monthlyIncome: 0, leaseExpires: '', leaseOptions: '' })),
-    expenses: [
-      { key: 'insurance', label: 'Insurance', amount: 0, included: true, estimated: true, useDefault: true },
-      { key: 'taxes', label: 'Property taxes', amount: 0, included: true, estimated: true, useDefault: true },
-      { key: 'cam', label: 'CAM', amount: 0, included: false, estimated: false },
-      { key: 'hoa', label: 'HOA', amount: 0, included: false, estimated: false },
-      { key: 'utilities', label: 'Utilities', amount: 0, included: true, estimated: false },
-      { key: 'management', label: 'Management', amount: 0, included: true, estimated: false },
-      { key: 'maintenance', label: 'Maintenance', amount: 0, included: true, estimated: false },
-      { key: 'landscaping', label: 'Landscaping', amount: 0, included: true, estimated: false },
-      { key: 'cleaning', label: 'Cleaning', amount: 0, included: false, estimated: false },
-    ],
-    assumptions: { minOppCostEquity: 0.15, taxRate: 0.28, collectionLoss: 0.05, cashflowAppr: 0.02, capitalAppr: 0.02 },
-    media: { photos: [] },   // image URLs shown in the Photos gallery
-  };
-}
-
 function deepCopy(o) { return JSON.parse(JSON.stringify(o)); }
 
-// Every property gets a Loan 2 slot — a secondary financing option, editable
-// alongside Loan 1 in the Offer & Debt Service card (mirrors the reference
-// workbook's Finance Amount 1/2 columns). Existing deals with only one saved
-// loan (the sample, older/imported properties) get a zero-LTV placeholder
-// appended: amount = offer × 0 = $0, so it's a pure no-op on every KPI (CAP,
-// DSCR, NOI, WACC, NPV…) until the user actually fills it in — S5 fidelity
-// is unaffected. blankProperty() already includes this slot; this only backfills
-// properties that predate it.
-function normalizeLoans(p) {
-  if (!Array.isArray(p.loans)) p.loans = [];
-  while (p.loans.length < 2) p.loans.push({ ltv: 0, rate: 0.065, termYears: 25, maturityYears: 0, type: 'IO' });
-}
+const activeDeals = () => store.list().filter(isActive);
+const archivedDeals = () => store.list().filter(isArchived);
+const openProperty = (id) => navigate('#/p/' + encodeURIComponent(id));
+const goList = () => navigate('#/');
 
 // ── routing ─────────────────────────────────────────────────────────────
 function parseHash() {
@@ -123,6 +84,12 @@ function router() {
 }
 
 // ── views ────────────────────────────────────────────────────────────────
+// Compare and Archive show their name in the topbar's centre.
+function setViewTitle(text) {
+  clear(center);
+  center.appendChild(el('span', { class: 'topbar__viewtitle', text }));
+}
+
 // The Properties page carries its own toolbar (search, Compare, Archived (N),
 // Import a listing, + Add property: design.md §16), so the topbar's centre is
 // empty there. Compare and Archive are reached from that toolbar and return by
@@ -130,14 +97,14 @@ function router() {
 function showList() {
   clear(center);
   renderList(view, {
-    list: () => store.list().filter(isActive),   // archived deals live in the Archive view only
-    open: (id) => navigate('#/p/' + encodeURIComponent(id)),
+    list: activeDeals,   // archived deals live in the Archive view only
+    open: openProperty,
     newProperty: createNew,
     importUrl: openImport,
     loadSample: loadSample,
     goCompare: () => navigate('#/compare'),
     goArchive: () => navigate('#/archive'),
-    archivedCount: () => store.list().filter(isArchived).length,
+    archivedCount: () => archivedDeals().length,
     // Archive (design.md §7): asked in the house confirmation, then hidden from
     // the list without deleting. Once answered, re-check the deal is still here
     // and still active; a rejected write (offline) leaves the card alone.
@@ -159,12 +126,11 @@ function showList() {
 }
 
 function showArchive() {
-  clear(center);
-  center.appendChild(el('span', { class: 'topbar__viewtitle', text: 'Archive' }));
+  setViewTitle('Archive');
   renderArchive(view, {
-    archived: () => store.list().filter(isArchived),
-    open: (id) => navigate('#/p/' + encodeURIComponent(id)),
-    goList: () => navigate('#/'),
+    archived: archivedDeals,
+    open: openProperty,
+    goList,
     // Restore: clear the flag and drop back to the list. Re-render in place.
     restore: (p) => {
       if (!store.save({ ...p, archived: false })) return;
@@ -192,13 +158,12 @@ function showArchive() {
 }
 
 function showCompare(ids) {
-  clear(center);
-  center.appendChild(el('span', { class: 'topbar__viewtitle', text: 'Compare' }));
+  setViewTitle('Compare');
   renderCompare(view, {
-    list: () => store.list().filter(isActive), compareIds: ids,   // archived deals excluded from Compare
-    open: (id) => navigate('#/p/' + encodeURIComponent(id)),
+    list: activeDeals, compareIds: ids,   // archived deals excluded from Compare
+    open: openProperty,
     newProperty: createNew,
-    goList: () => navigate('#/'),
+    goList,
   });
 }
 
@@ -207,7 +172,7 @@ function showCompare(ids) {
 // fight an in-progress edit by force-relocking underneath the user.
 function showDashboard(id, opts = {}) {
   let saved = store.get(id);
-  if (!saved) { toast('That property no longer exists.', { error: true }); navigate('#/'); return; }
+  if (!saved) { toast('That property no longer exists.', { error: true }); goList(); return; }
   // The switcher cycles active properties only; keep the current one addressable
   // even if it's archived (e.g. opened straight from the Archive view).
   const props = store.list().filter((p) => isActive(p) || p.id === id);
@@ -227,7 +192,7 @@ function showDashboard(id, opts = {}) {
   }
 
   const working = deepCopy(saved);
-  normalizeLoans(working);   // guarantee a Loan 2 slot (see below)
+  normalizeLoans(working);   // guarantee a Loan 2 slot (js/property.js)
 
   // Undo/Redo: each committed edit (a field commits on Enter/blur) pushes the
   // prior state; Undo pops it, Redo replays it. A new edit clears the redo
@@ -242,8 +207,25 @@ function showDashboard(id, opts = {}) {
   const redoBtn = el('button', { class: 'topbar__link topbar__action', type: 'button', 'aria-label': 'Redo change', title: 'Redo change', onclick: () => redo(id) });
   undoBtn.append(window.House.icon('undo'));
   redoBtn.append(window.House.icon('redo'));
-  const refreshHistory = () => { undoBtn.disabled = undoStack.length === 0; redoBtn.disabled = redoStack.length === 0; };
-  refreshHistory();
+  undoBtn.disabled = undoStack.length === 0;
+  redoBtn.disabled = redoStack.length === 0;
+
+  // One committed edit (a cell, a dialog's Save, Rename): persist the working
+  // copy at once (commit = saved, no Save button), snapshot the prior state for
+  // undo and drop the redo history. Signed-in + offline rejects the write (the
+  // store returns null): the typed edit is discarded by re-rendering from the
+  // committed state and history is left alone. Returns 'rejected', 'memory'
+  // (kept in memory only, and said so) or 'saved'.
+  const commitWorking = () => {
+    if (!store.save(working)) { showDashboard(id, { refresh: true }); return 'rejected'; }
+    undoStack.push(committedState);
+    committedState = deepCopy(working);
+    redoStack = [];
+    undoBtn.disabled = false;
+    redoBtn.disabled = true;
+    if (!store.isStorageOK()) { warnStorage(); return 'memory'; }
+    return 'saved';
+  };
 
   // topbar center: switcher (prev/next + title) + verdict pills
   clear(center);
@@ -263,26 +245,21 @@ function showDashboard(id, opts = {}) {
   nameBtn.addEventListener('click', () => {
     const input = el('input', { class: 'input', type: 'text', autocomplete: 'off', placeholder: 'e.g. 715 Plumas St' });
     input.value = working.name || '';
-    const save = el('button', { class: 'btn btn-primary', type: 'button', text: 'Save' });
+    const save = primaryButton('Save');
     const d = houseDialog({
       title: 'Rename property', className: 'rename-modal', opener: nameBtn,
       body: [field('Name or address', input)],
-      footer: [el('button', { class: 'btn', type: 'button', 'data-dialog-close': '', text: 'Cancel' }), save],
+      footer: [cancelButton(), save],
     });
     const commitName = () => {
       const v = input.value.trim();
       d.close();
       if (v === (working.name || '')) return;            // no change → nothing to commit
-      const before = working.name;
       working.name = v;
-      if (!store.save(working)) { working.name = before; showDashboard(working.id, { refresh: true }); return; }   // offline reject
-      undoStack.push(committedState);
-      committedState = deepCopy(working);
-      redoStack = [];
-      refreshHistory();
+      const result = commitWorking();
+      if (result === 'rejected') return;
       paintName();
-      if (!store.isStorageOK()) { warnStorage(); return; }   // kept in memory only: say so, never "Renamed"
-      toast(v ? `Renamed to ${v}.` : 'Name cleared.');
+      if (result === 'saved') toast(v ? `Renamed to ${v}.` : 'Name cleared.');   // never "Renamed" for a refused write
     };
     save.addEventListener('click', commitName);
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); commitName(); } });
@@ -294,9 +271,9 @@ function showDashboard(id, opts = {}) {
   const pills = el('div', { class: 'topbar__pills' });
   const actionsHost = el('div', { class: 'topbar__actions' });
   const switcher = el('div', { class: 'switcher' }, [
-    el('button', { class: 'switcher__btn', type: 'button', 'aria-label': 'Previous property', onclick: () => guardNav('#/p/' + encodeURIComponent(prevId)), text: '◀' }),
+    el('button', { class: 'switcher__btn', type: 'button', 'aria-label': 'Previous property', onclick: () => openProperty(prevId), text: '◀' }),
     title,
-    el('button', { class: 'switcher__btn', type: 'button', 'aria-label': 'Next property', onclick: () => guardNav('#/p/' + encodeURIComponent(nextId)), text: '▶' }),
+    el('button', { class: 'switcher__btn', type: 'button', 'aria-label': 'Next property', onclick: () => openProperty(nextId), text: '▶' }),
   ]);
   center.appendChild(switcher);
   center.appendChild(pills);
@@ -308,20 +285,8 @@ function showDashboard(id, opts = {}) {
     undoButton: undoBtn,
     redoButton: redoBtn,
     setHeaderVerdicts: (m, p) => paintPills(pills, m, p),
-    // Each committed edit: snapshot the prior state for undo, drop the redo
-    // history, and persist immediately (commit = saved — no Save button).
-    // Returns whether it was saved.
-    onCommit: () => {
-      // Signed-in + offline rejects the write (store returns null): discard the
-      // typed edit by re-rendering from the committed state; don't touch history.
-      if (!store.save(working)) { showDashboard(working.id, { refresh: true }); return false; }
-      undoStack.push(committedState);
-      committedState = deepCopy(working);
-      redoStack = [];
-      refreshHistory();
-      if (!store.isStorageOK()) { warnStorage(); return false; }
-      return true;   // saved: the dashboard says so beside the edited cell
-    },
+    // Returns whether it was saved: the dashboard then says so beside the cell.
+    onCommit: () => commitWorking() === 'saved',
   });
 }
 
@@ -353,35 +318,36 @@ function paintPills(host, m, p) {
 }
 
 // ── actions ────────────────────────────────────────────────────────────
-function guardNav(hash) { navigate(hash); }   // edits persist synchronously on commit
-function undo(id) {
-  if (!undoStack.length) return;
-  const prev = undoStack[undoStack.length - 1];   // the state before the most recent committed edit
-  if (!store.save(prev)) return;                   // offline reject → leave the stacks untouched
-  undoStack.pop();
-  redoStack.push(committedState);                  // current state → available to redo
-  showDashboard(id, { refresh: true });             // re-render from the restored state (history is module-level, preserved)
-}
-function redo(id) {
-  if (!redoStack.length) return;
-  const next = redoStack[redoStack.length - 1];
-  if (!store.save(next)) return;                   // offline reject → leave the stacks untouched
-  redoStack.pop();
-  undoStack.push(committedState);                  // current state → available to undo
+// Undo and Redo are one move in opposite directions: the top of `from` (the
+// state before the latest edit, or the one undone last) becomes the saved
+// state, and the current one goes onto `to`. An offline reject leaves both
+// stacks untouched. The re-render is in place; history is module-level.
+function stepHistory(id, from, to) {
+  if (!from.length) return;
+  if (!store.save(from[from.length - 1])) return;
+  from.pop();
+  to.push(committedState);
   showDashboard(id, { refresh: true });
 }
+const undo = (id) => stepHistory(id, undoStack, redoStack);
+const redo = (id) => stepHistory(id, redoStack, undoStack);
+
+// Save a brand-new deal and open it; this one entry starts unlocked. An offline
+// reject saves nothing (the store toasts) and stays put. Returns the saved deal.
+function saveNew(property) {
+  const p = store.save(property);
+  if (p) justCreatedId = p.id;
+  return p;
+}
 function createNew() {
-  const p = store.save(blankProperty());
-  if (!p) return;                                  // offline reject (store toasts)
-  justCreatedId = p.id;                             // this one entry starts unlocked
-  navigate('#/p/' + encodeURIComponent(p.id));
+  const p = saveNew(newProperty({ id: store.newId() }));
+  if (p) openProperty(p.id);
 }
 function loadSample() {
-  const p = store.save(sampleProperty());
-  if (!p) return;                                  // offline reject (store toasts)
+  const p = saveNew(sampleProperty());
+  if (!p) return;
   toast('Sample deal loaded.');
-  justCreatedId = p.id;                             // this one entry starts unlocked
-  navigate('#/p/' + encodeURIComponent(p.id));
+  openProperty(p.id);
 }
 
 // Add a property from a listing: one box takes either a Crexi URL (fetched +
@@ -391,7 +357,7 @@ function loadSample() {
 function openImport() {
   const input = el('textarea', { class: 'input import-ta', rows: '4', 'aria-label': 'Listing URL or page source',
     placeholder: 'e.g. https://www.crexi.com/properties/…' });
-  const importBtn = el('button', { class: 'btn btn-primary', type: 'button', text: 'Import' });
+  const importBtn = primaryButton('Import');
   const blankBtn = el('button', { class: 'btn', type: 'button', text: 'Start blank instead' });
   // design.md §10: one dialog shell; the error or the success line sits right
   // under the box (§18, House.message), never only in a toast.
@@ -401,49 +367,45 @@ function openImport() {
       el('p', { text: 'Paste a Crexi listing URL, or for LoopNet the page source (open the listing, press Ctrl+U, select all and copy). The details, photos and figures come in automatically.' }),
       field('Listing URL or page source', input),
     ],
-    footer: [el('button', { class: 'btn', type: 'button', 'data-dialog-close': '', text: 'Cancel' }), blankBtn, importBtn],
+    footer: [cancelButton(), blankBtn, importBtn],
   });
   const say = (text, kind) => window.House.message(input, text, kind ? { kind } : undefined);
   const busy = (on) => { d.setBusy(on); importBtn.disabled = on; blankBtn.disabled = on; importBtn.textContent = on ? 'Importing…' : 'Import'; };
   const finish = (property) => {
-    const saved = store.save(property);
+    const saved = saveNew(property);
     if (!saved) { busy(false); return; }             // offline reject (store toasts)
     // Confirm success in the still-open dialog, then open the property after a
     // brief beat so the "import successful" line registers before the switch.
     importBtn.textContent = 'Imported';
     say('✓ Import successful. Opening the property…', 'ok');
     toast('Listing imported.');
-    justCreatedId = saved.id;                          // this one entry starts unlocked
     setTimeout(() => {
       d.setBusy(false);
       d.close();
-      navigate('#/p/' + encodeURIComponent(saved.id));
+      openProperty(saved.id);
     }, 1000);
   };
+  // A Crexi URL goes to the Edge Function; LoopNet page source is parsed here.
+  // Either way the answer is { ok, property } or { ok: false, error }.
+  async function fromUrl(raw) {
+    if (/loopnet\.com/i.test(raw)) {   // LoopNet blocks server fetch — needs the page source instead
+      return { ok: false, error: 'For LoopNet, paste the page source instead of the URL: open the listing, press Ctrl+U, select all and copy.' };
+    }
+    let mod;
+    try { mod = await import('./supabase.js'); }
+    catch { return { ok: false, error: 'Import needs a connection. Try again in a moment.' }; }
+    return mod.importListing(raw);
+  }
   async function doImport() {
     const raw = input.value.trim();
     const kind = classifyImportInput(raw);
     if (kind === 'empty') { say('Paste a listing URL or the page source first.'); return; }
     say(''); busy(true);
-    if (kind === 'url') {
-      if (/loopnet\.com/i.test(raw)) {   // LoopNet blocks server fetch — needs the page source instead
-        say('For LoopNet, paste the page source instead of the URL: open the listing, press Ctrl+U, select all and copy.');
-        busy(false); return;
-      }
-      let mod;
-      try { mod = await import('./supabase.js'); }
-      catch { say('Import needs a connection. Try again in a moment.'); busy(false); return; }
-      const res = await mod.importListing(raw);
-      if (!res.ok) { say(res.error); busy(false); return; }
-      finish(res.property);
-    } else if (kind === 'html') {
-      const res = parseLoopNetHtml(raw);
-      if (!res.ok) { say(res.error); busy(false); return; }
-      finish(res.property);
-    } else {
-      say("That doesn't look like a listing URL or page source. Paste a Crexi URL or the LoopNet page source.");
-      busy(false);
-    }
+    const res = kind === 'url' ? await fromUrl(raw)
+      : kind === 'html' ? parseLoopNetHtml(raw)
+      : { ok: false, error: "That doesn't look like a listing URL or page source. Paste a Crexi URL or the LoopNet page source." };
+    if (res.ok) finish(res.property);
+    else { say(res.error); busy(false); }
   }
   importBtn.addEventListener('click', doImport);
   blankBtn.addEventListener('click', () => { d.close(); createNew(); });
@@ -462,7 +424,7 @@ function importData() {
     const reader = new FileReader();
     reader.onload = () => {
       const res = store.importAll(String(reader.result));
-      if (res.ok) { toast(`Backup loaded: ${res.count} propert${res.count === 1 ? 'y' : 'ies'}.`); navigate('#/'); router(); }
+      if (res.ok) { toast(`Backup loaded: ${res.count} propert${res.count === 1 ? 'y' : 'ies'}.`); goList(); router(); }
       else toast(res.error, { error: true });
     };
     reader.readAsText(file);

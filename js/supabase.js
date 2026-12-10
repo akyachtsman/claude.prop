@@ -23,6 +23,9 @@ export const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
 // Where password-reset / email-confirm links return the user. Uses the current
 // origin + path so the same build works on GitHub Pages and localhost; both URLs
 // must be listed in the Supabase dashboard's Auth → Redirect URLs allowlist.
+// Most auth calls answer only { error }: turn that into { ok } / { ok:false, error }.
+const outcome = ({ error }) => (error ? { ok: false, error: error.message } : { ok: true });
+
 function redirectTo() {
   const { origin, pathname } = window.location;
   return origin + pathname;
@@ -30,8 +33,7 @@ function redirectTo() {
 
 /** Sign in with email + password. Resolves { ok } / { ok:false, error }. */
 export async function signIn(email, password) {
-  const { error } = await supabase.auth.signInWithPassword({ email, password });
-  return error ? { ok: false, error: error.message } : { ok: true };
+  return outcome(await supabase.auth.signInWithPassword({ email, password }));
 }
 
 /** Create an account with email + password. If the project requires email
@@ -47,19 +49,16 @@ export async function signUp(email, password) {
 
 /** Email a password-reset link (returns to the app in recovery mode). */
 export async function resetPassword(email) {
-  const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: redirectTo() });
-  return error ? { ok: false, error: error.message } : { ok: true };
+  return outcome(await supabase.auth.resetPasswordForEmail(email, { redirectTo: redirectTo() }));
 }
 
 /** Set a new password (used during a recovery session, or any signed-in user). */
 export async function updatePassword(password) {
-  const { error } = await supabase.auth.updateUser({ password });
-  return error ? { ok: false, error: error.message } : { ok: true };
+  return outcome(await supabase.auth.updateUser({ password }));
 }
 
 export async function signOut() {
-  const { error } = await supabase.auth.signOut();
-  return error ? { ok: false, error: error.message } : { ok: true };
+  return outcome(await supabase.auth.signOut());
 }
 
 /** The current session (null when logged out). Awaits the initial URL exchange. */
