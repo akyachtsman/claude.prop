@@ -2,7 +2,7 @@
 // live recompute, KPI strip, 5yr pro-forma, expense toggles, methodology.
 // Inputs stay mounted (focus preserved); only output nodes refresh on edit.
 
-import { el, clear, render, toast, dragScroll } from '../dom.js';
+import { el, render, scrollWrap, placeAbove } from '../dom.js';
 import { mediaButtons } from './dashboard-media.js';
 import * as fmt from '../format.js';
 import { compute, capVerdict, dscrVerdict, onePctVerdict, BENCHMARK_CAP, BENCHMARK_DSCR } from '../model.js';
@@ -26,56 +26,46 @@ let activeCue = null;
 window.addEventListener('scroll', () => { if (activeCue) activeCue.classList.remove('cell-saved--on'); }, { passive: true, capture: true });
 
 // ── small field builders ───────────────────────────────────────────────
-function fieldNum(value, onChange, opts = {}) {
-  // `type=text` (not `number`) so an arithmetic expression can be typed — the
-  // browser's number input would reject "2+2" outright. `inputmode=decimal`
-  // keeps the numeric keypad on touch.
-  const input = el('input', {
-    class: 'dash-input' + (opts.estimate ? ' dash-input--estimate' : ''),
-    type: 'text', inputmode: 'decimal', autocomplete: 'off',
-    value: value ?? '', 'aria-label': opts.label || '',
-  });
-  // Commit on `change` (fires on Enter or blur), not on every keystroke, so the
-  // dashboard recomputes once the field is finished — and each edit is one
-  // atomic, undoable step. An expression is evaluated and the field shows the
-  // result (Excel-style), so what's stored and what's displayed always match.
-  input.addEventListener('change', () => {
-    const { value: v, display } = commitNumericInput(input.value);
-    input.value = display;
-    onChange(v);
-  });
+// Every field commits on `change` (fires on Enter or blur), not on every
+// keystroke, so the dashboard recomputes once the field is finished, and each
+// edit is one atomic, undoable step.
+function fieldInput(type, value, label, onCommit) {
+  const input = el('input', { class: 'dash-input', type, value: value ?? '', 'aria-label': label || '' });
+  input.addEventListener('change', () => onCommit(input));
   return input;
 }
-function fieldText(value, onChange, opts = {}) {
-  const input = el('input', { class: 'dash-input', type: 'text', value: value ?? '', 'aria-label': opts.label || '' });
-  input.addEventListener('change', () => onChange(input.value));
+// A number field. `type=text` (not `number`) so an arithmetic expression can be
+// typed — the browser's number input would reject "2+2" outright;
+// `inputmode=decimal` keeps the numeric keypad on touch. An expression is
+// evaluated and the field shows the result (Excel-style), so what's stored and
+// what's displayed always match. `toValue` maps the typed number to the stored one.
+function numericInput(value, label, onChange, toValue = (v) => v) {
+  const input = fieldInput('text', value, label, () => {
+    const { value: v, display } = commitNumericInput(input.value);
+    input.value = display;
+    onChange(display === '' ? 0 : toValue(v));
+  });
+  input.setAttribute('inputmode', 'decimal');
+  input.setAttribute('autocomplete', 'off');
   return input;
+}
+function fieldNum(value, onChange, label) {
+  return numericInput(value, label, onChange);
+}
+function fieldText(value, onChange, label) {
+  return fieldInput('text', value, label, (input) => onChange(input.value));
 }
 // Percentage entry: the model stores a decimal (0.09) but the user types/reads
-// percent (9). onChange still receives the decimal.
-function fieldPercent(value, onChange, opts = {}) {
-  const shown = fmt.percentInput(value);
-  const wrap = el('span', { class: 'input-pct' }, [
-    el('input', {
-      class: 'dash-input', type: 'text', inputmode: 'decimal', autocomplete: 'off',
-      value: shown, 'aria-label': opts.label || '',
-    }),
+// percent (9), and an expression evaluates in percent terms (`5+0.5` → 5.5%)
+// before the decimal is stored. onChange receives the decimal.
+function fieldPercent(value, onChange, label) {
+  return el('span', { class: 'input-pct' }, [
+    numericInput(fmt.percentInput(value), label, onChange, (v) => v / 100),
     el('span', { class: 'input-pct__sign', text: '%' }),
   ]);
-  const input = wrap.firstChild;
-  // The user types/reads percent; an expression evaluates in percent terms
-  // (e.g. `5+0.5` → 5.5%) before the decimal is stored.
-  input.addEventListener('change', () => {
-    const { value: v, display } = commitNumericInput(input.value);
-    input.value = display;
-    onChange(display === '' ? 0 : v / 100);
-  });
-  return wrap;
 }
-function fieldDate(value, onChange, opts = {}) {
-  const input = el('input', { class: 'dash-input', type: 'date', value: value ?? '', 'aria-label': opts.label || '' });
-  input.addEventListener('change', () => onChange(input.value));
-  return input;
+function fieldDate(value, onChange, label) {
+  return fieldInput('date', value, label, (input) => onChange(input.value));
 }
 function fieldSelect(value, options, onChange, label) {
   const sel = el('select', { class: 'dash-input', 'aria-label': label || '' },
@@ -134,11 +124,7 @@ export function renderDashboard(container, ctx) {
     const anchor = node.closest('.input-pct') || node;
     savedCue.textContent = 'Saved';
     savedCue.classList.add('cell-saved--on');
-    const a = anchor.getBoundingClientRect(), c = savedCue.getBoundingClientRect();
-    let top = a.top - c.height - 2;
-    if (top < 4) top = a.bottom + 2;
-    savedCue.style.left = Math.max(4, Math.min(a.right - c.width, window.innerWidth - c.width - 4)) + 'px';
-    savedCue.style.top = top + 'px';
+    placeAbove(savedCue, anchor, { gap: 2, margin: 4, align: 'right' });
     clearTimeout(savedTimer);
     savedTimer = setTimeout(() => { savedCue.classList.remove('cell-saved--on'); savedCue.textContent = ''; }, SAVED_MS);
   }
@@ -150,13 +136,19 @@ export function renderDashboard(container, ctx) {
   // is derived and painted into every registered cell (out.allInCells).
   const offerInputs = { offerPrice: [], fees: [], improvements: [] };
   out.allInCells = [];
+  // Set the offer from outside its own field (Asking, a goal-seek): every bound
+  // Offer Price input shows it. Fires no change event, so no tax re-seed.
+  function setOfferPrice(v) {
+    prop.offer.offerPrice = v;
+    offerInputs.offerPrice.forEach((n) => { n.value = String(v); });
+  }
   function offerField(key, label) {
     const input = fieldNum(prop.offer[key], (v) => {
       prop.offer[key] = v;
       offerInputs[key].forEach((n) => { if (n !== input) n.value = input.value; });
       if (key === 'offerPrice') seedFormulaExpenses(['taxes']);   // offer drives the tax estimate only
       onEdit();
-    }, { label });
+    }, label);
     offerInputs[key].push(input);
     return input;
   }
@@ -174,13 +166,19 @@ export function renderDashboard(container, ctx) {
     Office: 0.65, Retail: 1.00, Industrial: 0.70, Warehouse: 0.30,
     Multifamily: 1.00, Residential: 1.00, Commercial: 0.80,
   };
+  const insuranceRate = () => INSURANCE_RATE[prop.info.propertyType] ?? INSURANCE_RATE.Commercial;
   function estimateExpense(key) {
     if (key === 'taxes') return Math.round((Number(prop.offer.offerPrice) || 0) * 0.012);
-    if (key === 'insurance') {
-      const rate = INSURANCE_RATE[prop.info.propertyType] ?? INSURANCE_RATE.Commercial;
-      return Math.round((Number(prop.info.rentableSF) || 0) * rate);
-    }
+    if (key === 'insurance') return Math.round((Number(prop.info.rentableSF) || 0) * insuranceRate());
     return 0;
+  }
+  // Turn a row's "use default" on (fill it with the estimate) or off (zero it),
+  // and show the amount in its field.
+  function setUseDefault(e, input, on) {
+    e.useDefault = on;
+    e.amount = on ? estimateExpense(e.key) : 0;
+    e.seeded = on;
+    input.value = String(e.amount);
   }
   const expAmountNodes = [];
   function seedFormulaExpenses(keys) {
@@ -188,7 +186,7 @@ export function renderDashboard(container, ctx) {
     // just changed — a typed actual (useDefault false) is never touched.
     expAmountNodes.forEach(({ e, input, sync }) => {
       if (!keys.includes(e.key) || !e.useDefault) return;
-      e.amount = estimateExpense(e.key); e.seeded = true; input.value = String(e.amount);
+      setUseDefault(e, input, true);
       if (sync) sync();   // insurance formula text tracks the live property-type rate
     });
   }
@@ -224,11 +222,7 @@ export function renderDashboard(container, ctx) {
   }
   function goalSeekOffer(kind, target) {
     const offer = solveOfferForTarget(kind, target, compute(prop));
-    if (Number.isFinite(offer) && offer > 0) {
-      const v = Math.floor(offer);
-      prop.offer.offerPrice = v;
-      offerInputs.offerPrice.forEach((n) => { n.value = String(v); });
-    }
+    if (Number.isFinite(offer) && offer > 0) setOfferPrice(Math.floor(offer));
   }
   // KPI strip — def = [label, valueFn, valueClassFn, noteFn, formula].
   // `formula` drives the hover/focus popup (mirrors workbook-model.md / model.js).
@@ -271,11 +265,7 @@ export function renderDashboard(container, ctx) {
     kpiTip.textContent = text;
     kpiTip.classList.add('kpi-tip--on');
     kpiTip.style.left = '0px'; kpiTip.style.top = '0px';   // measure at origin
-    const a = anchor.getBoundingClientRect(), t = kpiTip.getBoundingClientRect();
-    const left = Math.max(8, Math.min(a.left + a.width / 2 - t.width / 2, window.innerWidth - t.width - 8));
-    let top = a.top - t.height - 6;
-    if (top < 4) top = a.bottom + 6;                        // flip below if it would leave the viewport
-    kpiTip.style.left = left + 'px'; kpiTip.style.top = top + 'px';
+    placeAbove(kpiTip, anchor, { gap: 6, margin: 8, align: 'center' });   // flips below if it would leave the viewport
   }
   function hideTip() { kpiTip.classList.remove('kpi-tip--on'); }
   const kpiStrip = el('section', { class: 'kpi-strip', 'aria-label': 'Key metrics' },
@@ -432,7 +422,7 @@ export function renderDashboard(container, ctx) {
   const capRow = makeTargetRow('cap', 'Target CAP', {
     min: 5, max: 20, step: 0.05,
     toTarget: (v) => v / 100, fromTarget: (v) => v * 100,
-    buildField: (onChange) => fieldPercent(null, onChange, { label: 'Target CAP' }),
+    buildField: (onChange) => fieldPercent(null, onChange, 'Target CAP'),
     getInput: (wrap) => wrap.firstChild,
     fieldDisplay: (actual) => (actual * 100).toFixed(2),   // 2dp, matching the KPI strip's own CAP display
     currentValue: (m) => m.cap,
@@ -440,7 +430,7 @@ export function renderDashboard(container, ctx) {
   const dscrRow = makeTargetRow('dscr', 'Target DSCR', {
     min: 1, max: 5, step: 0.01,
     toTarget: (v) => v, fromTarget: (v) => v,
-    buildField: (onChange) => fieldNum(null, onChange, { label: 'Target DSCR', step: '0.01' }),
+    buildField: (onChange) => fieldNum(null, onChange, 'Target DSCR'),
     getInput: (wrap) => wrap,
     fieldDisplay: (actual) => actual.toFixed(2),
     currentValue: (m) => m.dscr,
@@ -473,18 +463,14 @@ export function renderDashboard(container, ctx) {
         return labeledField(label, fieldNum(prop.info[key], (v) => {
           prop.info[key] = v;
           // Workbook onEdit parity: editing Asking Price seeds the Offer Price to
-          // it (the offer's starting point), syncing every bound offer input.
-          if (key === 'askingPrice') {
-            prop.offer.offerPrice = v;
-            offerInputs.offerPrice.forEach((n) => { n.value = String(v); });
-          }
-          // Asking→Offer feeds the tax estimate; rentable SF feeds the insurance estimate.
-          if (key === 'askingPrice') seedFormulaExpenses(['taxes']);
+          // it (the offer's starting point), which feeds the tax estimate.
+          if (key === 'askingPrice') { setOfferPrice(v); seedFormulaExpenses(['taxes']); }
+          // Rentable SF feeds the insurance estimate.
           if (key === 'rentableSF') seedFormulaExpenses(['insurance']);
           onEdit();
-        }, { label }));
+        }, label));
       }
-      return labeledField(label, fieldText(prop.info[key], (v) => { prop.info[key] = v; onEdit(); }, { label }));
+      return labeledField(label, fieldText(prop.info[key], (v) => { prop.info[key] = v; onEdit(); }, label));
     })),
   ]);
 
@@ -494,12 +480,12 @@ export function renderDashboard(container, ctx) {
     const rps = el('td', { class: 'num' });
     rentPerSFNodes.push(rps);
     return el('tr', {}, [
-      el('td', {}, [fieldText(t.name, (v) => { t.name = v; onEdit(); }, { label: 'Tenant name' })]),
-      el('td', { class: 'num' }, [fieldNum(t.sf, (v) => { t.sf = v; onEdit(); }, { label: 'SF' })]),
-      el('td', { class: 'num' }, [fieldNum(t.monthlyIncome, (v) => { t.monthlyIncome = v; onEdit(); }, { label: 'Rent/mo' })]),
+      el('td', {}, [fieldText(t.name, (v) => { t.name = v; onEdit(); }, 'Tenant name')]),
+      el('td', { class: 'num' }, [fieldNum(t.sf, (v) => { t.sf = v; onEdit(); }, 'SF')]),
+      el('td', { class: 'num' }, [fieldNum(t.monthlyIncome, (v) => { t.monthlyIncome = v; onEdit(); }, 'Rent/mo')]),
       rps,
-      el('td', {}, [fieldDate(t.leaseExpires, (v) => { t.leaseExpires = v; onEdit(); }, { label: 'Lease expires' })]),
-      el('td', {}, [fieldText(t.leaseOptions, (v) => { t.leaseOptions = v; onEdit(); }, { label: 'Lease options' })]),
+      el('td', {}, [fieldDate(t.leaseExpires, (v) => { t.leaseExpires = v; onEdit(); }, 'Lease expires')]),
+      el('td', {}, [fieldText(t.leaseOptions, (v) => { t.leaseOptions = v; onEdit(); }, 'Lease options')]),
     ]);
   });
   out.totalSFCell = el('td', { class: 'num' });        // SF column
@@ -534,10 +520,7 @@ export function renderDashboard(container, ctx) {
   // the live property-type rate; tax is a flat share of the offer.
   function defaultFormula(key) {
     if (key === 'taxes') return 'Offer × 1.2%';
-    if (key === 'insurance') {
-      const rate = INSURANCE_RATE[prop.info.propertyType] ?? INSURANCE_RATE.Commercial;
-      return `SF × $${rate.toFixed(2)}/SF`;
-    }
+    if (key === 'insurance') return `SF × $${insuranceRate().toFixed(2)}/SF`;
     return '';
   }
   const expRows = prop.expenses.map((e, i) => {
@@ -554,7 +537,7 @@ export function renderDashboard(container, ctx) {
       // later driver change never overwrites it.
       if (DEFAULTABLE[e.key]) { e.useDefault = false; e.seeded = false; if (syncDefault) syncDefault(); }
       onEdit();
-    }, { label: e.label + ' amount' });
+    }, e.label + ' amount');
     amount.classList.add('amount-input');
     const rowEl = el('div', { class: 'check-row' + (e.included ? '' : ' check-row--off') }, [
       chk,
@@ -574,10 +557,7 @@ export function renderDashboard(container, ctx) {
       formula.textContent = e.useDefault ? '= ' + defaultFormula(e.key) : '';
     };
     dchk.addEventListener('change', () => {
-      e.useDefault = dchk.checked;
-      if (dchk.checked) { e.amount = estimateExpense(e.key); e.seeded = true; }
-      else { e.amount = 0; e.seeded = false; }
-      amount.value = String(e.amount);
+      setUseDefault(e, amount, dchk.checked);
       syncDefault();
       onEdit();
     });
@@ -609,34 +589,27 @@ export function renderDashboard(container, ctx) {
       el('span', { class: 'loan-cols__label', text: label }), ...cells,
     ]);
   }
-  const loanValCell = (nodes) => el('span', { class: 'loan-cols__val' }, nodes);
+  // One derived value per loan, painted later through out.debtNodes[name + i].
+  const loanOutCells = (name) => prop.loans.map((_, i) => {
+    const node = el('span', {}); out.debtNodes[name + i] = node;
+    return el('span', { class: 'loan-cols__val' }, [node]);
+  });
   // Loan Amount is derived (offer × LTV) — shown first, above the editable
   // params, so it reads as each loan's headline figure rather than buried in
   // a combined "amount · payment" fact line.
-  const amountCells = prop.loans.map((ln, i) => {
-    const amt = el('span', {}); out.debtNodes['loanAmt' + i] = amt;
-    return loanValCell([amt]);
-  });
+  const amountCells = loanOutCells('loanAmt');
   const loanCols = el('div', { class: 'loan-cols' }, [
     loanColsRow('', prop.loans.map((_, i) => el('span', { class: 'loan-cols__head', text: `Loan ${i + 1}` })), 'loan-cols__row--head'),
     loanColsRow('Amount', amountCells),
-    loanColsRow('LTV', prop.loans.map((ln, i) => fieldPercent(ln.ltv, (v) => { ln.ltv = v; onEdit(); }, { label: `Loan ${i + 1} LTV`, step: '0.1' }))),
-    loanColsRow('Rate', prop.loans.map((ln, i) => fieldPercent(ln.rate, (v) => { ln.rate = v; onEdit(); }, { label: `Loan ${i + 1} rate`, step: '0.1' }))),
-    loanColsRow('Amort', prop.loans.map((ln, i) => fieldNum(ln.termYears, (v) => { ln.termYears = v; onEdit(); }, { label: `Loan ${i + 1} amortization years` }))),
-    loanColsRow('Maturity', prop.loans.map((ln, i) => fieldNum(ln.maturityYears ?? 0, (v) => { ln.maturityYears = v; onEdit(); }, { label: `Loan ${i + 1} maturity years` }))),
+    loanColsRow('LTV', prop.loans.map((ln, i) => fieldPercent(ln.ltv, (v) => { ln.ltv = v; onEdit(); }, `Loan ${i + 1} LTV`))),
+    loanColsRow('Rate', prop.loans.map((ln, i) => fieldPercent(ln.rate, (v) => { ln.rate = v; onEdit(); }, `Loan ${i + 1} rate`))),
+    loanColsRow('Amort', prop.loans.map((ln, i) => fieldNum(ln.termYears, (v) => { ln.termYears = v; onEdit(); }, `Loan ${i + 1} amortization years`))),
+    loanColsRow('Maturity', prop.loans.map((ln, i) => fieldNum(ln.maturityYears ?? 0, (v) => { ln.maturityYears = v; onEdit(); }, `Loan ${i + 1} maturity years`))),
     loanColsRow('Type', prop.loans.map((ln, i) => fieldSelect(ln.type, ['CONV', 'IO'], (v) => { ln.type = v; onEdit(); }, `Loan ${i + 1} type`))),
   ]);
-  const payCells = prop.loans.map((ln, i) => {
-    const pay = el('span', {}); out.debtNodes['pay' + i] = pay;
-    return loanValCell([pay]);
-  });
-  const balloonCells = prop.loans.map((ln, i) => {
-    const balloon = el('span', {}); out.debtNodes['balloon' + i] = balloon;
-    return loanValCell([balloon]);
-  });
   const loanFacts = el('div', { class: 'loan-cols loan-cols--facts' }, [
-    loanColsRow('Mo. payment', payCells),
-    loanColsRow('Balloon due', balloonCells),
+    loanColsRow('Mo. payment', loanOutCells('pay')),
+    loanColsRow('Balloon due', loanOutCells('balloon')),
   ]);
   out.totalMortgageCell = el('dd', {});
   out.allInCell = el('dd', {});
@@ -683,7 +656,7 @@ export function renderDashboard(container, ctx) {
   // Desired CAP/DSCR now live in the deal-summary band above the cards.
   const assumeCard = card('Assumptions', '', [
     grid2(assumeDefs.map(([label, key]) =>
-      labeledField(label, fieldPercent(prop.assumptions[key], (v) => { prop.assumptions[key] = v; onEdit(); }, { label, step: '0.1' })))),
+      labeledField(label, fieldPercent(prop.assumptions[key], (v) => { prop.assumptions[key] = v; onEdit(); }, label)))),
   ]);
   const methodCard = el('section', { class: 'dash-card notes', 'aria-label': 'Methodology' }, [
     el('span', { class: 'eyebrow', text: 'Methodology' }),
@@ -841,7 +814,7 @@ function card(title, colClass, children) {
     el('span', { class: 'eyebrow', text: title }), ...children,
   ]);
 }
-function tableWrap(t) { const w = el('div', { class: 'dash-table-wrap' }, [t]); dragScroll(w); return w; }
+const tableWrap = (t) => scrollWrap('dash-table-wrap', t);
 function grid2(children) { return el('div', { class: 'form-grid' }, children); }
 function labeledField(label, input) {
   return el('label', { class: 'dash-field' }, [el('span', { class: 'dash-field__label', text: label }), input]);

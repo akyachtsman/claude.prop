@@ -267,7 +267,6 @@ body {
 }
 .dash-input:hover { border-color: var(--color-border-hover); }
 .dash-input:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 0; border-color: var(--color-accent); }
-.dash-input--estimate { background: var(--color-accent-light); } /* model-estimated default */
 /* Dashboard-wide edit lock: every field shades and goes read-only/disabled
    (distinct from the accent-tinted "estimate" fill — these are protected
    ACTUAL values, not computed ones) when #view carries .is-locked. A single

@@ -5,17 +5,15 @@
 
 import { el, render } from '../dom.js';
 import * as fmt from '../format.js';
-import { compute, capVerdict, dscrVerdict } from '../model.js';
+import { compute, dealVerdict } from '../model.js';
 
 // The search survives leaving the page and coming back (§11: Back returns to
 // the same filters), for as long as the page is open.
 let query = '';
 
 function badge(m) {
-  const cap = capVerdict(m.cap);
-  const dscr = dscrVerdict(m.dscr);
-  if (cap === null && dscr === null) return el('span', { class: 'pill', text: 'No verdict' });
-  const pass = cap !== false && dscr !== false && (cap !== null || dscr !== null);
+  const pass = dealVerdict(m);
+  if (pass === null) return el('span', { class: 'pill', text: 'No verdict' });
   return el('span', { class: 'pill ' + (pass ? 'pill-success' : 'pill-danger'), text: pass ? 'Meets benchmark' : 'Below benchmark' });
 }
 
@@ -26,8 +24,7 @@ function haystack(p) {
   return [p.name, i.propertyType, i.subtype, i.city, i.address].filter(Boolean).join(' ').toLowerCase();
 }
 
-function card(prop, ctx) {
-  const m = compute(prop);
+function card(prop, m, ctx) {
   const name = prop.name || 'Untitled property';
   const kpi = (label, val) => el('div', { class: 'lcard__kpi' }, [
     el('span', { class: 'lcard__kpi-label', text: label }),
@@ -87,10 +84,13 @@ export function renderList(container, ctx) {
     return;
   }
 
+  // Each deal's metrics and search text are worked out once per page render,
+  // not again on every keystroke in the search box.
+  const rows = props.map((p) => ({ p, m: compute(p), text: haystack(p) }));
   const grid = el('div', { class: 'grid lcard-grid' });
   function draw() {
     const q = query.trim().toLowerCase();
-    const shown = q ? props.filter((p) => haystack(p).includes(q)) : props;
+    const shown = q ? rows.filter((r) => r.text.includes(q)) : rows;
     if (!shown.length) {
       window.House.empty(grid, {
         title: 'No properties match your search.',
@@ -100,7 +100,7 @@ export function renderList(container, ctx) {
       return;
     }
     grid.classList.remove('lcard-grid--none');
-    render(grid, shown.map((p) => card(p, ctx)));
+    render(grid, shown.map(({ p, m }) => card(p, m, ctx)));
   }
 
   const search = el('input', { class: 'input', type: 'search', placeholder: 'Search properties…', 'aria-label': 'Search properties', value: query });

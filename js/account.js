@@ -6,7 +6,7 @@
 import { signIn, signUp, resetPassword, updatePassword, signOut, getSession, onAuthChange } from './supabase.js';
 import { cloudOps } from './cloud.js';
 import * as store from './store.js';
-import { el, clear, toast, houseDialog, field } from './dom.js';
+import { el, clear, toast, houseDialog, field, cancelButton, primaryButton } from './dom.js';
 import { sampleProperty, demoProperties } from './sample.js';
 import { missingFixtures } from './reconcile.js';
 
@@ -47,12 +47,12 @@ async function reconcile(uid) {
 // The house dialog (design.md §10): "Move them in" is the act; Not now, ×, Esc
 // and the backdrop all leave the local copy where it is.
 function confirmUpload(n) {
-  const move = el('button', { class: 'btn btn-primary', type: 'button', text: `Move ${n === 1 ? 'it' : 'them'} in` });
+  const move = primaryButton(`Move ${n === 1 ? 'it' : 'them'} in`);
   const d = houseDialog({
     title: 'Move your local deals in?', className: 'upload-modal',
     body: [el('p', { text:
       `You have ${n} propert${n === 1 ? 'y' : 'ies'} saved on this device. Copy ${n === 1 ? 'it into your account so it syncs' : 'them into your account so they sync'} everywhere? Your local copy is kept either way.` })],
-    footer: [el('button', { class: 'btn', type: 'button', 'data-dialog-close': '', text: 'Not now' }), move],
+    footer: [cancelButton('Not now'), move],
   });
   move.addEventListener('click', () => d.close(true));
   return d.done.then((v) => v === true);
@@ -100,6 +100,37 @@ export function renderAuthScreen(host) {
   return recovering ? renderRecover(host) : renderGate(host);
 }
 
+// The sign-in wall's one card (a house .card on the house page), brand on top.
+function authCard(host, children) {
+  clear(host);
+  host.appendChild(el('div', { class: 'authgate' }, [
+    el('div', { class: 'card authgate__card' }, [el('div', { class: 'authgate__brand', text: 'Property Analytics' }), ...children]),
+  ]));
+}
+
+// The gate's three modes: the words, the password field's autocomplete (none:
+// the field is hidden) and the links to the other modes.
+const GATE_MODES = {
+  signin: {
+    title: 'Sign in to your portfolio',
+    sub: 'Enter your email and password to reach your deals on any device.',
+    autocomplete: 'current-password', button: 'Sign in',
+    links: [['Create an account', 'signup'], ['Forgot password?', 'forgot']],
+  },
+  signup: {
+    title: 'Create your account',
+    sub: 'Choose an email and a password (at least 6 characters). Your deals sync to this account.',
+    autocomplete: 'new-password', button: 'Create account',
+    links: [['Have an account? Sign in', 'signin']],
+  },
+  forgot: {
+    title: 'Reset your password',
+    sub: 'Enter your email and we’ll send a link to set a new password.',
+    autocomplete: null, button: 'Send reset link',
+    links: [['Back to sign in', 'signin']],
+  },
+};
+
 // Email + password gate with three modes: sign in / create account / forgot.
 // House form (design.md §12): each field's label sits above it; an error sits
 // under the field it is about, and the result of a send under the button (§18);
@@ -123,27 +154,13 @@ function renderGate(host) {
 
   function paint() {
     hush(); submitBtn.disabled = false;
-    clear(links);
-    if (mode === 'signin') {
-      title.textContent = 'Sign in to your portfolio';
-      sub.textContent = 'Enter your email and password to reach your deals on any device.';
-      password.setAttribute('autocomplete', 'current-password'); pwField.hidden = false;
-      submitBtn.textContent = 'Sign in';
-      links.appendChild(linkTo('Create an account', 'signup'));
-      links.appendChild(linkTo('Forgot password?', 'forgot'));
-    } else if (mode === 'signup') {
-      title.textContent = 'Create your account';
-      sub.textContent = 'Choose an email and a password (at least 6 characters). Your deals sync to this account.';
-      password.setAttribute('autocomplete', 'new-password'); pwField.hidden = false;
-      submitBtn.textContent = 'Create account';
-      links.appendChild(linkTo('Have an account? Sign in', 'signin'));
-    } else {
-      title.textContent = 'Reset your password';
-      sub.textContent = 'Enter your email and we’ll send a link to set a new password.';
-      pwField.hidden = true;
-      submitBtn.textContent = 'Send reset link';
-      links.appendChild(linkTo('Back to sign in', 'signin'));
-    }
+    const m = GATE_MODES[mode];
+    title.textContent = m.title;
+    sub.textContent = m.sub;
+    pwField.hidden = !m.autocomplete;   // the reset form asks for the email alone
+    if (m.autocomplete) password.setAttribute('autocomplete', m.autocomplete);
+    submitBtn.textContent = m.button;
+    links.replaceChildren(...m.links.map(([label, to]) => linkTo(label, to)));
   }
 
   async function submit() {
@@ -174,15 +191,7 @@ function renderGate(host) {
   submitBtn.addEventListener('click', submit);
   [email, password].forEach((i) => i.addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); }));
 
-  clear(host);
-  host.appendChild(el('div', { class: 'authgate' }, [
-    el('div', { class: 'card authgate__card' }, [
-      el('div', { class: 'authgate__brand', text: 'Property Analytics' }),
-      title, sub,
-      field('Email', email),
-      pwField, submitBtn, links,
-    ]),
-  ]));
+  authCard(host, [title, sub, field('Email', email), pwField, submitBtn, links]);
   paint();
   email.focus();
 }
@@ -209,16 +218,12 @@ function renderRecover(host) {
   };
   btn.addEventListener('click', submit);
   password.addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); });
-  clear(host);
-  host.appendChild(el('div', { class: 'authgate' }, [
-    el('div', { class: 'card authgate__card' }, [
-      el('div', { class: 'authgate__brand', text: 'Property Analytics' }),
-      el('h1', { class: 'authgate__title', text: 'Set a new password' }),
-      el('p', { class: 'authgate__sub', text: 'Choose a new password for your account (at least 6 characters).' }),
-      field('New password', password),
-      btn,
-    ]),
-  ]));
+  authCard(host, [
+    el('h1', { class: 'authgate__title', text: 'Set a new password' }),
+    el('p', { class: 'authgate__sub', text: 'Choose a new password for your account (at least 6 characters).' }),
+    field('New password', password),
+    btn,
+  ]);
   password.focus();
 }
 
@@ -229,9 +234,7 @@ function setReadonly(on) {
 }
 function refreshOnline() {
   // Only meaningful signed in; logged-out local mode is always editable.
-  const cloud = store.backendKind() === 'cloud';
-  const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
-  setReadonly(cloud && offline);
+  setReadonly(store.backendKind() === 'cloud' && !store.isOnline());
 }
 window.addEventListener('offline', refreshOnline);
 window.addEventListener('online', async () => {

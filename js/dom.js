@@ -76,6 +76,26 @@ export function dragScroll(el) {
   el.addEventListener('pointercancel', end);
 }
 
+/** A horizontally scrolling box around a wide table (`dragScroll` on it). */
+export function scrollWrap(className, child) {
+  const wrap = el('div', { class: className }, [child]);
+  dragScroll(wrap);
+  return wrap;
+}
+
+/** Place a position:fixed pop-up (the KPI formula, the "Saved" cue) just above
+ *  `anchor`, or below it when there is no room above, kept `margin` px inside
+ *  the window. `align` 'center' centres it on the anchor; 'right' lines its
+ *  right edge up with the anchor's. */
+export function placeAbove(node, anchor, { gap, margin, align }) {
+  const a = anchor.getBoundingClientRect(), n = node.getBoundingClientRect();
+  const want = align === 'center' ? a.left + a.width / 2 - n.width / 2 : a.right - n.width;
+  let top = a.top - n.height - gap;
+  if (top < 4) top = a.bottom + gap;
+  node.style.left = Math.max(margin, Math.min(want, window.innerWidth - n.width - margin)) + 'px';
+  node.style.top = top + 'px';
+}
+
 /** The house dialog (design.md §10): a native <dialog class="dialog"> with its
  *  title and × in the header, a body and a right-aligned footer, opened through
  *  House.dialog, which owns focus, Esc, the backdrop press, the busy and
@@ -102,6 +122,14 @@ export function houseDialog({ title, className = '', body = [], footer = [], act
     setBusy: (on) => window.House.dialog.setBusy(box, on),
     setDirty: (on) => window.House.dialog.setDirty(box, on),
   };
+}
+
+/** A dialog's footer buttons: Cancel (or Not now) closes it, the primary acts. */
+export function cancelButton(text = 'Cancel') {
+  return el('button', { class: 'btn', type: 'button', 'data-dialog-close': '', text });
+}
+export function primaryButton(text) {
+  return el('button', { class: 'btn btn-primary', type: 'button', text });
 }
 
 /** A labelled field (design.md §12): the label above its control, always shown. */

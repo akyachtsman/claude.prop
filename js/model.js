@@ -211,6 +211,15 @@ export function dscrVerdict(dscr) {
   if (dscr === null) return null;
   return dscr >= BENCHMARK_DSCR;
 }
+/** One verdict for the whole deal (a Properties card's badge, a Compare row's
+ *  pill): true when CAP and DSCR both meet the benchmark, or one does and the
+ *  other is unavailable; false when either falls short; null when neither can
+ *  be measured. */
+export function dealVerdict(m) {
+  const cap = capVerdict(m.cap), dscr = dscrVerdict(m.dscr);
+  if (cap === null && dscr === null) return null;
+  return cap !== false && dscr !== false;
+}
 export function onePctVerdict(onePctRule) {
   if (onePctRule === null || onePctRule === undefined) return null;
   return onePctRule >= 0;
