@@ -1,0 +1,39 @@
+# Security — Property Analytics
+
+## Data and keys
+- Destructive commands, data resets, migrations and deploys need the user's explicit approval.
+- Local-first: property data lives in the browser (`localStorage`, key `propanalytics.v1`) or,
+  signed in, in per-user cloud rows under RLS.
+- No service-role or secret key ever ships in client code: only the public URL + publishable key
+  (`js/config.js`).
+- On public Pages the sign-in wall is a UI curtain, not file security; the real protection is
+  per-user RLS on the data.
+- Export/import is user-initiated JSON; import validates shape + schema version and never silently
+  wipes existing data.
+
+## The one outbound integration
+- The `import-listing` Edge Function (server side, so no secret in the browser) fetches only known
+  provider hosts from an id parsed out of a recognized listing URL, never an arbitrary URL, and is
+  `verify_jwt` gated. Everything else is computed client-side.
+- Deploying it stays behind the `ask` gate (`mcp__Supabase__deploy_edge_function` in
+  `.claude/settings.json`).
+
+## Supabase Defaults (`data.md`; project `yucnxlimmrgzbqtdizle`, Postgres 17.6)
+1. **Default grants.** Migration `0004_revoke_default_table_privileges` revokes `TRUNCATE`,
+   `REFERENCES`, `TRIGGER` and `MAINTAIN` from `anon` / `authenticated` on every `public` table
+   and in `postgres`'s default privileges (version `20261029231356`). `authenticated` keeps
+   `SELECT` / `INSERT` / `UPDATE` / `DELETE`. Accepted residual: `supabase_admin`'s defaults
+   ([PROJECT.md](PROJECT.md)). Re-run both check queries after any new table.
+2. **pg_net:** N/A, not installed (nor `pg_cron` or `pg_graphql`). If it is ever enabled, record
+   `net.http_request_queue`'s unrevocable `PUBLIC` grant here with the three rules: never expose
+   `net`, `extensions`, `cron` or `vault` through the Data API; never enable `pg_graphql` without
+   re-running this audit; never write a function in an exposed schema that reads `net.*`.
+3. **Leaked-password protection:** applies (email + password). The organization is on the Pro
+   plan, so it is not an accepted risk. It is on (*Prevent use of leaked passwords*, Email
+   provider's Auth settings); the security advisor shows no `auth_leaked_password_protection`.
+
+## Verified outside CI
+- RLS isolation and authenticated-role upsert: proven at the DB via the Supabase MCP
+  (impersonated, rolled back).
+- The password-reset email round-trip: manual. The user sets Auth Site URL + Redirect URLs to the
+  Pages URL and `http://localhost:8099`.
