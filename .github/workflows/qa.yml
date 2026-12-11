@@ -5,10 +5,9 @@
 # server)". What it does and how it differs from the old copy:
 # claude.directives docs/internal/shared-workflows.md.
 #
-# Pinned to an exact claude.directives commit, not a tag (owner, 2026-10-25):
-# v1.1.0's commit, which adds the web guards (claude.directives #493). The
-# qa-live caller stays on 55af14e (qa-response was retired upstream, #490).
-# Rollback is reverting the pilot PR, which restores the full copy.
+# Pinned to the moving `v1` release tag (claude.directives #512), like the
+# qa-live caller: a v1.x release reaches CI without a re-pin. Pins and
+# releases: claude.directives docs/standards/cicd-setup.md -> Callers and pins.
 #
 # Settings the old copy kept in `env:` are `with:` inputs below, because `env`
 # does not pass into a called workflow. BUILD_PATHS stays in the top-level
@@ -128,7 +127,7 @@ jobs:
 
   qa:
     needs: [project-checks]
-    uses: akyachtsman/claude.directives/.github/workflows/shared-qa.yml@d32a9d0cb6f17b77c3771503ec0bfe95931c9043  # v1.1.0
+    uses: akyachtsman/claude.directives/.github/workflows/shared-qa.yml@v1
     with:
       # Path to the directory containing playwright.config.js and package.json
       tests-dir: .github/scripts/ui-tests
