@@ -6,7 +6,7 @@
 - All dynamic text via `textContent` / the `el()` helper; never `innerHTML` with data.
 - Every displayed value reads from `js/format.js`; no ad-hoc number formatting.
 - Rates: headline rates use `percent2()` (two decimals); every other percentage uses `percent()`
-  (whole). The exception is in [GLOBAL_INDEX.md](GLOBAL_INDEX.md).
+  (whole). A CAP of 5.13% and one of 5% are different deals, and the S5 fixture is stated to the cent.
 - Any change to the financial model keeps `js/sample.js` `EXPECTED` in sync and passes the S5
   fidelity test.
 
