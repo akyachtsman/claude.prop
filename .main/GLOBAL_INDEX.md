@@ -45,8 +45,3 @@ Each departs from a shared rule by the user's decision.
   its compact cards, 26px fields and small buttons (Details, Photos, the lock, Undo, Redo) so all
   15 KPIs, the deal strip and every card fit one 1440×900 screen (S11). On touch they are 44px.
   Picking "Full house look" reopens it.
-- **Two-decimal rates** (`design.md` → *Number & Data Formatting*, whole-number percentages;
-  recorded as a deliberate deviation, with no dated user decision on record).
-  Headline rates render through `format.js` `percent2()`: a CAP of 5.13% and one of 5% are
-  different deals, and the S5 fixture is stated to the cent. Every other percentage uses
-  `percent()`.
