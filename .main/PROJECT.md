@@ -35,12 +35,12 @@ Full file map: [ARCHITECTURE.md](ARCHITECTURE.md).
 - The unit tests are also a blocking step in `qa.yml` (`project-checks`).
 
 ## Opus-Start List (user ruling, 2026-11-16)
-Per `global.md` → *Token Cost and Session Models*: every thread starts on Sonnet 5.5
-unless its job is on this list, and whoever starts the thread picks its model then.
+Per `global.md` → *Token Cost and Session Models*: every thread starts on level 1
+unless its job is on this list (level 2), and whoever starts the thread picks its level then.
 - Underwriting math (CAP, DSCR, IRR)
 - Privilege changes
 
-Everything else (refresh PRs, UI moves, docs, config, PR upkeep) stays on Sonnet.
+Everything else (refresh PRs, UI moves, docs, config, PR upkeep) stays on level 1.
 
 ## Accepted security residuals
 - `supabase_admin`'s own default privileges in `public` still grant `TRUNCATE`, `REFERENCES`,
