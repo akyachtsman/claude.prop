@@ -139,3 +139,11 @@ export function field(label, control, extra) {
   const after = extra ? (Array.isArray(extra) ? extra : [extra]) : [];
   return el('div', { class: 'field' }, [el('label', { class: 'label', for: id }, [label, ...after]), control]);
 }
+
+/** Save `text` to the person's device as "<name>-YYYY-MM-DD.<ext>". */
+export function download(text, name, ext, type) {
+  const href = URL.createObjectURL(new Blob([text], { type }));
+  const a = el('a', { href, download: `${name}-${new Date().toLocaleDateString('en-CA')}.${ext}` });
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(href), 10000);
+}

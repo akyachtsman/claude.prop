@@ -71,6 +71,12 @@ async function archiveCard(page, selector) {
   await expect(page.locator('dialog.dialog')).toHaveCount(0);
 }
 
+// Backup, Load backup and Sign out are in the top bar's ⋮ menu.
+async function menu(page, item) {
+  await page.click('#topbar-menu');
+  await page.click(item);
+}
+
 async function loadSample(page) {
   await page.goto('./', { waitUntil: 'load' });
   await page.click('button:has-text("Load sample deal")');
@@ -99,27 +105,30 @@ test('S5 calc fidelity — sample deal KPIs match the actual-close fixture', asy
   expect(k['CAP']).toBe('5.13%');
   expect(k['DSCR']).toBe('0.84');
   expect(k['NOI']).toBe('$66,627');
-  expect(k['NOI − Debt Svc']).toBe('-$7,757');
-  expect(k['NOI − Coll. Loss']).toBe('$62,127');
-  expect(k['Cash on Cash']).toBe('-2.18%');
-  expect(k['Annual IRR']).toBe('5.29%');
-  expect(k['5Y NPV']).toBe('-$29,512'); // negative at the price paid (app-corrected NPV)
-  expect(k['5Y Total Return']).toBe('$94,121');
-  expect(k['WACC']).toBe('7.34%');
-  expect(k['Return on Cost']).toBe('18.77%');
-  expect(k['1% Rule']).toBe('-$5,500');
+  expect(k['NOI after debt']).toBe('-$7,757');
+  expect(k['NOI after loss']).toBe('$62,127');
+  expect(k['Cash on cash']).toBe('-2.18%');
+  expect(k['IRR']).toBe('5.29%');
+  expect(k['5-yr NPV']).toBe('-$29,512'); // negative at the price paid (app-corrected NPV)
+  expect(k['5-yr return']).toBe('$94,121');
+  expect(k['Cost of capital']).toBe('7.34%');
+  expect(k['Return on cost']).toBe('18.77%');
+  expect(k['1% rule']).toBe('-$5,500');
   expect(errors).toEqual([]);
 });
 
-test('Header pills include the 5-year NPV verdict after CAP and DSCR', async ({ page }) => {
+test('Header verdict — one pill, and what it misses against the buying criteria', async ({ page }) => {
   await loadSample(page);
-  const pills = page.locator('.topbar__pills .pill');
-  await expect(pills).toHaveCount(3);
-  // order: CAP, DSCR, then 5Y NPV — with the explicit "> $0" benchmark shown.
-  await expect(pills.nth(2)).toContainText('5Y NPV');
-  await expect(pills.nth(2)).toContainText('-$29,512');   // sample's negative NPV
-  await expect(pills.nth(2)).toContainText('≤ $0');       // fails the > $0 benchmark
-  await expect(pills.nth(2)).toHaveClass(/pill-danger/);   // negative → fail
+  await expect(page.locator('.topbar__verdict .pill')).toHaveCount(1);
+  await expect(page.locator('.topbar__verdict .pill')).toHaveText('Below criteria');
+  await expect(page.locator('.topbar__verdict .pill')).toHaveClass(/pill-danger/);
+  await expect(page.locator('.topbar__reason')).toHaveText('CAP 5.13%, needs 8.00% · DSCR 0.84, needs 1.25');
+  // A Target goal-seek moves the offer, so the actual CAP, never the bar.
+  await setField(page, '.deal-strip input[aria-label="Target CAP"]', '7');
+  await expect(page.locator('.topbar__reason')).toContainText('CAP 7.00%, needs 8.00%');
+  await setField(page, 'input[aria-label="Offer price"]', '500000');
+  await expect(page.locator('.topbar__verdict .pill')).toHaveText('Meets criteria');
+  await expect(page.locator('.topbar__reason')).toHaveText('');
 });
 
 test('S6 commit recalc — KPIs update when a field commits (Enter/blur), not mid-type', async ({ page }) => {
@@ -158,9 +167,9 @@ test('S44 Saved beside the cell — a committed edit says "Saved" by its field f
   await expect(cue).toHaveClass(/cell-saved--on/);
   const [c2, r2] = await Promise.all([cue.boundingBox(), page.locator('.input-pct', { has: rate }).boundingBox()]);
   expect(Math.abs((c2.x + c2.width) - (r2.x + r2.width))).toBeLessThanOrEqual(2);
-  // The lock is not a cell: no "Saved" for it
+  // Edit / Done is not a cell: no "Saved" for it
   await expect(cue).not.toHaveClass(/cell-saved--on/, { timeout: 4000 });
-  await page.click('.dash-lock-btn');
+  await page.click('.topbar__edit');
   await page.waitForTimeout(300);
   await expect(cue).not.toHaveClass(/cell-saved--on/);
   expect(errors).toEqual([]);
@@ -189,11 +198,11 @@ test('S8 compare — best/worst highlight and per-column verdict', async ({ page
   await expect(page.locator('.compare-table--rows')).toBeVisible();
   await expect(page.locator('.cell--best').first()).toBeVisible();
   await expect(page.locator('.cell--worst').first()).toBeVisible();
-  await expect(page.locator('.compare-verdict .pill').first()).toBeVisible();
-  // sorting: press the CAP header (the house .th-sort, METRICS[1]) → ascending
+  await expect(page.locator('td.compare-verdict-col .pill').first()).toBeVisible();
+  // sorting: press the CAP header (the house .th-sort, METRICS[4]) → ascending
   // first, then toggle; the house mark " ▲" / " ▼" follows the label, and focus
   // stays on the header across the re-render.
-  const capTh = page.locator('.compare-table--rows thead th[data-key="1"]');
+  const capTh = page.locator('.compare-table--rows thead th[data-key="4"]');
   await capTh.locator('.th-sort').click();
   await expect(capTh).toHaveAttribute('aria-sort', 'ascending');
   await expect(capTh.locator('.th-sort')).toHaveText('CAP ▲');
@@ -406,7 +415,7 @@ test('S9 empty/zero — a zeroed property renders "—", never NaN', async ({ pa
   expect(bodyText).not.toMatch(/NaN|Infinity|undefined/);
   const k = await kpis(page);
   expect(k['DSCR']).toBe('—');       // zero debt → no-data
-  expect(k['Annual IRR']).toBe('—'); // no initial outflow → no real IRR (regression guard for C1)
+  expect(k['IRR']).toBe('—'); // no initial outflow → no real IRR (regression guard for C1)
 });
 
 test('S10 export/import round-trip — data restores identically', async ({ page }) => {
@@ -414,7 +423,7 @@ test('S10 export/import round-trip — data restores identically', async ({ page
   // Export → capture the downloaded JSON (the real export path, signed in)
   const [download] = await Promise.all([
     page.waitForEvent('download'),
-    page.click('#btn-export'),
+    menu(page, '#btn-export'),
   ]);
   const json = readFileSync(await download.path(), 'utf8');
   expect(json).toContain('715 Plumas St');
@@ -424,7 +433,7 @@ test('S10 export/import round-trip — data restores identically', async ({ page
   await setField(page, 'input[aria-label="Offer price"]', '999000');
   const load = async () => {
     page.once('filechooser', (fc) => fc.setFiles({ name: 'export.json', mimeType: 'application/json', buffer: Buffer.from(json) }));
-    await page.click('#btn-import');
+    await menu(page, '#btn-import');
     const dlg = page.locator('dialog.dialog[open]');
     await expect(dlg.locator('.dialog-title')).toHaveText('Load this backup?');
     await expect(dlg).toContainText('1 deal you have now will be replaced');
@@ -432,11 +441,11 @@ test('S10 export/import round-trip — data restores identically', async ({ page
   };
   // Cancel leaves the deal as worked; Load backup is what replaces it.
   await (await load()).locator('button', { hasText: 'Cancel' }).click();
-  await expect(offer).toHaveValue('999000');
+  await expect(offer).toHaveValue('$999,000');
   await (await load()).locator('.btn-danger', { hasText: 'Load backup' }).click();
   await expect(page.locator('.lcard__name')).toContainText('715 Plumas St');
   await page.click('.lcard__open');
-  await expect(offer).toHaveValue('1300000');
+  await expect(offer).toHaveValue('$1,300,000');
 });
 
 test('S11 one-screen — dashboard fits 1440×900 with no vertical scroll', async ({ page }) => {
@@ -445,7 +454,7 @@ test('S11 one-screen — dashboard fits 1440×900 with no vertical scroll', asyn
   expect(fits).toBe(true);
   // all workbook data points present: spot-check a few labels
   const text = await page.textContent('body');
-  for (const label of ['Ceiling', 'Lease Options', 'Total yearly mortgage', 'WACC']) {
+  for (const label of ['Ceiling', 'Lease expires', 'Total yearly mortgage', 'WACC']) {
     expect(text).toContain(label);
   }
 });
@@ -454,7 +463,7 @@ test('S37 KPI values fit their tiles — a huge deal shrinks or wraps a value, n
   const errors = watchErrors(page);
   await loadSample(page);
   await setField(page, 'input[aria-label="Offer price"]', '9999999999');   // multi-billion NPV / All-In
-  await expect.poll(async () => (await kpis(page))['5Y NPV']).toMatch(/\$\d{1,3}(,\d{3}){3}/);
+  await expect.poll(async () => (await kpis(page))['5-yr NPV']).toMatch(/\$\d{1,3}(,\d{3}){3}/);
   const problems = await page.evaluate(() => [...document.querySelectorAll('.kpi')].flatMap((k) => {
     const v = k.querySelector('.kpi__value');
     const c = k.getBoundingClientRect();
@@ -534,8 +543,8 @@ test('S14 pro-forma horizon — slider extends to 10 years with a boundary and 1
   await expect(stats).toHaveCount(2);
   await expect(stats.nth(1)).toContainText('10-year');
   await expect(stats.nth(1)).toContainText('-$45,941');
-  // headline stays 5-year: top KPI strip 5Y NPV unchanged, and the 5-year block too
-  expect((await kpis(page))['5Y NPV']).toBe('-$29,512');
+  // headline stays 5-year: top KPI strip 5-yr NPV unchanged, and the 5-year block too
+  expect((await kpis(page))['5-yr NPV']).toBe('-$29,512');
   await expect(stats.first()).toContainText('5-year');
   await expect(stats.first()).toContainText('-$29,512');
   // zoom back to 5 → boundary and both blocks gone
@@ -566,11 +575,11 @@ test('S15 goal-seek — typing Target CAP/DSCR back-solves the offer so the ACTU
   const offer = page.locator('.deal-strip input[aria-label="Offer price"]');
   // Target CAP 6% → offer = NOI ÷ 0.06 = 1,110,450; the ACTUAL CAP becomes 6.00%.
   await setField(page, '.deal-strip input[aria-label="Target CAP"]', '6');
-  await expect(offer).toHaveValue('1110450');
+  await expect(offer).toHaveValue('$1,110,450');
   await expect.poll(async () => (await kpis(page))['CAP']).toBe('6.00%');
   // Target DSCR 1.4 → offer back-solves through the loan (PV ÷ LTV) to 775,560; DSCR reads 1.40.
   await setField(page, '.deal-strip input[aria-label="Target DSCR"]', '1.4');
-  await expect(offer).toHaveValue('775560');
+  await expect(offer).toHaveValue('$775,560');
   await expect.poll(async () => (await kpis(page))['DSCR']).toBe('1.40');
   // With a second, interest-only loan the target still lands: both loans' debt counts.
   await setField(page, 'input[aria-label="Loan 2 LTV"]', '10');
@@ -589,11 +598,11 @@ test('Target CAP/DSCR sliders — dragging (release) permanently commits, same a
   await expect(page.locator('.deal-cell--target-combo')).toHaveCount(1);
   await expect(page.locator('.deal-cell--target-combo .target-row')).toHaveCount(2);
 
-  // fixed 5%-20% range, 0.05% steps for CAP; 1-5, 0.01 steps for DSCR
-  await expect(capSlider).toHaveAttribute('min', '5');
+  // 1%-20% in 0.05% steps for CAP; 0.5-5 in 0.01 steps for DSCR
+  await expect(capSlider).toHaveAttribute('min', '1');
   await expect(capSlider).toHaveAttribute('max', '20');
   await expect(capSlider).toHaveAttribute('step', '0.05');
-  await expect(dscrSlider).toHaveAttribute('min', '1');
+  await expect(dscrSlider).toHaveAttribute('min', '0.5');
   await expect(dscrSlider).toHaveAttribute('max', '5');
   await expect(dscrSlider).toHaveAttribute('step', '0.01');
 
@@ -605,13 +614,13 @@ test('Target CAP/DSCR sliders — dragging (release) permanently commits, same a
   // a real, permanent edit — no simulated styling, and it survives a reload
   await expect(offer).not.toHaveClass(/dash-input--simulated/);
   const offerAfterCap = await offer.inputValue();
-  expect(offerAfterCap).not.toBe('1300000');
+  expect(offerAfterCap).not.toBe('$1,300,000');
   await page.reload({ waitUntil: 'load' });
   await page.waitForSelector('.kpi-strip');
   await expect.poll(async () => (await kpis(page))['CAP']).toBe('10.00%');
   await expect(page.locator('.deal-strip input[aria-label="Offer price"]')).toHaveValue(offerAfterCap);
   // a reload is a fresh entry (S35) — force-locked; unlock to continue testing
-  await page.locator('.dash-lock-btn').click();
+  await page.locator('.topbar__edit').click();
 
   // the DSCR slider commits independently the same way
   await page.locator('.target-sweep-slider').nth(1).evaluate((el) => { el.value = '2'; el.dispatchEvent(new Event('change', { bubbles: true })); });
@@ -619,7 +628,7 @@ test('Target CAP/DSCR sliders — dragging (release) permanently commits, same a
 
   // locking the dashboard disables both sliders (and the readout fields, via
   // the generic lock loop — no special-casing needed anymore)
-  await page.locator('.dash-lock-btn').click();
+  await page.locator('.topbar__edit').click();
   await expect(page.locator('.target-sweep-slider').first()).toBeDisabled();
   await expect(page.locator('.target-sweep-slider').nth(1)).toBeDisabled();
   await expect(page.locator('input[aria-label="Target CAP"]')).not.toBeEditable();
@@ -637,13 +646,13 @@ test('Target CAP/DSCR readout updates live while dragging, before the drag commi
   await capSlider.evaluate((el) => { el.value = '12'; el.dispatchEvent(new Event('input', { bubbles: true })); });
   await expect(capField).toHaveValue('12.00');
   // but nothing is committed yet — the real offer/CAP are untouched until release
-  await expect(offer).toHaveValue('1300000');
+  await expect(offer).toHaveValue('$1,300,000');
   await expect.poll(async () => (await kpis(page))['CAP']).toBe('5.13%');
 
   // releasing ('change') commits it for real
   await capSlider.evaluate((el) => { el.dispatchEvent(new Event('change', { bubbles: true })); });
   await expect.poll(async () => (await kpis(page))['CAP']).toBe('12.00%');
-  await expect(offer).not.toHaveValue('1300000');
+  await expect(offer).not.toHaveValue('$1,300,000');
 });
 
 test('Asking price seeds the offer — editing Asking Price sets Offer Price to it (workbook parity)', async ({ page }) => {
@@ -652,7 +661,7 @@ test('Asking price seeds the offer — editing Asking Price sets Offer Price to 
   const targetCap = page.locator('.deal-strip input[aria-label="Target CAP"]');
   // Editing Asking Price (Property Info) seeds the Offer Price to the same value…
   await setField(page, 'input[aria-label="Asking"]', '1450000');
-  await expect(offer).toHaveValue('1450000');
+  await expect(offer).toHaveValue('$1,450,000');
   // …the CAP recomputes off the new offer, and the Target CAP readout — a live
   // mirror of the actual CAP, not a separately stored override — tracks it.
   const cap = (await kpis(page))['CAP'];
@@ -675,30 +684,30 @@ test('Use-default toggle — tax = offer×0.012, insurance = SF × property-type
   // Insurance scales with the building. Entering SF at the default Commercial (0.80)
   // fills $8,000; the formula text reflects the live rate.
   await setField(page, 'input[aria-label="Rentable SF"]', '10000');
-  await expect(ins).toHaveValue('8000');
+  await expect(ins).toHaveValue('$8,000');
   await expect(insFormula).toHaveText('= SF × $0.80/SF');
   // Changing the type RECOMPUTES the still-default estimate and its formula text.
   await page.selectOption('select[aria-label="Type"]', 'Warehouse');   // 10000 × 0.30
-  await expect(ins).toHaveValue('3000');
+  await expect(ins).toHaveValue('$3,000');
   await expect(insFormula).toHaveText('= SF × $0.30/SF');
   // Tax is a separate default keyed to price: setting the offer fills tax only,
   // never disturbing the insurance estimate.
   await setField(page, 'input[aria-label="Asking"]', '1000000');
-  await expect(tax).toHaveValue('12000');
-  await expect(ins).toHaveValue('3000');                               // untouched by the offer edit
+  await expect(tax).toHaveValue('$12,000');
+  await expect(ins).toHaveValue('$3,000');                               // untouched by the offer edit
   // Clearing the toggle zeroes the field…
   await insDefault.uncheck();
-  await expect(ins).toHaveValue('0');
+  await expect(ins).toHaveValue('$0');
   await expect(insFormula).toHaveText('');
   // …and re-checking refills it from the live formula (Warehouse 0.30 × 10000).
   await insDefault.check();
-  await expect(ins).toHaveValue('3000');
+  await expect(ins).toHaveValue('$3,000');
   // A typed figure is the user's own actual: it clears the toggle and a later type
   // change never overwrites it.
   await setField(page, 'input[aria-label="Insurance amount"]', '4444');
   await expect(insDefault).not.toBeChecked();
   await page.selectOption('select[aria-label="Type"]', 'Office');
-  await expect(ins).toHaveValue('4444');
+  await expect(ins).toHaveValue('$4,444');
 });
 
 test('Formula entry — an arithmetic expression in a numeric field evaluates on commit (Excel-style)', async ({ page }) => {
@@ -708,16 +717,16 @@ test('Formula entry — an arithmetic expression in a numeric field evaluates on
   const rate = page.locator('input[aria-label="Loan 1 rate"]');
   // A dollar field: the expression is replaced by its result and drives the model.
   await setField(page, '.deal-strip input[aria-label="Offer price"]', '1300000/2');
-  await expect(offer).toHaveValue('650000');
+  await expect(offer).toHaveValue('$650,000');
   await expect.poll(async () => (await kpis(page))['CAP']).not.toContain('NaN');
   await setField(page, 'input[aria-label="Property taxes amount"]', '2+2');
-  await expect(tax).toHaveValue('4');
+  await expect(tax).toHaveValue('$4');
   // A percent field evaluates in percent terms (5 + 0.5 → 5.5%).
   await setField(page, 'input[aria-label="Loan 1 rate"]', '5+0.5');
   await expect(rate).toHaveValue('5.5');
   // Plain numbers still commit unchanged.
   await setField(page, '.deal-strip input[aria-label="Offer price"]', '1300000');
-  await expect(offer).toHaveValue('1300000');
+  await expect(offer).toHaveValue('$1,300,000');
 });
 
 test('S30 Photos — add photo links (deduped + sanitized), view them, remove one, and Save', async ({ page }) => {
@@ -842,12 +851,12 @@ test('S31 import — one box takes a Crexi URL (server) or LoopNet page source (
   await expect(page.locator('.lcard')).toHaveCount(3);
   await again('Update listing details');
   await page.waitForSelector('.kpi-strip');
-  await expect(offer).toHaveValue('900000');
-  await expect(page.locator('input[aria-label="Asking"]')).toHaveValue('990000');
+  await expect(offer).toHaveValue('$900,000');
+  await expect(page.locator('input[aria-label="Asking"]')).toHaveValue('$990,000');
   await expect(page.locator('input[aria-label="Tenant name"]').first()).toHaveValue('Corner Bakery');
   await again('Add a separate deal');
   await page.waitForSelector('.kpi-strip');
-  await expect(offer).toHaveValue('990000');
+  await expect(offer).toHaveValue('$990,000');
   await page.click('#nav-properties');
   await expect(page.locator('.lcard')).toHaveCount(4);
 });
@@ -871,13 +880,13 @@ test('S47 two devices — an edit made elsewhere is picked up, and an older scre
 
   // (a) the other device saves while this screen is open; the edit here is
   // refused, says why, and the newer deal is shown
-  await page.click('.dash-lock-btn');
+  await page.click('.topbar__edit');
   await page.locator('input[aria-label="Fees"]').fill('5000');   // typed, not yet committed
   elsewhere(111000, 'v2');
   await page.locator('input[aria-label="Fees"]').blur();
   await expect(page.locator('.toast')).toContainText('changed somewhere else');
-  await expect(offer).toHaveValue('111000');
-  await expect(page.locator('input[aria-label="Fees"]')).toHaveValue('0');
+  await expect(offer).toHaveValue('$111,000');
+  await expect(page.locator('input[aria-label="Fees"]')).toHaveValue('$0');
   expect(rows.get('land').data.offer.offerPrice).toBe(111000);
   // still open for editing, and the next edit lands on the newer version
   await setField(page, 'input[aria-label="Fees"]', '6000');
@@ -890,9 +899,9 @@ test('S47 two devices — an edit made elsewhere is picked up, and an older scre
   elsewhere(222000, 'v3');
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await page.waitForTimeout(300);
-  await expect(offer).toHaveValue('111000');
+  await expect(offer).toHaveValue('$111,000');
   await page.locator('dialog[open] [data-dialog-close]').first().click();
-  await expect(offer).toHaveValue('222000');
+  await expect(offer).toHaveValue('$222,000');
   await expect(page.locator('button[aria-label="Undo last change"]')).toBeDisabled();
 
   // (c) another tab of this browser saves: it writes the cache both tabs share
@@ -902,12 +911,12 @@ test('S47 two devices — an edit made elsewhere is picked up, and an older scre
     localStorage.setItem(key, JSON.stringify(deals));
     window.dispatchEvent(new StorageEvent('storage', { key, newValue: localStorage.getItem(key) }));
   });
-  await expect(offer).toHaveValue('333000');
+  await expect(offer).toHaveValue('$333,000');
 
   // (d) coming back again within seconds of the last look still picks up a change
   elsewhere(444000, 'v5');
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-  await expect(offer).toHaveValue('444000', { timeout: 8000 });
+  await expect(offer).toHaveValue('$444,000', { timeout: 8000 });
 });
 
 test('S43 Listing details — the house dialog: labelled fields, Save stores, Cancel discards, typing holds Escape', async ({ page }) => {
@@ -1008,20 +1017,6 @@ test('S46 deal checks in Compare — the four columns follow the KPIs', async ({
   expect(blank.slice(-4)).toEqual(['—', '—', '—', '—']);
 });
 
-test('Pills check the FIXED 8% / 1.25 benchmark — a Target goal-seek moves actual CAP but not the bar', async ({ page }) => {
-  await loadSample(page);
-  const capPill = page.locator('.topbar__pills .pill').nth(0);
-  // Sample CAP 5.13% vs the fixed 8% benchmark → fail.
-  await expect(capPill).toContainText('< 8.00%');
-  await expect(capPill).toHaveClass(/pill-danger/);
-  // Target CAP is a goal-seek: 5% moves the ACTUAL CAP to 5.00%, but the pill still
-  // checks the fixed 8.00% benchmark (not the Target) — so it stays fail at 5% < 8%.
-  await setField(page, '.deal-strip input[aria-label="Target CAP"]', '5');
-  await expect.poll(async () => (await kpis(page))['CAP']).toBe('5.00%');
-  await expect(capPill).toContainText('CAP 5.00% < 8.00%');
-  await expect(capPill).toHaveClass(/pill-danger/);
-});
-
 test('Target CAP/DSCR are live readouts of the actual value — not a separately stored target', async ({ page }) => {
   await loadSample(page);
   // on load the field shows the deal's live actual CAP (5.13%), not blank
@@ -1079,7 +1074,7 @@ test('S18 auto-save — edits persist without Save, and switching never prompts'
   await page.click('button[aria-label="Next property"]');  // must NOT show an unsaved-changes prompt
   await page.reload({ waitUntil: 'load' });
   await page.waitForSelector('.kpi-strip');
-  await expect(page.locator('.deal-strip input[aria-label="Offer price"]')).toHaveValue('777000');
+  await expect(page.locator('.deal-strip input[aria-label="Offer price"]')).toHaveValue('$777,000');
   expect(asked).toBe(false);
 });
 
@@ -1117,66 +1112,184 @@ test('S33 Loan 2 secondary financing — every deal gets an editable second loan
   await expect(page.locator('input[aria-label="Loan 2 LTV"]')).toHaveValue('10');
 });
 
-test('S34 Dashboard lock — locking shades and blocks every editable field across the whole dashboard', async ({ page }) => {
+test('S34 Reading and editing — Done turns every field on the dashboard into plain text, Edit brings them back', async ({ page }) => {
   await loadSample(page);
-  const lockBtn = page.locator('.dash-lock-btn');
+  const edit = page.locator('.topbar__edit');
   const offer = page.locator('input[aria-label="Offer price"]');
-  const targetCap = page.locator('.deal-strip input[aria-label="Target CAP"]');
-  const propType = page.locator('select[aria-label="Type"]');
-  const tenantName = page.locator('input[aria-label="Tenant name"]').first();
-  const loan2Ltv = page.locator('input[aria-label="Loan 2 LTV"]');
-  const insuranceIncluded = page.locator('#exp-insurance');
-  const pfSlider = page.locator('.pf-slider');
+  const fields = [offer, page.locator('input[aria-label="Tenant name"]').first(), page.locator('input[aria-label="Loan 2 LTV"]')];
+  const choices = [page.locator('select[aria-label="Type"]'), page.locator('#exp-insurance')];
+  // a deal just made opens for editing
+  await expect(edit).toHaveText('Done');
+  for (const f of fields) await expect(f).toBeEditable();
+  for (const c of choices) await expect(c).toBeEnabled();
 
-  // the toggle sits right in front of Offer Price — the same deal-cell — but
-  // still controls every field across the whole dashboard, not just this one
-  await expect(page.locator('.deal-cell:has(.dash-lock-btn)')).toContainText('Offer Price');
-  // the house lock toggle (design.md §3): one label naming the act, whatever
-  // the state; aria-pressed and the icon (open padlock / padlock) carry it
-  await expect(lockBtn).toHaveAttribute('aria-label', 'Lock all fields');
-  await expect(lockBtn).toHaveAttribute('title', 'Lock all fields');
-  await expect(lockBtn).toHaveAttribute('aria-pressed', 'false');
-  await expect(lockBtn.locator('svg')).toHaveAttribute('data-icon-name', 'lock-open');
-  await expect(offer).toBeEditable();
-  await expect(propType).toBeEnabled();
-  await expect(tenantName).toBeEditable();
-  await expect(loan2Ltv).toBeEditable();
-  await expect(insuranceIncluded).toBeEnabled();
+  await edit.click();
+  await expect(edit).toHaveText('Edit');
+  for (const f of fields) {
+    await expect(f).not.toBeEditable();
+    await expect(f).toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)');       // no box…
+    await expect(f).toHaveCSS('color', 'rgb(22, 39, 60)');                   // …and full-strength text
+  }
+  for (const c of choices) await expect(c).toBeDisabled();
+  await expect(page.locator('input[aria-label="Target CAP"]')).toBeHidden();   // a control, and the number is in the strip
+  await expect(page.locator('button', { hasText: '+ Add expense' })).toBeHidden();
+  await expect(page.locator('.pf-slider')).toBeEnabled();                    // a view toggle, not deal data
 
-  // lock: text/number/select/checkbox fields across EVERY card shade and stop
-  // accepting input — including Target CAP, which blocks the goal-seek at its
-  // source (its own field is locked, so it can never fire) — but the pro-forma
-  // horizon slider (a view toggle, not deal data) stays interactive
-  await lockBtn.click();
-  await expect(lockBtn).toHaveAttribute('aria-pressed', 'true');
-  await expect(lockBtn).toHaveAttribute('aria-label', 'Lock all fields');
-  await expect(lockBtn.locator('svg')).toHaveAttribute('data-icon-name', 'lock');
-  await expect(offer).not.toBeEditable();
-  await expect(propType).toBeDisabled();
-  await expect(tenantName).not.toBeEditable();
-  await expect(loan2Ltv).not.toBeEditable();
-  await expect(targetCap).not.toBeEditable();
-  await expect(insuranceIncluded).toBeDisabled();
-  await expect(pfSlider).toBeEnabled();
-
-  // unlock: every field type is editable again
-  await lockBtn.click();
-  await expect(offer).toBeEditable();
-  await expect(propType).toBeEnabled();
-  await expect(tenantName).toBeEditable();
-  await expect(insuranceIncluded).toBeEnabled();
-
-  // a real edit still works once unlocked
+  await edit.click();
+  for (const f of fields) await expect(f).toBeEditable();
+  for (const c of choices) await expect(c).toBeEnabled();
   await setField(page, 'input[aria-label="Offer price"]', '1250000');
-  await expect(offer).toHaveValue('1250000');
-
-  // the locked flag persists across reload like any other field
-  await lockBtn.click();
-  await page.waitForTimeout(600);   // let the auto-save debounce fire
-  await page.reload({ waitUntil: 'load' });
+  await expect(offer).toHaveValue('$1,250,000');
+  await page.reload({ waitUntil: 'load' });   // a fresh entry reads
   await page.waitForSelector('.kpi-strip');
-  await expect(page.locator('input[aria-label="Offer price"]')).not.toBeEditable();
-  await expect(page.locator('.dash-lock-btn')).toHaveAttribute('aria-pressed', 'true');
+  await expect(offer).not.toBeEditable();
+  await expect(edit).toHaveText('Edit');
+});
+
+test('S48 Money and size fields — formatted at rest, the bare number while editing, typing replaces it', async ({ page }) => {
+  await loadSample(page);
+  const offer = page.locator('input[aria-label="Offer price"]');
+  const sf = page.locator('input[aria-label="Rentable SF"]');
+  await expect(offer).toHaveValue('$1,300,000');
+  await expect(sf).toHaveValue('11,562');
+  await offer.focus();
+  await expect(offer).toHaveValue('1300000');
+  await page.keyboard.type('950000');              // the number was selected
+  await page.keyboard.press('Tab');
+  await expect(offer).toHaveValue('$950,000');
+  await setField(page, 'input[aria-label="Offer price"]', '$1,200,000');   // pasted as shown elsewhere
+  await expect(offer).toHaveValue('$1,200,000');
+  await expect(page.locator('.deal-cell--accent .deal-cell__val')).toHaveText('$327,720');
+  // looking without typing changes nothing
+  await offer.focus(); await offer.blur();
+  await expect(offer).toHaveValue('$1,200,000');
+});
+
+test('S49 Buying criteria — saved for the account, judging every deal, and starting new ones', async ({ page }) => {
+  const { rows } = await installSignedIn(page, {});
+  await loadSample(page);
+  await page.click('#nav-properties');
+  await expect(page.locator('.lcard .verdict')).toHaveText('Below criteria');
+  await expect(page.locator('.lcard__reason')).toHaveText('CAP 5.13%, needs 8.00% · DSCR 0.84, needs 1.25');
+  await page.click('#btn-criteria');
+  const dlg = page.locator('dialog.criteria-modal[open]');
+  await expect(dlg.getByLabel('Minimum CAP %')).toHaveValue('8');
+  await dlg.getByLabel('Minimum CAP %').fill('5');
+  await dlg.getByLabel('Minimum DSCR').fill('');
+  await dlg.getByLabel('Interest rate %').fill('7.25');
+  await dlg.locator('button', { hasText: 'Save' }).click();
+  await expect(dlg).toHaveCount(0);
+  await expect(page.locator('.lcard .verdict')).toHaveText('Meets criteria');
+  await expect(page.locator('.lcard')).toHaveCount(1);                    // the settings are never listed as a deal
+  await expect.poll(() => rows.get('app-settings')?.data.values.minCap).toBe(0.05);
+  await page.reload({ waitUntil: 'load' });
+  await expect(page.locator('.lcard .verdict')).toHaveText('Meets criteria');
+  await page.click('.toolbar-add');
+  await expect(page.locator('input[aria-label="Loan 1 rate"]')).toHaveValue('7.25');
+  await expect(page.locator('.kpi', { hasText: 'DSCR' }).locator('.kpi__note')).toHaveText('');   // not checked, so no minimum shown
+  // the standard numbers are one press away
+  await page.click('#nav-properties');
+  await page.click('#btn-criteria');
+  await dlg.locator('button', { hasText: 'Use the standard numbers' }).click();
+  await expect(dlg.getByLabel('Minimum CAP %')).toHaveValue('8');
+  await dlg.locator('button', { hasText: 'Cancel' }).click();
+  await expect(page.locator('.lcard .verdict').first()).toHaveText('Meets criteria');
+});
+
+test('S50 Lease rollover and Lender view — what the cards open', async ({ page }) => {
+  await loadSample(page);
+  await page.click('button[aria-label="Lease rollover"]');
+  const roll = page.locator('dialog.rollover-modal[open]');
+  await expect(roll.locator('.dialog-facts dd')).toHaveCount(4);
+  await expect(roll.locator('.dialog-facts dd').first()).toHaveText('76.83%');            // 8,883 of 11,562 SF pays rent
+  await expect(roll.locator('.dialog-facts dd').last()).toHaveText('100%');               // all of it before the year-10 maturity
+  await expect(roll.locator('.rollover-table tbody tr')).toHaveCount(2);
+  await expect(roll.locator('.rollover-table tbody tr').first()).toContainText('2028');
+  await expect(roll.locator('.rollover-table tbody tr').first()).toContainText('67%');
+  await page.keyboard.press('Escape');
+  await expect(roll).toHaveCount(0);
+  await page.click('button[aria-label="Lender view"]');
+  const lend = page.locator('dialog.lender-modal[open]');
+  await expect(lend).toContainText('7.05%');                                              // debt yield
+  await expect(lend).toContainText('Largest loan at 1.25 DSCR');
+  await expect(lend).toContainText('$725,708');                                           // due in year 10
+  await lend.locator('button[aria-label="Close"]').click();
+  await expect(lend).toHaveCount(0);
+});
+
+test('S51 Progress — the stage and next step show on the card, and the list filters and sorts', async ({ page }) => {
+  await loadSample(page);
+  await page.selectOption('select[aria-label="Stage"]', 'Offer made');
+  await setField(page, 'input[aria-label="Next step"]', 'Call the broker');
+  await setField(page, 'input[aria-label="Next step by"]', '2020-01-02');
+  await page.click('#nav-properties');
+  await expect(page.locator('.lcard__stage')).toHaveText('Offer made');
+  await expect(page.locator('.lcard__next')).toHaveText('Next: Call the broker by Jan 2, 2020 (late)');
+  await page.click('.toolbar-add');
+  await page.waitForSelector('.kpi-strip');
+  await page.click('#nav-properties');
+  await expect(page.locator('.lcard')).toHaveCount(2);
+  await page.selectOption('select[aria-label="Sort by"]', 'name');
+  await expect(page.locator('.lcard__name').first()).toHaveText(/715 Plumas/);
+  await page.selectOption('select[aria-label="Sort by"]', 'edited');
+  await expect(page.locator('.lcard__name').first()).toHaveText('New property');
+  await page.selectOption('select[aria-label="Show"]', 'Offer made');
+  await expect(page.locator('.lcard')).toHaveCount(1);
+  await page.selectOption('select[aria-label="Show"]', 'Closed');
+  await page.click('.empty-state button:has-text("Show all")');
+  await expect(page.locator('.lcard')).toHaveCount(2);
+});
+
+test('S52 Own expense lines — add, name, count in NOI, remove, undo', async ({ page }) => {
+  await loadSample(page);
+  await page.click('button:has-text("+ Add expense")');
+  const name = page.locator('input[aria-label="Expense name"]');
+  await expect(name).toBeFocused();
+  await name.fill('Security'); await name.press('Enter');
+  await setField(page, 'input[aria-label="New expense amount"], input[aria-label="Security amount"]', '1200');
+  await expect.poll(async () => (await kpis(page))['NOI']).toBe('$65,427');
+  await page.reload({ waitUntil: 'load' });
+  await expect(name).toHaveValue('Security');
+  await page.click('.topbar__edit');
+  await page.click('button[aria-label="Remove Security"]');
+  await expect(name).toHaveCount(0);
+  await expect.poll(async () => (await kpis(page))['NOI']).toBe('$66,627');
+  await page.click('button[aria-label="Undo last change"]');
+  await expect(name).toHaveValue('Security');
+});
+
+test('S53 Compare as CSV — the included deals, every column', async ({ page }) => {
+  await loadSample(page);
+  await page.click('#nav-properties');
+  await page.click('.toolbar-add');
+  await page.waitForSelector('.kpi-strip');
+  await page.click('#nav-properties');
+  await page.click('#nav-compare');
+  await page.locator('input[aria-label="Include New property in comparison"]').uncheck();
+  const [file] = await Promise.all([page.waitForEvent('download'), page.click('button:has-text("Download CSV")')]);
+  expect(file.suggestedFilename()).toMatch(/^property-comparison-\d{4}-\d{2}-\d{2}\.csv$/);
+  const lines = readFileSync(await file.path(), 'utf8').trim().split('\r\n');
+  expect(lines).toHaveLength(2);
+  expect(lines[0]).toMatch(/^Property,Address,City,State,Stage,Verdict,Asking,Offer,Loan to value,Loan 1 rate,CAP,DSCR/);
+  expect(lines[1]).toMatch(/^715 Plumas[^,]*,,,,Screening,Below criteria,1350000,1300000,0\.7269,0\.0619,0\.051/);
+});
+
+test('S54 On a phone — CAP and DSCR stay in view, and a card folds and stays folded', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await loadSample(page);
+  await page.evaluate(() => window.scrollTo(0, 1500));
+  await expect(page.locator('.kpi-group--headline')).toBeInViewport();
+  const tax = page.locator('input[aria-label="Property taxes amount"]');
+  await expect(tax).toBeVisible();
+  const fold = page.locator('.dash-fold[aria-label="Expenses (yr), included in NOI section"]');
+  await fold.click();
+  await expect(tax).toBeHidden();
+  await expect(fold).toHaveAttribute('aria-expanded', 'false');
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForSelector('.kpi-group');
+  await expect(tax).toBeHidden();
+  await fold.click();
+  await expect(tax).toBeVisible();
 });
 
 test('S35 Lock on entry — every fresh entry into an existing deal locks it; the creation window starts unlocked', async ({ page }) => {
@@ -1193,9 +1306,9 @@ test('S35 Lock on entry — every fresh entry into an existing deal locks it; th
   await page.click('.lcard__open');
   await page.waitForSelector('.kpi-strip');
   await expect(offer).not.toBeEditable();
-  await expect(page.locator('.dash-lock-btn')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.topbar__edit')).toHaveText('Edit');
   // unlock, edit, then Undo — an in-place refresh must NOT re-lock mid-session
-  await page.click('.dash-lock-btn');
+  await page.click('.topbar__edit');
   await setField(page, 'input[aria-label="Offer price"]', '999999');
   await page.click('button[aria-label="Undo last change"]');
   await page.waitForTimeout(200);
@@ -1236,13 +1349,13 @@ test('S21 undo/redo — a committed edit can be reverted and replayed; typing al
   await expect(redoBtn).toBeDisabled();
   // Undo restores the prior offer and KPIs, and arms Redo
   await undoBtn.click();
-  await expect(page.locator('.deal-strip input[aria-label="Offer price"]')).toHaveValue('1300000');
+  await expect(page.locator('.deal-strip input[aria-label="Offer price"]')).toHaveValue('$1,300,000');
   await expect.poll(async () => (await kpis(page))['CAP']).toBe('5.13%');
   await expect(page.locator('button[aria-label="Undo last change"]')).toBeDisabled();
   await expect(page.locator('button[aria-label="Redo change"]')).toBeEnabled();
   // Redo replays the committed edit
   await page.locator('button[aria-label="Redo change"]').click();
-  await expect(page.locator('.deal-strip input[aria-label="Offer price"]')).toHaveValue('300000');
+  await expect(page.locator('.deal-strip input[aria-label="Offer price"]')).toHaveValue('$300,000');
   await expect.poll(async () => (await kpis(page))['CAP']).toBe('22.21%');
 });
 

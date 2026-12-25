@@ -92,7 +92,7 @@ export function compute(property) {
     // reported for context only — it does not change the payment, DSCR, or NPV
     // (a refinance is cash-neutral at maturity).
     const maturityYears = num(ln.maturityYears);
-    const hasBalloon = amount > 0 && maturityYears > 0 && maturityYears < num(ln.termYears);
+    const hasBalloon = amount > 0 && maturityYears > 0 && (ln.type === 'IO' || maturityYears < num(ln.termYears));
     const balloon = hasBalloon ? remainingBalance({ ...ln, amount }, maturityYears * 12) : null;
     return { ...ln, amount, payment, maturityYears, hasBalloon, balloon };
   });
@@ -196,32 +196,6 @@ export function offerForTarget(property, kind, target, m) {
   return div(m.noiLessCollection, target * debtPerDollar);
 }
 
-/** Hard-coded verdict benchmarks: the FIXED pass/fail bar the pills always check
- *  against. These are independent of the deal's Target CAP/DSCR — that field is a
- *  goal-seek that moves the offer to hit a chosen actual CAP/DSCR, not a benchmark. */
-export const BENCHMARK_CAP = 0.08;
-export const BENCHMARK_DSCR = 1.25;
-
-/** Pass/fail verdict helpers (label + value, never color alone). Compared against
- *  the fixed benchmark. Null only when the metric itself is unavailable (a zeroed
- *  deal), so a pill hides then. */
-export function capVerdict(cap) {
-  if (cap === null) return null;
-  return cap >= BENCHMARK_CAP;
-}
-export function dscrVerdict(dscr) {
-  if (dscr === null) return null;
-  return dscr >= BENCHMARK_DSCR;
-}
-/** One verdict for the whole deal (a Properties card's badge, a Compare row's
- *  pill): true when CAP and DSCR both meet the benchmark, or one does and the
- *  other is unavailable; false when either falls short; null when neither can
- *  be measured. */
-export function dealVerdict(m) {
-  const cap = capVerdict(m.cap), dscr = dscrVerdict(m.dscr);
-  if (cap === null && dscr === null) return null;
-  return cap !== false && dscr !== false;
-}
 export function onePctVerdict(onePctRule) {
   if (onePctRule === null || onePctRule === undefined) return null;
   return onePctRule >= 0;

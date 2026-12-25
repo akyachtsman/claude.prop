@@ -14,7 +14,7 @@
 - **One-screen landscape density (owner ruling, 2026-07-14):** the property
   dashboard fits a laptop landscape screen with NO vertical scroll at
   1440 × 900 and larger (verified 1440 / 1680; 1280 × 800 scrolls ~50px).
-  Structure: 52px top bar (brand · property switcher ◀ ▶ · verdict pills ·
+  Structure: 52px top bar (brand · property switcher ◀ ▶ · verdict and its reason ·
   nav) + KPI strip + exactly two card rows
   (info 3 / income 5 / expenses 4, then debt 3 / pro-forma 6 / stacked
   assumptions + methodology 3). Methodology is collapsed by default. Touch

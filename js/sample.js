@@ -18,7 +18,7 @@ const EXPENSE_LABELS = {
   maintenance: 'Maintenance', landscaping: 'Landscaping', cleaning: 'Cleaning', misc: 'Misc',
 };
 const expenseRows = (set) => Object.entries(EXPENSE_LABELS)
-  .map(([key, label]) => ({ key, label, amount: 0, included: true, estimated: false, ...set[key] }));
+  .map(([key, label]) => ({ key, label, amount: 0, included: true, ...set[key] }));
 
 export function sampleProperty() {
   return {
@@ -36,11 +36,10 @@ export function sampleProperty() {
     updatedAt: '2026-07-14T00:00:00.000Z',
     info: {
       propertyType: 'Retail', askingPrice: 1350000, rentableSF: 11562, lotSize: '18,731 sf', yearBuilt: 1940,
-      zoning: 'C1', hvacAge: '1 yr', roofAge: '—', parking: '—',
-      ceilingHeight: '—', appraisedValue: 0, apn: '—',
-      bedrooms: '—', baths: '—',
+      zoning: 'C1', hvacAge: '1 yr', roofAge: '', parking: '',
+      ceilingHeight: '', appraisedValue: 0, apn: '',
+      bedrooms: '', baths: '',
     },
-    targets: { desiredCap: 0, desiredDscr: 0 },
     offer: { offerPrice: 1300000, fees: 0, improvements: 0 },
     loans: [
       // 72.69% LTV → ~$944,970 on the $1.3M price (documented loan $945,000).
@@ -49,14 +48,14 @@ export function sampleProperty() {
       { ltv: 0.7269, rate: 0.0619, termYears: 25, maturityYears: 10, type: 'CONV' },
     ],
     tenants: [
-      { name: 'smoke shop', sf: 2679, monthlyIncome: 2500, leaseExpires: '2030-01-31', leaseOptions: '—' },
-      { name: 'perfection', sf: 3290, monthlyIncome: 2500, leaseExpires: '2028-05-01', leaseOptions: '—' },
-      { name: 'perfection', sf: 2914, monthlyIncome: 2500, leaseExpires: '2028-05-01', leaseOptions: '—' },
-      { name: 'side space', sf: 2679, monthlyIncome: 0, leaseExpires: '2030-05-31', leaseOptions: '—' },
+      { name: 'smoke shop', sf: 2679, monthlyIncome: 2500, leaseExpires: '2030-01-31', leaseOptions: '' },
+      { name: 'perfection', sf: 3290, monthlyIncome: 2500, leaseExpires: '2028-05-01', leaseOptions: '' },
+      { name: 'perfection', sf: 2914, monthlyIncome: 2500, leaseExpires: '2028-05-01', leaseOptions: '' },
+      { name: 'side space', sf: 2679, monthlyIncome: 0, leaseExpires: '2030-05-31', leaseOptions: '' },
     ],
     expenses: expenseRows({
       insurance: { amount: 9073 },
-      taxes: { amount: 14300, estimated: true },
+      taxes: { amount: 14300 },
       management: { amount: 4500, included: false },
       misc: { amount: 12000, included: false },
     }),
@@ -86,10 +85,9 @@ export function demoProperties() {
       name: '2201 Del Paso Blvd — Industrial', createdAt: at, updatedAt: at,
       info: {
         propertyType: 'Industrial', askingPrice: 1250000, rentableSF: 14200, lotSize: '1.1 ac', yearBuilt: 1978,
-        zoning: 'M1', hvacAge: '—', roofAge: '4 yr', parking: 'Yard + 18',
-        ceilingHeight: '22 ft', appraisedValue: 0, apn: '—', bedrooms: '—', baths: '—',
+        zoning: 'M1', hvacAge: '', roofAge: '4 yr', parking: 'Yard + 18',
+        ceilingHeight: '22 ft', appraisedValue: 0, apn: '', bedrooms: '', baths: '',
       },
-      targets: { desiredCap: 0, desiredDscr: 0 },
       offer: { offerPrice: 1200000, fees: 0, improvements: 0 },
       loans: [{ ltv: 0.65, rate: 0.068, termYears: 25, maturityYears: 10, type: 'CONV' }],
       tenants: [
@@ -98,8 +96,8 @@ export function demoProperties() {
       ],
       expenses: expenseRows({
         insurance: { amount: 6000 },
-        taxes: { amount: 13200, estimated: true },
-        management: { amount: 5700, included: false, estimated: true },
+        taxes: { amount: 13200 },
+        management: { amount: 5700, included: false },
       }),
       assumptions: { ...baseAssumptions },
     },
@@ -109,22 +107,21 @@ export function demoProperties() {
       info: {
         propertyType: 'Office', askingPrice: 2500000, rentableSF: 12500, lotSize: '0.4 ac', yearBuilt: 2002,
         zoning: 'C3', hvacAge: '6 yr', roofAge: '9 yr', parking: 'Structure',
-        ceilingHeight: '9 ft', appraisedValue: 0, apn: '—', bedrooms: '—', baths: '—',
+        ceilingHeight: '9 ft', appraisedValue: 0, apn: '', bedrooms: '', baths: '',
       },
-      targets: { desiredCap: 0, desiredDscr: 0 },
       offer: { offerPrice: 2400000, fees: 0, improvements: 0 },
       loans: [{ ltv: 0.70, rate: 0.066, termYears: 25, maturityYears: 10, type: 'CONV' }],
       tenants: [
-        { name: 'Law firm', sf: 6000, monthlyIncome: 7500, leaseExpires: '2028-06-30', leaseOptions: '—' },
-        { name: 'Title company', sf: 4000, monthlyIncome: 4200, leaseExpires: '2027-12-31', leaseOptions: '—' },
-        { name: 'Coworking suite', sf: 2500, monthlyIncome: 1800, leaseExpires: '2026-12-31', leaseOptions: '—' },
+        { name: 'Law firm', sf: 6000, monthlyIncome: 7500, leaseExpires: '2028-06-30', leaseOptions: '' },
+        { name: 'Title company', sf: 4000, monthlyIncome: 4200, leaseExpires: '2027-12-31', leaseOptions: '' },
+        { name: 'Coworking suite', sf: 2500, monthlyIncome: 1800, leaseExpires: '2026-12-31', leaseOptions: '' },
       ],
       expenses: expenseRows({
         insurance: { amount: 12000 },
-        taxes: { amount: 26400, estimated: true },
-        utilities: { amount: 9600, estimated: true },
-        management: { amount: 9720, included: false, estimated: true },
-        cleaning: { amount: 6000, estimated: true },
+        taxes: { amount: 26400 },
+        utilities: { amount: 9600 },
+        management: { amount: 9720, included: false },
+        cleaning: { amount: 6000 },
       }),
       assumptions: { ...baseAssumptions },
     },
@@ -133,25 +130,24 @@ export function demoProperties() {
       name: '540 N Street — Apartments', createdAt: at, updatedAt: at,
       info: {
         propertyType: 'Multifamily', askingPrice: 1075000, rentableSF: 5200, lotSize: '7,000 sf', yearBuilt: 1962,
-        zoning: 'R3', hvacAge: '—', roofAge: '7 yr', parking: '8 spaces',
-        ceilingHeight: '8 ft', appraisedValue: 0, apn: '—', bedrooms: '8', baths: '8',
+        zoning: 'R3', hvacAge: '', roofAge: '7 yr', parking: '8 spaces',
+        ceilingHeight: '8 ft', appraisedValue: 0, apn: '', bedrooms: '8', baths: '8',
       },
-      targets: { desiredCap: 0, desiredDscr: 0 },
       offer: { offerPrice: 1050000, fees: 0, improvements: 0 },
       loans: [{ ltv: 0.72, rate: 0.061, termYears: 25, maturityYears: 10, type: 'CONV' }],
       tenants: [
-        { name: 'Unit 1 — 2BR', sf: 900, monthlyIncome: 2100, leaseExpires: '2027-01-31', leaseOptions: '—' },
-        { name: 'Unit 2 — 2BR', sf: 900, monthlyIncome: 2100, leaseExpires: '2027-04-30', leaseOptions: '—' },
-        { name: 'Unit 3 — 1BR', sf: 700, monthlyIncome: 1700, leaseExpires: '2026-10-31', leaseOptions: '—' },
-        { name: 'Unit 4 — 1BR', sf: 700, monthlyIncome: 1700, leaseExpires: '2027-02-28', leaseOptions: '—' },
+        { name: 'Unit 1 — 2BR', sf: 900, monthlyIncome: 2100, leaseExpires: '2027-01-31', leaseOptions: '' },
+        { name: 'Unit 2 — 2BR', sf: 900, monthlyIncome: 2100, leaseExpires: '2027-04-30', leaseOptions: '' },
+        { name: 'Unit 3 — 1BR', sf: 700, monthlyIncome: 1700, leaseExpires: '2026-10-31', leaseOptions: '' },
+        { name: 'Unit 4 — 1BR', sf: 700, monthlyIncome: 1700, leaseExpires: '2027-02-28', leaseOptions: '' },
       ],
       expenses: expenseRows({
         insurance: { amount: 5200 },
-        taxes: { amount: 11550, estimated: true },
-        utilities: { amount: 4800, estimated: true },
-        management: { amount: 5700, included: false, estimated: true },
-        maintenance: { amount: 6000, estimated: true },
-        landscaping: { amount: 1200, estimated: true },
+        taxes: { amount: 11550 },
+        utilities: { amount: 4800 },
+        management: { amount: 5700, included: false },
+        maintenance: { amount: 6000 },
+        landscaping: { amount: 1200 },
       }),
       assumptions: { ...baseAssumptions },
     },

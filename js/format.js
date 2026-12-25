@@ -70,6 +70,27 @@ export function moneyCompact(v) {
   return orDash(v, (n) => dollars(n, compact(Math.abs(n))));
 }
 
+/** A stored amount as its field shows it at rest: "$1,300,000", with cents only
+ *  when it has some. '' stays '' (an empty field). */
+export function moneyField(v) {
+  const n = parseFloat(v);
+  return Number.isFinite(n) ? dollars(n, numberField(Math.abs(n))) : '';
+}
+/** The same without the $: "11,562". */
+export function numberField(v) {
+  const n = parseFloat(v);
+  return Number.isFinite(n) ? n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }) : '';
+}
+
+/** "Jun 4", with the year when it is not this one. Takes a day ("2026-06-04", read
+ *  as that calendar day) or a full timestamp. */
+export function shortDate(v) {
+  const d = new Date(/^\d{4}-\d{2}-\d{2}$/.test(v) ? v + 'T00:00' : v);
+  if (!v || Number.isNaN(d.getTime())) return DASH;
+  const year = d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric';
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year });
+}
+
 /** Plain integer with thousands separators (2400 → "2,400"). */
 export function integer(v) {
   return orDash(v, (n) => Math.round(n).toLocaleString('en-US'));

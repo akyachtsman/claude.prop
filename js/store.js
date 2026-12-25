@@ -36,7 +36,7 @@ function parseImport(text) {
       return { ok: false, error: 'File contains a malformed property; nothing was imported.' };
     }
   }
-  return { ok: true, props: props.map((p) => ({ ...p, schemaVersion: SCHEMA })) };
+  return { ok: true, props: props.filter(isDeal).map((p) => ({ ...p, schemaVersion: SCHEMA })) };
 }
 
 // Whether two sets hold the same deals at the same versions, in any order.
@@ -78,16 +78,24 @@ function makeCache(key) {
   };
 }
 
+// The person's own settings (js/criteria.js) travel with their deals as one more
+// record, so they sync and version the same way. Its id is reserved; every read
+// of deals leaves it out. The empty `info` and `offer` keep it harmless to a tab
+// still running code from before it existed.
+const SETTINGS_ID = 'app-settings';
+const isDeal = (p) => p.id !== SETTINGS_ID;
+
 // The reads every backend serves straight from its cache: both backends spread
 // this, then add their own writes.
 function cacheReads(cache) {
   return {
     probe: () => cache.probe(),
     isStorageOK: () => cache.isStorageOK(),
-    list() { return cache.read().slice(); },
-    get(id) { return cache.read().find((p) => p.id === id) || null; },
+    list() { return cache.read().filter(isDeal); },
+    settings() { return cache.read().find((p) => p.id === SETTINGS_ID) || null; },
+    get(id) { return cache.read().find((p) => p.id === id && isDeal(p)) || null; },
     exportAll() {
-      return JSON.stringify({ schemaVersion: SCHEMA, exportedAt: new Date().toISOString(), properties: cache.read().slice() }, null, 2);
+      return JSON.stringify({ schemaVersion: SCHEMA, exportedAt: new Date().toISOString(), properties: cache.read().filter(isDeal) }, null, 2);
     },
   };
 }
@@ -107,7 +115,7 @@ function makeLocalBackend() {
     importAll(text) {
       const r = parseImport(text);
       if (!r.ok) return { ok: false, error: r.error };
-      cache.write(r.props);
+      cache.write([...r.props, ...cache.read().filter((p) => !isDeal(p))]);
       return { ok: true, count: r.props.length };
     },
     // One-time demo seed flag: true once markSeeded() runs, so a seeded demo the
@@ -273,6 +281,14 @@ export function isStorageOK() { return active.isStorageOK(); }
 export function list() { return active.list(); }
 export function get(id) { return active.get(id); }
 export function save(property, opts) { return active.save(property, opts); }
+/** The saved settings' values, or null when none were ever saved. */
+export function settings() { const s = active.settings(); return s && s.values; }
+/** Save these over the rest: a key not given keeps its value. Returns null when
+ *  refused, like save(). */
+export function saveSettings(changes) {
+  const held = active.settings() || { id: SETTINGS_ID, name: 'Settings', archived: true, info: {}, offer: {} };
+  return active.save({ ...held, values: { ...held.values, ...changes } });
+}
 export function remove(id) { return active.remove(id); }
 export function exportAll() { return active.exportAll(); }
 export function importAll(text) { return active.importAll(text); }

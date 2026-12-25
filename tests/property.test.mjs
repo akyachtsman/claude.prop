@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { newProperty, sameListing, updateFromListing, normalizeLoans, emptyLoan2, applyEstimates, ESTIMATES, isActive, isArchived } from '../js/property.js';
-import { compute, dealVerdict, offerForTarget } from '../js/model.js';
+import { newProperty, sameListing, updateFromListing, normalizeLoans, emptyLoan2, applyEstimates, ESTIMATES, STAGES, stageOf, isActive, isArchived } from '../js/property.js';
+import { compute, offerForTarget } from '../js/model.js';
 import { KPIS } from '../js/kpis.js';
 import { sampleProperty, demoProperties } from '../js/sample.js';
 
@@ -15,7 +15,9 @@ test('newProperty builds a full, empty record', () => {
   assert.deepEqual(p.loans[1], emptyLoan2());
   assert.equal(p.tenants.length, 4);
   assert.deepEqual(p.expenses.map((e) => e.key),
-    ['insurance', 'taxes', 'cam', 'hoa', 'utilities', 'management', 'maintenance', 'landscaping', 'cleaning']);
+    ['insurance', 'taxes', 'cam', 'hoa', 'utilities', 'management', 'maintenance', 'landscaping', 'cleaning', 'misc']);
+  assert.equal(stageOf(p), STAGES[0]);
+  assert.equal(stageOf({}), STAGES[0]);   // a deal from before stages
   assert.deepEqual(p.media, { photos: [] });
 });
 
@@ -60,15 +62,6 @@ test('isActive / isArchived read the archived flag (absent = active)', () => {
   assert.equal(isArchived({}), false);
   assert.equal(isActive({ archived: true }), false);
   assert.equal(isArchived({ archived: true }), true);
-});
-
-test('dealVerdict: both met, one short, one missing, none', () => {
-  assert.equal(dealVerdict({ cap: 0.09, dscr: 1.3 }), true);
-  assert.equal(dealVerdict({ cap: 0.07, dscr: 1.3 }), false);
-  assert.equal(dealVerdict({ cap: 0.09, dscr: 1.0 }), false);
-  assert.equal(dealVerdict({ cap: 0.09, dscr: null }), true);
-  assert.equal(dealVerdict({ cap: null, dscr: 1.0 }), false);
-  assert.equal(dealVerdict({ cap: null, dscr: null }), null);
 });
 
 test('applyEstimates re-prices only the rows on "use default", at the rate the formula names', () => {
@@ -116,7 +109,7 @@ test('KPIS: every entry reads a field compute() returns', () => {
     assert.match(k.format(m[k.key]), /\d/, k.key);
     assert.ok(k.label && k.note && k.formula, k.key);
   }
-  assert.equal(KPIS.filter((k) => k.better).length, 13);       // the Compare columns after Asking
+  assert.equal(KPIS.filter((k) => k.better).length, 15);       // the Compare columns after Asking
 });
 
 test('sameListing — finds a deal by id or by its listing address, however the link is written', () => {

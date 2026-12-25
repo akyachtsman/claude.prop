@@ -1,27 +1,62 @@
 // views/list.js — the Properties page (design.md §5, §7, §15, §16): a toolbar
-// (search, Compare, Archived (N), Import a listing, then + Add property at the
-// right) over a grid of house cards. A card opens from anywhere on it; its one
-// action, Archive, sits in the top-right corner and is confirmed by app.js.
+// (search, show, sort, Compare, Buying criteria, Archived (N), Import a listing, then + Add
+// property at the right) over a grid of house cards. A card opens from anywhere
+// on it; its one action, Archive, sits in the top-right corner and is confirmed
+// by app.js.
 
 import { el, render } from '../dom.js';
 import * as fmt from '../format.js';
-import { compute, dealVerdict } from '../model.js';
+import { compute } from '../model.js';
+import { verdict } from '../criteria.js';
+import { STAGES, stageOf } from '../property.js';
+import { normalizeMedia } from '../media.js';
+import { verdictPill } from './verdict-pill.js';
 
-// The search survives leaving the page and coming back (§11: Back returns to
-// the same filters), for as long as the page is open.
+// The search, filter and order survive leaving the page and coming back (§11:
+// Back returns to the same filters), for as long as the page is open.
 let query = '';
+let show = '';        // '' everything | 'meets' | a stage
+let sort = 'added';
 
-function badge(m) {
-  const pass = dealVerdict(m);
-  if (pass === null) return el('span', { class: 'pill', text: 'No verdict' });
-  return el('span', { class: 'pill ' + (pass ? 'pill-success' : 'pill-danger'), text: pass ? 'Meets benchmark' : 'Below benchmark' });
-}
+const high = (sel) => (a, b) => window.House.compare(numberOr(sel(a)), numberOr(sel(b)), 'desc');
+const numberOr = (v) => (Number.isFinite(v) ? v : null);
+// [key, label, comparator over { p, m }]; blanks go last.
+const SORTS = [
+  ['added', 'Order added', null],
+  ['edited', 'Last edited', (a, b) => String(b.p.updatedAt || '').localeCompare(String(a.p.updatedAt || ''))],
+  ['name', 'Name', (a, b) => window.House.compare(a.p.name || '', b.p.name || '', 'asc')],
+  ['next', 'Next step date', (a, b) => window.House.compare(nextStep(a.p).date || null, nextStep(b.p).date || null, 'asc')],
+  ['cap', 'Highest CAP', high((r) => r.m.cap)],
+  ['dscr', 'Highest DSCR', high((r) => r.m.dscr)],
+  ['cashOnCash', 'Highest cash on cash', high((r) => r.m.cashOnCash)],
+  ['irr', 'Highest IRR', high((r) => r.m.irr)],
+];
+
+const nextStep = (p) => ({ text: ((p.track && p.track.next) || '').trim(), date: (p.track && p.track.nextDate) || '' });
 
 // What the search box matches: the name, plus the type and location when the
 // deal carries them.
 function haystack(p) {
   const i = p.info || {};
   return [p.name, i.propertyType, i.subtype, i.address, i.city, i.state, i.zip].filter(Boolean).join(' ').toLowerCase();
+}
+
+function thumb(prop) {
+  const [src] = normalizeMedia(prop.media).photos;
+  if (!src) return null;
+  const img = el('img', { class: 'lcard__photo', loading: 'lazy', alt: '', src });
+  img.addEventListener('error', () => img.remove());   // a listing takes its photos down
+  return img;
+}
+
+function nextLine(prop) {
+  const { text, date } = nextStep(prop);
+  if (!text && !date) return null;
+  const late = date && date < new Date().toLocaleDateString('en-CA');
+  return el('p', { class: 'lcard__next' }, [
+    'Next: ' + (text || 'follow up'),
+    date ? el('span', { class: late ? 'neg' : null, text: ` by ${fmt.shortDate(date)}${late ? ' (late)' : ''}` }) : null,
+  ]);
 }
 
 function card(prop, m, ctx) {
@@ -31,25 +66,31 @@ function card(prop, m, ctx) {
     el('span', { class: 'lcard__kpi-val', text: val }),
   ]);
   const archive = `Archive ${name}`;
+  const { reason } = verdict(m);
   // A card with an action is a plain container (§5): the title is the opening
   // button, stretched over the card; the Archive icon sits above that overlay.
   return el('div', { class: 'card lcard' }, [
     el('div', { class: 'card-actions' }, [
       el('button', { class: 'btn btn-icon lcard__archive', type: 'button', 'data-writes': '', 'aria-label': archive, title: archive, onclick: (e) => ctx.archive(prop, e.currentTarget) }, [window.House.icon('archive')]),
     ]),
-    el('button', { class: 'card-open lcard__open', type: 'button', onclick: () => ctx.open(prop.id) }, [
-      el('span', { class: 'card-title lcard__name', text: name }),
-    ]),
-    el('div', { class: 'card-sub', text: `Offer ${fmt.money(prop.offer.offerPrice)} · ${fmt.integer(prop.info.rentableSF)} SF` }),
-    el('div', { class: 'lcard__status' }, [badge(m)]),
+    el('div', { class: 'lcard__head' }, [thumb(prop), el('div', { class: 'lcard__heading' }, [
+      el('button', { class: 'card-open lcard__open', type: 'button', onclick: () => ctx.open(prop.id) }, [
+        el('span', { class: 'card-title lcard__name', text: name }),
+      ]),
+      el('div', { class: 'card-sub', text: [prop.info.propertyType, `Offer ${fmt.money(prop.offer.offerPrice)}`, `${fmt.integer(prop.info.rentableSF)} SF`].filter(Boolean).join(' · ') }),
+    ])]),
+    el('div', { class: 'lcard__status' }, [verdictPill(m), el('span', { class: 'pill lcard__stage', text: stageOf(prop) })]),
+    reason ? el('p', { class: 'lcard__reason', text: reason }) : null,
     // The six headline numbers the owner reads the list by (§1.6), always the
     // same six: format.js renders "—" for anything not computable, so a card's
     // shape never shifts between properties.
     el('div', { class: 'lcard__kpis' }, [
       kpi('CAP', fmt.percent2(m.cap)), kpi('DSCR', fmt.ratio(m.dscr)),
-      kpi('NOI', fmt.moneyCompact(m.noi)), kpi('CoC', fmt.percent2(m.cashOnCash)),
-      kpi('IRR', fmt.percent2(m.irr)), kpi('5Y NPV', fmt.moneyCompact(m.npv)),
+      kpi('NOI', fmt.moneyCompact(m.noi)), kpi('Cash on cash', fmt.percent2(m.cashOnCash)),
+      kpi('IRR', fmt.percent2(m.irr)), kpi('5-yr NPV', fmt.moneyCompact(m.npv)),
     ]),
+    nextLine(prop),
+    prop.updatedAt ? el('p', { class: 'lcard__edited', text: `Edited ${fmt.shortDate(prop.updatedAt)}` }) : null,
   ]);
 }
 
@@ -63,6 +104,8 @@ function archivedButton(ctx) {
   ]);
 }
 
+const option = ([value, text], current) => el('option', { value, selected: value === current ? true : null, text });
+
 export function renderList(container, ctx) {
   const props = ctx.list();
 
@@ -74,7 +117,7 @@ export function renderList(container, ctx) {
     render(container, [el('h1', { text: 'Properties' }), host, archived ? el('div', { class: 'list-under' }, [archived]) : null]);
     const box = window.House.empty(host, {
       title: 'No properties yet.',
-      text: 'Add a property to underwrite it against your CAP and DSCR targets, import a listing, or load a sample deal to explore.',
+      text: 'Add a property to judge it against your buying criteria, import a listing, or load a sample deal to explore.',
       action: { label: '+ Add property', onClick: () => ctx.newProperty(), primary: true },
     });
     box.querySelector('.empty-act').after(
@@ -87,14 +130,17 @@ export function renderList(container, ctx) {
   // Each deal's metrics and search text are worked out once per page render,
   // not again on every keystroke in the search box.
   const rows = props.map((p) => ({ p, m: compute(p), text: haystack(p) }));
+  const shows = ({ p, m }) => !show || (show === 'meets' ? verdict(m).pass === true : stageOf(p) === show);
   const grid = el('div', { class: 'grid lcard-grid' });
   function draw() {
     const q = query.trim().toLowerCase();
-    const shown = q ? rows.filter((r) => r.text.includes(q)) : rows;
+    const by = SORTS.find(([key]) => key === sort)[2];
+    const shown = rows.filter((r) => (!q || r.text.includes(q)) && shows(r));
+    if (by) shown.sort(by);
     if (!shown.length) {
       window.House.empty(grid, {
-        title: 'No properties match your search.',
-        action: { label: 'Clear search', onClick: () => { search.value = ''; query = ''; draw(); search.focus(); } },
+        title: show ? 'No properties match.' : 'No properties match your search.',
+        action: { label: show ? 'Show all' : 'Clear search', onClick: () => { search.value = ''; query = ''; showSel.value = ''; show = ''; draw(); search.focus(); } },
       });
       grid.classList.add('lcard-grid--none');
       return;
@@ -105,13 +151,20 @@ export function renderList(container, ctx) {
 
   const search = el('input', { class: 'input', type: 'search', placeholder: 'Search properties…', 'aria-label': 'Search properties', value: query });
   search.addEventListener('input', () => { query = search.value; draw(); });
+  const showSel = el('select', { class: 'input list-select', 'aria-label': 'Show' },
+    [['', 'All deals'], ['meets', 'Meets criteria'], ...STAGES.map((s) => [s, s])].map((o) => option(o, show)));
+  showSel.addEventListener('change', () => { show = showSel.value; draw(); });
+  const sortSel = el('select', { class: 'input list-select', 'aria-label': 'Sort by' }, SORTS.map((o) => option(o, sort)));
+  sortSel.addEventListener('change', () => { sort = sortSel.value; draw(); });
 
   render(container, [
     el('h1', { text: 'Properties' }),
     // §16: search first, then the list's tools, then + Add at the right end.
     el('div', { class: 'toolbar list-toolbar' }, [
       el('label', { class: 'search' }, [window.House.icon('search'), search]),
+      showSel, sortSel,
       el('button', { class: 'btn', type: 'button', id: 'nav-compare', onclick: () => ctx.goCompare(), text: 'Compare' }),
+      el('button', { class: 'btn', type: 'button', id: 'btn-criteria', 'data-writes': '', onclick: (e) => ctx.openCriteria(e.currentTarget), text: 'Buying criteria' }),
       archivedButton(ctx),
       el('button', { class: 'btn', type: 'button', 'data-writes': '', onclick: () => ctx.importUrl(), text: 'Import a listing' }),
       el('button', { class: 'btn btn-primary toolbar-add', type: 'button', 'data-writes': '', onclick: () => ctx.newProperty(), text: '+ Add property' }),
