@@ -9,7 +9,7 @@ import * as fmt from '../format.js';
 import { criteria } from '../criteria.js';
 import { STATUSES, coverage, pricePerSf, otherPrices, prospectText, sourceName } from '../prospects.js';
 import { safeImageUrl as safeUrl } from '../media.js';
-import { sortHeader, bindSort, backLink } from './compare.js';
+import { sortHeader, bindSort } from './compare.js';
 
 const num = (v) => (v === null || v === undefined || v === '' ? null : Number(v));
 
@@ -38,7 +38,7 @@ let query = '', tab = 'new', sortKey = 0, sortDir = 'desc';
 
 export function renderTargets(container, ctx) {
   const host = el('div');
-  render(container, [backLink(ctx), el('h1', { text: 'Targets' }), host]);
+  render(container, [el('h1', { text: 'Targets' }), host]);
   if (!ctx.signedIn) {
     window.House.empty(host, { title: 'Sign in to see your targets.', text: 'They are kept in your account, not on this device.' });
     return;

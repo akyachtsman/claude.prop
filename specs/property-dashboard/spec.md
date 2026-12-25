@@ -171,6 +171,13 @@ Every figure is typed in by the person; nothing is fetched (NG-2 stands).
   insurance within 20%; homes instead of rent and occupancy: rent for the price,
   rent within 10%, and at least 5 months of homes for sale.
 
+### Home and navigation (added 2026-12-25)
+- **FR-36** The app opens on Home: one card for each place (Properties, Targets,
+  Markets, Compare, Buying criteria, Archived) with what is in it now, then the
+  deals' next steps, soonest first.
+- **FR-37** Home, Properties, Targets and Markets are in the top bar of every page,
+  with the one you are in marked. A deal, Compare and Archived are inside Properties.
+
 ### Methodology & content
 - **FR-22** A methodology panel explains WACC, IRR, NPV, the NPV=0 break-even,
   and the discounting factor — carried **verbatim from the workbook notes**

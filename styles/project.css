@@ -85,6 +85,7 @@ body {
 .topbar__reason { min-width: 0; font-size: var(--font-xs); line-height: 1.3; color: var(--color-on-navy-muted); }
 .topbar__actions { display: flex; gap: var(--space-1); margin-left: auto; flex: none; }
 .topbar__nav { margin-left: auto; display: flex; gap: var(--space-1); flex: none; }
+.topbar__menu { flex: none; }
 .topbar__link {
   background: transparent; border: none; font: inherit; cursor: pointer;
   color: var(--color-on-navy); text-decoration: none;
@@ -94,6 +95,8 @@ body {
   transition: background 0.15s ease;
 }
 .topbar__link:hover, .topbar__link:focus-visible { background: var(--color-navy-soft); }
+/* The place you are in: said by weight and an underline, never colour alone. */
+.topbar__link[aria-current] { font-weight: 700; box-shadow: inset 0 -3px 0 var(--color-on-navy); border-radius: 0; }
 /* Undo, Redo, Edit and the ⋮ menu: a 44px target, icon or word. */
 .topbar__action { background: var(--color-navy-soft); min-width: 44px; justify-content: center; padding-left: var(--space-2); padding-right: var(--space-2); }
 .topbar__action:hover, .topbar__action:focus-visible { background: var(--color-accent); }
@@ -113,12 +116,22 @@ body {
   .topbar__center:not(:empty) + .topbar__nav { margin-left: 0; }
   .topbar__actions { order: 1; }
   .topbar__nav { order: 2; }
+  .topbar__menu { order: 2; }
   .switcher { order: 3; flex: 1 1 55%; }
   .switcher__title { flex: 1 1 auto; max-width: none; }
   .topbar__verdict { order: 4; flex: 1 1 220px; }
 }
+/* On a deal the bar also holds its name, verdict and buttons: where one row is
+   tight (a phone, a small laptop) the logo stands without its words. */
+@media (max-width: 600px), (min-width: 1101px) and (max-width: 1399px) {
+  .topbar:has(.topbar__center:not(:empty)) .topbar__brand-name { display: none; }
+}
+/* A phone: the brand and the buttons, then the four places on a row of their own. */
 @media (max-width: 600px) {
-  .topbar__brand-name { display: none; }
+  .topbar__center:empty ~ .topbar__menu { margin-left: auto; }
+  .topbar__menu { order: 1; }
+  .topbar__nav { flex: 1 0 100%; gap: 0; }
+  .topbar__nav .topbar__link { flex: 1 1 auto; justify-content: center; padding-left: var(--space-2); padding-right: var(--space-2); }
   .topbar__verdict { flex-basis: 100%; padding-bottom: var(--space-1); }
 }
 
@@ -628,6 +641,7 @@ body {
 /* auth gate: the top bar hides its nav while the sign-in wall shows (the gate
    itself is on the house style, styles/project.css) ----------------------- */
 body.is-gated .topbar__nav,
+body.is-gated .topbar__menu,
 body.is-gated .topbar__center { display: none; }
 
 /* offline read-only banner --------------------------------------------------- */
@@ -765,6 +779,15 @@ body.is-readonly .topbar [data-writes] { opacity: 0.55; pointer-events: none; }
   .targets-table .row-actions { flex-direction: column; }
   .targets-table .row-actions .btn { white-space: normal; max-width: 118px; padding: var(--space-1) var(--space-2); }
 }
+
+/* ── Home ─────────────────────────────────────────────────────────────────
+   A house card for each place: its name, what is in it now, what it is for. */
+.home-card__now { display: block; margin-top: var(--space-2); font-size: var(--font-base); font-weight: 600; color: var(--color-text-primary); }
+.home-card .card-sub { display: block; margin-top: var(--space-1); }
+.home-card:hover { border-color: var(--color-accent); }
+.home-head { margin: var(--space-6) 0 var(--space-3); font-size: var(--font-lg); }
+.list-first + .home-grid { margin-top: var(--space-6); }
+@media (max-width: 600px) { .home-card { padding: var(--space-4); } }
 
 /* ── Properties ───────────────────────────────────────────────────────────
    The house toolbar and grid of house cards. Each card adds the six headline

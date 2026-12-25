@@ -5,6 +5,7 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'fs';
 import { installSignedIn, sampleProspects, CLOUD_KEY } from './_supabase-mock.js';
+import { sampleProperty } from '../../../../js/sample.js';
 
 // Laptop-first functional tests: force a desktop, fine-pointer context so the
 // one-screen and 44px-touch behaviours are tested in their intended mode.
@@ -75,6 +76,13 @@ async function archiveCard(page, selector) {
 async function menu(page, item) {
   await page.click('#topbar-menu');
   await page.click(item);
+}
+
+// Open the app from its address (a real reload; it lands on Home), then the
+// Properties page.
+async function openList(page) {
+  await page.goto('./', { waitUntil: 'load' });
+  await page.click('#nav-properties');
 }
 
 async function loadSample(page) {
@@ -177,7 +185,7 @@ test('S44 Saved beside the cell — a committed edit says "Saved" by its field f
 
 test('S7 persistence — a saved property survives a reload', async ({ page }) => {
   await loadSample(page);        // loadSample saves it via store
-  await page.goto('./', { waitUntil: 'load' });
+  await openList(page);
   await expect(page.locator('.lcard__name')).toContainText('715 Plumas St');
 });
 
@@ -306,7 +314,7 @@ test('Property name/address — shown in full in the header; Rename opens a smal
   await page.click('button[aria-label="Redo change"]');
   await expect(nameBtn).toHaveText('123 Market St — Retail and Office Condominium');
   // the new name flows to the Properties list card and survives a reload (auto-saved)
-  await page.goto('./', { waitUntil: 'load' });
+  await openList(page);
   await page.waitForSelector('.lcard');
   await expect(page.locator('.lcard__name')).toContainText('123 Market St — Retail and Office Condominium');
   expect(errors).toEqual([]);
@@ -360,7 +368,7 @@ test('S42 Properties page — the house empty state, toolbar and search', async 
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   // First run: the empty state carries the Add button itself (§15).
-  await page.goto('./', { waitUntil: 'load' });
+  await openList(page);
   const empty = page.locator('.empty-state');
   await expect(empty.locator('.empty-title')).toHaveText('No properties yet.');
   await expect(empty.locator('.btn-primary')).toHaveText('+ Add property');
@@ -797,7 +805,7 @@ test('S30 Photos — add photo links (deduped + sanitized), view them, remove on
 test('S31 import — one box takes a Crexi URL (server) or LoopNet page source (parsed in-browser)', async ({ page }) => {
   await loadSample(page);                 // boots the signed-in app
   const box = 'textarea[aria-label="Listing URL or page source"]';
-  const openImport = async () => { await page.goto('./#/', { waitUntil: 'load' }); await page.waitForSelector('.lcard'); await page.click('button:has-text("Import a listing")'); await expect(page.locator('.import-modal')).toBeVisible(); };
+  const openImport = async () => { await openList(page); await page.waitForSelector('.lcard'); await page.click('button:has-text("Import a listing")'); await expect(page.locator('.import-modal')).toBeVisible(); };
 
   // (a) unsupported input surfaces an error, no navigation
   await openImport();
@@ -1088,7 +1096,7 @@ test('S56 Markets — conditions, a market with its verdict, and a deal held aga
   expect(saved().markets).toHaveLength(1);
 
   // the deal, linked in Listing details
-  await page.click('.view-back');
+  await page.click('#nav-properties');
   await page.click('.lcard__open');
   await expect(page.locator('.checks-btn')).toHaveText('0 of 10 pass');
   await page.click('button[aria-label="Listing details"]');
@@ -1110,7 +1118,7 @@ test('S56 Markets — conditions, a market with its verdict, and a deal held aga
   await expect(ask).toContainText('1 deal is compared with it now');
   await ask.locator('button', { hasText: 'Delete' }).click();
   await expect(page.locator('.empty-title')).toHaveText('No markets yet.');
-  await page.click('.view-back');
+  await page.click('#nav-properties');
   await page.click('.lcard__open');
   await expect(page.locator('.checks-btn')).toHaveText('0 of 10 pass');
   expect(errors).toEqual([]);
@@ -1534,7 +1542,7 @@ test('DELETE — deleting happens from the Archive rows (archive first), confirm
   let nativeAsked = false;
   page.on('dialog', (d) => { nativeAsked = true; d.dismiss(); });
   await loadSample(page);
-  await page.goto('./', { waitUntil: 'load' });
+  await openList(page);
   await page.waitForSelector('.lcard');
   // Cards no longer carry Delete — only Archive.
   await expect(page.locator('.lcard .lcard__del')).toHaveCount(0);
@@ -1571,7 +1579,7 @@ test('DELETE — deleting happens from the Archive rows (archive first), confirm
   await page.locator('dialog.dialog[open] .btn-delete').click();
   await expect(page.locator('.empty-state')).toContainText('No archived properties yet.');   // deleted → archive empty
   await expect(page.locator('.toast', { hasText: /715 Plumas.* deleted\./ })).toBeVisible();
-  await page.goto('./', { waitUntil: 'load' });                 // a fresh load of the list
+  await openList(page);                 // a fresh load of the list
   await page.waitForSelector('.lcard, .empty-state');
   await expect(page.locator('#nav-archive')).toHaveCount(0);   // gone for good, not re-archived (Archived (N) hides at 0)
   expect(nativeAsked).toBe(false);
@@ -1586,10 +1594,10 @@ test('DELETE — deleting happens from the Archive rows (archive first), confirm
 test('S32 archive — archived deals leave Properties/Compare and show as compare-style rows; restore returns them', async ({ page }) => {
   const errors = watchErrors(page);
   await loadSample(page);                                   // 715 Plumas (active)
-  await page.goto('./', { waitUntil: 'load' });
+  await openList(page);
   await page.click('.toolbar-add');    // a 2nd active deal
   await page.waitForSelector('.kpi-strip');
-  await page.goto('./', { waitUntil: 'load' });
+  await openList(page);
   await page.waitForSelector('.lcard');
   await expect(page.locator('.lcard')).toHaveCount(2);
 
@@ -1648,7 +1656,7 @@ test('S32 archive — archived deals leave Properties/Compare and show as compar
 
 test('S32b archive persists across reload — an archived deal stays out of the list', async ({ page }) => {
   await loadSample(page);
-  await page.goto('./', { waitUntil: 'load' });
+  await openList(page);
   await page.waitForSelector('.lcard');
   await archiveCard(page, 'button[aria-label^="Archive 715 Plumas"]');
   await expect(page.locator('.lcard')).toHaveCount(0);       // only deal archived → empty list
@@ -1696,7 +1704,7 @@ test('NAV back-flow — every drill-down returns to Properties and never revisit
   };
 
   await loadSample(page);                                   // ONE deal: 715 Plumas
-  await page.goto('./', { waitUntil: 'load' });
+  await openList(page);
   await page.waitForSelector('.lcard');
 
   // (1) Compare with ONE deal → the "needs 2+" empty state's back button
@@ -1716,7 +1724,7 @@ test('NAV back-flow — every drill-down returns to Properties and never revisit
   // A second deal, so Compare draws its table and Archive can hold a row.
   await page.click('.toolbar-add');
   await page.waitForSelector('.kpi-strip');
-  await page.goto('./', { waitUntil: 'load' });
+  await openList(page);
   await expect(page.locator('.lcard')).toHaveCount(2);
 
   // (3) Compare with TWO deals → the populated table's back button
@@ -1859,7 +1867,7 @@ test('DISMISS project overlays — gallery, photo viewer, Listing details, Impor
   }
 
   // ── Import a listing (list view), the house dialog: Cancel, ×, Escape, backdrop
-  await page.goto('./', { waitUntil: 'load' });
+  await openList(page);
   await page.waitForSelector('.lcard');
   for (const dismiss of [
     async () => page.click('.import-modal button:has-text("Cancel")'),
@@ -1951,8 +1959,10 @@ test('S55 Targets — listings are scored, ranked by loan coverage, searchable a
   await expect(page.locator('.targets-table tbody tr')).toHaveCount(4);
   await expect(search).toBeFocused();
 
-  await page.click('.link-action:has-text("← Properties")');
-  await expect(page.locator('#nav-targets')).toBeVisible();
+  // A place of its own: marked in the top bar, no Back link.
+  await expect(page.locator('#nav-targets')).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('.view-back')).toHaveCount(0);
+  await page.click('#nav-properties');
   await expect(page.locator('.targets-table')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
@@ -2034,11 +2044,80 @@ test('S55 Targets — a refused change leaves the listing where it was, a failed
   expect(rows.size).toBe(1);
 
   fail = true;
-  await page.click('.link-action:has-text("← Properties")');
+  await page.click('#nav-home');
+  await expect(page.locator('#home-targets')).toContainText("Couldn't count your listings");
   await page.click('#nav-targets');
   await expect(page.locator('.empty-state')).toContainText("Couldn't load your targets.");
   fail = false;
   prospectRows.clear();
   await page.click('button:has-text("Try again")');
   await expect(page.locator('.empty-state')).toContainText('No targets yet.');
+});
+
+// ── S57 Home ──────────────────────────────────────────────────────────────
+const place = (page) => page.locator('.topbar__nav [aria-current]');
+
+test('S57 Home — a new account lands on Home with the ways to start and a card for each place', async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto('./', { waitUntil: 'load' });
+  await expect(page.locator('h1')).toHaveText('Home');
+  await expect(page.locator('.topbar__nav a')).toHaveText(['Home', 'Properties', 'Targets', 'Markets']);
+  await expect(place(page)).toHaveText(['Home']);
+  await expect(page.locator('.empty-state button')).toHaveText(['+ Add property', 'Import a listing', 'Load sample deal']);
+  await expect(page.locator('.home-card .card-title')).toHaveText(['Properties', 'Targets', 'Markets', 'Compare', 'Buying criteria']);
+  await expect(page.locator('#home-properties')).toContainText('No deals yet');
+  await expect(page.locator('#home-targets')).toContainText('No new listings');
+  await expect(page.locator('#home-compare')).toContainText('Needs two deals');
+  await expect(page.locator('.home-steps')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('S57 Home — each card says what is there and opens it, the top bar marks the place, and next steps come soonest first', async ({ page }) => {
+  const errors = watchErrors(page);
+  const deal = (id, name, over = {}) => ({ ...sampleProperty(), id, name, ...over });
+  await installSignedIn(page, { prospects: sampleProspects(), seed: [
+    deal('a', 'Alpha', { track: { stage: 'Screening', next: 'Call the broker', nextDate: '2099-03-01' } }),
+    deal('b', 'Bravo', { track: { stage: 'Screening', next: '', nextDate: '2020-01-15' } }),
+    deal('c', 'Charlie', { track: { stage: 'Screening', next: 'Ask for rent roll', nextDate: '' } }),
+    deal('d', 'Delta'),
+    deal('z', 'Zulu', { archived: true, track: { stage: 'Passed', next: 'Never shown', nextDate: '2020-01-01' } }),
+  ] });
+  await page.goto('./', { waitUntil: 'load' });
+  await expect(page.locator('.empty-state')).toHaveCount(0);
+  await expect(page.locator('#home-properties')).toContainText('4 deals, none meet your criteria');
+  await expect(page.locator('#home-targets')).toContainText('4 new listings');      // the dismissed one is not counted
+  await expect(page.locator('#home-markets')).toContainText('No markets yet');
+  await expect(page.locator('#home-compare')).toContainText('4 deals side by side');
+  await expect(page.locator('#home-criteria')).toContainText('At least CAP 8.00%, DSCR 1.25');
+  await expect(page.locator('#home-archive')).toContainText('1 deal');
+
+  // Next steps: soonest first, the late one said in words, no date last, no archived deal.
+  await expect(page.locator('.home-steps tbody tr')).toHaveText([/Bravo.*Follow up.*Jan 15.*\(late\)/, /Alpha.*Call the broker.*Mar 1/, /Charlie.*Ask for rent roll.*—/]);
+  await page.locator('.home-steps .row-open', { hasText: 'Alpha' }).click();
+  await expect(page.locator('.switcher__name')).toContainText('Alpha');
+  await expect(page.locator('#nav-properties')).toHaveAttribute('aria-current', 'true');   // a deal is inside Properties
+
+  // Each card opens its place, and Home is one press away from everywhere.
+  for (const [card, heading, here] of [
+    ['#home-properties', 'Properties', 'Properties'], ['#home-targets', 'Targets', 'Targets'], ['#home-markets', 'Markets', 'Markets'],
+    ['#home-compare', 'Compare', 'Properties'], ['#home-archive', 'Archive', 'Properties'],
+  ]) {
+    await page.click('#nav-home');
+    await expect(page.locator('h1')).toHaveText('Home');
+    await page.click(card);
+    await expect(page.locator('h1')).toHaveText(heading);
+    await expect(place(page)).toHaveText([here]);
+    await expect(page.locator('.home-card')).toHaveCount(0);
+  }
+  await page.click('.topbar__brand');                                                // the logo goes Home too
+  await expect(place(page)).toHaveText(['Home']);
+
+  // Buying criteria opens over Home; saving updates the card.
+  await page.click('#home-criteria');
+  await page.locator('.criteria-modal').getByLabel('Minimum CAP %').fill('5');
+  await page.locator('.criteria-modal').getByLabel('Minimum DSCR').fill('');
+  await page.click('.criteria-modal .btn-primary');
+  await expect(page.locator('#home-criteria')).toContainText('At least CAP 5.00%');
+  await expect(page.locator('#home-properties')).toContainText('4 deals, 4 meet your criteria');
+  expect(errors).toEqual([]);
 });

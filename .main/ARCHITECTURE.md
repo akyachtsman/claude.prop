@@ -3,23 +3,26 @@
 Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
 
 - `index.html` — app shell: top bar (brand + property switcher, verdict with its reason, Undo, Redo
-  and Edit on the dashboard + static nav: Properties and a ⋮ menu: Backup · Load backup · account) and
+  and Edit on the dashboard + static nav: Home, Properties, Targets, Markets, then a ⋮ menu: Backup · Load backup · account) and
   `<main id="view">`; loads `styles/components.js` (`defer`) then `js/app.js`. JSON export/import is
   labelled **Backup** / **Load backup**, so "Restore" means only bringing an archived deal back
   (`design.md` §2) and only "Import a listing" reads as an import.
-- `js/app.js` — the hash router (`#/`, `#/p/:id`, `#/compare`, `#/archive`, `#/markets`, `#/targets`) + shared state.
+- `js/app.js` — the hash router (`#/` Home, `#/properties`, `#/p/:id`, `#/compare`, `#/archive`, `#/markets`, `#/targets`) + shared state.
+  `markPlace()` marks the top bar's link for the place you are in (`aria-current`); a deal, Compare and Archive mark Properties.
   `router()` gives `#view` the house `page` class on `HOUSE_ROUTES` and the sign-in wall, and
   `dash-page` on the dashboard.
+- `js/views/home.js` — Home, where the app opens: a house card for each place with what is in it now, then the active
+  deals' next steps (`nextStep()` in `js/property.js`), soonest first. The Targets count is `account.prospects.countNew()`.
+  With no deals it shows `firstRun()` from `list.js`.
 - `js/views/list.js` — the Properties page: the house toolbar (`design.md` §16: a `type=search`
-  box filtering cards by name or type as you type, Show, Sort by, Compare `#nav-compare`, Markets `#nav-markets`, Targets `#nav-targets`,
-  Buying criteria, Archived (N)
+  box filtering cards by name or type as you type, Show, Sort by, Compare `#nav-compare`, Buying criteria, Archived (N)
   `#nav-archive` (hidden at 0), Import a listing, then `+ Add property` `.toolbar-add` at the right)
   over a `.grid` of house `.card`s (the title is the `.card-open` button stretched over the card;
   the archive-box icon top-right). The search survives a trip to Compare/Archive and back. The
-  toolbar is not shown on the dashboard or the Compare/Archive/Markets drill-downs: those return via their
-  own "← Properties" link, which keeps back-navigation strictly unwindable (proven by S39, not by
+  toolbar is not shown on the dashboard or the Compare/Archive drill-downs: those two return via their
+  own "← Properties" link (Targets and Markets are places in the top bar and have none), which keeps back-navigation strictly unwindable (proven by S39, not by
   the generic `app.spec.js` NAV invariant, which skips here).
-- `js/views/{dashboard,list,compare,archive,markets,targets}.js` — the views. The dashboard's parts: `fields.js` (every
+- `js/views/{home,dashboard,list,compare,archive,markets,targets}.js` — the views. The dashboard's parts: `fields.js` (every
   field and card), `kpi-strip.js`, `proforma.js`, `dashboard-media.js`, `dashboard-checks.js`,
   `dashboard-dialogs.js` (lease rollover, lender view). `verdict-pill.js`, `criteria-form.js` and
   `rule-list.js` (pass-or-fail rules, for a deal and for a market) serve several.

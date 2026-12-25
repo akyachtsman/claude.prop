@@ -76,6 +76,12 @@ export const prospectOps = {
       if (data.length < PAGE) return all;
     }
   },
+  /** How many listings still wait for a decision; no rows are read. */
+  async countNew() {
+    const { count, error } = await supabase.from('prospects').select('id', { count: 'exact', head: true }).eq('status', 'new');
+    if (error) throw asCloudError(error);
+    return count;
+  },
   /** `patch` is { status, property_id? }. A row that is gone is an error, not a
    *  silent success. */
   async update(id, patch) {

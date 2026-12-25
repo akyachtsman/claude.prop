@@ -7,6 +7,7 @@ import { setMarketData, marketOf } from './markets.js';
 import { setCriteria, criteria, applyDefaults, verdict } from './criteria.js';
 import { sampleProperty, demoProperties } from './sample.js';
 import { renderDashboard } from './views/dashboard.js';
+import { renderHome } from './views/home.js';
 import { renderList } from './views/list.js';
 import { renderCompare } from './views/compare.js';
 import { renderArchive } from './views/archive.js';
@@ -37,8 +38,9 @@ function deepCopy(o) { return JSON.parse(JSON.stringify(o)); }
 
 const activeDeals = () => store.list().filter(isActive);
 const archivedDeals = () => store.list().filter(isArchived);
+const signedIn = () => !!account && store.backendKind() === 'cloud';
 const openProperty = (id) => navigate('#/p/' + encodeURIComponent(id));
-const goList = () => navigate('#/');
+const goList = () => navigate('#/properties');
 
 // ── routing ─────────────────────────────────────────────────────────────
 function parseHash() {
@@ -52,12 +54,25 @@ function parseHash() {
   if (h.startsWith('archive')) return { route: 'archive' };
   if (h.startsWith('markets')) return { route: 'markets' };
   if (h.startsWith('targets')) return { route: 'targets' };
-  return { route: 'list' };
+  if (h.startsWith('properties')) return { route: 'list' };
+  return { route: 'home' };
 }
 
 function navigate(hash) { location.hash = hash; }
 
-const HOUSE_ROUTES = new Set(['list', 'compare', 'archive', 'markets', 'targets']);
+const HOUSE_ROUTES = new Set(['home', 'list', 'compare', 'archive', 'markets', 'targets']);
+
+// The top bar's links are the app's four places. The one you are in is marked;
+// a deal, Compare and Archive are inside Properties.
+const PLACES = { home: 'nav-home', list: 'nav-properties', targets: 'nav-targets', markets: 'nav-markets' };
+function markPlace(route) {
+  const here = PLACES[route] || PLACES.list;
+  for (const id of Object.values(PLACES)) {
+    const link = document.getElementById(id);
+    if (id !== here) link.removeAttribute('aria-current');
+    else link.setAttribute('aria-current', PLACES[route] ? 'page' : 'true');
+  }
+}
 
 // `opts.refresh`: the same page again with fresh data, not a new entry.
 function router(opts = {}) {
@@ -76,7 +91,8 @@ function router(opts = {}) {
   setCriteria(settings);
   setMarketData(settings && settings.market);
   const r = parseHash();
-  // The Properties page, Compare, Archive, Markets and Targets take the house page box; the
+  markPlace(r.route);
+  // Home, Properties, Compare, Archive, Markets and Targets take the house page box; the
   // dashboard its own wider, tighter one (.dash-page, the one-screen layout).
   // Resetting the class also drops a dashboard's .is-locked, which the
   // dashboard re-applies itself.
@@ -87,12 +103,28 @@ function router(opts = {}) {
   if (r.route === 'archive') return showArchive();
   if (r.route === 'markets') return showMarkets();
   if (r.route === 'targets') return showTargets();
-  return showList();
+  if (r.route === 'list') return showList();
+  return showHome();
 }
 
 // ── views ────────────────────────────────────────────────────────────────
+// Home (#/): where the app opens. One card for each place, with what is in it.
+function showHome() {
+  renderHome(view, {
+    list: activeDeals,
+    archivedCount: archivedDeals().length,
+    open: openProperty,
+    newProperty: createNew,
+    importUrl: openImport,
+    loadSample: loadSample,
+    openCriteria: (opener) => openCriteria({ opener, save: saveCriteria }),
+    signedIn: signedIn(),
+    newTargets: () => account.prospects.countNew(),
+  });
+}
+
 // The Properties page carries its own toolbar (search, Compare, Archived (N),
-// Import a listing, + Add property: design.md §16). Compare and Archive are reached from that toolbar and return by
+// Import a listing, + Add property: design.md §16). Compare and Archive return by
 // their own "← Properties", which keeps back-navigation strictly unwindable.
 function showList() {
   renderList(view, {
@@ -103,8 +135,6 @@ function showList() {
     loadSample: loadSample,
     goCompare: () => navigate('#/compare'),
     goArchive: () => navigate('#/archive'),
-    goMarkets: () => navigate('#/markets'),
-    goTargets: () => navigate('#/targets'),
     openCriteria: (opener) => openCriteria({ opener, save: saveCriteria }),
     archivedCount: () => archivedDeals().length,
     // Archive (design.md §7): asked in the house confirmation, then hidden from
@@ -146,7 +176,6 @@ function showMarkets() {
   // have added a market while a form was open here.
   const held = () => (store.settings() || {}).market || {};
   renderMarkets(view, {
-    goList,
     newId: store.newId,
     dealsIn: (market) => activeDeals().filter((p) => marketOf(p) === market),
     saved: held,
@@ -197,7 +226,7 @@ function showTargets() {
     catch (e) { toast(`Couldn't save that change to ${p.name}. Try again.`, { error: true }); return null; }
   };
   renderTargets(view, {
-    signedIn: !!account && store.backendKind() === 'cloud',
+    signedIn: signedIn(),
     load: () => account.prospects.fetchAll(),
     update,
     // The deal first, and only once it is in the account the mark: if the mark
@@ -212,7 +241,6 @@ function showTargets() {
     hasDeal: (id) => !!id && !!store.get(id),
     open: openProperty,
     say: (text) => toast(text),
-    goList,
   });
 }
 

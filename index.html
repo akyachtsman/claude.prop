@@ -12,20 +12,25 @@
 <body>
 
 <header class="topbar">
-  <a class="topbar__brand" href="#/" aria-label="Property Analytics">
+  <a class="topbar__brand" href="#/" aria-label="Property Analytics, go to Home">
     <svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#132E4E"/><path d="M8 22V13l8-6 8 6v9" fill="none" stroke="#0E7C6D" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
     <span class="topbar__brand-name">Property Analytics</span>
   </a>
   <div id="topbar-center" class="topbar__center"></div>
   <nav class="topbar__nav" aria-label="Main">
-    <a class="topbar__link" id="nav-properties" href="#/">Properties</a>
+    <a class="topbar__link" id="nav-home" href="#/">Home</a>
+    <a class="topbar__link" id="nav-properties" href="#/properties">Properties</a>
+    <a class="topbar__link" id="nav-targets" href="#/targets">Targets</a>
+    <a class="topbar__link" id="nav-markets" href="#/markets">Markets</a>
+  </nav>
+  <div class="topbar__menu">
     <button class="topbar__link topbar__action menu-btn" id="topbar-menu" type="button" data-icon="more-vertical" aria-label="Menu" title="Menu" aria-controls="topbar-menu-list"></button>
     <div class="menu-pop" id="topbar-menu-list" hidden>
       <button class="menu-item" id="btn-export" type="button">Backup</button>
       <button class="menu-item" id="btn-import" type="button">Load backup</button>
       <div id="topbar-account" class="account"></div>
     </div>
-  </nav>
+  </div>
 </header>
 
 <div id="offline-banner" class="offline-banner" role="status" hidden>
