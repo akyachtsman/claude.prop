@@ -141,6 +141,8 @@ test('updateFromListing — refreshes the listing, keeps the work', () => {
   assert.equal(up.expenses.find((e) => e.key === 'taxes').amount, 777, 'a typed expense stays');
   assert.equal(up.expenses.find((e) => e.key === 'insurance').amount, 20, 'an estimate follows the new size');
   assert.equal(deal.info.askingPrice, 100, 'the original is untouched');
+  const untyped = newProperty({ id: 'x', info: { rentableSF: 10 } });
+  assert.equal(updateFromListing(deal, untyped).info.propertyType, 'Retail', 'a listing that names no type leaves it');
   // a Target CAP/DSCR moves the offer and leaves the estimated tax: so does an update
   const sought = newProperty({ id: 'x', info: { rentableSF: 10 }, offer: { offerPrice: 100000 } });
   sought.offer.offerPrice = 80000;

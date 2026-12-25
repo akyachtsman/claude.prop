@@ -89,7 +89,10 @@ export function sameListing(list, fresh) {
  *  insurance is re-estimated (it follows size and type): the tax follows the
  *  offer, which does not move, and a Target CAP/DSCR was solved against it. */
 export function updateFromListing(deal, fresh) {
-  const stated = Object.entries(fresh.info).filter(([k, v]) => v && !(k === 'photosLink' && deal.info.photosLink));
+  // 'Commercial' is what an import says when the listing names no type, so it
+  // never replaces the type a deal has.
+  const stated = Object.entries(fresh.info).filter(([k, v]) => v && !(k === 'propertyType' && v === 'Commercial')
+    && !(k === 'photosLink' && deal.info.photosLink));
   const photos = (p) => (p.media && p.media.photos) || [];
   return applyEstimates({
     ...deal,
