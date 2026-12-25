@@ -26,6 +26,7 @@ const SORTS = [
   ['edited', 'Last edited', (a, b) => String(b.p.updatedAt || '').localeCompare(String(a.p.updatedAt || ''))],
   ['name', 'Name', (a, b) => window.House.compare(a.p.name || '', b.p.name || '', 'asc')],
   ['next', 'Next step date', (a, b) => window.House.compare(nextStep(a.p).date || null, nextStep(b.p).date || null, 'asc')],
+  ['price', 'Lowest offer price', (a, b) => window.House.compare(a.p.offer.offerPrice || null, b.p.offer.offerPrice || null, 'asc')],
   ['cap', 'Highest CAP', high((r) => r.m.cap)],
   ['dscr', 'Highest DSCR', high((r) => r.m.dscr)],
   ['cashOnCash', 'Highest cash on cash', high((r) => r.m.cashOnCash)],

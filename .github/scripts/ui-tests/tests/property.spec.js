@@ -199,6 +199,7 @@ test('S8 compare — best/worst highlight and per-column verdict', async ({ page
   await expect(page.locator('.cell--best').first()).toBeVisible();
   await expect(page.locator('.cell--worst').first()).toBeVisible();
   await expect(page.locator('td.compare-verdict-col .pill').first()).toBeVisible();
+  await expect(page.locator('td.compare-verdict-col .compare-reason').first()).toHaveText(/^CAP .*, needs 8\.00%$/);
   // sorting: press the CAP header (the house .th-sort, METRICS[4]) → ascending
   // first, then toggle; the house mark " ▲" / " ▼" follows the label, and focus
   // stays on the header across the re-render.
@@ -1362,6 +1363,8 @@ test('S51 Progress — the stage and next step show on the card, and the list fi
   await expect(page.locator('.lcard__name').first()).toHaveText(/715 Plumas/);
   await page.selectOption('select[aria-label="Sort by"]', 'edited');
   await expect(page.locator('.lcard__name').first()).toHaveText('New property');
+  await page.selectOption('select[aria-label="Sort by"]', 'price');   // a deal with no offer yet goes last
+  await expect(page.locator('.lcard__name').first()).toHaveText(/715 Plumas/);
   await page.selectOption('select[aria-label="Show"]', 'Offer made');
   await expect(page.locator('.lcard')).toHaveCount(1);
   await page.selectOption('select[aria-label="Show"]', 'Closed');
@@ -1399,8 +1402,8 @@ test('S53 Compare as CSV — the included deals, every column', async ({ page })
   expect(file.suggestedFilename()).toMatch(/^property-comparison-\d{4}-\d{2}-\d{2}\.csv$/);
   const lines = readFileSync(await file.path(), 'utf8').trim().split('\r\n');
   expect(lines).toHaveLength(2);
-  expect(lines[0]).toMatch(/^Property,Address,City,State,Stage,Verdict,Asking,Offer,Loan to value,Loan 1 rate,CAP,DSCR/);
-  expect(lines[1]).toMatch(/^715 Plumas[^,]*,,,,Screening,Below criteria,1350000,1300000,0\.7269,0\.0619,0\.051/);
+  expect(lines[0]).toMatch(/^Property,Address,City,State,Stage,Verdict,Missed,Asking,Offer,Loan to value,Loan 1 rate,CAP,DSCR/);
+  expect(lines[1]).toMatch(/^715 Plumas[^,]*,,,,Screening,Below criteria,"CAP 5\.13%, needs 8\.00% · DSCR 0\.84, needs 1\.25",1350000,1300000,0\.7269,0\.0619,0\.051/);
 });
 
 test('S54 On a phone — CAP and DSCR stay in view, and a card folds and stays folded', async ({ page }) => {
