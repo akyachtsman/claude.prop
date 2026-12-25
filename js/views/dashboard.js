@@ -449,8 +449,8 @@ export function renderDashboard(container, ctx) {
     loanColsRow('Type', prop.loans.map((ln, i) => fieldSelect(ln.type, ['CONV', 'IO'], (v) => { ln.type = v; onEdit(); }, `Loan ${i + 1} type`))),
   ]);
   const loanFacts = el('div', { class: 'loan-cols loan-cols--facts' }, [
-    loanColsRow('Mo. payment', loanOutCells('pay')),
-    loanColsRow('Balloon due', loanOutCells('balloon')),
+    loanColsRow('Pay / mo', loanOutCells('pay')),
+    loanColsRow('Balloon', loanOutCells('balloon')),
   ]);
   out.totalMortgageCell = el('dd', {});
   // Offer, Fees, Improvement and All-In Cost live only in the deal-summary band
@@ -522,9 +522,7 @@ export function renderDashboard(container, ctx) {
       setText(out.debtNodes['pay' + i], l.payment === null ? 'Invalid type' : fmt.money(l.payment));
       const balloonNode = out.debtNodes['balloon' + i];
       if (balloonNode) {
-        setText(balloonNode, l.hasBalloon
-          ? `${fmt.money(l.balloon)} · yr ${l.maturityYears}`
-          : '—');
+        setText(balloonNode, l.hasBalloon ? fmt.money(l.balloon) : '—');   // when: Maturity, above
       }
     });
     setText(out.totalMortgageCell, fmt.money(m.annualDebt));

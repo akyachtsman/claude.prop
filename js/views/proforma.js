@@ -21,13 +21,10 @@ export function proformaCard() {
     horizon = parseInt(horizonSlider.value, 10) || 5;
     if (lastM) drawProforma(lastM);
   });
-  const box = card('Pro-Forma', 'col-6', [
-    pfBody,
-    el('div', { class: 'pf-head' }, [
-      el('span', { class: 'pf-head__lbl', text: '5 yr' }), horizonSlider,
-      el('span', { class: 'pf-head__lbl', text: '10 yr' }),
-    ]),
-  ]);
+  const box = card('Pro-Forma', 'col-6', [pfBody], { actions: [
+    el('span', { class: 'pf-head__lbl', text: '5 yr' }), horizonSlider,
+    el('span', { class: 'pf-head__lbl', text: '10 yr' }),
+  ] });
 
   function setCell(cell, v) {
     cell.textContent = fmt.money(v);

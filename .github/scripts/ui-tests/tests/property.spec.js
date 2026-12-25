@@ -1082,8 +1082,8 @@ test('S19 amortization vs. maturity — a balloon is reported without changing D
   await loadSample(page);
   const card = page.locator('.dash-card[aria-label="Offer & Debt Service"]');
   // sample loan: 25-yr amortization, 10-yr maturity → balloon due at yr 10
-  await expect(card).toContainText('Balloon due');
-  await expect(card).toContainText('$725,708 · yr 10');
+  await expect(card).toContainText('Balloon');
+  await expect(card).toContainText('$725,708');
   // the maturity does NOT change the payment/DSCR (payment is sized off the
   // amortization term; a refinance at maturity is cash-neutral)
   const dscrBefore = (await kpis(page))['DSCR'];

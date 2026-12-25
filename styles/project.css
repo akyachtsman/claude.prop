@@ -506,7 +506,6 @@ body {
 .fineprint { color: var(--color-text-secondary); font-size: 11px; margin: var(--space-1) 0 0; }
 
 /* pro-forma horizon control + 5↔10 boundary + per-horizon stat rows */
-.pf-head { display: flex; align-items: center; gap: var(--space-2); justify-content: center; margin: var(--space-1) 0 0; }
 .pf-head__lbl { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-text-secondary); }
 .pf-slider { width: 96px; accent-color: var(--color-accent); cursor: pointer; }
 .chart__group--boundary { border-right: 2px dashed var(--color-border); margin-right: var(--space-2); padding-right: var(--space-2); }
@@ -553,6 +552,7 @@ body {
 .form-grid .dash-field { min-width: 0; }
 .dash-card .dash-input { min-height: 26px; padding: 2px var(--space-2); font-size: var(--font-sm); }
 @media (pointer: coarse) { .dash-card .dash-input { min-height: 44px; font-size: 16px; } }
+@media (pointer: fine) { .dash-card select.dash-input { height: 26px; } }   /* Safari draws a select taller than the fields beside it */
 /* Where the deal stands: the next step gets the width. */
 .progress-fields { display: grid; grid-template-columns: 1fr 1.5fr 1fr; gap: var(--space-1) var(--space-3); }
 .progress-fields .dash-field { min-width: 0; }
@@ -648,7 +648,7 @@ body.is-readonly .topbar [data-writes] { opacity: 0.55; pointer-events: none; }
 /* Property Info card header row: title + Photos button, no extra height. */
 .dash-card__head { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-1); }
 .dash-card__head .eyebrow { margin-bottom: 0; }
-.dash-card__head-actions { display: flex; gap: var(--space-2); flex: none; margin-left: auto; }
+.dash-card__head-actions { display: flex; align-items: center; gap: var(--space-2); flex: none; margin-left: auto; }
 /* On a phone the ▾ beside a card's title folds it (js/views/fields.js card()). */
 .dash-fold { display: none; }
 @media (max-width: 760px) {
