@@ -2,15 +2,17 @@
 // live recompute, KPI strip, 5yr pro-forma, expense toggles, methodology.
 // Inputs stay mounted (focus preserved); only output nodes refresh on edit.
 
-import { el, render, scrollWrap, placeAbove } from '../dom.js';
+import { el, render, placeAbove } from '../dom.js';
 import { mediaButtons } from './dashboard-media.js';
 import { checksCard } from './dashboard-checks.js';
+import { rolloverButton, lenderButton } from './dashboard-dialogs.js';
+import { kpiStrip } from './kpi-strip.js';
+import { proformaCard } from './proforma.js';
+import { card, tableWrap, labeledField, fieldNum, fieldMoney, fieldCount, fieldText, fieldPercent, fieldDate, fieldSelect } from './fields.js';
 import * as fmt from '../format.js';
 import { compute, offerForTarget } from '../model.js';
-import { KPIS } from '../kpis.js';
-import { ESTIMATES, INSURANCE_RATE } from '../property.js';
+import { ESTIMATES, INSURANCE_RATE, STAGES, stageOf, customExpense } from '../property.js';
 import { NOTES } from '../notes.js';
-import { commitNumericInput } from '../mathinput.js';
 import { normalizeMedia } from '../media.js';
 
 const DEBOUNCE = 120;
@@ -27,58 +29,6 @@ const SAVED_MS = 1500;
 // for every render; it acts on the dashboard currently shown).
 let activeCue = null;
 window.addEventListener('scroll', () => { if (activeCue) activeCue.classList.remove('cell-saved--on'); }, { passive: true, capture: true });
-
-// ── small field builders ───────────────────────────────────────────────
-// Every field commits on `change` (fires on Enter or blur), not on every
-// keystroke, so the dashboard recomputes once the field is finished, and each
-// edit is one atomic, undoable step.
-function fieldInput(type, value, label, onCommit) {
-  const input = el('input', { class: 'dash-input', type, value: value ?? '', 'aria-label': label || '' });
-  input.addEventListener('change', () => onCommit(input));
-  return input;
-}
-// A number field. `type=text` (not `number`) so an arithmetic expression can be
-// typed — the browser's number input would reject "2+2" outright;
-// `inputmode=decimal` keeps the numeric keypad on touch. An expression is
-// evaluated and the field shows the result (Excel-style), so what's stored and
-// what's displayed always match. `toValue` maps the typed number to the stored one.
-function numericInput(value, label, onChange, toValue = (v) => v) {
-  const input = fieldInput('text', value, label, () => {
-    const { value: v, display } = commitNumericInput(input.value);
-    input.value = display;
-    onChange(display === '' ? 0 : toValue(v));
-  });
-  input.setAttribute('inputmode', 'decimal');
-  input.setAttribute('autocomplete', 'off');
-  return input;
-}
-function fieldNum(value, onChange, label) {
-  return numericInput(value, label, onChange);
-}
-function fieldText(value, onChange, label) {
-  return fieldInput('text', value, label, (input) => onChange(input.value));
-}
-// Percentage entry: the model stores a decimal (0.09) but the user types/reads
-// percent (9), and an expression evaluates in percent terms (`5+0.5` → 5.5%)
-// before the decimal is stored. onChange receives the decimal.
-function fieldPercent(value, onChange, label) {
-  return el('span', { class: 'input-pct' }, [
-    numericInput(fmt.percentInput(value), label, onChange, (v) => v / 100),
-    el('span', { class: 'input-pct__sign', text: '%' }),
-  ]);
-}
-function fieldDate(value, onChange, label) {
-  return fieldInput('date', value, label, (input) => onChange(input.value));
-}
-function fieldSelect(value, options, onChange, label) {
-  // A value outside the list (an imported "Land") is shown as it is, never as
-  // the first choice.
-  const choices = options.includes(value) ? options : [value, ...options];
-  const sel = el('select', { class: 'dash-input', 'aria-label': label || '' },
-    choices.map((o) => el('option', { value: o, selected: o === value ? true : null, text: o })));
-  sel.addEventListener('change', () => onChange(sel.value));
-  return sel;
-}
 
 // ── main render ─────────────────────────────────────────────────────────
 export function renderDashboard(container, ctx) {
@@ -109,9 +59,9 @@ export function renderDashboard(container, ctx) {
 
   function refresh() {
     const m = compute(prop);
-    ctx.setHeaderVerdicts(m, prop);        // topbar pills
+    ctx.setHeaderVerdict(m);               // the top bar's verdict and its reason
     if (!firstPaint) clearFlashes();       // drop the prior edit's highlights before marking new ones
-    paintKPIs(m);
+    kpis.paint(m);
     checks.paint(m);
     paintDerived(m);
     paintTargetRows(m);                    // Target CAP/DSCR sliders + readouts track the live actual value
@@ -142,10 +92,10 @@ export function renderDashboard(container, ctx) {
   // change event, so no tax re-seed.
   function setOfferPrice(v) {
     prop.offer.offerPrice = v;
-    offerPriceInput.value = String(v);
+    offerPriceInput.setNumber(v);
   }
   function offerField(key, label) {
-    return fieldNum(prop.offer[key], (v) => {
+    return fieldMoney(prop.offer[key], (v) => {
       prop.offer[key] = v;
       if (key === 'offerPrice') seedFormulaExpenses(['taxes']);   // offer drives the tax estimate only
       onEdit();
@@ -166,7 +116,7 @@ export function renderDashboard(container, ctx) {
   function setUseDefault(e, input, on) {
     e.useDefault = on;
     e.amount = on ? ESTIMATES[e.key].amount(prop) : 0;
-    input.value = String(e.amount);
+    input.setNumber(e.amount);
   }
   const expAmountNodes = [];   // the ESTIMATES rows
   function seedFormulaExpenses(keys) {
@@ -185,127 +135,63 @@ export function renderDashboard(container, ctx) {
   }
   // Goal-seek: typing a Desired CAP or DSCR back-solves the Offer Price that
   // achieves it (mirrors the workbook's Apps Script) and updates the offer
-  // input in place; the verdict pills still compare actual ≥ desired. Flooring
-  // keeps the resulting metric at/above target so the pill reads as met.
+  // input in place. Flooring keeps the resulting metric at/above the target.
   // Desired ≤ 0 (or cleared) leaves the offer untouched.
   function goalSeekOffer(kind, target) {
     const offer = offerForTarget(prop, kind, target, compute(prop));
     if (Number.isFinite(offer) && offer > 0) setOfferPrice(Math.floor(offer));
   }
-  // KPI strip — one tile per js/kpis.js entry.
-  // Shared formula popup — position:fixed so it escapes the strip's overflow:hidden
-  // and can be clamped to the viewport. Included in render() so it's cleaned up.
-  const kpiTip = el('div', { class: 'kpi-tip', role: 'tooltip' });
-  function showTip(anchor, text) {
-    kpiTip.textContent = text;
-    kpiTip.classList.add('kpi-tip--on');
-    kpiTip.style.left = '0px'; kpiTip.style.top = '0px';   // measure at origin
-    placeAbove(kpiTip, anchor, { gap: 6, margin: 8, align: 'center' });   // flips below if it would leave the viewport
-  }
-  function hideTip() { kpiTip.classList.remove('kpi-tip--on'); }
-  const kpiStrip = el('section', { class: 'kpi-strip', 'aria-label': 'Key metrics' },
-    KPIS.map(({ label, note, formula }, i) => {
-      const valNode = el('div', { class: 'kpi__value' });
-      // The tile itself is not a control (§4, §5): the keyboard reaches the
-      // formula through the label, a native button that shows it on focus; a
-      // pointer shows it anywhere over the tile.
-      const labelBtn = el('button', { class: 'kpi__label kpi__info', type: 'button', 'aria-describedby': 'kpi-f' + i, text: label });
-      const cell = el('div', { class: 'kpi kpi--info' }, [
-        labelBtn, valNode, el('div', { class: 'kpi__note', text: note }),
-        el('span', { class: 'sr-only', id: 'kpi-f' + i, text: 'Formula: ' + formula }),
-      ]);
-      out['kpi' + i] = { valNode, cell };
-      cell.addEventListener('mouseenter', () => showTip(cell, formula));
-      cell.addEventListener('mouseleave', hideTip);
-      labelBtn.addEventListener('focus', () => showTip(cell, formula));
-      labelBtn.addEventListener('blur', hideTip);
-      labelBtn.addEventListener('keydown', (e) => { if (e.key === 'Escape') hideTip(); });
-      return cell;
-    }));
-
-  // A value too wide for its tile (a $10,000,000 NPV in a 1440px strip of 15)
-  // steps its font down to 11px instead of painting over the next tile; if it
-  // still does not fit it wraps. It is never cut (design.md §1.6).
-  function fitKPIValues() {
-    if (!kpiStrip.isConnected) return;
-    KPIS.forEach((_, i) => {
-      const { valNode } = out['kpi' + i];
-      valNode.style.fontSize = ''; valNode.style.whiteSpace = ''; valNode.style.overflowWrap = '';
-      let size = parseFloat(getComputedStyle(valNode).fontSize);
-      while (size > 11 && valNode.scrollWidth > valNode.clientWidth) valNode.style.fontSize = (--size) + 'px';
-      if (valNode.scrollWidth > valNode.clientWidth) { valNode.style.whiteSpace = 'normal'; valNode.style.overflowWrap = 'anywhere'; }
-    });
-  }
-  // Re-fit when the strip is mounted or its width changes (window resize, a
-  // breakpoint); stop observing once the dashboard is gone.
-  const kpiFit = new ResizeObserver(() => {
-    if (!kpiStrip.isConnected) { kpiFit.disconnect(); return; }
-    fitKPIValues();
-  });
-  kpiFit.observe(kpiStrip);
-
-  function paintKPIs(m) {
-    KPIS.forEach(({ key, format, verdict }, i) => {
-      const { valNode, cell } = out['kpi' + i];
-      const nv = format(m[key]);
-      if (valNode.textContent !== nv && !firstPaint) flash(cell);   // flash the cell (valNode's class is reset below)
-      valNode.textContent = nv;
-      valNode.className = 'kpi__value ' + (verdict ? verdictClass(verdict(m)) : '');
-    });
-    fitKPIValues();
-  }
+  const kpis = kpiStrip((tile) => { if (!firstPaint) flash(tile); });   // the headline numbers (js/kpis.js)
 
   // Property info ---------------------------------------------------------
   const PROPERTY_TYPES = Object.keys(INSURANCE_RATE);   // dropdown = the rate table's keys
-  const infoDefs = [
-    ['Type', 'propertyType', 'select'],
-    ['Asking', 'askingPrice', 'num'], ['Appraised', 'appraisedValue', 'num'],
-    ['Rentable SF', 'rentableSF', 'num'], ['Lot', 'lotSize', 'text'],
-    ['Built', 'yearBuilt', 'num'], ['Zoning', 'zoning', 'text'],
-    ['Beds', 'bedrooms', 'text'], ['Baths', 'baths', 'text'],
-    ['HVAC', 'hvacAge', 'text'], ['Roof', 'roofAge', 'text'],
-    ['Parking', 'parking', 'text'], ['Ceiling', 'ceilingHeight', 'text'],
-    ['APN', 'apn', 'text'],
+  // Beds and Baths are asked for a home or an apartment building, and shown on
+  // any deal that already has them.
+  const isHome = (type) => /residential|family|apartment/i.test(type || '');
+  const livesIn = isHome(prop.info.propertyType);
+  const infoGroups = [
+    ['Building', [
+      ['Type', 'propertyType', 'select'], ['Rentable SF', 'rentableSF', 'count'], ['Built', 'yearBuilt', 'num'],
+      ['Lot', 'lotSize', 'text'], ['Parking', 'parking', 'text'], ['Ceiling', 'ceilingHeight', 'text'],
+      ['HVAC', 'hvacAge', 'text'], ['Roof', 'roofAge', 'text'], ['Zoning', 'zoning', 'text'],
+      ...[['Beds', 'bedrooms', 'text'], ['Baths', 'baths', 'text']].filter(([, key]) => livesIn || !['', '—'].includes(prop.info[key] ?? '')),
+    ]],
+    ['Listing', [['Asking', 'askingPrice', 'money'], ['Appraised', 'appraisedValue', 'money'], ['APN', 'apn', 'text']]],
   ];
   // Deal summary — full-width band ABOVE the cards, mirroring the workbook's
   // Offer/All-In/Fees/Improvement header row: the one place these four are
   // shown. All-In Cost is derived. Built here, mounted in render() below.
   out.allInCell = el('div', { class: 'deal-cell__val' });
-  // Dashboard-wide edit lock: sits right in front of the Offer Price field —
-  // the deal's headline figure — but toggling it shades and read-only/disables
-  // every editable field across the WHOLE dashboard (Property Info, Income,
-  // Expenses, Offer & Debt Service incl. both loans, deal-strip, Assumptions),
-  // not just Offer Price. Pro-Forma's horizon slider is excluded — a view
-  // toggle, not deal data. Locking a field's own input naturally blocks any
-  // path fed by its onChange — the Target CAP/DSCR goal-seek and the
-  // Asking→Offer sync both stop firing once their source fields are locked, no
-  // separate guard needed. A view state app.js keeps (ctx.isLocked), never saved
-  // with the deal: opening one must write nothing.
-  const dashLockBtn = el('button', { class: 'dash-lock-btn', type: 'button', 'aria-label': 'Lock all fields', title: 'Lock all fields' });
-  function paintDashLock() {
+  // Reading or editing: one Edit / Done button in the top bar for the WHOLE
+  // dashboard. While reading, .is-locked turns every field into plain text
+  // (styles/project.css) and each is read-only or disabled, which also stops any
+  // path fed by its onChange (the Target goal-seek, the Asking → Offer sync).
+  // Pro-Forma's horizon slider is excluded: a view toggle, not deal data. A view
+  // state app.js keeps (ctx.isLocked), never saved with the deal: opening one
+  // must write nothing.
+  const editBtn = el('button', { class: 'topbar__link topbar__action topbar__edit', type: 'button', 'data-writes': '' });
+  function paintLock() {
     const locked = ctx.isLocked();
     container.classList.toggle('is-locked', locked);
+    // A tenant row with nothing in it is hidden while reading.
+    prop.tenants.forEach((t, i) => incomeRows[i].classList.toggle('tenant-row--unused',
+      !t.name && !(t.sf > 0) && !(t.monthlyIncome > 0) && !t.leaseExpires && !t.leaseOptions));
     container.querySelectorAll('input, select, textarea').forEach((node) => {
       if (node.classList.contains('pf-slider')) return;   // view-only horizon toggle, not deal data
       if (node.tagName === 'SELECT' || node.type === 'checkbox' || node.type === 'range') node.disabled = locked;
       else node.readOnly = locked;
     });
-    // The house lock toggle (design.md §3 → Lock toggle): one button,
-    // aria-pressed = locked, the padlock while locked and the open padlock
-    // while unlocked; its label names the act and stays the same either way.
-    dashLockBtn.replaceChildren(window.House.icon(locked ? 'lock' : 'lock-open'));
-    dashLockBtn.setAttribute('aria-pressed', String(locked));
-    dashLockBtn.classList.toggle('dash-lock-btn--locked', locked);
+    editBtn.textContent = locked ? 'Edit' : 'Done';
+    editBtn.title = locked ? 'Edit this deal' : 'Stop editing';
   }
-  dashLockBtn.addEventListener('click', () => {
+  editBtn.addEventListener('click', () => {
     ctx.setLocked(!ctx.isLocked());
-    paintDashLock();
+    paintLock();
   });
-  const offerPriceField = el('div', { class: 'offer-lock' }, [dashLockBtn, offerPriceInput]);
   // Target CAP/DSCR is a GOAL-SEEK ACTION, not a stored setting: a value
   // back-solves the offer price so the ACTUAL CAP/DSCR becomes that number
-  // (offerForTarget in js/model.js). The verdict pills check the fixed
-  // benchmark, independent of this field.
+  // (offerForTarget in js/model.js). The verdict checks the buying criteria
+  // (js/criteria.js), independent of this field.
   //
   // Target CAP / Target DSCR: a slider plus a directly-editable readout field,
   // both driving the SAME permanent back-solve (goalSeekOffer) — dragging the
@@ -331,7 +217,7 @@ export function renderDashboard(container, ctx) {
     // one undo step, per drag gesture, matching how every other field here
     // commits on Enter/blur rather than per keystroke.
     slider.addEventListener('input', () => {
-      fieldInput.value = opts.fieldDisplay(toTarget(parseFloat(slider.value)));
+      fieldInput.setNumber(opts.fieldDisplay(toTarget(parseFloat(slider.value))));
     });
     slider.addEventListener('change', () => { commit(toTarget(parseFloat(slider.value))); });
     const fieldWrap = opts.buildField(commit);
@@ -340,14 +226,14 @@ export function renderDashboard(container, ctx) {
       const actual = opts.currentValue(m);
       if (!Number.isFinite(actual)) return;
       slider.value = String(Math.min(opts.max, Math.max(opts.min, fromTarget(actual))));
-      if (document.activeElement !== fieldInput) fieldInput.value = opts.fieldDisplay(actual);
+      if (document.activeElement !== fieldInput) fieldInput.setNumber(opts.fieldDisplay(actual));
     }
     return { row: el('div', { class: 'target-row' }, [
       el('span', { class: 'target-row__label', text: label }), slider, fieldWrap,
     ]), paint };
   }
   const capRow = makeTargetRow('cap', 'Target CAP', {
-    min: 5, max: 20, step: 0.05,
+    min: 1, max: 20, step: 0.05,
     toTarget: (v) => v / 100, fromTarget: (v) => v * 100,
     buildField: (onChange) => fieldPercent(null, onChange, 'Target CAP'),
     getInput: (wrap) => wrap.firstChild,
@@ -355,7 +241,7 @@ export function renderDashboard(container, ctx) {
     currentValue: (m) => m.cap,
   });
   const dscrRow = makeTargetRow('dscr', 'Target DSCR', {
-    min: 1, max: 5, step: 0.01,
+    min: 0.5, max: 5, step: 0.01,
     toTarget: (v) => v, fromTarget: (v) => v,
     buildField: (onChange) => fieldNum(null, onChange, 'Target DSCR'),
     getInput: (wrap) => wrap,
@@ -365,54 +251,68 @@ export function renderDashboard(container, ctx) {
   function paintTargetRows(m) { capRow.paint(m); dscrRow.paint(m); }
   paintTargetRows(compute(prop));
   const dealStrip = el('div', { class: 'deal-strip', 'aria-label': 'Deal summary' }, [
-    dealCell('Offer Price', offerPriceField),
+    dealCell('Offer Price', offerPriceInput),
     dealCell('All-In Cost (equity)', out.allInCell, true),
     dealCell('Fees', offerField('fees', 'Fees')),
-    dealCell('Improvement', offerField('improvements', 'Improvements')),
+    dealCell('Improvements', offerField('improvements', 'Improvements')),
     el('div', { class: 'deal-cell deal-cell--target-combo' }, [capRow.row, dscrRow.row]),
   ]);
   // The Photos and Listing-details buttons, and the three overlays they open,
   // live in dashboard-media.js — its header says why that cut narrows this file's
   // seam rather than widening it.
   const { photosBtn, listingBtn } = mediaButtons({ prop, onEdit });
-  const infoCard = el('section', { class: 'dash-card col-3', 'aria-label': 'Property Info' }, [
-    el('div', { class: 'dash-card__head' }, [
-      el('span', { class: 'eyebrow', text: 'Property Info' }),
-      el('div', { class: 'dash-card__head-actions' }, [listingBtn, photosBtn]),
-    ]),
-    el('div', { class: 'form-grid form-grid--3' }, infoDefs.map(([label, key, type]) => {
-      // Property Type drives the insurance estimate — re-seed a blank insurance on change.
-      if (type === 'select') {
-        return labeledField(label, fieldSelect(prop.info[key] || 'Commercial', PROPERTY_TYPES,
-          (v) => { prop.info[key] = v; seedFormulaExpenses(['insurance']); onEdit(); }, label));
-      }
-      if (type === 'num') {
-        return labeledField(label, fieldNum(prop.info[key], (v) => {
-          prop.info[key] = v;
-          // Workbook onEdit parity: editing Asking Price seeds the Offer Price to
-          // it (the offer's starting point), which feeds the tax estimate.
-          if (key === 'askingPrice') { setOfferPrice(v); seedFormulaExpenses(['taxes']); }
-          // Rentable SF feeds the insurance estimate.
-          if (key === 'rentableSF') seedFormulaExpenses(['insurance']);
-          onEdit();
-        }, label));
-      }
-      return labeledField(label, fieldText(prop.info[key], (v) => { prop.info[key] = v; onEdit(); }, label));
-    })),
+  const infoField = {
+    // Property Type drives the insurance estimate, and which fields apply.
+    select: (label, key) => fieldSelect(prop.info[key] || 'Commercial', PROPERTY_TYPES,
+      (v) => {
+        prop.info[key] = v; seedFormulaExpenses(['insurance']); onEdit();
+        if (isHome(v) !== livesIn) { clearTimeout(timer); ctx.redraw(); document.querySelector('#view [aria-label="Type"]').focus(); }
+      }, label),
+    text: (label, key) => fieldText(prop.info[key], (v) => { prop.info[key] = v; onEdit(); }, label),
+    num: (label, key) => fieldNum(prop.info[key], (v) => { prop.info[key] = v; onEdit(); }, label),
+    // Rentable SF feeds the insurance estimate.
+    count: (label, key) => fieldCount(prop.info[key], (v) => { prop.info[key] = v; seedFormulaExpenses(['insurance']); onEdit(); }, label),
+    money: (label, key) => fieldMoney(prop.info[key], (v) => {
+      prop.info[key] = v;
+      // Workbook onEdit parity: editing Asking Price seeds the Offer Price to
+      // it (the offer's starting point), which feeds the tax estimate.
+      if (key === 'askingPrice') { setOfferPrice(v); seedFormulaExpenses(['taxes']); }
+      onEdit();
+    }, label),
+  };
+  const fieldGroup = (title, fields) => el('div', { class: 'form-group', role: 'group', 'aria-label': title }, [
+    el('div', { class: 'form-group__title', 'aria-hidden': 'true', text: title }),
+    el('div', { class: 'form-grid form-grid--3' }, fields),
   ]);
+  // Where the deal stands and what happens next (the Properties page filters by it).
+  const track = () => (prop.track = prop.track || { stage: STAGES[0], next: '', nextDate: '' });
+  const setTrack = (key) => (v) => { track()[key] = v; onEdit(); };
+  const tracked = prop.track || {};
+  const progressCard = card('Progress', '', [el('div', { class: 'progress-fields' }, [
+    labeledField('Stage', fieldSelect(stageOf(prop), STAGES, setTrack('stage'), 'Stage')),
+    labeledField('Next step', fieldText(tracked.next, setTrack('next'), 'Next step')),
+    labeledField('By', fieldDate(tracked.nextDate, setTrack('nextDate'), 'Next step by')),
+  ])]);
+  const infoCard = card('Property Info', 'col-3', [
+    ...infoGroups.map(([title, defs]) => fieldGroup(title, defs.map(([label, key, kind]) => labeledField(label, infoField[kind](label, key))))),
+  ], { actions: [listingBtn, photosBtn] });
 
   // Income ----------------------------------------------------------------
   const rentPerSFNodes = [];
+  // On a phone each tenant is a small card, its cells named by data-label.
+  const cell = (label, cls, kids) => el('td', { class: cls || null, 'data-label': label }, kids);
   const incomeRows = prop.tenants.map((t, i) => {
-    const rps = el('td', { class: 'num' });
+    const rps = cell('Rent / SF', 'num', []);
     rentPerSFNodes.push(rps);
-    return el('tr', {}, [
-      el('td', {}, [fieldText(t.name, (v) => { t.name = v; onEdit(); }, 'Tenant name')]),
-      el('td', { class: 'num' }, [fieldNum(t.sf, (v) => { t.sf = v; onEdit(); }, 'SF')]),
-      el('td', { class: 'num' }, [fieldNum(t.monthlyIncome, (v) => { t.monthlyIncome = v; onEdit(); }, 'Rent/mo')]),
+    const name = fieldText(t.name, (v) => { t.name = v; name.title = v; onEdit(); }, 'Tenant name');
+    name.title = t.name || '';   // a name longer than its column, on hover
+    return el('tr', { class: 'tenant-row' }, [
+      cell('Tenant', '', [name]),
+      cell('SF', 'num', [fieldCount(t.sf, (v) => { t.sf = v; onEdit(); }, 'SF')]),
+      cell('Rent / mo', 'num', [fieldMoney(t.monthlyIncome, (v) => { t.monthlyIncome = v; onEdit(); }, 'Rent/mo')]),
       rps,
-      el('td', {}, [fieldDate(t.leaseExpires, (v) => { t.leaseExpires = v; onEdit(); }, 'Lease expires')]),
-      el('td', {}, [fieldText(t.leaseOptions, (v) => { t.leaseOptions = v; onEdit(); }, 'Lease options')]),
+      cell('Lease expires', '', [fieldDate(t.leaseExpires, (v) => { t.leaseExpires = v; onEdit(); }, 'Lease expires')]),
+      cell('Lease options', '', [fieldText(t.leaseOptions, (v) => { t.leaseOptions = v; onEdit(); }, 'Lease options')]),
     ]);
   });
   out.totalSFCell = el('td', { class: 'num' });        // SF column
@@ -425,8 +325,8 @@ export function renderDashboard(container, ctx) {
   out.rentLessCell = el('td', { class: 'num income-yr', colspan: '2' });    // $85,500 / yr — effective (feeds NOI)
   out.collLossChip = el('span', { class: 'rt-chip rt-chip--loss' });        // the collection-loss rate, e.g. "5%"
   const incomeCard = card('Income', 'col-5', [
-    tableWrap(el('table', { class: 'data-table data-table--dense' }, [
-      el('thead', {}, el('tr', {}, ['Tenant', 'SF', 'Rent / mo', 'Rent / SF', 'Lease Expires', 'Lease Options']
+    tableWrap(el('table', { class: 'data-table data-table--dense income-table' }, [
+      el('thead', {}, el('tr', {}, ['Tenant', 'SF', 'Rent / mo', 'Rent / SF', 'Lease expires', 'Options']
         .map((h, i) => el('th', { scope: 'col', class: i >= 1 && i <= 3 ? 'num' : '' , text: h })))),
       el('tbody', {}, [
         ...incomeRows,
@@ -438,19 +338,40 @@ export function renderDashboard(container, ctx) {
         el('tr', { class: 'rent-totals rent-totals--eff' }, [el('td', { colspan: '4' }, [el('span', { class: 'rt-label--eff', text: 'Effective rent' }), el('span', { class: 'rt-chip rt-chip--noi', text: 'feeds NOI' })]), out.rentLessCell]),
       ]),
     ])),
-  ]);
+  ], { actions: [rolloverButton(prop)] });
 
   // Expenses --------------------------------------------------------------
   const expPctNodes = [];
+  // A line the person added themselves: a name they can type, and × to remove it.
+  function customName(e) {
+    const input = fieldText(e.label, (v) => { e.label = v.trim() || 'Other expense'; input.value = e.label; onEdit(); }, 'Expense name');
+    input.classList.add('expense-name');
+    return input;
+  }
+  function removeExpense(e) {
+    const label = `Remove ${e.label}`;
+    const btn = el('button', { class: 'expense-remove', type: 'button', 'data-writes': '', 'aria-label': label, title: label }, [window.House.icon('x')]);
+    btn.addEventListener('click', () => { prop.expenses.splice(prop.expenses.indexOf(e), 1); redraw(); });
+    return btn;
+  }
+  const addExpenseBtn = el('button', { class: 'photos-btn edit-only', type: 'button', 'data-writes': '', text: '+ Add expense' });
+  addExpenseBtn.addEventListener('click', () => {
+    prop.expenses.push(customExpense('custom-' + Date.now().toString(36)));
+    redraw();
+    const names = document.querySelectorAll('.expense-name');
+    if (names.length) { names[names.length - 1].focus(); names[names.length - 1].select(); }
+  });
+  // A row came or went: save it, then draw the page again.
+  function redraw() { ctx.onCommit(); ctx.redraw(); }
   const expRows = prop.expenses.map((e, i) => {
     let syncDefault = null;   // assigned below for tax/insurance; refreshes the toggle + formula text
     const chk = el('input', { type: 'checkbox', id: 'exp-' + e.key, checked: e.included ? true : null, 'aria-label': e.label + ' include in NOI' });
-    chk.addEventListener('change', () => { e.included = chk.checked; rowEl.className = 'check-row' + (chk.checked ? '' : ' check-row--off'); onEdit(); });
+    chk.addEventListener('change', () => { e.included = chk.checked; rowEl.classList.toggle('check-row--off', !chk.checked); onEdit(); });
     // Share-of-NOI badge — omitted on the defaultable rows (tax/insurance), where
     // it carries no meaning for the owner.
     const labelKids = [e.label + ' '];
     if (!ESTIMATES[e.key]) { const pct = el('span', { class: 'pct' }); expPctNodes.push({ pct, i }); labelKids.push(pct); }
-    const amount = fieldNum(e.amount, (v) => {
+    const amount = fieldMoney(e.amount, (v) => {
       e.amount = v;
       // A typed figure is the user's own actual: it clears the default toggle so a
       // later driver change never overwrites it.
@@ -460,8 +381,9 @@ export function renderDashboard(container, ctx) {
     amount.classList.add('amount-input');
     const rowEl = el('div', { class: 'check-row' + (e.included ? '' : ' check-row--off') }, [
       chk,
-      el('label', { for: 'exp-' + e.key }, labelKids),
+      e.custom ? customName(e) : el('label', { for: 'exp-' + e.key }, labelKids),
       amount,
+      e.custom ? removeExpense(e) : null,
     ]);
     if (!ESTIMATES[e.key]) return el('div', { class: 'exp-cell' }, [rowEl]);
 
@@ -488,13 +410,13 @@ export function renderDashboard(container, ctx) {
     ]);
   });
   out.totalInclCell = el('dd', {});
-  const expenseCard = card('Expenses (yr) — included in NOI', 'col-4', [
+  const expenseCard = card('Expenses (yr), included in NOI', '', [
     el('div', { class: 'check-grid' }, expRows),
     el('dl', { class: 'facts facts--1col' }, [
       el('div', {}, [el('dt', { text: 'Total incl. (feeds NOI) / all cat.' }), out.totalInclCell]),
     ]),
     el('p', { class: 'fineprint', text: '% = share of NOI' }),
-  ]);
+  ], { actions: [addExpenseBtn] });
 
   // Offer & debt service --------------------------------------------------
   // Loan 1 + Loan 2 (a secondary financing option, normalized onto every
@@ -527,8 +449,8 @@ export function renderDashboard(container, ctx) {
     loanColsRow('Type', prop.loans.map((ln, i) => fieldSelect(ln.type, ['CONV', 'IO'], (v) => { ln.type = v; onEdit(); }, `Loan ${i + 1} type`))),
   ]);
   const loanFacts = el('div', { class: 'loan-cols loan-cols--facts' }, [
-    loanColsRow('Mo. payment', loanOutCells('pay')),
-    loanColsRow('Balloon due', loanOutCells('balloon')),
+    loanColsRow('Pay / mo', loanOutCells('pay')),
+    loanColsRow('Balloon', loanOutCells('balloon')),
   ]);
   out.totalMortgageCell = el('dd', {});
   // Offer, Fees, Improvement and All-In Cost live only in the deal-summary band
@@ -538,30 +460,10 @@ export function renderDashboard(container, ctx) {
     el('dl', { class: 'facts facts--1col' }, [
       el('div', {}, [el('dt', { text: 'Total yearly mortgage' }), out.totalMortgageCell]),
     ]),
-  ]);
+  ], { actions: [lenderButton(prop)] });
 
   // Pro-forma -------------------------------------------------------------
-  // Horizon is user-selectable (5 default, 10). drawProforma() rebuilds the
-  // chart/table/stats into pfBody on each recompute and on slider change; the
-  // slider itself stays mounted so it keeps focus/position across edits.
-  let horizon = 5;
-  let lastM = null;
-  const pfBody = el('div', {});
-  const horizonSlider = el('input', {
-    type: 'range', min: '5', max: '10', step: '5', value: '5',
-    class: 'pf-slider', 'aria-label': 'Pro-forma horizon (years)',
-  });
-  horizonSlider.addEventListener('input', () => {
-    horizon = parseInt(horizonSlider.value, 10) || 5;
-    if (lastM) drawProforma(lastM);
-  });
-  const proformaCard = card('Pro-Forma', 'col-6', [
-    pfBody,
-    el('div', { class: 'pf-head' }, [
-      el('span', { class: 'pf-head__lbl', text: '5 yr' }), horizonSlider,
-      el('span', { class: 'pf-head__lbl', text: '10 yr' }),
-    ]),
-  ]);
+  const proforma = proformaCard();
 
   // Assumptions + methodology --------------------------------------------
   const assumeDefs = [
@@ -569,42 +471,32 @@ export function renderDashboard(container, ctx) {
     ['Collection loss', 'collectionLoss'], ['Cashflow appr. rate', 'cashflowAppr'],
     ['Property appr. rate', 'capitalAppr'],
   ];
-  // Desired CAP/DSCR now live in the deal-summary band above the cards.
   const assumeCard = card('Assumptions', '', [
-    grid2(assumeDefs.map(([label, key]) =>
+    el('div', { class: 'form-grid' }, assumeDefs.map(([label, key]) =>
       labeledField(label, fieldPercent(prop.assumptions[key], (v) => { prop.assumptions[key] = v; onEdit(); }, label)))),
   ]);
   const methodCard = el('section', { class: 'dash-card notes', 'aria-label': 'Methodology' }, [
-    el('span', { class: 'eyebrow', text: 'Methodology' }),
     el('details', {}, [
-      el('summary', { text: 'Definitions & decision rules (workbook notes)' }),
+      el('summary', { text: 'Methodology: definitions and rules' }),
       ...NOTES.map((n) => el('div', {}, [el('h3', { text: n.title }), el('p', { text: n.body })])),
     ]),
   ]);
   const checks = checksCard(prop);
   const rightStack = el('div', { class: 'col-3 stack' }, [assumeCard, checks.card, methodCard]);
 
-
   // Actions — rendered into the top bar (keeps the dashboard one-screen) ----
-  // Top-bar actions are just the edit-history controls (kept lean so the mobile
-  // top bar never overflows). Edits auto-save on commit (no Save), and Delete
-  // lives on each Properties-list card. The Photos button lives in the Property
-  // Info card header instead.
-  if (ctx.actionsHost) {
-    render(ctx.actionsHost, [
-      ...(ctx.undoButton ? [ctx.undoButton] : []),
-      ...(ctx.redoButton ? [ctx.redoButton] : []),
-    ]);
-  }
+  // Undo, Redo and Edit. Edits save as they are committed (no Save), and Archive
+  // lives on each Properties card.
+  render(ctx.actionsHost, [ctx.undoButton, ctx.redoButton, editBtn]);
 
   render(container, [
-    kpiStrip,
+    kpis.strip,
     dealStrip,
-    el('div', { class: 'dash-grid' }, [infoCard, incomeCard, expenseCard, debtCard, proformaCard, rightStack]),
-    kpiTip,
+    el('div', { class: 'dash-grid' }, [infoCard, incomeCard, el('div', { class: 'col-4 stack' }, [progressCard, expenseCard]), debtCard, proforma.card, rightStack]),
+    kpis.tip,
     savedCue,
   ]);
-  paintDashLock();   // applied after every field exists in the DOM
+  paintLock();   // applied after every field exists in the DOM
 
   // ── output painting ────────────────────────────────────────────────
   function paintDerived(m) {
@@ -618,7 +510,11 @@ export function renderDashboard(container, ctx) {
     setText(out.rentLossCell, fmt.money(m.rentLessCollection - m.totalRent) + ' / yr');  // −$4,500 / yr — deduction
     setText(out.rentLessCell, fmt.money(m.rentLessCollection) + ' / yr');                // $85,500 / yr — effective
     // expenses
-    expPctNodes.forEach(({ pct, i }) => { setText(pct, fmt.percent(m.expensePctOfNoi[i]), true); });
+    // No badge on a line that costs nothing or is left out.
+    expPctNodes.forEach(({ pct, i }) => {
+      const e = prop.expenses[i];
+      setText(pct, e.included && e.amount > 0 ? fmt.percent(m.expensePctOfNoi[i]) : '', true);
+    });
     setText(out.totalInclCell, `${fmt.money(m.includedExpense)} / ${fmt.money(m.allExpense)}`);
     // debt
     m.loans.forEach((l, i) => {
@@ -626,113 +522,13 @@ export function renderDashboard(container, ctx) {
       setText(out.debtNodes['pay' + i], l.payment === null ? 'Invalid type' : fmt.money(l.payment));
       const balloonNode = out.debtNodes['balloon' + i];
       if (balloonNode) {
-        setText(balloonNode, l.hasBalloon
-          ? `${fmt.money(l.balloon)} · yr ${l.maturityYears}`
-          : '—');
+        setText(balloonNode, l.hasBalloon ? fmt.money(l.balloon) : '—');   // when: Maturity, above
       }
     });
     setText(out.totalMortgageCell, fmt.money(m.annualDebt));
     setText(out.allInCell, fmt.money(m.allInCost));
-    drawProforma(m);
+    proforma.paint(m);
   }
-  function setCell(cell, v) {
-    cell.textContent = fmt.money(v);
-    cell.classList.toggle('neg', typeof v === 'number' && v < 0);
-  }
-  function barEl(kind, v, pxPerUnit, title) {
-    const h = Math.max(2, Math.round(Math.abs(v) * pxPerUnit));
-    // Bar length is magnitude; positive bars sit in the up-lane and negative
-    // ones (e.g. a value-add deal that loses money early) drop into the
-    // down-lane below the zero line, tinted red so a loss never reads as a gain.
-    const b = el('div', { class: `chart__bar chart__bar--${kind}` + (v < 0 ? ' chart__bar--neg' : ''), title });
-    b.style.height = h + 'px';
-    return b;
-  }
-  function statRow(label, h, boundary) {
-    return el('div', { class: 'pf-stat' + (boundary ? ' pf-stat--boundary' : '') }, [
-      el('span', { class: 'pf-stat__label', text: label }),
-      el('span', {}, [el('b', { text: fmt.money(h.npv) }), ' NPV']),
-      el('span', {}, [el('b', { text: fmt.money(h.totalReturn) }), ' Total return']),
-      el('span', {}, [el('b', { text: fmt.percent2(h.irr) }), ' IRR']),
-    ]);
-  }
-  // Rebuild the pro-forma chart/table/stats for the selected horizon (5 or 10).
-  function drawProforma(m) {
-    lastM = m;
-    const H = horizon;
-    const pf = m.proforma;
-    const hs = H === 10 ? pf.h10 : pf.h5;      // hold-series for the table (equity returned in YR H)
-    const boundary = H === 10;                 // show the 5↔10 divider only when zoomed out
-    // chart — operating cashflow + appreciation bars, years 1..H, on a shared
-    // zero baseline: positives rise above the line, negatives drop below it.
-    const op = pf.operating.slice(0, H), ap = pf.apprYear.slice(0, H);
-    const H_PX = 70;   // keep in sync with .chart__plot height
-    const vals = [...op, ...ap];
-    const maxPos = Math.max(1, ...vals.filter((v) => v > 0));
-    const maxNeg = Math.max(0, ...vals.filter((v) => v < 0).map((v) => -v));
-    const span = maxPos + maxNeg;                       // one px-per-dollar scale, both directions
-    const pxPerUnit = H_PX / span;
-    const topPx = Math.round((maxPos / span) * H_PX);   // plot height above the zero line
-    const botPx = H_PX - topPx;                         // …and below it
-    const group = (c, apv, i) => {
-      const cfBar = barEl('cf', c, pxPerUnit, `YR ${i + 1} cashflow ${fmt.money(c)}`);
-      const apBar = barEl('ap', apv, pxPerUnit, `YR ${i + 1} appreciation ${fmt.money(apv)}`);
-      const up = [], down = [];
-      (c >= 0 ? up : down).push(cfBar);
-      (apv >= 0 ? up : down).push(apBar);
-      // No floating per-year total over the bars — it read as a value for the
-      // (taller, adjacent) green appreciation bar. Each bar carries its own
-      // value in its tooltip, and the table below lists cashflow, appreciation,
-      // and their sum per year, so the legend stays unambiguous: blue = operating
-      // cashflow, green = appreciation (never the combined total).
-      return el('div', { class: 'chart__group' + (boundary && i === 4 ? ' chart__group--boundary' : '') }, [
-        el('div', { class: 'chart__lane chart__lane--up' }, up),
-        el('div', { class: 'chart__lane chart__lane--down' }, down),
-      ]);
-    };
-    const chartPlot = el('div', { class: 'chart__plot', role: 'img', 'aria-label': `${H}-year operating cashflow and appreciation` },
-      op.map((c, i) => group(c, ap[i], i)));
-    chartPlot.style.setProperty('--pf-top', topPx + 'px');
-    chartPlot.style.setProperty('--pf-bot', botPx + 'px');
-    const chart = el('div', { class: 'chart' }, [
-      chartPlot,
-      el('div', { class: 'chart__xlabels' }, op.map((_, i) => el('span', { text: `YR ${i + 1}` }))),
-      el('div', { class: 'legend' }, [
-        el('span', {}, [el('i', { class: 'sw-cf' }), 'Operating cashflow']),
-        el('span', {}, [el('i', { class: 'sw-ap' }), 'Appreciation']),
-      ]),
-    ]);
-    // table — Initial + YR1..YRH; boundary border on the YR5 column when zoomed
-    const heads = ['Series', 'Initial', ...Array.from({ length: H }, (_, i) => `YR ${i + 1}`)];
-    const bCol = (i) => boundary && i === 6 ? ' cell--boundary' : '';   // header YR5 = index 6
-    const row = (label, arr, cls) => el('tr', { class: cls || '' }, [el('td', { text: label }),
-      ...arr.map((v, i) => { const c = el('td', { class: 'num' + (boundary && i === 5 ? ' cell--boundary' : '') }); setCell(c, v); return c; })]);
-    const table = tableWrap(el('table', { class: 'data-table' }, [
-      el('thead', {}, el('tr', {}, heads.map((h, i) => el('th', { scope: 'col', class: (i ? 'num' : '') + bCol(i), text: h })))),
-      el('tbody', {}, [row('Cashflow', hs.cashflow), row('Appreciation', hs.appreciation), row('CF + appreciation', hs.combined, 'total')]),
-    ]));
-    // stats — only when zoomed out, to set the 10-year figures against the
-    // 5-year ones; at 5 years the KPI strip already shows them.
-    const stats = boundary
-      ? el('div', { class: 'pf-stats' }, [statRow('5-year', pf.h5), statRow('10-year', pf.h10, true)])
-      : null;
-    const note = el('p', { class: 'fineprint', text: `YR ${H} includes the return of equity (chart shows operating years); this series feeds IRR, NPV, and total return.` });
-    render(pfBody, [chart, table, stats, note]);
-  }
-
   refresh();          // initial paint
   firstPaint = false; // subsequent edits flash the values that change
-}
-
-// ── helpers ───────────────────────────────────────────────────────────
-function verdictClass(v) { return v === null ? '' : (v ? 'kpi__value--pass' : 'kpi__value--fail'); }
-function card(title, colClass, children) {
-  return el('section', { class: 'dash-card ' + (colClass || ''), 'aria-label': title }, [
-    el('span', { class: 'eyebrow', text: title }), ...children,
-  ]);
-}
-const tableWrap = (t) => scrollWrap('dash-table-wrap', t);
-function grid2(children) { return el('div', { class: 'form-grid' }, children); }
-function labeledField(label, input) {
-  return el('label', { class: 'dash-field' }, [el('span', { class: 'dash-field__label', text: label }), input]);
 }

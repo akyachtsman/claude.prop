@@ -48,5 +48,6 @@ test('commitNumericInput maps to {value, display}', () => {
   assert.deepEqual(commitNumericInput('650000'), { value: 650000, display: '650000' });
   // unparseable falls back to a lenient read, then 0 — never NaN
   assert.deepEqual(commitNumericInput('12abc'), { value: 12, display: '12' });
+  assert.deepEqual(commitNumericInput('11,562 SF'), { value: 11562, display: '11562' });
   assert.deepEqual(commitNumericInput('!!'), { value: 0, display: '' });
 });

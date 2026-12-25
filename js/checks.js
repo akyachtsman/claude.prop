@@ -3,10 +3,11 @@
 // no DOM, no storage. The dashboard's Deal checks dialog lists all that apply;
 // Compare and Archive add the ones with a `column`, plus the failed count.
 //
-// They never change a KPI, the fixed CAP/DSCR benchmark or the Meets/Below pill.
+// They never change a KPI, the buying criteria (js/criteria.js) or the verdict.
 
 import * as fmt from './format.js';
 import { compute } from './model.js';
+import { payingTenants as paying, rentOf, shareEndingBy, averageYearsLeft, firstLoanDue, monthsOn } from './leases.js';
 
 /** Every threshold, in one place. */
 export const BARS = {
@@ -32,7 +33,6 @@ export function propertyClass(p) {
 }
 
 const years = (v) => `${v.toFixed(1)} yr`;
-const YEAR_MS = 365.25 * 24 * 3600 * 1000;
 const none = (missing) => ({ value: null, missing });
 
 const debtOf = (m) => m.loans.reduce((s, l) => s + l.amount, 0);
@@ -47,14 +47,6 @@ function needsDebt(m) {
   if (!(debtOf(m) > 0)) return 'No loan on this deal.';
   return debtKnown(m) ? null : UNKNOWN_DEBT;
 }
-
-// Rent-paying rows with their lease end: a Date, or null when none is entered.
-const paying = (p) => (p.tenants || []).map((t) => {
-  const end = t.leaseExpires ? new Date(t.leaseExpires) : null;
-  return { name: String(t.name || '').trim().toLowerCase(), rent: Number(t.monthlyIncome) || 0,
-    end: end && Number.isFinite(end.getTime()) ? end : null };
-}).filter((t) => t.rent > 0);
-const rentOf = (rows) => rows.reduce((s, t) => s + t.rent, 0);
 
 // Each check: key, label, why (one line for the dialog), and
 //   measure(p, m, now) → { value, bar, missing? }  value null = can't be judged
@@ -100,8 +92,7 @@ export const CHECKS = [
     measure: (p, m, now) => {
       const rows = paying(p);
       if (!rows.length) return none('Add rent.');
-      const limit = new Date(now); limit.setUTCMonth(limit.getUTCMonth() + BARS.rolloverMonths);
-      const value = rentOf(rows.filter((t) => t.end && t.end <= limit)) / rentOf(rows);
+      const value = shareEndingBy(rows, monthsOn(now, BARS.rolloverMonths));
       // An undated lease could only raise the share, so a fail stands without it.
       if (value <= BARS.rolloverShare && rows.some((t) => !t.end)) return none('Add every lease end date.');
       return { value, bar: BARS.rolloverShare };
@@ -113,10 +104,8 @@ export const CHECKS = [
       const rows = paying(p);
       if (!rows.length) return none('Add rent.');
       if (rows.some((t) => !t.end)) return none('Add every lease end date.');
-      const value = rows.reduce((s, t) => s + t.rent * Math.max(0, (t.end - now) / YEAR_MS), 0) / rentOf(rows);
-      // Interest-only principal falls due at maturity whatever the amortization field says.
-      const due = m.loans.filter((l) => l.hasBalloon || (l.type === 'IO' && l.amount > 0 && l.maturityYears > 0)).map((l) => l.maturityYears);
-      return { value, bar: Math.max(BARS.leaseYears, due.length ? Math.min(...due) : 0) };
+      const value = averageYearsLeft(rows, now);
+      return { value, bar: Math.max(BARS.leaseYears, firstLoanDue(m) || 0) };
     },
     show: years, barText: (b) => `at least ${years(b)}` },
   { key: 'largestTenant', label: 'Largest tenant', better: 'down', only: 'commercial',
@@ -125,7 +114,7 @@ export const CHECKS = [
       const rows = paying(p);
       if (!rows.length) return none('Add rent.');
       const by = new Map();
-      rows.forEach((t, i) => { const k = t.name || `row ${i}`; by.set(k, (by.get(k) || 0) + t.rent); });
+      rows.forEach((t, i) => { const k = t.name.toLowerCase() || `row ${i}`; by.set(k, (by.get(k) || 0) + t.rent); });
       return { value: Math.max(...by.values()) / rentOf(rows), bar: BARS.largestTenant };
     },
     show: fmt.percent, barText: (b) => `at most ${fmt.percent(b)}` },

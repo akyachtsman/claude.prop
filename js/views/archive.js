@@ -7,7 +7,7 @@
 // design.md §7's Archived (N) pop-over, recorded in CLAUDE.md).
 
 import { el, render, dragScroll } from '../dom.js';
-import { METRICS, bestWorst, metricCells, metricsCache, prospect, sortHeader, bindSort, sortRows, backLink } from './compare.js';
+import { METRICS, bestWorst, metricCells, metricsCache, prospect, verdictHeader, verdictCell, sortHeader, bindSort, sortRows, backLink } from './compare.js';
 
 export function renderArchive(container, ctx) {
   const all = ctx.archived();
@@ -45,12 +45,14 @@ export function renderArchive(container, ctx) {
     const bw = bestWorst(cols);
     const head = el('tr', {}, [
       sortHeader('name', 'Prospect', false, sortKey, sortDir),
+      verdictHeader(),
       ...METRICS.map(([label], i) => sortHeader(i, label, true, sortKey, sortDir)),
       el('th', { scope: 'col', class: 'compare-actions-col', text: 'Actions' }),
     ]);
     head.firstChild.classList.add('compare-name-col');
     const body = sortRows(cols, sortKey, sortDir).map(({ p, m }) => el('tr', {}, [
-      el('td', { class: 'compare-name-col' }, [prospect(p, m, ctx.open, 'archive-name')]),
+      el('td', { class: 'compare-name-col' }, [prospect(p, ctx.open, 'archive-name')]),
+      verdictCell(m),
       ...metricCells(p, m, bw),
       el('td', { class: 'compare-actions-col' }, [actions(p)]),
     ]));

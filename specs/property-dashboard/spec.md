@@ -55,7 +55,8 @@ read-only, later phase.
 - **FR-1 Property info:** asking price, rentable SF, lot size, year built,
   zoning/class, HVAC age, roof age, parking, ceiling height, appraised value,
   APN, bedrooms, baths. Free-form where the workbook is free-form.
-- **FR-2 Targets:** desired CAP (%), desired DSCR (ratio).
+- **FR-2 Buying criteria:** minimum CAP (%), DSCR (ratio), cash on cash (%) and IRR (%), one set per
+  account, applied to every deal (2026-12-25; before that, a fixed 8% / 1.25).
 - **FR-3 Offer & cost:** offer price, fees, improvements.
 - **FR-4 Financing — two loans:** per loan — amount is derived from offer ×
   LTV; LTV, rate, term, type (CONV or IO). Loan 2 is optional (defaults to 0%).

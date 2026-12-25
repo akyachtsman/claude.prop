@@ -4,19 +4,26 @@
 //   • Side by side — each property a column, every metric a row.
 // Both share the property picker; best/worst is direction-aware, no-data neutral.
 
-import { el, render, scrollWrap } from '../dom.js';
+import { el, render, scrollWrap, download } from '../dom.js';
 import * as fmt from '../format.js';
-import { compute, dealVerdict } from '../model.js';
+import { compute } from '../model.js';
+import { verdict } from '../criteria.js';
+import { stageOf } from '../property.js';
+import { toCsv } from '../csv.js';
 import { KPIS } from '../kpis.js';
 import { CHECK_COLUMNS } from '../checks.js';
+import { verdictPill } from './verdict-pill.js';
 
 // The columns of both layouts: [label, selector(m, p), formatter, direction].
-// Asking leads (context only, no winner), then every KPI with a direction, in
+// The price and loan terms lead (context only, no winner), then every KPI with a direction, in
 // the KPI strip's order (js/kpis.js), then the deal checks (js/checks.js).
 // Direction drives best/worst (up = higher is better; down = lower is better;
 // null = neutral).
 export const METRICS = [
   ['Asking', (m, p) => p.info.askingPrice, fmt.money, null],
+  ['Offer', (m, p) => p.offer.offerPrice, fmt.money, null],
+  ['Loan to value', (m, p) => p.loans.reduce((s, l) => s + (Number(l.ltv) || 0), 0), fmt.percent2, null],
+  ['Loan 1 rate', (m, p) => (p.loans[0] ? Number(p.loans[0].rate) : null), fmt.percent2, null],
   ...KPIS.filter((k) => k.better).map((k) => [k.label, (m) => m[k.key], k.format, k.better]),
   ...CHECK_COLUMNS,
 ];
@@ -62,22 +69,14 @@ export function metricsCache() {
   return (p) => { let m = memo.get(p); if (!m) memo.set(p, (m = compute(p))); return m; };
 }
 
-function verdictPill(p, m) {
-  const pass = dealVerdict(m);
-  return el('span', { class: 'compare-verdict' }, [el('span', {
-    class: 'pill' + (pass === null ? '' : pass ? ' pill-success' : ' pill-danger'),
-    text: pass === null ? '—' : pass ? 'Meets' : 'Below',
-  })]);
+// A row's name, the button that opens the deal (design.md §6).
+export function prospect(p, open, openClass = '') {
+  return el('button', { class: 'row-open' + (openClass ? ' ' + openClass : ''), type: 'button', onclick: () => open(p.id), text: p.name || 'Untitled' });
 }
 
-// A row's name, the button that opens the deal (design.md §6), with its verdict
-// pill beside it (none when `m` is null: an excluded Compare row).
-export function prospect(p, m, open, openClass = '') {
-  return el('div', { class: 'compare-prospect' }, [
-    el('button', { class: 'row-open' + (openClass ? ' ' + openClass : ''), type: 'button', onclick: () => open(p.id), text: p.name || 'Untitled' }),
-    m ? verdictPill(p, m) : null,
-  ]);
-}
+// The verdict column, after the name; blank when `m` is null (an excluded row).
+export const verdictHeader = () => el('th', { scope: 'col', class: 'compare-verdict-col', text: 'Verdict' });
+export const verdictCell = (m) => el('td', { class: 'compare-verdict-col' }, m ? [verdictPill(m)] : []);
 
 // The house sortable header (design.md §6): a native .th-sort button inside the
 // <th>, which carries aria-sort; House.sortable adds the " ▲" / " ▼" mark and
@@ -190,16 +189,18 @@ export function renderCompare(container, ctx) {
     const out = excluded();
     // best/worst is computed over the included set only, independent of row order.
     const bw = bestWorst(cols);
-    const colCount = METRICS.length + 2;   // checkbox + prospect + metrics
+    const colCount = METRICS.length + 3;   // checkbox + prospect + verdict + metrics
     const head = el('tr', {}, [
       el('th', { scope: 'col', class: 'compare-check-col', 'aria-label': 'Include in comparison' }),
       sortHeader('name', 'Prospect', false, sortKey, sortDir),
+      verdictHeader(),
       ...METRICS.map(([label], i) => sortHeader(i, label, true, sortKey, sortDir)),
     ]);
     head.children[1].classList.add('compare-name-col');
     const includedRows = sortRows(cols, sortKey, sortDir).map(({ p, m }) => el('tr', {}, [
       el('td', { class: 'compare-check-col' }, [pickerCheckbox(p, true)]),
-      el('td', { class: 'compare-name-col' }, [prospect(p, m, ctx.open)]),
+      el('td', { class: 'compare-name-col' }, [prospect(p, ctx.open)]),
+      verdictCell(m),
       ...metricCells(p, m, bw),
     ]));
     let excludedRows = [];
@@ -210,7 +211,8 @@ export function renderCompare(container, ctx) {
         ]),
         ...out.map((p) => el('tr', { class: 'compare-table-row--off' }, [
           el('td', { class: 'compare-check-col' }, [pickerCheckbox(p, false)]),
-          el('td', { class: 'compare-name-col' }, [prospect(p, null, ctx.open)]),
+          el('td', { class: 'compare-name-col' }, [prospect(p, ctx.open)]),
+          verdictCell(null),
           ...metricCells(p, metricsOf(p), null),
         ])),
       ];
@@ -237,8 +239,8 @@ export function renderCompare(container, ctx) {
     const cols = selected.map((p) => ({ p, m: metricsOf(p) }));
     const headRow = el('tr', {}, [el('th', { scope: 'col', text: 'Metric' }),
       ...cols.map(({ p }) => el('th', { scope: 'col', class: 'num', text: p.name || 'Untitled' }))]);
-    const verdictRow = el('tr', { class: 'compare-verdict-row' }, [el('th', { scope: 'row', text: 'Vs targets' }),
-      ...cols.map(({ p, m }) => el('td', { class: 'num' }, [verdictPill(p, m)]))]);
+    const verdictRow = el('tr', { class: 'compare-verdict-row' }, [el('th', { scope: 'row', text: 'Verdict' }),
+      ...cols.map(({ p, m }) => el('td', { class: 'num' }, [verdictPill(m)]))]);
     const bw = bestWorst(cols);
     const rows = METRICS.map(([label, sel, f], ci) => el('tr', {}, [el('th', { scope: 'row', text: label }),
       ...cols.map(({ m, p }) => metricCell(sel(m, p), f, bw[ci]))]));
@@ -247,10 +249,20 @@ export function renderCompare(container, ctx) {
     ]))]);
   }
 
+  // The included deals, every metric unrounded, for a spreadsheet.
+  const csvBtn = el('button', { class: 'btn', type: 'button', onclick: () => {
+    const head = ['Property', 'Address', 'City', 'State', 'Stage', 'Verdict', ...METRICS.map(([label]) => label)];
+    const rows = included().map((p) => {
+      const m = metricsOf(p);
+      return [p.name || 'Untitled', p.info.address, p.info.city, p.info.state, stageOf(p), verdict(m).word, ...METRICS.map(([, sel]) => sel(m, p))];
+    });
+    download(toCsv([head, ...rows]), 'property-comparison', 'csv', 'text/csv');
+  } }, [window.House.icon('download'), el('span', { text: 'Download CSV' })]);
+
   render(container, [
     backLink(ctx),
     el('h1', { text: 'Compare' }),
-    el('div', { class: 'view-controls' }, [tabs]),
+    el('div', { class: 'view-controls' }, [tabs, csvBtn]),
     el('p', { class: 'view-note', text: 'Uncheck a property to leave it out of the comparison, and check it back in anytime. Press a column header to sort. The best value for each metric is green and the worst is red; no data stays plain.' }),
     tablePanel, colsPanel,
   ]);

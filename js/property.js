@@ -7,6 +7,8 @@
 // carries its own copy of this shape: it runs on Deno, server side, and changing
 // it means a redeploy, so it is kept in step by hand.
 
+import { DEFAULTS } from './criteria.js';
+
 /** The second financing slot every property carries: 0% LTV, so it adds $0 of
  *  debt and changes no KPI until it is filled in (S33; S5 holds). */
 export function emptyLoan2() {
@@ -42,7 +44,7 @@ export function applyEstimates(p, keys = Object.keys(ESTIMATES)) {
 }
 
 /** A new property: every field present and empty, Loan 1 at the default terms,
- *  Loan 2 empty, four blank tenant rows and the nine expense rows (tax and
+ *  Loan 2 empty, four blank tenant rows and the ten expense rows (tax and
  *  insurance on their "use default" estimate). `info` and `offer` are merged
  *  over the empty ones, and the two estimated rows follow from them. */
 export function newProperty({ id, name = 'New property', info = {}, offer = {}, photos = [] } = {}) {
@@ -55,22 +57,23 @@ export function newProperty({ id, name = 'New property', info = {}, offer = {}, 
       address: '', city: '', state: '', zip: '',
       ...info,
     },
-    targets: { desiredCap: 0, desiredDscr: 0 },   // empty: the pills check the fixed benchmark
     offer: { offerPrice: 0, fees: 0, improvements: 0, ...offer },
-    loans: [{ ltv: 0.7, rate: 0.065, termYears: 25, maturityYears: 0, type: 'CONV' }, emptyLoan2()],
+    loans: [{ ...DEFAULTS.loan, type: 'CONV' }, emptyLoan2()],
     tenants: Array.from({ length: 4 }, () => ({ name: '', sf: 0, monthlyIncome: 0, leaseExpires: '', leaseOptions: '' })),
     expenses: [
-      { key: 'insurance', label: 'Insurance', amount: 0, included: true, estimated: true, useDefault: true },
-      { key: 'taxes', label: 'Property taxes', amount: 0, included: true, estimated: true, useDefault: true },
-      { key: 'cam', label: 'CAM', amount: 0, included: false, estimated: false },
-      { key: 'hoa', label: 'HOA', amount: 0, included: false, estimated: false },
-      { key: 'utilities', label: 'Utilities', amount: 0, included: true, estimated: false },
-      { key: 'management', label: 'Management', amount: 0, included: true, estimated: false },
-      { key: 'maintenance', label: 'Maintenance', amount: 0, included: true, estimated: false },
-      { key: 'landscaping', label: 'Landscaping', amount: 0, included: true, estimated: false },
-      { key: 'cleaning', label: 'Cleaning', amount: 0, included: false, estimated: false },
+      { key: 'insurance', label: 'Insurance', amount: 0, included: true, useDefault: true },
+      { key: 'taxes', label: 'Property taxes', amount: 0, included: true, useDefault: true },
+      { key: 'cam', label: 'CAM', amount: 0, included: false },
+      { key: 'hoa', label: 'HOA', amount: 0, included: false },
+      { key: 'utilities', label: 'Utilities', amount: 0, included: true },
+      { key: 'management', label: 'Management', amount: 0, included: true },
+      { key: 'maintenance', label: 'Maintenance', amount: 0, included: true },
+      { key: 'landscaping', label: 'Landscaping', amount: 0, included: true },
+      { key: 'cleaning', label: 'Cleaning', amount: 0, included: false },
+      { key: 'misc', label: 'Misc', amount: 0, included: true },
     ],
-    assumptions: { minOppCostEquity: 0.15, taxRate: 0.28, collectionLoss: 0.05, cashflowAppr: 0.02, capitalAppr: 0.02 },
+    assumptions: { ...DEFAULTS.assumptions },
+    track: { stage: STAGES[0], next: '', nextDate: '' },
     media: { photos },   // image URLs shown in the Photos gallery
   });
 }
@@ -118,6 +121,14 @@ export function normalizeLoans(p) {
   if (!Array.isArray(p.loans)) p.loans = [];
   while (p.loans.length < 2) p.loans.push(emptyLoan2());
 }
+
+/** Where a deal stands. '' (a deal from before stages) reads as the first. */
+export const STAGES = ['Screening', 'Offer made', 'Under contract', 'Closed', 'Passed'];
+export const stageOf = (p) => (p.track && p.track.stage) || STAGES[0];
+
+/** An expense line of the person's own, off the fixed list; `custom` rows can be
+ *  renamed and removed. */
+export const customExpense = (key) => ({ key, label: 'New expense', amount: 0, included: true, custom: true });
 
 // Active vs. archived. `archived: true` hides a property from the Properties
 // list, Compare and the dashboard switcher; it lives on only in the Archive view

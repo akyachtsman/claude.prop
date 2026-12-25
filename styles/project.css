@@ -33,7 +33,7 @@ body {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
 
-/* top bar — brand · property switcher · verdicts · nav ----------------- */
+/* top bar — brand · property switcher · verdict · undo, redo, edit · nav --- */
 .topbar {
   background: var(--color-navy);
   color: var(--color-on-navy);
@@ -42,12 +42,13 @@ body {
   min-height: 52px;
 }
 .topbar__brand {
-  display: flex; align-items: center; gap: var(--space-2);
+  display: flex; align-items: center; gap: var(--space-2); min-height: 44px;
   font-weight: 800; font-size: var(--font-base); letter-spacing: 0.02em;
   color: var(--color-on-navy); text-decoration: none; white-space: nowrap;
 }
 .topbar__brand svg { flex: none; }
-.switcher { display: flex; align-items: center; gap: var(--space-2); }
+.topbar__center { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-4); }
+.switcher { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
 .switcher__btn {
   flex: none;                         /* arrows keep their size — never shrink or overflow */
   font: inherit; font-weight: 700; color: var(--color-on-navy);
@@ -57,14 +58,11 @@ body {
   transition: background 0.15s ease;
 }
 .switcher__btn:hover, .switcher__btn:focus-visible { background: var(--color-accent); }
-/* Cap the title's width so the switcher yields room to the verdict pills
-   instead of pushing them into the nav. The name and the line under it wrap
-   rather than being cut (design.md §1.6). */
-.switcher__title { flex: 0 1 auto; min-width: 0; max-width: 170px; }
-/* A long name wraps over a few lines rather than squeezing to a word a line. */
-@media (min-width: 961px) { .switcher__title { min-width: 140px; } }
+/* The name and the line under it wrap rather than being cut (design.md §1.6). */
+.switcher__title { flex: 0 1 auto; min-width: 0; max-width: 260px; }
+@media (min-width: 1101px) { .switcher__title { min-width: 140px; } }
 .switcher__title h1 {
-  margin: 0; font-size: var(--font-lg); font-weight: 800; line-height: 1.2;
+  margin: 0; font-size: var(--font-base); font-weight: 800; line-height: 1.2;
   color: var(--color-on-navy); overflow-wrap: break-word;
 }
 /* The deal's name: a button that opens Rename, looking like the title, with
@@ -74,41 +72,19 @@ body {
   font: inherit; color: inherit; overflow-wrap: break-word;
   border-bottom: 1px solid transparent;
 }
-@media (pointer: coarse) { .switcher__name { min-height: 44px; display: flex; align-items: center; } }
 .switcher__name svg { width: 14px; height: 14px; margin-left: 6px; vertical-align: -1px; color: var(--color-on-navy-muted); }
 .switcher__name:hover { border-bottom-color: var(--color-on-navy-muted); }
 .switcher__name:focus-visible { outline: 3px solid var(--color-accent); outline-offset: 2px; border-radius: 2px; }
 .switcher__title .sub {
-  display: block; font-size: var(--font-xs); line-height: 1.25; color: var(--color-on-navy-muted);
+  display: block; font-size: var(--font-xs); line-height: 1.2; color: var(--color-on-navy-muted);
   overflow-wrap: break-word;
 }
-/* The switcher title/subtitle truncate (min-width:0 lives on the title, not the
-   whole switcher) so the prev/next buttons keep their size and a third verdict
-   pill never collides with them. */
-/* Tight rows (≤1600, incl. the 1440 one-screen target): the auto left margin
-   floats the pills into the middle of the space between the (left) switcher and
-   the (right, also margin-left:auto) undo/redo actions. The row is nearly full
-   at 1440, so this is the widest the pills can sit without crowding the nav.
-   Wide rows get true topbar centering — see the min-width:1600 rule below. */
-.topbar__pills { display: flex; gap: var(--space-2); flex-wrap: nowrap; margin-left: auto; }
-/* Wide rows (the owner's full-screen ≥1600 target): pin the pills to the true
-   center of the topbar — not merely the middle of the switcher↔actions gap,
-   which reads left-of-center because the nav on the right is heavy. Absolute
-   positioning takes the pills out of the center's flex flow, so the switcher
-   stays left and the undo/redo actions float right (their own margin-left:auto)
-   with no gap left behind. Because .topbar's horizontal padding is symmetric,
-   left:50% + translateX(-50%) lands on the true window midline. 1600 is the
-   width at which a centered 3-pill block clears both the switcher and the
-   actions/nav; below it the in-flow rule above keeps the 1440 one-screen target
-   collision-free. */
-@media (min-width: 1600px) {
-  .topbar { position: relative; }
-  .topbar__pills {
-    position: absolute; left: 50%; top: 0; bottom: 0;
-    transform: translateX(-50%); align-items: center; margin: 0;
-  }
-}
-.topbar__nav { margin-left: auto; display: flex; gap: var(--space-1); }
+/* The verdict and what it misses. The reason wraps when the bar is tight. */
+.topbar__verdict { display: flex; align-items: center; gap: var(--space-2); flex: 1 1 0; min-width: 200px; }
+.topbar__verdict .pill { flex: none; }
+.topbar__reason { min-width: 0; font-size: var(--font-xs); line-height: 1.3; color: var(--color-on-navy-muted); }
+.topbar__actions { display: flex; gap: var(--space-1); margin-left: auto; flex: none; }
+.topbar__nav { margin-left: auto; display: flex; gap: var(--space-1); flex: none; }
 .topbar__link {
   background: transparent; border: none; font: inherit; cursor: pointer;
   color: var(--color-on-navy); text-decoration: none;
@@ -118,6 +94,33 @@ body {
   transition: background 0.15s ease;
 }
 .topbar__link:hover, .topbar__link:focus-visible { background: var(--color-navy-soft); }
+/* Undo, Redo, Edit and the ⋮ menu: a 44px target, icon or word. */
+.topbar__action { background: var(--color-navy-soft); min-width: 44px; justify-content: center; padding-left: var(--space-2); padding-right: var(--space-2); }
+.topbar__action:hover, .topbar__action:focus-visible { background: var(--color-accent); }
+.topbar__action:disabled { opacity: 0.4; cursor: default; background: var(--color-navy-soft); }
+.topbar__edit { min-width: 60px; font-weight: 700; background: var(--color-accent); }
+.topbar__edit:hover, .topbar__edit:focus-visible { background: var(--color-accent-hover); }
+.topbar .menu-pop { color: var(--color-text-primary); }
+.account { display: flex; flex-direction: column; border-top: 1px solid var(--color-border); padding-top: var(--space-2); }
+.account:empty { display: none; }
+.account__email { padding: 0 var(--space-3); font-size: var(--font-sm); color: var(--color-text-secondary); overflow-wrap: anywhere; }
+/* A tablet or phone: brand, actions and nav on the first row, the switcher and
+   the verdict under it. The centre's parts join the bar's own rows, so nothing
+   is squeezed or wider than the screen. */
+@media (max-width: 1100px) {
+  .topbar { flex-wrap: wrap; gap: var(--space-1) var(--space-2); padding: var(--space-1) var(--space-3); }
+  .topbar__center { display: contents; }
+  .topbar__center:not(:empty) + .topbar__nav { margin-left: 0; }
+  .topbar__actions { order: 1; }
+  .topbar__nav { order: 2; }
+  .switcher { order: 3; flex: 1 1 55%; }
+  .switcher__title { flex: 1 1 auto; max-width: none; }
+  .topbar__verdict { order: 4; flex: 1 1 220px; }
+}
+@media (max-width: 600px) {
+  .topbar__brand-name { display: none; }
+  .topbar__verdict { flex-basis: 100%; padding-bottom: var(--space-1); }
+}
 
 /* page frame — full-width, one-screen density -------------------------- */
 .dash-page { max-width: 1760px; margin: 0 auto; padding: var(--space-2) var(--space-4); }
@@ -145,54 +148,53 @@ body {
 .col-5 { grid-column: span 5; }
 .col-4 { grid-column: span 4; }
 .col-3 { grid-column: span 3; }
-.stack { display: flex; flex-direction: column; gap: var(--space-3); }
+.stack { display: flex; flex-direction: column; gap: var(--space-2); }
+.stack > :last-child { flex: 1; }
 @media (max-width: 1100px) {
-  .col-6, .col-5, .col-4, .col-3 { grid-column: span 6; }
+  .dash-grid { grid-auto-flow: dense; }   /* Income takes a whole row; the next card closes the gap */
+  .col-6, .col-4, .col-3 { grid-column: span 6; }
+  .col-5 { grid-column: span 12; }
 }
 @media (max-width: 760px) {
   .col-6, .col-5, .col-4, .col-3 { grid-column: span 12; }
 }
 
-/* KPI strip — the signature: one framed band, hairline-divided cells ----- */
+/* KPI strip — one framed band of four groups (js/kpis.js GROUPS), each its name
+   over its tiles, hairline-divided ------------------------------------------ */
 .kpi-strip {
-  display: grid;
-  /* minmax(0, 1fr), not bare 1fr: a bare 1fr track won't shrink below its
-     content's min-content width (nowrap labels), so 15 narrow columns of
-     nowrap text overflow the strip past the viewport instead of dividing
-     evenly. minmax(0, ...) lets tracks actually shrink; a label or note
-     that is still too long then wraps onto a second line (never cut, §1.6). */
-  grid-template-columns: repeat(15, minmax(0, 1fr));
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-md);
-  overflow: hidden;
-  margin-bottom: var(--space-2);
+  display: grid; grid-template-columns: 2.6fr 5fr 3fr 5fr;
+  background: var(--color-border); gap: 1px;
+  border: 1px solid var(--color-border); border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md); overflow: hidden; margin-bottom: var(--space-2);
 }
-.kpi {
-  padding: 6px 5px;                        /* tighter than --space-2 (8px) — 15 cols need the room */
-  border-top: 1px solid var(--color-border);
-  border-left: 1px solid var(--color-border);
-  min-height: 52px;
-  min-width: 0;                            /* let the cell shrink; its label wraps instead of overflowing */
-  background: var(--gen-shade);            /* generated fields share a consistent shade */
+.kpi-group { display: flex; flex-direction: column; min-width: 0; background: var(--gen-shade); }
+.kpi-group + .kpi-group { box-shadow: -1px 0 0 var(--color-border-hover); }
+.kpi-group__label {
+  padding: 3px 6px 0; font-size: 11px; line-height: 1.2; font-weight: 700; text-transform: uppercase;
+  letter-spacing: 0.04em; color: var(--color-accent-hover);
 }
-.kpi:nth-child(-n+15) { border-top: none; }
-.kpi:nth-child(15n+1) { border-left: none; }
+/* minmax(0, 1fr), not bare 1fr: a bare track won't shrink below its longest
+   word, so the tiles would overflow the strip instead of dividing it; a label
+   or note too long for its tile wraps (never cut, §1.6). */
+.kpi-group__tiles { flex: 1; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1px; }
+.kpi-group--headline .kpi-group__tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.kpi-group--income .kpi-group__tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.kpi { padding: 2px 4px 4px 6px; min-height: 48px; min-width: 0; background: var(--gen-shade); }
 .kpi__label {
-  font-size: 9px; font-weight: 700; text-transform: uppercase;
-  letter-spacing: 0.02em; color: var(--color-text-secondary); line-height: 1.2;
+  font-size: 11px; font-weight: 600; color: var(--color-text-secondary); line-height: 1.2;
   overflow-wrap: break-word;
 }
 .kpi__value {
   font-size: 15px; font-weight: 800; color: var(--color-navy);
-  margin-top: 2px; line-height: 1.15;
+  margin-top: 1px; line-height: 1.15;
   white-space: nowrap;
 }
+.kpi-group--headline .kpi__label { font-size: var(--font-xs); font-weight: 700; }
+.kpi-group--headline .kpi__value { font-size: 22px; line-height: 1.05; }
 .kpi__value--pass { color: var(--color-pass); }
 .kpi__value--fail { color: var(--color-fail); }
 .kpi__note {
-  font-size: 10px; line-height: 1.2; color: var(--color-text-secondary); margin-top: 1px;
+  font-size: 11px; line-height: 1.2; color: var(--color-text-secondary); margin-top: 1px;
   overflow-wrap: break-word;
 }
 /* formula popup: focusable KPI cells reveal their calculation on hover/focus */
@@ -235,24 +237,25 @@ body {
   pointer-events: none;
 }
 @media (max-width: 1100px) {
-  /* 5, not 6: 15 KPIs ÷ 5 = 3 clean rows, no dangling half-empty row */
-  .kpi-strip { grid-template-columns: repeat(5, 1fr); }
-  .kpi:nth-child(-n+15) { border-top: 1px solid var(--color-border); }
-  .kpi:nth-child(15n+1) { border-left: 1px solid var(--color-border); }
-  .kpi:nth-child(-n+5) { border-top: none; }
-  .kpi:nth-child(5n+1) { border-left: none; }
+  .kpi-strip { grid-template-columns: 2fr 3fr; grid-auto-flow: dense; }
+  .kpi-group--return, .kpi-group--risk { grid-column: 1 / -1; }
 }
+/* On a phone each group is its own card, and CAP and DSCR stay in view while
+   the rest scrolls (the strip lends its children to the page, so they stick for
+   the page's whole length). */
 @media (max-width: 760px) {
-  .kpi-strip { grid-template-columns: repeat(3, 1fr); }
-  .kpi:nth-child(-n+5) { border-top: 1px solid var(--color-border); }
-  .kpi:nth-child(5n+1) { border-left: 1px solid var(--color-border); }
-  .kpi:nth-child(-n+3) { border-top: none; }
-  .kpi:nth-child(3n+1) { border-left: none; }
+  .kpi-strip { display: contents; }
+  .kpi-group { border: 1px solid var(--color-border); border-radius: var(--radius-md); overflow: hidden; margin-bottom: var(--space-2); }
+  .kpi-group + .kpi-group { box-shadow: none; }
+  .kpi-group__tiles, .kpi-group--income .kpi-group__tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .kpi-group--headline { position: sticky; top: 0; z-index: 20; box-shadow: var(--shadow-md); }
+  .kpi-group--headline .kpi-group__label { display: none; }
+  html:has(.kpi-group--headline) { scroll-padding-top: 72px; }
 }
 
 /* inputs --------------------------------------------------------------------- */
 .dash-field { display: flex; flex-direction: column; gap: var(--space-1); }
-.dash-field__label { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-text-secondary); }
+.dash-field__label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-text-secondary); }
 .dash-input {
   font: inherit; font-size: 16px;             /* never below 16px (iOS zoom) */
   min-height: 48px; padding: 10px var(--space-3);
@@ -262,30 +265,35 @@ body {
 }
 .dash-input:hover { border-color: var(--color-border-hover); }
 .dash-input:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 0; border-color: var(--color-accent); }
-/* Dashboard-wide edit lock: every field shades and goes read-only/disabled
-   (distinct from the accent-tinted "estimate" fill — these are protected
-   ACTUAL values, not computed ones) when #view carries .is-locked. A single
-   container class + descendant selector, rather than per-element classes, so
-   toggling covers every card without walking the DOM twice. */
-.is-locked .dash-input { background: var(--color-bg); color: var(--color-text-secondary); cursor: not-allowed; }
-.is-locked input[type="checkbox"] { cursor: not-allowed; opacity: 0.6; }
-/* The lock toggle sits right in front of the Offer Price field — a compact
-   icon button, not a labelled one, so it fits beside the input without
-   crowding it (the Offer Price column is widened below to make room). */
-.offer-lock { display: flex; align-items: center; gap: 4px; }
-.offer-lock .dash-input { min-width: 0; }
-.dash-lock-btn {
-  flex: none; width: 26px; height: 26px; padding: 0; line-height: 1;
-  display: flex; align-items: center; justify-content: center;
-  font-size: 14px; cursor: pointer;
-  background: var(--color-surface); color: var(--color-text-secondary);
-  border: 1px solid var(--color-border); border-radius: var(--radius-sm);
+/* Reading, not editing (.is-locked on #view): every field is plain text. One
+   container class, so it covers every card. A blank field shows a dash; while
+   editing it is simply empty. */
+.dash-page:not(.is-locked) .dash-input::placeholder { color: transparent; }
+.is-locked .dash-input.dash-input {
+  border-color: transparent; background: transparent; cursor: default; opacity: 1;
+  color: var(--color-text-primary); -webkit-text-fill-color: var(--color-text-primary); font-weight: 600;
+  appearance: none; -webkit-appearance: none;
 }
-.dash-lock-btn:hover, .dash-lock-btn:focus-visible { border-color: var(--color-border-hover); background: var(--color-bg); }
-.dash-lock-btn svg { width: 14px; height: 14px; }
-/* Pressed (locked): the navy fill says the toggle is on. */
-.dash-lock-btn--locked,
-.dash-lock-btn--locked:hover, .dash-lock-btn--locked:focus-visible { background: var(--color-navy); border-color: var(--color-navy); color: var(--color-on-navy); }
+.is-locked .dash-input::placeholder { -webkit-text-fill-color: var(--color-text-secondary); color: var(--color-text-secondary); }
+.is-locked .dash-field .dash-input.dash-input, .is-locked .deal-cell .dash-input.dash-input { padding-left: 0; }
+.is-locked .deal-cell .dash-input.dash-input { font-weight: 800; }
+.is-locked .dash-field { gap: 0; }
+/* Nothing here is pressed, so a touch screen needs no 44px rows. */
+.is-locked :is(.dash-card, .deal-strip) .dash-input.dash-input { min-height: 26px; font-size: var(--font-sm); }
+@media (pointer: coarse) { .is-locked :is(.dash-card, .deal-strip) .dash-input.dash-input { font-size: var(--font-base); } .is-locked .check-row { min-height: 32px; } }
+.is-locked .form-grid { row-gap: var(--space-1); }
+.is-locked .dash-card .dash-field .dash-input.dash-input { min-height: 22px; padding-top: 0; padding-bottom: 0; }
+.is-locked .input-pct { gap: 1px; }
+.is-locked .input-pct .dash-input.dash-input { flex: 0 1 auto; width: auto; field-sizing: content; padding-right: 0; }
+.is-locked .loan-cols .dash-input.dash-input { text-align: center; text-align-last: center; }
+.is-locked .loan-cols .input-pct { justify-content: center; }
+.is-locked .input-pct__sign { font-weight: 600; color: var(--color-text-primary); }
+.is-locked .dash-input::-webkit-calendar-picker-indicator { display: none; }
+.is-locked .dash-input[data-empty]::-webkit-datetime-edit { visibility: hidden; }
+.is-locked .edit-only, .is-locked .expense-remove,
+.is-locked .deal-cell--target-combo, .is-locked .tenant-row--unused { display: none; }
+.is-locked .deal-strip { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 760px) { .is-locked .deal-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* Target CAP + Target DSCR share one wider deal-cell, stacked one above the
    other. Each row is a slider PLUS a directly-editable readout field (right
@@ -296,8 +304,8 @@ body {
 .target-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .target-row + .target-row { padding-top: 4px; border-top: 1px solid var(--color-border); }
 .target-row__label {
-  flex: none; font-size: 9px; font-weight: 700; text-transform: uppercase;
-  letter-spacing: 0.03em; color: var(--color-text-secondary); width: 52px;
+  flex: none; font-size: 11px; font-weight: 700; text-transform: uppercase;
+  letter-spacing: 0.03em; color: var(--color-text-secondary); width: 88px;
 }
 .target-sweep-slider { flex: 1; min-width: 0; }
 /* the editable readout — a normal .dash-input, just pinned to a compact width so
@@ -305,27 +313,35 @@ body {
 .target-row .dash-input, .target-row .input-pct { flex: none; width: 76px; }
 
 /* checkbox rows (expense include toggles), two-up grid for density ------------ */
-.check-grid { display: grid; grid-template-columns: 1fr 1fr; column-gap: var(--space-4); }
+.check-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: var(--space-3); }
 /* A phone gives each expense the full width, so its name fits on its line. */
 @media (max-width: 599px) { .check-grid { grid-template-columns: minmax(0, 1fr); } }
 .check-grid .check-row { min-width: 0; }
-.check-row { display: flex; align-items: center; gap: var(--space-2); min-height: 30px; }
+.check-row { display: flex; align-items: center; gap: var(--space-2); min-height: 27px; }
 @media (pointer: coarse) { .check-row { min-height: 44px; } }
 .check-row input[type="checkbox"] {
   width: 24px; height: 24px; accent-color: var(--color-accent); flex: none;
   margin: 0;
 }
 .check-row label { flex: 1; cursor: pointer; min-width: 0; line-height: 1.2; overflow-wrap: break-word; }
-.check-row--off label, .check-row--off .amount-input {
-  color: var(--color-text-secondary); text-decoration: line-through;
+.check-row--off label, .check-row--off .dash-input.dash-input { color: var(--color-text-secondary); -webkit-text-fill-color: currentColor; font-weight: 400; }
+/* A line of the person's own: its name is a field, and × takes it away. */
+.check-row .expense-name { flex: 1; min-width: 0; }
+.expense-remove {
+  flex: none; width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--radius-sm);
+  display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+  background: transparent; color: var(--color-text-secondary);
 }
-.pct { font-size: 10px; color: var(--color-text-secondary); font-weight: 600; margin-left: 2px; }
+.expense-remove svg { width: 14px; height: 14px; }
+.expense-remove:hover, .expense-remove:focus-visible { color: var(--color-danger); background: var(--color-danger-bg); }
+@media (pointer: coarse) { .expense-remove { width: 44px; height: 44px; } }
+.pct { font-size: 11px; color: var(--color-text-secondary); font-weight: 600; margin-left: 2px; }
 .check-grid .exp-cell { min-width: 0; display: flex; flex-direction: column; }
 /* "use default" toggle under tax/insurance — checked pre-fills the formula estimate,
    cleared zeroes the field; formula shown in a tiny font. */
 .exp-default {
   display: flex; align-items: center; gap: 4px;
-  margin-left: 32px; font-size: 9px; color: var(--color-text-secondary);
+  margin-left: 32px; font-size: 11px; color: var(--color-text-secondary);
   line-height: 1.3; cursor: pointer; min-width: 0;
 }
 .exp-default input[type="checkbox"] {
@@ -356,7 +372,7 @@ body {
 .dash-table-wrap.is-dragging { cursor: grabbing; user-select: none; }
 .data-table { width: 100%; border-collapse: collapse; font-size: var(--font-sm); }
 .data-table th {
-  text-align: left; font-size: 10px; font-weight: 700;
+  text-align: left; font-size: 11px; font-weight: 700;
   text-transform: uppercase; letter-spacing: 0.06em;
   color: var(--color-text-secondary);
   padding: var(--space-1) var(--space-2);
@@ -400,6 +416,40 @@ body {
 .rt-chip--loss { background: var(--color-fail-bg); color: var(--color-fail-text); }
 .rt-chip--noi { background: var(--color-accent-light); color: var(--color-accent-hover); }  /* accent is 4.32:1 here — below AA at 11px; accent-hover is 6.07 (see CLAUDE.md) */
 
+/* Tenants: the name gets the width. On a phone each tenant is a small card, its
+   cells named by data-label. */
+.income-table { table-layout: fixed; }
+@media (min-width: 761px) { .income-table { min-width: 500px; } }
+.income-table :is(th, td) { padding-left: var(--space-1); padding-right: var(--space-1); }
+.income-table th { letter-spacing: 0.02em; }
+.income-table th:nth-child(1) { width: 25%; }
+.income-table th:nth-child(2) { width: 12.5%; }
+.income-table th:nth-child(3) { width: 13.5%; }
+.income-table th:nth-child(4) { width: 12%; }
+.income-table th:nth-child(5) { width: 24%; }
+.data-table--dense.income-table th.num, .data-table--dense.income-table td.num:not(:has(input)) { padding-right: calc(var(--space-1) + var(--space-2) + 1px); }
+.is-locked .income-table td:not(.num) .dash-input.dash-input { padding-left: 0; }
+.income-table td .dash-input { min-width: 0; }
+@media (max-width: 760px) {
+  .income-table, .income-table tbody { display: block; }
+  .income-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .income-table .tenant-row {
+    display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--space-1) var(--space-2);
+    padding: var(--space-2) 0; border-bottom: 1px solid var(--color-border);
+  }
+  .is-locked .income-table .tenant-row--unused { display: none; }
+  .data-table.income-table .tenant-row td.num, .income-table .tenant-row td { grid-column: span 2; padding: 0; border: 0; text-align: left; }
+  .data-table.income-table .tenant-row td.num:not(:has(input)) { background: none; padding: 0; }
+  .income-table .tenant-row td:first-child { grid-column: 1 / -1; }
+  .income-table .tenant-row td:nth-child(n + 5) { grid-column: span 3; }
+  .income-table .tenant-row td::before { content: attr(data-label); display: block; font-size: 11px; font-weight: 600; color: var(--color-text-secondary); }
+  .income-table .tenant-row td.num .dash-input { text-align: left; }
+  .is-locked .income-table .dash-input.dash-input { padding-left: 0; padding-right: 0; }
+  .income-table .rent-totals { display: flex; flex-wrap: wrap; justify-content: space-between; background: var(--gen-shade); }
+  .income-table .rent-totals--gross td:first-child { flex: 1 0 100%; }
+  .income-table .rent-totals--gross td { box-shadow: none; border-top: 0; }
+}
+
 /* one-line fact rows (label left, value right) ---------------------------------- */
 .facts { display: grid; grid-template-columns: 1fr 1fr; gap: 2px var(--space-4); margin: 0; }
 .facts--1col { grid-template-columns: 1fr; }
@@ -409,7 +459,7 @@ body {
   min-width: 0;
 }
 .facts dt {
-  font-size: 10px; font-weight: 700; text-transform: uppercase;
+  font-size: 11px; font-weight: 700; text-transform: uppercase;
   letter-spacing: 0.05em; color: var(--color-text-secondary); min-width: 0;
   overflow-wrap: break-word;
 }
@@ -445,18 +495,18 @@ body {
 .chart__xlabels {
   display: grid; grid-auto-flow: column; gap: var(--space-4);
   padding: 3px var(--space-2) 0; text-align: center;
-  font-size: 10px; color: var(--color-text-secondary); font-weight: 700;
+  font-size: 11px; color: var(--color-text-secondary); font-weight: 700;
 }
-.legend { display: flex; gap: var(--space-4); margin-top: var(--space-1); font-size: 10px; color: var(--color-text-secondary); flex-wrap: wrap; }
+.legend { display: flex; gap: var(--space-4); margin-top: var(--space-1); font-size: 11px; color: var(--color-text-secondary); flex-wrap: wrap; }
 .legend span { display: inline-flex; align-items: center; gap: var(--space-1); }
 .legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
 .legend .sw-cf { background: var(--chart-1); }
 .legend .sw-ap { background: var(--chart-2); }
-.fineprint { color: var(--color-text-secondary); font-size: 10px; margin: var(--space-1) 0 0; }
+.legend .sw-neg { background: var(--color-fail); }
+.fineprint { color: var(--color-text-secondary); font-size: 11px; margin: var(--space-1) 0 0; }
 
 /* pro-forma horizon control + 5↔10 boundary + per-horizon stat rows */
-.pf-head { display: flex; align-items: center; gap: var(--space-2); justify-content: center; margin: var(--space-1) 0 0; }
-.pf-head__lbl { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-text-secondary); }
+.pf-head__lbl { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-text-secondary); }
 .pf-slider { width: 96px; accent-color: var(--color-accent); cursor: pointer; }
 .chart__group--boundary { border-right: 2px dashed var(--color-border); margin-right: var(--space-2); padding-right: var(--space-2); }
 .data-table th.cell--boundary, .data-table td.cell--boundary { border-right: 2px solid var(--color-border-hover); }
@@ -496,35 +546,41 @@ body {
 }
 
 /* app views (dashboard editable, list, compare) ------------------------- */
-.topbar__center { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-2); }
 
 /* editable field grids inside cards — dense for one-screen fit */
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1px var(--space-3); }
 .form-grid .dash-field { min-width: 0; }
 .dash-card .dash-input { min-height: 26px; padding: 2px var(--space-2); font-size: var(--font-sm); }
 @media (pointer: coarse) { .dash-card .dash-input { min-height: 44px; font-size: 16px; } }
+@media (pointer: fine) { .dash-card select.dash-input { height: 26px; } }   /* Safari draws a select taller than the fields beside it */
+/* Where the deal stands: the next step gets the width. */
+.progress-fields { display: grid; grid-template-columns: 1fr 1.5fr 1fr; gap: var(--space-1) var(--space-3); }
+.progress-fields .dash-field { min-width: 0; }
+/* Property Info's groups: Building and Listing. */
+.form-group + .form-group { margin-top: var(--space-1); border-top: 1px solid var(--color-border); padding-top: 3px; }
+.form-group__title { font-size: 11px; line-height: 1.2; font-weight: 700; color: var(--color-accent-hover); }
 /* Loan 1 / Loan 2 side by side: LTV/Rate/Amort/Maturity/Type as rows, one
    column per loan (mirrors the reference workbook's Finance Amount 1/2
    columns) — far more compact than two stacked per-loan blocks, which is
    what makes a normalized second loan slot fit the one-screen budget (S11).
    Each .loan-cols__row is `display:contents` so its label + N field cells
    become direct items of the parent grid, flowing into its row/columns. */
-.loan-cols { display: grid; grid-template-columns: 66px repeat(2, 1fr); gap: 1px 5px; align-items: center; margin-top: 2px; }
+.loan-cols { display: grid; grid-template-columns: 86px repeat(2, minmax(0, 1fr)); gap: 1px 5px; align-items: center; margin-top: 2px; }
 .loan-cols__row { display: contents; }
 /* A label too long for its column wraps onto a second line (never cut, §1.6). */
-.loan-cols__label { font-size: 10px; line-height: 1.15; font-weight: 700; text-transform: uppercase; letter-spacing: 0.02em; color: var(--color-text-secondary); overflow-wrap: break-word; min-width: 0; }
-.loan-cols__head { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-navy); text-align: center; }
+.loan-cols__label { font-size: 11px; line-height: 1.15; font-weight: 700; text-transform: uppercase; letter-spacing: 0.02em; color: var(--color-text-secondary); overflow-wrap: break-word; min-width: 0; }
+.loan-cols__head { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-navy); text-align: center; }
 .loan-cols--facts { margin-top: 3px; }
 .loan-cols__val {
   display: block; text-align: center; font-weight: 700; font-size: var(--font-xs);
   background: var(--gen-shade); border-radius: 4px; padding: 2px 4px;
   overflow-wrap: break-word; min-width: 0;
 }
-.amount-input { max-width: 84px; text-align: right; }
+.amount-input { max-width: 78px; text-align: right; }
 .check-row .amount-input { flex: none; }
 
 /* deal summary — full-width framed band above the cards (mirrors workbook).
-   5 cells: Offer Price carries the lock icon, so it gets a wider column;
+   5 cells: Offer Price, the deal's headline figure, gets a wider column;
    Target CAP + Target DSCR share one combined, double-wide cell (stacked
    rows, see .deal-cell--target-combo) so their sweep sliders get the full
    length freed up by no longer being two separate cells. */
@@ -548,7 +604,7 @@ body {
 @media (pointer: coarse) { .deal-strip .dash-input { min-height: 44px; font-size: 16px; } }
 .deal-cell { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .deal-cell__label {
-  font-size: 10px; font-weight: 700; text-transform: uppercase;
+  font-size: 11px; font-weight: 700; text-transform: uppercase;
   letter-spacing: 0.04em; color: var(--color-text-secondary);
 }
 .deal-cell__val {
@@ -567,46 +623,7 @@ body {
    dashboard stays one-screen (S11). Collapses to 2-up / 1-up on narrow. */
 .form-grid--3 { grid-template-columns: repeat(3, 1fr); }
 @media (max-width: 1100px) { .form-grid--3 { grid-template-columns: 1fr 1fr; } }
-@media (max-width: 760px) { .form-grid--3 { grid-template-columns: 1fr; } }
 
-
-/* top-bar actions (Save/Delete relocated from the dashboard body) */
-.topbar__actions { display: flex; gap: var(--space-1); margin-left: auto; }
-/* Undo and Redo are the house icons (design.md §3), a 44px square target. */
-.topbar__action { background: var(--color-navy-soft); min-width: 44px; justify-content: center; padding-left: var(--space-2); padding-right: var(--space-2); }
-.topbar__action:hover, .topbar__action:focus-visible { background: var(--color-accent); }
-.topbar__action:disabled { opacity: 0.4; cursor: default; background: var(--color-navy-soft); }
-/* Phone width: the desktop topbar (brand + center + 4 nav links) is wider than a
-   phone, so it reflows — brand + nav stay at the top (nav wraps to its own line
-   if needed), the center slot (title/switcher/pills/actions) drops to a
-   full-width row below and wraps, and the switcher subtitle truncates instead of
-   forcing width. Prevents horizontal page scroll at phone and iPad-portrait
-   width (at 681-960px the dashboard was 914px wide, so 960 not 680); wider
-   screens wrap the nav instead (the min-width: 961px rule below). Placed after the base .topbar rules so its flex
-   shorthand wins. */
-@media (max-width: 960px) {
-  .topbar { flex-wrap: wrap; gap: var(--space-2); padding: var(--space-2) var(--space-3); min-height: 0; }
-  .topbar__center { order: 3; flex: 1 1 100%; flex-wrap: wrap; gap: var(--space-2) var(--space-3); }
-  .topbar__nav { flex-wrap: wrap; }
-  /* The three verdict pills wrap at phone width instead of widening the page
-     past the screen (measured 7px over at 390-393px on the dashboard). */
-  .topbar__pills { flex-wrap: wrap; }
-}
-/* Above the phone reflow, the dashboard's centre group (switcher, pills,
-   undo/redo) needs about 1290px on one line. Below that it used to shrink past
-   its content and paint over the nav, so Undo sat on Restore at 1024-1080px.
-   Now the centre keeps its content width and the nav wraps to a second row. */
-@media (min-width: 961px) {
-  .topbar { flex-wrap: wrap; row-gap: 0; }
-  .topbar__center { min-width: min-content; }
-}
-/* account control (topbar) --------------------------------------------------- */
-.account { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
-.account__email {
-  font-size: var(--font-sm); line-height: 1.2; color: var(--color-on-navy-muted);
-  max-width: 16ch; overflow-wrap: break-word;
-}
-.account__btn { white-space: nowrap; }
 
 /* auth gate: the top bar hides its nav while the sign-in wall shows (the gate
    itself is on the house style, styles/project.css) ----------------------- */
@@ -625,13 +642,25 @@ body.is-gated .topbar__center { display: none; }
    guarantee); opening deals, Compare, formulas and photos all still work. */
 body.is-readonly .dash-page :is(input, select, textarea):not(.pf-slider) { pointer-events: none; }
 body.is-readonly #view [data-writes],
-body.is-readonly #view .dash-lock-btn { opacity: 0.55; pointer-events: none; }
+body.is-readonly .topbar [data-writes] { opacity: 0.55; pointer-events: none; }
 
 /* Property Info card header: title + Photos and Details buttons ------------- */
 /* Property Info card header row: title + Photos button, no extra height. */
-.dash-card__head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-2); }
+.dash-card__head { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-1); }
 .dash-card__head .eyebrow { margin-bottom: 0; }
-.dash-card__head-actions { display: flex; gap: var(--space-2); flex: none; }
+.dash-card__head-actions { display: flex; align-items: center; gap: var(--space-2); flex: none; margin-left: auto; }
+/* On a phone the ▾ beside a card's title folds it (js/views/fields.js card()). */
+.dash-fold { display: none; }
+@media (max-width: 760px) {
+  .dash-fold {
+    display: inline-flex; align-items: center; justify-content: center; flex: none;
+    width: 44px; height: 44px; margin: -6px -10px -6px 0; border: 0; background: none;
+    font: inherit; font-size: var(--font-base); color: var(--color-text-secondary); cursor: pointer;
+  }
+  .dash-card--folded :is(.dash-card__body, .dash-card__head-actions) { display: none; }
+  .dash-card--folded .dash-fold { margin-left: auto; }
+  .dash-card--folded .dash-card__head { margin-bottom: 0; }
+}
 .photos-btn {
   border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text-secondary);
   border-radius: var(--radius-pill); font: inherit; font-size: var(--font-xs); font-weight: 700;
@@ -647,7 +676,7 @@ body.is-readonly #view .dash-lock-btn { opacity: 0.55; pointer-events: none; }
 /* ══ 2. Screens on the house components ════════════════════════════════════ */
 
 /* ── A moved screen's top: ← Properties, the heading, then its controls ── */
-.view-controls { margin: 0 0 var(--space-3); }
+.view-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); margin: 0 0 var(--space-3); }
 .view-note { max-width: 80ch; margin: 0 0 var(--space-3); font-size: var(--font-sm); color: var(--color-text-secondary); }
 
 /* ── Compare and Archive tables ───────────────────────────────────────────
@@ -681,9 +710,9 @@ body.is-readonly #view .dash-lock-btn { opacity: 0.55; pointer-events: none; }
 .compare-table .compare-name-col { left: 0; min-width: 170px; }
 .compare-table--check .compare-name-col { left: 48px; }
 .compare-table .compare-actions-col { right: 0; min-width: 0; box-shadow: inset 1px 0 0 var(--color-border); }
-/* The name (a .row-open) and its verdict pill; a long name wraps, never cut. */
-.compare-prospect { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-2); }
-.compare-prospect .row-open { font-weight: 700; }
+/* A long name wraps, never cut. */
+.compare-table .row-open { font-weight: 700; }
+.compare-table td.compare-verdict-col { white-space: nowrap; }
 
 /* Best and worst value per metric (direction-aware; no data stays plain). */
 .cell--best { color: var(--color-pass-text); font-weight: 800; background: var(--color-pass-bg); }
@@ -724,9 +753,17 @@ body.is-readonly #view .dash-lock-btn { opacity: 0.55; pointer-events: none; }
    numbers under its pill (the owner reads the list by them, §1.6). */
 .list-toolbar { margin: 0 0 var(--space-4); }
 .list-under { display: flex; justify-content: center; margin-top: var(--space-2); }
+.list-select { flex: 0 1 auto; width: auto; }
+@media (max-width: 600px) { .list-select { flex: 1 1 130px; min-width: 0; } }
 .lcard .card-sub { margin-top: var(--space-1); }
+/* The first photo beside the name, when the deal has one. */
+.lcard__head { display: flex; gap: var(--space-3); align-items: flex-start; }
+.lcard__heading { min-width: 0; flex: 1; }
+.lcard__photo { flex: none; width: 72px; height: 54px; object-fit: cover; border-radius: var(--radius-sm); background: var(--gen-shade); }
+.lcard__reason, .lcard__next, .lcard__edited { margin: var(--space-2) 0 0; font-size: var(--font-xs); color: var(--color-text-secondary); }
+.lcard__next { font-weight: 600; color: var(--color-text-primary); }
 .lcard-grid--none { display: block; }
-.lcard__status { margin-top: var(--space-2); }
+.lcard__status { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); margin-top: var(--space-2); }
 .lcard__kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); margin-top: var(--space-3); }
 .lcard__kpi { display: flex; flex-direction: column; min-width: 0; }
 .lcard__kpi-label { font-size: var(--font-xs); font-weight: 600; color: var(--color-text-secondary); }
@@ -745,7 +782,14 @@ body.is-readonly #view .dash-lock-btn { opacity: 0.55; pointer-events: none; }
 .dialog-body .field .input { width: 100%; }
 .desc-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); }
 @media (max-width: 599px) { .desc-grid { grid-template-columns: minmax(0, 1fr); } }
-.checks-modal { width: min(620px, 94vw); }
+.checks-modal, .criteria-modal, .lender-modal { width: min(620px, 94vw); }
+.rollover-modal { width: min(760px, 94vw); }
+.criteria-modal h3 { margin-bottom: 0; font-size: var(--font-base); }
+/* Named figures with a line on what each one is (lease rollover, lender view). */
+.dialog-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--space-3) var(--space-4); margin: 0; }
+.dialog-facts dt { font-size: var(--font-sm); color: var(--color-text-secondary); }
+.dialog-facts dd { margin: 0; font-size: var(--font-xl); font-weight: 700; font-variant-numeric: tabular-nums; }
+.dialog-facts p { margin: 0; font-size: var(--font-xs); color: var(--color-text-secondary); }
 .check-list { list-style: none; margin: 0; padding: 0; }
 .check-item { padding: var(--space-2) 0; border-top: 1px solid var(--color-border); }
 .check-item:first-child { border-top: 0; padding-top: 0; }
