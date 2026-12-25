@@ -1,0 +1,94 @@
+// views/home.js — Home, where the app opens (#/): a card for each place with
+// what is in it now, then the deals' next steps, soonest first. With no deals
+// yet, the same ways to start as the Properties page come first.
+
+import { el, render } from '../dom.js';
+import * as fmt from '../format.js';
+import { compute } from '../model.js';
+import { criteria, verdict } from '../criteria.js';
+import { marketData, screenMarket } from '../markets.js';
+import { nextStep, isLate } from '../property.js';
+import { firstRun } from './list.js';
+
+const STEPS_SHOWN = 5;
+const count = (n, one, many) => `${fmt.integer(n)} ${n === 1 ? one : many}`;
+
+// A place: its name, what is in it now, what it is for. A link, or a button for
+// the one that opens a dialog.
+function place({ id, title, now, about, href, onclick }) {
+  const inside = [
+    el('span', { class: 'card-title', text: title }),
+    now instanceof Node ? now : el('span', { class: 'home-card__now', text: now }),
+    el('span', { class: 'card-sub', text: about }),
+  ];
+  return href ? el('a', { class: 'card home-card', id, href }, inside)
+    : el('button', { class: 'card home-card', id, type: 'button', onclick, 'data-writes': '' }, inside);
+}
+
+function dealsNow(deals) {
+  if (!deals.length) return 'No deals yet';
+  const pass = deals.filter((p) => verdict(compute(p)).pass === true).length;
+  return `${count(deals.length, 'deal', 'deals')}, ${pass || 'none'} ${pass === 1 ? 'meets' : 'meet'} your criteria`;
+}
+
+function marketsNow() {
+  const { markets, conditions } = marketData();
+  if (!markets.length) return 'No markets yet';
+  const look = markets.filter((k) => screenMarket(k, conditions).verdict === 'Look').length;
+  return `${count(markets.length, 'market', 'markets')}, ${look || 'none'} worth a look`;
+}
+
+function criteriaNow() {
+  const { minCap, minDscr, minCashOnCash, minIrr } = criteria();
+  const set = [['CAP', minCap, fmt.percent2], ['DSCR', minDscr, fmt.ratio], ['Cash on cash', minCashOnCash, fmt.percent2], ['IRR', minIrr, fmt.percent2]]
+    .filter(([, min]) => min > 0).map(([label, min, show]) => `${label} ${show(min)}`);
+  return set.length ? `At least ${set.join(', ')}` : 'No minimums set';
+}
+
+// The one number that comes from the account: the card is there at once and the
+// count fills in.
+function targetsNow(ctx) {
+  const now = el('span', { class: 'home-card__now', role: 'status', text: ctx.signedIn ? 'Counting…' : 'Sign in to see your targets' });
+  if (ctx.signedIn) {
+    ctx.newTargets().then((n) => { now.textContent = n ? count(n, 'new listing', 'new listings') : 'No new listings'; })
+      .catch(() => { now.textContent = "Couldn't count your listings"; });
+  }
+  return now;
+}
+
+function nextSteps(deals, ctx) {
+  // A step with no date goes last.
+  const rows = deals.map((p) => ({ p, ...nextStep(p) })).filter((r) => r.text || r.date)
+    .sort((a, b) => window.House.compare(a.date || null, b.date || null, 'asc'));
+  if (!rows.length) return [];
+  const th = (text) => el('th', { scope: 'col', text });
+  return [
+    el('h2', { class: 'home-head', text: 'Next steps' }),
+    el('div', { class: 'table-wrap' }, [el('table', { class: 'table home-steps' }, [
+      el('thead', {}, [el('tr', {}, [th('Deal'), th('Next step'), th('By')])]),
+      el('tbody', {}, rows.slice(0, STEPS_SHOWN).map(({ p, text, date }) => el('tr', {}, [
+        el('td', {}, [el('button', { class: 'row-open', type: 'button', text: p.name || 'Untitled property', onclick: () => ctx.open(p.id) })]),
+        el('td', { text: text || 'Follow up' }),
+        el('td', { class: isLate(date) ? 'neg' : null, text: date ? `${fmt.shortDate(date)}${isLate(date) ? ' (late)' : ''}` : '—' }),
+      ]))),
+    ])]),
+    rows.length > STEPS_SHOWN ? el('p', { class: 'view-note', text: `The first ${STEPS_SHOWN} of ${rows.length}. To see them all, sort Properties by next step date.` }) : null,
+  ];
+}
+
+export function renderHome(container, ctx) {
+  const deals = ctx.list();
+  render(container, [
+    el('h1', { text: 'Home' }),
+    deals.length ? null : firstRun(ctx),
+    el('div', { class: 'grid home-grid' }, [
+      place({ id: 'home-properties', title: 'Properties', href: '#/properties', now: dealsNow(deals), about: 'The deals you are working on, each judged against your criteria.' }),
+      place({ id: 'home-targets', title: 'Targets', href: '#/targets', now: targetsNow(ctx), about: 'Listings from LoopNet and Crexi, waiting for you to keep or dismiss.' }),
+      place({ id: 'home-markets', title: 'Markets', href: '#/markets', now: marketsNow(), about: 'Which places and property types are worth buying in today.' }),
+      place({ id: 'home-compare', title: 'Compare', href: '#/compare', now: deals.length > 1 ? `${count(deals.length, 'deal', 'deals')} side by side` : 'Needs two deals', about: 'Every number for every deal in one table, best and worst marked.' }),
+      place({ id: 'home-criteria', title: 'Buying criteria', onclick: (e) => ctx.openCriteria(e.currentTarget), now: criteriaNow(), about: 'What a deal has to clear, and what a new deal starts with.' }),
+      ctx.archivedCount ? place({ id: 'home-archive', title: 'Archived', href: '#/archive', now: count(ctx.archivedCount, 'deal', 'deals'), about: 'Deals you put away. Restore one, or delete it for good.' }) : null,
+    ]),
+    ...nextSteps(deals, ctx),
+  ]);
+}

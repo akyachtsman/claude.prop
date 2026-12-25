@@ -127,7 +127,7 @@ async function walkOverlays(page) {
   await expect(page.locator('.checks-modal')).toHaveCount(0);
 
   // ── Import a listing (list view)
-  await page.goto('./', { waitUntil: 'load' });
+  await openList(page);
   await page.waitForSelector('.lcard');
   await page.click('button:has-text("Import a listing")');
   await expectFits(page, 'dialog.import-modal[open]');
@@ -154,6 +154,13 @@ async function walkOverlays(page) {
 // check (capped at 10s, usually a few frames), plus 24 photo stubs. WebKit on CI
 // runs this project's scenarios ~1.5-1.7x slower than tablet (property.spec.js
 // S40's note); 120s leaves room for every check to hit its cap.
+// Open the app from its address (a real reload; it lands on Home), then the
+// Properties page.
+async function openList(page) {
+  await page.goto('./', { waitUntil: 'load' });
+  await page.click('#nav-properties');
+}
+
 test('S41 overlays fit — gallery, lightbox, Listing details, Import, the delete confirmation and the KPI formula popup fit the screen and scroll', async ({ page, renderWitness }) => {
   renderWitness();
   test.setTimeout(120_000);
@@ -216,7 +223,7 @@ test('S41 top bar fits — every dashboard top-bar control is on screen and tapp
   await page.click('button:has-text("Load sample deal")');
   await page.waitForSelector('.kpi-strip');
   // Reload and reopen from the list, so no "Sample deal loaded." toast sits over the bar.
-  await page.goto('./#/', { waitUntil: 'load' });
+  await page.goto('./#/properties', { waitUntil: 'load' });
   await page.reload({ waitUntil: 'load' });
   await page.locator('.lcard__name').first().click();
   await page.waitForSelector('.kpi-strip');
@@ -264,10 +271,15 @@ test('S41 Properties, Compare and Archive fit — the page never scrolls sideway
   await page.goto('./', { waitUntil: 'load' });
   await page.click('button:has-text("Load sample deal")');
   await page.waitForSelector('.kpi-strip');
-  await page.goto('./', { waitUntil: 'load' });
+  await openList(page);
   await page.click('.toolbar-add');
   await page.waitForSelector('.kpi-strip');
+  // Home: every card and the top bar's four places on screen and tappable.
   await page.goto('./', { waitUntil: 'load' });
+  await expect(page.locator('#home-properties')).toContainText('2 deals');
+  await expectNoSideways(page, 'Home');
+  expect(await topbarProblems(page), 'Home top bar').toEqual([]);
+  await page.click('#home-properties');
   await page.waitForSelector('.lcard');
   // The Properties page: the toolbar wraps rather than widen the page, and each
   // card's Archive icon is on screen and takes its own tap.

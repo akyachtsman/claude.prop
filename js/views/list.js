@@ -1,5 +1,5 @@
 // views/list.js — the Properties page (design.md §5, §7, §15, §16): a toolbar
-// (search, show, sort, Compare, Targets, Buying criteria, Archived (N), Import a listing, then + Add
+// (search, show, sort, Compare, Buying criteria, Archived (N), Import a listing, then + Add
 // property at the right) over a grid of house cards. A card opens from anywhere
 // on it; its one action, Archive, sits in the top-right corner and is confirmed
 // by app.js.
@@ -8,7 +8,7 @@ import { el, render } from '../dom.js';
 import * as fmt from '../format.js';
 import { compute } from '../model.js';
 import { verdict } from '../criteria.js';
-import { STAGES, stageOf } from '../property.js';
+import { STAGES, stageOf, nextStep, isLate } from '../property.js';
 import { normalizeMedia } from '../media.js';
 import { verdictPill } from './verdict-pill.js';
 
@@ -33,8 +33,6 @@ const SORTS = [
   ['irr', 'Highest IRR', high((r) => r.m.irr)],
 ];
 
-const nextStep = (p) => ({ text: ((p.track && p.track.next) || '').trim(), date: (p.track && p.track.nextDate) || '' });
-
 // What the search box matches: the name, plus the type and location when the
 // deal carries them.
 function haystack(p) {
@@ -53,7 +51,7 @@ function thumb(prop) {
 function nextLine(prop) {
   const { text, date } = nextStep(prop);
   if (!text && !date) return null;
-  const late = date && date < new Date().toLocaleDateString('en-CA');
+  const late = isLate(date);
   return el('p', { class: 'lcard__next' }, [
     'Next: ' + (text || 'follow up'),
     date ? el('span', { class: late ? 'neg' : null, text: ` by ${fmt.shortDate(date)}${late ? ' (late)' : ''}` }) : null,
@@ -105,11 +103,20 @@ function archivedButton(ctx) {
   ]);
 }
 
-// Where to look comes before any deal, so the first-run page carries it too.
-const marketsButton = (ctx) => el('button', { class: 'btn', type: 'button', id: 'nav-markets', onclick: () => ctx.goMarkets(), text: 'Markets' });
-
-function targetsButton(ctx) {
-  return el('button', { class: 'btn', type: 'button', id: 'nav-targets', onclick: () => ctx.goTargets(), text: 'Targets' });
+/** No deals yet, here and on Home: the empty state carries the Add button itself
+ *  (§15), with the two other ways in beside it. */
+export function firstRun(ctx) {
+  const host = el('div', { class: 'list-first' });
+  const box = window.House.empty(host, {
+    title: 'No properties yet.',
+    text: 'Add a property to judge it against your buying criteria, import a listing, or load a sample deal to explore.',
+    action: { label: '+ Add property', onClick: () => ctx.newProperty(), primary: true },
+  });
+  box.querySelector('.empty-act').after(
+    el('button', { class: 'btn empty-act', type: 'button', onclick: () => ctx.importUrl(), text: 'Import a listing' }),
+    el('button', { class: 'btn empty-act', type: 'button', onclick: () => ctx.loadSample(), text: 'Load sample deal' }),
+  );
+  return host;
 }
 const option = ([value, text], current) => el('option', { value, selected: value === current ? true : null, text });
 
@@ -117,20 +124,8 @@ export function renderList(container, ctx) {
   const props = ctx.list();
 
   if (props.length === 0) {
-    // First run: the empty state carries the Add button itself (§15), with the
-    // two other ways in beside it.
-    const host = el('div', { class: 'list-first' });
     const archived = archivedButton(ctx);
-    render(container, [el('h1', { text: 'Properties' }), host, el('div', { class: 'list-under' }, [marketsButton(ctx), targetsButton(ctx), archived])]);
-    const box = window.House.empty(host, {
-      title: 'No properties yet.',
-      text: 'Add a property to judge it against your buying criteria, import a listing, or load a sample deal to explore.',
-      action: { label: '+ Add property', onClick: () => ctx.newProperty(), primary: true },
-    });
-    box.querySelector('.empty-act').after(
-      el('button', { class: 'btn empty-act', type: 'button', onclick: () => ctx.importUrl(), text: 'Import a listing' }),
-      el('button', { class: 'btn empty-act', type: 'button', onclick: () => ctx.loadSample(), text: 'Load sample deal' }),
-    );
+    render(container, [el('h1', { text: 'Properties' }), firstRun(ctx), archived && el('div', { class: 'list-under' }, [archived])]);
     return;
   }
 
@@ -171,8 +166,6 @@ export function renderList(container, ctx) {
       el('label', { class: 'search' }, [window.House.icon('search'), search]),
       showSel, sortSel,
       el('button', { class: 'btn', type: 'button', id: 'nav-compare', onclick: () => ctx.goCompare(), text: 'Compare' }),
-      marketsButton(ctx),
-      targetsButton(ctx),
       el('button', { class: 'btn', type: 'button', id: 'btn-criteria', 'data-writes': '', onclick: (e) => ctx.openCriteria(e.currentTarget), text: 'Buying criteria' }),
       archivedButton(ctx),
       el('button', { class: 'btn', type: 'button', 'data-writes': '', onclick: () => ctx.importUrl(), text: 'Import a listing' }),

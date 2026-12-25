@@ -87,6 +87,12 @@ export async function installSignedIn(page, { email = 'tester@example.com', seed
     const req = route.request();
     const id = (new URL(req.url()).searchParams.get('id') || '').replace(/^eq\./, '');
     const answer = (body) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+    const { searchParams } = new URL(req.url());
+    if (req.method() === 'GET' && searchParams.get('limit') === '1') {   // Home's count of one status: the total is in content-range
+      const hits = [...prospectRows.values()].filter((r) => 'eq.' + r.status === searchParams.get('status'));
+      return route.fulfill({ status: hits.length > 1 ? 206 : 200, contentType: 'application/json', body: JSON.stringify(hits.slice(0, 1).map(({ id: one }) => ({ id: one }))),
+        headers: { 'content-range': `${hits.length ? '0-0' : '*'}/${hits.length}`, 'access-control-expose-headers': 'content-range' } });
+    }
     if (req.method() === 'GET') return answer([...prospectRows.values()]);
     if (req.method() === 'PATCH' && prospectRows.has(id)) {
       prospectRows.set(id, { ...prospectRows.get(id), ...JSON.parse(req.postData() || '{}') });

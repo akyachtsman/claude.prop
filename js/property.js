@@ -127,6 +127,11 @@ export function normalizeLoans(p) {
 export const STAGES = ['Screening', 'Offer made', 'Under contract', 'Closed', 'Passed'];
 export const stageOf = (p) => (p.track && p.track.stage) || STAGES[0];
 
+/** The deal's next step: { text, date }, each '' when not set. */
+export const nextStep = (p) => ({ text: ((p.track && p.track.next) || '').trim(), date: (p.track && p.track.nextDate) || '' });
+/** Whether a next step's date (YYYY-MM-DD) is before today, on this device's clock. */
+export const isLate = (date, now = new Date()) => !!date && date < now.toLocaleDateString('en-CA');
+
 /** An expense line of the person's own, off the fixed list; `custom` rows can be
  *  renamed and removed. */
 export const customExpense = (key) => ({ key, label: 'New expense', amount: 0, included: true, custom: true });

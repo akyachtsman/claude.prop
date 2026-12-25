@@ -78,7 +78,7 @@ const signedInOnly = (run) => async (...args) => {
   try { return await run(...args); }
   catch (e) { if (e && e.isAuth) onAuthLost(); throw e; }
 };
-export const prospects = { fetchAll: signedInOnly(prospectOps.fetchAll), update: signedInOnly(prospectOps.update) };
+export const prospects = { fetchAll: signedInOnly(prospectOps.fetchAll), countNew: signedInOnly(prospectOps.countNew), update: signedInOnly(prospectOps.update) };
 
 // store calls this when a write-through hits a 401 (session expired mid-edit).
 function onAuthLost() {

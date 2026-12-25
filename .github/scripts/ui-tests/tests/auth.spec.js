@@ -46,6 +46,13 @@ function watchErrors(page) {
   return errors;
 }
 
+// Open the app from its address (a real reload; it lands on Home), then the
+// Properties page.
+async function openList(page) {
+  await page.goto('./', { waitUntil: 'load' });
+  await page.click('#nav-properties');
+}
+
 test('S23 auth gate — logged out shows only the sign-in wall (email+password); no data leaks', async ({ page }) => {
   const errors = watchErrors(page);
   await stubLoggedOut(page);
@@ -128,6 +135,7 @@ test('S27 signed-in + offline — read-only banner; deals and Compare still open
   await page.evaluate(() => window.dispatchEvent(new Event('offline')));
   await expect(page.locator('#offline-banner')).toBeVisible();
   await expect(page.locator('body')).toHaveClass(/is-readonly/);
+  await page.click('#nav-properties');
   // a card opens and nothing complains: opening a deal saves nothing
   await page.locator('.lcard__open').first().click();
   await expect(page.locator('input[aria-label="Offer price"]')).toHaveValue('$450,000');
@@ -168,6 +176,7 @@ test('S29 upload prompt — shows once with local deals and dismisses cleanly (n
   // dismissing it removes it for good (it does not reappear from a second reconcile)
   await page.locator('button', { hasText: 'Move them in' }).click();
   await expect(page.locator('dialog.dialog')).toHaveCount(0);
+  await page.click('#nav-properties');
   await page.waitForSelector('.lcard');
   await expect(page.locator('.lcard__name', { hasText: 'My Local Deal' })).toBeVisible();
 });
@@ -224,7 +233,7 @@ test('S28 first-sign-in seed — a fresh account is seeded with the sample + dem
   // for the two of them to actually run and report.
   test.setTimeout(45_000);
   const { rows } = await installSignedIn(page, { seed: [], reconcile: true });
-  await page.goto('./', { waitUntil: 'load' });
+  await openList(page);
   const SEED_WAIT_MS = 15_000;
   const CARD_WAIT_MS = 10_000;
 

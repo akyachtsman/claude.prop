@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { newProperty, sameListing, updateFromListing, normalizeLoans, emptyLoan2, applyEstimates, ESTIMATES, STAGES, stageOf, isActive, isArchived } from '../js/property.js';
+import { newProperty, sameListing, updateFromListing, normalizeLoans, emptyLoan2, applyEstimates, ESTIMATES, STAGES, stageOf, nextStep, isLate, isActive, isArchived } from '../js/property.js';
 import { compute, offerForTarget } from '../js/model.js';
 import { KPIS } from '../js/kpis.js';
 import { sampleProperty, demoProperties } from '../js/sample.js';
@@ -142,4 +142,11 @@ test('updateFromListing — refreshes the listing, keeps the work', () => {
   const sought = newProperty({ id: 'x', info: { rentableSF: 10 }, offer: { offerPrice: 100000 } });
   sought.offer.offerPrice = 80000;
   assert.equal(updateFromListing(sought, fresh).expenses.find((e) => e.key === 'taxes').amount, 1200, 'the tax the target was solved against stays');
+});
+
+test('nextStep and isLate — blank when not set, late only once the day has passed', () => {
+  assert.deepEqual(nextStep({}), { text: '', date: '' });
+  assert.deepEqual(nextStep({ track: { next: ' Call ', nextDate: '2026-03-01' } }), { text: 'Call', date: '2026-03-01' });
+  const now = new Date(2026, 2, 1, 23, 0);
+  assert.deepEqual(['2026-02-28', '2026-03-01', '2026-03-02', ''].map((d) => isLate(d, now)), [true, false, false, false]);
 });

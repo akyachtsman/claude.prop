@@ -7,7 +7,6 @@ import { el, render, scrollWrap, houseDialog, field, cancelButton, primaryButton
 import * as fmt from '../format.js';
 import { evalMath } from '../mathinput.js';
 import { MARKET_TYPES, RATE_FIELDS, NATIONAL_FIELDS, conditionsAge, fieldsFor, marketData, neededCap, newMarket, rankMarkets, sameRecord, screenMarket } from '../markets.js';
-import { backLink } from './compare.js';
 import { ruleList } from './rule-list.js';
 
 const VERDICT = { Look: 'pill pill-success', Watch: 'pill pill-warning', Skip: 'pill pill-danger' };
@@ -187,7 +186,6 @@ export function renderMarkets(container, ctx) {
   const add = (e) => openForm(e.currentTarget);
   const mine = el('div');
   render(container, [
-    backLink(ctx),
     el('h1', { text: 'Markets' }),
     el('div', { class: 'toolbar' }, [
       el('button', { class: 'btn', type: 'button', 'data-writes': '', onclick: (e) => openConditions(e.currentTarget), text: 'Market conditions' }),
