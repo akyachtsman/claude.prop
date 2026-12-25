@@ -6,7 +6,7 @@
 import { el, render, scrollWrap, houseDialog, field, cancelButton, primaryButton } from '../dom.js';
 import * as fmt from '../format.js';
 import { evalMath } from '../mathinput.js';
-import { MARKET_TYPES, RATE_FIELDS, NATIONAL_FIELDS, conditionsAge, fieldsFor, marketData, neededCap, newMarket, rankMarkets, screenMarket } from '../markets.js';
+import { MARKET_TYPES, RATE_FIELDS, NATIONAL_FIELDS, conditionsAge, fieldsFor, marketData, neededCap, newMarket, rankMarkets, sameRecord, screenMarket } from '../markets.js';
 import { backLink } from './compare.js';
 import { ruleList } from './rule-list.js';
 
@@ -39,6 +39,16 @@ function readAll(figures) {
   return null;
 }
 
+// A form saves over the record it opened. If another device changed that record
+// meanwhile, nothing is saved and this says so at `box`; closing the form shows
+// the newer one. Returns whether it is safe to save.
+function unchanged(before, now, box) {
+  if (sameRecord(before, now)) return true;
+  window.House.message(box, 'This was changed on another device while it was open here. Close it and open it again to see the latest.');
+  box.focus();
+  return false;
+}
+
 // A plain table: cells are text, [text, sort value], or nodes.
 function table(head, rows, sort) {
   const th = ([label, num]) => el('th', { scope: 'col', class: num ? 'num' : null }, [sort ? el('button', { class: 'th-sort', type: 'button', text: label }) : label]);
@@ -63,6 +73,7 @@ export function renderMarkets(container, ctx) {
 
   // ── today's conditions ──
   function openConditions(opener) {
+    const before = ctx.saved().conditions;
     const rates = RATE_FIELDS.map(([key, label]) => ({ key, ...figure(label, 'pct', c[key]) }));
     const national = MARKET_TYPES.map((type) => ({ type, figures: NATIONAL_FIELDS.map(([key, label]) => ({ key, ...figure(label, 'pct', c.national[type][key]) })) }));
     const save = primaryButton('Save');
@@ -78,7 +89,7 @@ export function renderMarkets(container, ctx) {
     save.addEventListener('click', () => {
       const all = [...rates, ...national.flatMap((n) => n.figures)];
       const values = readAll(all);
-      if (!values) return;
+      if (!values || !unchanged(before, ctx.saved().conditions, rates[0].input)) return;
       const at = new Map(all.map((f, i) => [f, values[i]]));
       const pick = (figures) => Object.fromEntries(figures.map((f) => [f.key, at.get(f)]));
       const next = { asOf: new Date().toLocaleDateString('en-CA'), ...pick(rates), national: Object.fromEntries(national.map((n) => [n.type, pick(n.figures)])) };
@@ -122,6 +133,7 @@ export function renderMarkets(container, ctx) {
       if (!name.value.trim()) { window.House.message(name, 'Name the market.'); name.focus(); return; }
       const values = readAll(figures);
       if (!values) return;
+      if (held && !unchanged(held, (ctx.saved().markets || []).find((k) => k.id === held.id), name)) return;
       const next = { ...start, name: name.value.trim(), type: type.value, vacancyRising: rising.checked, ...Object.fromEntries(figures.map((f, i) => [f.key, values[i]])) };
       const put = (list) => (list.some((k) => k.id === next.id) ? list.map((k) => (k.id === next.id ? next : k)) : [...list, next]);
       if (ctx.saveMarkets(put, `${next.name} saved.`)) d.close();

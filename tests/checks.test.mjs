@@ -190,6 +190,11 @@ test('a deal is held against its market, and only once it has one that fits its 
   // Vacant space counts against occupancy, and leaves the rent per SF alone.
   p.info.rentableSF = 4000;
   assert.equal(run(p).occupancy.pass, false); assert.equal(run(p).marketRent.value, 1);
+  // One tenant's SF missing: neither the rent per SF nor what is leased is known.
+  p.tenants[1].sf = 0;
+  assert.deepEqual([run(p).marketRent.pass, run(p).occupancy.pass], [null, null]);
+  assert.equal(run(p).marketRent.missing, "Add each tenant's SF.");
+  p.tenants[1].sf = 1000;
   // Under-rented passes and says so; over-rented fails.
   p.tenants[0].monthlyIncome = 2000; p.tenants[1].monthlyIncome = 2000;
   assert.equal(run(p).marketRent.pass, true); assert.match(run(p).marketRent.bar, /room to raise/);

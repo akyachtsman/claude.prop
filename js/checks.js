@@ -64,7 +64,12 @@ const ADD_FIGURE = 'Add this figure to the market.';
 const isKnown = (v) => Number.isFinite(v);
 const expense = (p, key) => Number((p.expenses.find((e) => e.key === key) || {}).amount) || 0;
 const units = (p) => Number(p.info.units) || 0;
-const tenantSF = (p) => paying(p).reduce((s, t) => s + t.sf, 0);
+// The space that pays rent; null until every tenant in it has its SF, because a
+// missing one would inflate the rent per SF and understate what is leased.
+function tenantSF(p) {
+  const rows = paying(p);
+  return rows.length && rows.every((t) => t.sf > 0) ? rows.reduce((s, t) => s + t.sf, 0) : null;
+}
 const isApartments = (p) => propertyClass(p) === 'multifamily';
 // Price a unit for apartments, a square foot for everything else.
 function unitPrice(p, m) {

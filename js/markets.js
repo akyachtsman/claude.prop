@@ -59,6 +59,11 @@ export function setMarketData(saved) {
 }
 export const marketData = () => data;
 
+// Equal whatever order the keys are in: the database does not keep it.
+const inOrder = (_, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, v[k]])) : v);
+/** Whether two saved records (a market, the conditions) hold the same thing. */
+export const sameRecord = (a, b) => JSON.stringify(a, inOrder) === JSON.stringify(b, inOrder);
+
 // The market type a deal's own Type text names, or null for a general commercial one.
 function marketTypeOf(text) {
   const t = String(text || '');

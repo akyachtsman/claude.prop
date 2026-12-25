@@ -1112,16 +1112,37 @@ test('S55 Markets on two devices — a market added elsewhere while a form is op
   await save();
   await expect.poll(() => rows.get('app-settings')?.data.values.market.markets.length).toBe(1);
   await add('Boise, ID');
-  const row = rows.get('app-settings');
-  const { market } = row.data.values;
-  rows.set('app-settings', { ...row, data: { ...row.data, updatedAt: 'v9',
-    values: { ...row.data.values, market: { ...market, markets: [...market.markets, { ...market.markets[0], id: 'elsewhere', name: 'Tulsa, OK' }] } } } });
-  const fetched = page.waitForResponse((r) => r.url().includes('rest/v1/properties') && r.request().method() === 'GET');
-  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-  await fetched;
+  // the other device saves, and this one picks it up behind the open form
+  const elsewhere = async (updatedAt, change) => {
+    const row = rows.get('app-settings');
+    const { market } = row.data.values;
+    rows.set('app-settings', { ...row, data: { ...row.data, updatedAt, values: { ...row.data.values, market: { ...market, ...change(market) } } } });
+    const fetched = page.waitForResponse((r) => r.url().includes('rest/v1/properties') && r.request().method() === 'GET');
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await fetched;
+  };
+  await elsewhere('v9', ({ markets }) => ({ markets: [...markets, { ...markets[0], id: 'elsewhere', name: 'Tulsa, OK' }] }));
   await save();
   await expect(page.locator('.row-open')).toHaveText(['Boise, ID', 'Reno, NV', 'Tulsa, OK']);
   await expect.poll(() => rows.get('app-settings').data.values.market.markets.length).toBe(3);
+
+  // the very market open here was edited there: refused, and the newer one shown
+  await page.locator('.row-open', { hasText: 'Reno' }).click();
+  await page.locator('.checks-modal button', { hasText: 'Edit' }).click();
+  await page.locator('.market-modal').getByLabel('Cap rate %').fill('9');
+  await elsewhere('v10', ({ markets }) => ({ markets: markets.map((k) => (k.name === 'Reno, NV' ? { ...k, capRate: 0.05 } : k)) }));
+  await save();
+  await expect(page.locator('.market-modal')).toContainText('changed on another device');
+  await page.click('.market-modal button:has-text("Cancel")');
+  await expect(page.locator('.markets-table').nth(1).locator('tr', { hasText: 'Reno' })).toContainText('5.00%');
+  expect(rows.get('app-settings').data.values.market.markets.find((k) => k.name === 'Reno, NV').capRate).toBe(0.05);
+
+  // the same for the conditions
+  await page.getByRole('button', { name: 'Market conditions' }).click();
+  await elsewhere('v11', () => ({ conditions: { treasury10: 0.03 } }));
+  await save();
+  await expect(page.locator('.market-modal')).toContainText('changed on another device');
+  expect(rows.get('app-settings').data.values.market.conditions).toEqual({ treasury10: 0.03 });
 });
 
 test('Target CAP/DSCR are live readouts of the actual value — not a separately stored target', async ({ page }) => {

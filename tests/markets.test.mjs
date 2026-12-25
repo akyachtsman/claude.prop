@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_CONDITIONS as C, MARKET_TYPES, MARKET_FIELDS, fieldsFor, newMarket, screenMarket, rankMarkets, neededCap, todaysLoan, loanCost, conditionsAge, setMarketData, marketData, marketOf, typeFits } from '../js/markets.js';
+import { DEFAULT_CONDITIONS as C, MARKET_TYPES, MARKET_FIELDS, fieldsFor, newMarket, screenMarket, rankMarkets, neededCap, todaysLoan, loanCost, conditionsAge, sameRecord, setMarketData, marketData, marketOf, typeFits } from '../js/markets.js';
 
 const near = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) < eps, `${a} is not ${b}`);
 // An apartment market that passes all eleven rules under the default conditions.
@@ -102,6 +102,12 @@ test('saved conditions go over the defaults; a cleared figure stays cleared', ()
   assert.deepEqual(markets, []);
   setMarketData(null);
   assert.deepEqual(marketData().conditions, C);
+});
+
+test('two copies of a record are the same whatever order their keys came back in', () => {
+  assert.ok(sameRecord({ a: 1, n: { x: 1, y: null } }, { n: { y: null, x: 1 }, a: 1 }));
+  assert.ok(!sameRecord({ a: 1 }, { a: 2 }) && !sameRecord({ a: 1 }, undefined));
+  assert.ok(sameRecord(undefined, undefined));
 });
 
 test("a deal's market must fit its type, in the listing site's own wording too", () => {

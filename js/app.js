@@ -144,6 +144,7 @@ function showMarkets() {
     goList,
     newId: store.newId,
     dealsIn: (market) => activeDeals().filter((p) => marketOf(p) === market),
+    saved: held,
     saveConditions: (conditions) => saveSettings({ market: { ...held(), conditions } }, 'Market conditions saved.'),
     /** `change` takes the saved markets and returns the new list. */
     saveMarkets: (change, said) => saveSettings({ market: { ...held(), markets: change(held().markets || []) } }, said),
