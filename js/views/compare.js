@@ -76,7 +76,9 @@ export function prospect(p, open, openClass = '') {
 
 // The verdict column, after the name; blank when `m` is null (an excluded row).
 export const verdictHeader = () => el('th', { scope: 'col', class: 'compare-verdict-col', text: 'Verdict' });
-export const verdictCell = (m) => el('td', { class: 'compare-verdict-col' }, m ? [verdictPill(m)] : []);
+export const verdictCell = (m) => el('td', { class: 'compare-verdict-col' }, m ? verdictAndReason(m) : []);
+// The verdict, then each number it misses on a line of its own.
+const verdictAndReason = (m) => [verdictPill(m), ...verdict(m).reason.split(' · ').filter(Boolean).map((text) => el('p', { class: 'compare-reason', text }))];
 
 // The house sortable header (design.md §6): a native .th-sort button inside the
 // <th>, which carries aria-sort; House.sortable adds the " ▲" / " ▼" mark and
@@ -240,7 +242,7 @@ export function renderCompare(container, ctx) {
     const headRow = el('tr', {}, [el('th', { scope: 'col', text: 'Metric' }),
       ...cols.map(({ p }) => el('th', { scope: 'col', class: 'num', text: p.name || 'Untitled' }))]);
     const verdictRow = el('tr', { class: 'compare-verdict-row' }, [el('th', { scope: 'row', text: 'Verdict' }),
-      ...cols.map(({ p, m }) => el('td', { class: 'num' }, [verdictPill(m)]))]);
+      ...cols.map(({ p, m }) => el('td', { class: 'num' }, verdictAndReason(m)))]);
     const bw = bestWorst(cols);
     const rows = METRICS.map(([label, sel, f], ci) => el('tr', {}, [el('th', { scope: 'row', text: label }),
       ...cols.map(({ m, p }) => metricCell(sel(m, p), f, bw[ci]))]));
@@ -251,10 +253,10 @@ export function renderCompare(container, ctx) {
 
   // The included deals, every metric unrounded, for a spreadsheet.
   const csvBtn = el('button', { class: 'btn', type: 'button', onclick: () => {
-    const head = ['Property', 'Address', 'City', 'State', 'Stage', 'Verdict', ...METRICS.map(([label]) => label)];
+    const head = ['Property', 'Address', 'City', 'State', 'Stage', 'Verdict', 'Missed', ...METRICS.map(([label]) => label)];
     const rows = included().map((p) => {
       const m = metricsOf(p);
-      return [p.name || 'Untitled', p.info.address, p.info.city, p.info.state, stageOf(p), verdict(m).word, ...METRICS.map(([, sel]) => sel(m, p))];
+      return [p.name || 'Untitled', p.info.address, p.info.city, p.info.state, stageOf(p), verdict(m).word, verdict(m).reason, ...METRICS.map(([, sel]) => sel(m, p))];
     });
     download(toCsv([head, ...rows]), 'property-comparison', 'csv', 'text/csv');
   } }, [window.House.icon('download'), el('span', { text: 'Download CSV' })]);
