@@ -67,13 +67,16 @@ export function loadSql(rows) {
   const tag = `$q${randomBytes(12).toString('hex')}$`;
   if (json.includes(tag)) throw new Error('try again');
   const fill = ['address', 'city', 'state', 'zip', 'property_type', 'size_sf', 'year_built', 'broker', 'note'];
-  // Every site's link, the stored ones first and brought up to date.
+  // Every site's link, the stored ones first and brought up to date. A property
+  // listed again on a site under a new number: the new link takes the old one's place.
   const merged = `(
     select l || coalesce((select jsonb_strip_nulls(case when n->>'listingId' is null then n - 'url' else n end)
       from jsonb_array_elements(excluded.links) n where ${SAME} limit 1), '{}'::jsonb) as link, t.ord
     from jsonb_array_elements(p.links) with ordinality t(l, ord)
+    where exists (select 1 from jsonb_array_elements(excluded.links) n where ${SAME})
+      or not exists (select 1 from jsonb_array_elements(excluded.links) n where n->>'source' = l->>'source')
     union all
-    select n, 1000 + t.ord from jsonb_array_elements(excluded.links) with ordinality t(n, ord)
+    select n, coalesce((select min(o.ord) from jsonb_array_elements(p.links) with ordinality o(l, ord) where n->>'source' = l->>'source'), 1000) + t.ord / 1000.0 from jsonb_array_elements(excluded.links) with ordinality t(n, ord)
     where not exists (select 1 from jsonb_array_elements(p.links) l where ${SAME})) s`;
   // The property's own number is the first site's that states one, as in mergeListings.
   const leading = (col, key) => `${col} = coalesce((select (s.link->>'${key}')::numeric from ${merged}
