@@ -623,7 +623,7 @@ body.is-gated .topbar__center { display: none; }
 .offline-banner[hidden] { display: none; }
 /* signed-in + offline: block editing affordances (choke-point is the guarantee) */
 body.is-readonly #view .dash-input,
-body.is-readonly #view button:not(.topbar__link):not(.switcher__btn) {
+body.is-readonly #view button:not(.topbar__link):not(.switcher__btn):not(.checks-btn) {
   opacity: 0.55; pointer-events: none;
 }
 
@@ -640,6 +640,9 @@ body.is-readonly #view button:not(.topbar__link):not(.switcher__btn) {
 }
 .photos-btn svg { width: 13px; height: 13px; }
 .photos-btn:hover, .photos-btn:focus-visible { border-color: var(--color-accent); color: var(--color-accent); }
+
+/* the Deal checks card is its head alone; the list is a dialog */
+.checks-head { margin-bottom: 0; }
 
 /* ══ 2. Screens on the house components ════════════════════════════════════ */
 
@@ -742,6 +745,14 @@ body.is-readonly #view button:not(.topbar__link):not(.switcher__btn) {
 .dialog-body .field .input { width: 100%; }
 .desc-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); }
 @media (max-width: 599px) { .desc-grid { grid-template-columns: minmax(0, 1fr); } }
+.checks-modal { width: min(620px, 94vw); }
+.check-list { list-style: none; margin: 0; padding: 0; }
+.check-item { padding: var(--space-2) 0; border-top: 1px solid var(--color-border); }
+.check-item:first-child { border-top: 0; padding-top: 0; }
+.check-item__head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
+.check-item__label { font-weight: 600; }
+.check-item__value { margin-left: auto; font-size: var(--font-sm); }
+.check-item__why { margin: var(--space-1) 0 0; font-size: var(--font-xs); color: var(--color-text-secondary); }
 .import-ta, .desc-ta { resize: vertical; line-height: 1.5; }
 .desc-ta { min-height: 160px; }
 .link-open { font-weight: 600; text-decoration: none; margin-left: var(--space-1); }

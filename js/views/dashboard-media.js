@@ -34,10 +34,11 @@ function refreshPhotosBtn() {
 refreshPhotosBtn();
 photosBtn.addEventListener('click', openGallery);
 // Listing details — the extra descriptors imported from a source listing
-// (subtype, tenancy, broker, …) plus a free-text description. Kept in a modal
+// (location, subtype, broker, …) plus a free-text description. Kept in a modal
 // rather than inline fields so the one-screen layout holds on every context
 // (touch inputs are 44px tall, so extra inline rows would overflow on mobile).
-const LISTING_FIELDS = [['Subtype', 'subtype'], ['Broker', 'broker'], ['Source', 'source']];
+const LISTING_FIELDS = [['Address', 'address'], ['City', 'city'], ['State', 'state'], ['ZIP', 'zip'],
+  ['Subtype', 'subtype'], ['Broker', 'broker'], ['Source', 'source']];
 // A word, not an emoji (§3: emoji are never an action's icon); the ✓ says the
 // deal already carries some details.
 const listingBtn = el('button', { class: 'photos-btn', type: 'button', title: 'Listing details', 'aria-label': 'Listing details' });

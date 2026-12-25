@@ -42,7 +42,7 @@ export const KPIS = [
   { key: 'onePctRule', label: '1% Rule', format: fmt.money, better: 'up',
     note: 'rent vs 1% offer', formula: 'Monthly rent − 1% of offer price',
     verdict: (m) => onePctVerdict(m.onePctRule) },
-  { key: 'breakevenOccupancy', label: 'Breakeven Occ.', format: fmt.percent2,
+  { key: 'breakevenOccupancy', label: 'Breakeven Occ.', format: fmt.percent2, better: 'down',
     note: 'of gross income', formula: '(Included expenses + annual debt service) ÷ gross annual income' },
   { key: 'expenseRatio', label: 'Expense Ratio', format: fmt.percent2,
     note: 'of gross income', formula: 'Included expenses ÷ gross annual income' },

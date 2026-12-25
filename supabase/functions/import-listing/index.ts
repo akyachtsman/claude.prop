@@ -80,6 +80,7 @@ async function importCrexi(id: string): Promise<any> {
       parking: "", ceilingHeight: "", appraisedValue: 0, apn: det.Apn?.value || "", bedrooms: "", baths: "",
       subtype: (asset.subtypes || [])[0] || "", broker: [bname, bfirm].filter(Boolean).join(" — "),
       source: listingUrl, photosLink: listingUrl, description: desc,
+      address: loc.address || "", city: loc.city || "", state: (loc.state || loc.stateVerified || {}).code || "", zip: String(loc.zip || ""),
     },
     targets: { desiredCap: 0, desiredDscr: 0 },
     offer: { offerPrice: offer, fees: 0, improvements: 0 },

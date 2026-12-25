@@ -102,6 +102,11 @@ async function walkOverlays(page) {
   await page.click('.desc-modal button:has-text("Cancel")');
   await expect(page.locator('.desc-modal')).toHaveCount(0);
 
+  await page.click('.checks-btn');
+  await expectFits(page, 'dialog.checks-modal[open]');
+  await page.click('.checks-modal button[aria-label="Close"]');
+  await expect(page.locator('.checks-modal')).toHaveCount(0);
+
   // ── Import a listing (list view)
   await page.goto('./', { waitUntil: 'load' });
   await page.waitForSelector('.lcard');
