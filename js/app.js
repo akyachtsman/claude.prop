@@ -1,14 +1,14 @@
 // app.js — hash router + shared state. Wires views to store + model, owns the
 // topbar center slot (the dashboard's switcher and verdict), first-run, export/import.
 
-import { el, clear, toast, houseDialog, field, cancelButton, primaryButton, download } from './dom.js';
+import { el, clear, render, toast, houseDialog, field, cancelButton, primaryButton, download } from './dom.js';
 import * as store from './store.js';
 import { setMarketData, marketOf } from './markets.js';
 import { setCriteria, criteria, applyDefaults, verdict } from './criteria.js';
 import { sampleProperty, demoProperties } from './sample.js';
 import { renderDashboard } from './views/dashboard.js';
 import { renderHome } from './views/home.js';
-import { renderList } from './views/list.js';
+import { renderList, firstRun } from './views/list.js';
 import { renderCompare } from './views/compare.js';
 import { renderArchive } from './views/archive.js';
 import { renderMarkets } from './views/markets.js';
@@ -42,6 +42,16 @@ const signedIn = () => !!account && store.backendKind() === 'cloud';
 const openProperty = (id) => navigate('#/p/' + encodeURIComponent(id));
 const goList = () => navigate('#/properties');
 
+// The deal Analysis opens: the one looked at last on this device, else the first.
+const LAST_KEY = 'propanalytics.lastDeal';
+function rememberDeal(id) { try { localStorage.setItem(LAST_KEY, id); } catch (e) { /* the first deal, then */ } }
+function lastDeal() {
+  let id = null;
+  try { id = localStorage.getItem(LAST_KEY); } catch (e) { /* same */ }
+  const deals = activeDeals();
+  return deals.find((p) => p.id === id) || deals[0] || null;
+}
+
 // ── routing ─────────────────────────────────────────────────────────────
 function parseHash() {
   const h = location.hash.replace(/^#\/?/, '');
@@ -55,16 +65,17 @@ function parseHash() {
   if (h.startsWith('markets')) return { route: 'markets' };
   if (h.startsWith('targets')) return { route: 'targets' };
   if (h.startsWith('properties')) return { route: 'list' };
+  if (h.startsWith('analysis')) return { route: 'analysis' };
   return { route: 'home' };
 }
 
 function navigate(hash) { location.hash = hash; }
 
-const HOUSE_ROUTES = new Set(['home', 'list', 'compare', 'archive', 'markets', 'targets']);
+const HOUSE_ROUTES = new Set(['home', 'analysis', 'list', 'compare', 'archive', 'markets', 'targets']);
 
-// The top bar's links are the app's four places. The one you are in is marked;
-// a deal, Compare and Archive are inside Properties.
-const PLACES = { home: 'nav-home', list: 'nav-properties', targets: 'nav-targets', markets: 'nav-markets' };
+// The top bar's links are the app's five places. The one you are in is marked;
+// a deal's page is Analysis, and Compare and Archive are inside Properties.
+const PLACES = { home: 'nav-home', analysis: 'nav-analysis', dashboard: 'nav-analysis', list: 'nav-properties', targets: 'nav-targets', markets: 'nav-markets' };
 function markPlace(route) {
   const here = PLACES[route] || PLACES.list;
   for (const id of Object.values(PLACES)) {
@@ -72,6 +83,8 @@ function markPlace(route) {
     if (id !== here) link.removeAttribute('aria-current');
     else link.setAttribute('aria-current', PLACES[route] ? 'page' : 'true');
   }
+  // On a deal, Analysis is that deal: pressing it there leaves an edit in progress alone.
+  document.getElementById('nav-analysis').setAttribute('href', route === 'dashboard' ? location.hash : '#/analysis');
 }
 
 // `opts.refresh`: the same page again with fresh data, not a new entry.
@@ -104,15 +117,25 @@ function router(opts = {}) {
   if (r.route === 'markets') return showMarkets();
   if (r.route === 'targets') return showTargets();
   if (r.route === 'list') return showList();
+  if (r.route === 'analysis') return showAnalysis();
   return showHome();
 }
 
 // ── views ────────────────────────────────────────────────────────────────
+// Analysis (#/analysis): straight to a deal's page. The address is replaced, so
+// Back skips this step. With no deals, the ways to start one.
+function showAnalysis() {
+  const p = lastDeal();
+  if (p) return location.replace('#/p/' + encodeURIComponent(p.id));
+  return render(view, [el('h1', { text: 'Analysis' }), firstRun({ newProperty: createNew, importUrl: openImport, loadSample })]);
+}
+
 // Home (#/): where the app opens. One card for each place, with what is in it.
 function showHome() {
   renderHome(view, {
     list: activeDeals,
     archivedCount: archivedDeals().length,
+    lastDeal: lastDeal(),
     open: openProperty,
     newProperty: createNew,
     importUrl: openImport,
@@ -272,6 +295,7 @@ function showDashboard(id, opts = {}) {
   // opts.refresh leaves the lock as it is.
   if (!opts.refresh) unlockedId = justCreatedId === id ? id : null;
   justCreatedId = null;
+  rememberDeal(id);
 
   const working = deepCopy(saved);
   normalizeLoans(working);   // guarantee a Loan 2 slot (js/property.js)

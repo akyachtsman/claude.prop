@@ -31,6 +31,12 @@ function dealsNow(deals) {
   return `${count(deals.length, 'deal', 'deals')}, ${pass || 'none'} ${pass === 1 ? 'meets' : 'meet'} your criteria`;
 }
 
+function analysisNow(p) {
+  if (!p) return 'No deals yet';
+  const m = compute(p);
+  return `${p.name || 'Untitled property'}: CAP ${fmt.percent2(m.cap)}, DSCR ${fmt.ratio(m.dscr)}`;
+}
+
 function marketsNow() {
   const { markets, conditions } = marketData();
   if (!markets.length) return 'No markets yet';
@@ -82,6 +88,7 @@ export function renderHome(container, ctx) {
     el('h1', { text: 'Home' }),
     deals.length ? null : firstRun(ctx),
     el('div', { class: 'grid home-grid' }, [
+      place({ id: 'home-analysis', title: 'Analysis', href: '#/analysis', now: analysisNow(ctx.lastDeal), about: 'The full numbers for one deal. Opens the one you looked at last.' }),
       place({ id: 'home-properties', title: 'Properties', href: '#/properties', now: dealsNow(deals), about: 'The deals you are working on, each judged against your criteria.' }),
       place({ id: 'home-targets', title: 'Targets', href: '#/targets', now: targetsNow(ctx), about: 'Listings from LoopNet and Crexi, waiting for you to keep or dismiss.' }),
       place({ id: 'home-markets', title: 'Markets', href: '#/markets', now: marketsNow(), about: 'Which places and property types are worth buying in today.' }),

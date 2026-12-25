@@ -274,7 +274,7 @@ test('S41 Properties, Compare and Archive fit — the page never scrolls sideway
   await openList(page);
   await page.click('.toolbar-add');
   await page.waitForSelector('.kpi-strip');
-  // Home: every card and the top bar's four places on screen and tappable.
+  // Home: every card and the top bar's places on screen and tappable.
   await page.goto('./', { waitUntil: 'load' });
   await expect(page.locator('#home-properties')).toContainText('2 deals');
   await expectNoSideways(page, 'Home');
