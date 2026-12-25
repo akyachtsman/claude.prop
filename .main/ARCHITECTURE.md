@@ -7,21 +7,22 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
   `<main id="view">`; loads `styles/components.js` (`defer`) then `js/app.js`. JSON export/import is
   labelled **Backup** / **Load backup**, so "Restore" means only bringing an archived deal back
   (`design.md` §2) and only "Import a listing" reads as an import.
-- `js/app.js` — the hash router (`#/`, `#/p/:id`, `#/compare`, `#/archive`, `#/targets`) + shared state.
+- `js/app.js` — the hash router (`#/`, `#/p/:id`, `#/compare`, `#/archive`, `#/markets`, `#/targets`) + shared state.
   `router()` gives `#view` the house `page` class on `HOUSE_ROUTES` and the sign-in wall, and
   `dash-page` on the dashboard.
 - `js/views/list.js` — the Properties page: the house toolbar (`design.md` §16: a `type=search`
-  box filtering cards by name or type as you type, Show, Sort by, Compare `#nav-compare`, Targets `#nav-targets`,
+  box filtering cards by name or type as you type, Show, Sort by, Compare `#nav-compare`, Markets `#nav-markets`, Targets `#nav-targets`,
   Buying criteria, Archived (N)
   `#nav-archive` (hidden at 0), Import a listing, then `+ Add property` `.toolbar-add` at the right)
   over a `.grid` of house `.card`s (the title is the `.card-open` button stretched over the card;
   the archive-box icon top-right). The search survives a trip to Compare/Archive and back. The
-  toolbar is not shown on the dashboard or the Compare/Archive drill-downs: those return via their
+  toolbar is not shown on the dashboard or the Compare/Archive/Markets drill-downs: those return via their
   own "← Properties" link, which keeps back-navigation strictly unwindable (proven by S39, not by
   the generic `app.spec.js` NAV invariant, which skips here).
-- `js/views/{dashboard,list,compare,archive,targets}.js` — the views. The dashboard's parts: `fields.js` (every
+- `js/views/{dashboard,list,compare,archive,markets,targets}.js` — the views. The dashboard's parts: `fields.js` (every
   field and card), `kpi-strip.js`, `proforma.js`, `dashboard-media.js`, `dashboard-checks.js`,
-  `dashboard-dialogs.js` (lease rollover, lender view). `verdict-pill.js` and `criteria-form.js` serve several.
+  `dashboard-dialogs.js` (lease rollover, lender view). `verdict-pill.js`, `criteria-form.js` and
+  `rule-list.js` (pass-or-fail rules, for a deal and for a market) serve several.
 - `js/views/archive.js` — archived deals (`prop.archived === true`) as rows in the exact Compare
   "Table" layout (reuses `METRICS`, `bestWorst`, `metricCells`, `prospect`, `metricsCache` and the
   sort helpers exported from `compare.js`), with per-row Restore/Delete. Archiving hides a deal
@@ -54,12 +55,17 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
   `refresh()` picks up edits from other devices.
 - `js/criteria.js` — the buying criteria and new-deal defaults, and `verdict()`, the only judge of a deal.
   Saved through the store as the reserved record `app-settings`; `router()` loads it before each render.
+- `js/markets.js` — pure: today's conditions (`DEFAULT_CONDITIONS`, dated and sourced in the spec, FR-31), the
+  market rules M1 to M11 with every threshold in `MARKET_BARS`, and a market's Look / Watch / Skip. Saved under
+  the settings record's `market` key; `router()` loads it with `setMarketData()`. A deal points at its market
+  with `prop.marketId`. Everything is typed in; nothing is fetched (NG-2). Unit-tested in `tests/markets.test.mjs`.
 - `js/leases.js`, `js/lender.js`, `js/csv.js` — pure: lease figures (also behind the lease checks), the
   lender's view, CSV text.
 - `js/format.js` — number/date/rate formatting (editorial rules).
 - `js/dom.js` — `el()` / `render()` / `toast()` DOM builder (all text via `textContent`).
 - `js/checks.js` — the deal checks: pass-or-fail rules (leverage, debt yield, breakeven, stressed DSCR,
-  leases, apartment expenses) from numbers a deal already carries, with every threshold in `BARS`.
+  leases, apartment expenses) from the deal's own numbers, then today's rates, then its market's figures
+  (`js/markets.js`), with every threshold in `BARS`.
   Pure, unit-tested in `tests/checks.test.mjs`. `js/views/dashboard-checks.js` shows them in a dialog;
   Compare and Archive add `CHECK_COLUMNS`. They never change a KPI or the verdict.
 - `js/notes.js` — workbook methodology text (verbatim).

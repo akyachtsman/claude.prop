@@ -50,11 +50,12 @@ export function applyEstimates(p, keys = Object.keys(ESTIMATES)) {
 export function newProperty({ id, name = 'New property', info = {}, offer = {}, photos = [] } = {}) {
   return applyEstimates({
     id, schemaVersion: 1, name, archived: false,
+    marketId: '',   // the market it is held against (js/markets.js); '' = none chosen
     info: {
       propertyType: 'Commercial', askingPrice: 0, rentableSF: 0, lotSize: '', yearBuilt: '', zoning: '',
       hvacAge: '', roofAge: '', parking: '', ceilingHeight: '', appraisedValue: 0, apn: '', bedrooms: '',
       baths: '', subtype: '', broker: '', source: '', photosLink: '', description: '',
-      address: '', city: '', state: '', zip: '',
+      address: '', city: '', state: '', zip: '', units: null, unitsRented: null,
       ...info,
     },
     offer: { offerPrice: 0, fees: 0, improvements: 0, ...offer },

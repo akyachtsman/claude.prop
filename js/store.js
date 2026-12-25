@@ -36,7 +36,18 @@ function parseImport(text) {
       return { ok: false, error: 'File contains a malformed property; nothing was imported.' };
     }
   }
-  return { ok: true, props: props.filter(isDeal).map((p) => ({ ...p, schemaVersion: SCHEMA })) };
+  return { ok: true, props: props.filter(isDeal).map((p) => ({ ...p, schemaVersion: SCHEMA })), market: data.market };
+}
+
+// The markets and conditions held here plus those only the backup has, or null
+// when it adds nothing. What is already here is never replaced.
+function withBackupMarkets(held = {}, market) {
+  if (!market || typeof market !== 'object') return null;
+  const mine = held.markets || [], ids = new Set(mine.map((k) => k.id));
+  const added = (Array.isArray(market.markets) ? market.markets : []).filter((k) => k && k.id && k.name && k.type && !ids.has(k.id));
+  const conditions = held.conditions || market.conditions;
+  if (!added.length && conditions === held.conditions) return null;
+  return { ...held, ...(conditions && { conditions }), markets: [...mine, ...added] };
 }
 
 // Whether two sets hold the same deals at the same versions, in any order.
@@ -95,7 +106,9 @@ function cacheReads(cache) {
     settings() { return cache.read().find((p) => p.id === SETTINGS_ID) || null; },
     get(id) { return cache.read().find((p) => p.id === id && isDeal(p)) || null; },
     exportAll() {
-      return JSON.stringify({ schemaVersion: SCHEMA, exportedAt: new Date().toISOString(), properties: cache.read().filter(isDeal) }, null, 2);
+      // The markets go along because deals point at them by id.
+      const { market } = (this.settings() || {}).values || {};
+      return JSON.stringify({ schemaVersion: SCHEMA, exportedAt: new Date().toISOString(), properties: cache.read().filter(isDeal), market }, null, 2);
     },
   };
 }
@@ -305,7 +318,12 @@ export function saveSettings(changes) {
 }
 export function remove(id) { return active.remove(id); }
 export function exportAll() { return active.exportAll(); }
-export function importAll(text) { return active.importAll(text); }
+export function importAll(text) {
+  const res = active.importAll(text);
+  const market = res.ok && withBackupMarkets((settings() || {}).market, parseImport(text).market);
+  if (market) saveSettings({ market });
+  return res;
+}
 /** What loading this backup would do, without doing it: { ok, count, replaced,
  *  removed } or { ok: false, error }. Signed in, nothing is ever removed. */
 export function previewImport(text) {

@@ -3,23 +3,23 @@
 // A dialog rather than more tiles keeps the dashboard on one screen (S11).
 
 import { el, houseDialog } from '../dom.js';
+import * as fmt from '../format.js';
 import { compute } from '../model.js';
 import { dealChecks, checkTally } from '../checks.js';
+import { conditionsAge, marketData, marketOf } from '../markets.js';
+import { ruleList } from './rule-list.js';
 
-const PILL = new Map([
-  [true, ['pill pill-success', 'Pass']], [false, ['pill pill-danger', 'Fail']], [null, ['pill', 'No data']],
-]);
-
-function checkRow({ label, why, text, bar, pass, missing }) {
-  const [cls, word] = PILL.get(pass);
-  return el('li', { class: 'check-item' }, [
-    el('div', { class: 'check-item__head' }, [
-      el('span', { class: cls, text: word }),
-      el('span', { class: 'check-item__label', text: label }),
-      el('span', { class: 'check-item__value', text: pass === null ? missing : `${text}, ${bar}` }),
-    ]),
-    el('p', { class: 'check-item__why', text: why }),
-  ]);
+// The three groups, each under a heading that says what it is judged against.
+function groups(prop, checks) {
+  const c = marketData().conditions, market = marketOf(prop);
+  const of = (g) => checks.filter((x) => x.group === g);
+  return [
+    ...ruleList("The deal's own numbers", of('deal')),
+    ...ruleList(`Today's rates, entered ${fmt.shortDate(c.asOf)}`, of('rates'),
+      conditionsAge(c).stale ? 'These rates are over 30 days old. Update them in Market conditions on the Markets page.' : ''),
+    ...(market ? ruleList(`Against its market: ${market.name}`, of('market'))
+      : ruleList('Against its market', [], 'Choose a market in Details to compare this deal with it.')),
+  ];
 }
 
 /** { card, paint(m) }: the card, and the refresh the dashboard calls with each
@@ -29,7 +29,7 @@ export function checksCard(prop) {
   btn.addEventListener('click', () => houseDialog({
     title: 'Deal checks', className: 'checks-modal', opener: btn,
     // worked out now: this press may be what commits an edit, before the page repaints
-    body: [el('ul', { class: 'check-list' }, dealChecks(prop, compute(prop)).map(checkRow))],
+    body: groups(prop, dealChecks(prop, compute(prop))),
   }));
   const card = el('section', { class: 'dash-card', 'aria-label': 'Deal checks' }, [
     el('div', { class: 'dash-card__head checks-head' }, [el('span', { class: 'eyebrow', text: 'Deal checks' }), btn]),

@@ -292,6 +292,30 @@ test('previewImport counts what a backup would replace and remove, and writes no
   assert.deepEqual(store.previewImport(file), { ok: true, count: 2, replaced: 1, removed: 0 }, 'signed in, nothing is removed');
 });
 
+test('a backup carries the markets and conditions; loading adds what is missing and replaces nothing here', () => {
+  reset();
+  const reno = { id: 'k1', name: 'Reno, NV', type: 'Retail', capRate: 0.08 }, boise = { id: 'k2', name: 'Boise, ID', type: 'Office' };
+  store.save({ ...deal('a'), marketId: 'k1' });
+  store.saveSettings({ minCap: 0.05, market: { conditions: { treasury10: 0.03 }, markets: [reno, boise] } });
+  const file = store.exportAll();
+  assert.equal(file.includes('minCap'), false, 'the buying criteria stay out');
+
+  reset();                                                        // a fresh browser
+  assert.equal(store.importAll(file).ok, true);
+  assert.deepEqual(store.settings().market, { conditions: { treasury10: 0.03 }, markets: [reno, boise] });
+  assert.equal(store.get('a').marketId, 'k1');
+
+  reset();                                                        // one with its own figures
+  store.saveSettings({ minCap: 0.07, market: { conditions: { treasury10: 0.04 }, markets: [{ ...reno, capRate: 0.09 }] } });
+  store.importAll(file);
+  assert.deepEqual(store.settings(), { minCap: 0.07, market: { conditions: { treasury10: 0.04 }, markets: [{ ...reno, capRate: 0.09 }, boise] } });
+
+  reset();                                                        // older files, and a damaged part
+  assert.equal(store.importAll(JSON.stringify({ properties: [deal('a')] })).ok, true);
+  assert.equal(store.importAll(JSON.stringify({ properties: [deal('a')], market: { markets: [null, {}] } })).ok, true);
+  assert.equal(store.settings(), null);
+});
+
 test('landed() tells whether a save reached the account, and a new deal that did not is not kept', async () => {
   reset();
   const ops = versionedOps([]);
