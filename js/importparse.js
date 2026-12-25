@@ -90,6 +90,7 @@ export function parseLoopNetHtml(html) {
       appraisedValue: totalAssessment, apn,
       subtype: ap['Property Subtype'] || '', broker: [brokerName, firm].filter(Boolean).join(' — '),
       source: url, photosLink: url, description,
+      address: addr.streetAddress || '', city: addr.addressLocality || '', state: addr.addressRegion || '', zip: String(addr.postalCode || ''),
     },
     offer: { offerPrice: price },
     photos,

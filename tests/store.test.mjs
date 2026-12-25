@@ -178,7 +178,7 @@ test('sign out returns to local with propanalytics.v1 intact', () => {
   assert.deepEqual(store.list().map((p) => p.id), ['home'], 'local set restored intact');
 });
 
-// ── versions: an older screen never saves over a newer deal (S46) ──────────
+// ── versions: an older screen never saves over a newer deal (S47) ──────────
 const wait = (ms = 20) => new Promise((r) => setTimeout(r, ms));
 // A cloud holding real versions, so two "devices" can be played against it.
 function versionedOps(rows = []) {

@@ -131,7 +131,7 @@ export function isOnline() {
 //
 // Every record carries the version it was read at (`updatedAt`). A write names the
 // version it replaces, here against the cache and again in the database, so a
-// screen holding an older copy can never save over a newer one (S46).
+// screen holding an older copy can never save over a newer one (S47).
 const STALE = "This deal was changed somewhere else, so the latest version was loaded. Your last change wasn't saved.";
 
 function makeCloudBackend(uid, ops, hooks) {

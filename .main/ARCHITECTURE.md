@@ -34,10 +34,14 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
   is better): the KPI strip shows all 15; Compare and Archive show the 12 with a direction.
 - `js/store.js` — persistence repository behind a stable interface
   (list/get/save/remove/export/import); localStorage, or Supabase when signed in. A signed-in save
-  names the version it replaces (`updatedAt`) and is refused if the deal has moved on (S46);
+  names the version it replaces (`updatedAt`) and is refused if the deal has moved on (S47);
   `refresh()` picks up edits from other devices.
 - `js/format.js` — number/date/rate formatting (editorial rules).
 - `js/dom.js` — `el()` / `render()` / `toast()` DOM builder (all text via `textContent`).
+- `js/checks.js` — the deal checks: pass-or-fail rules (leverage, debt yield, breakeven, stressed DSCR,
+  leases, apartment expenses) from numbers a deal already carries, with every threshold in `BARS`.
+  Pure, unit-tested in `tests/checks.test.mjs`. `js/views/dashboard-checks.js` shows them in a dialog;
+  Compare and Archive add `CHECK_COLUMNS`. They never change a KPI or the Meets/Below pill.
 - `js/notes.js` — workbook methodology text (verbatim).
 - `js/mathinput.js` — pure Excel-style arithmetic evaluator for numeric fields
   (`evalMath` / `commitNumericInput`).

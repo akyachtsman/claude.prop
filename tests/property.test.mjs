@@ -116,7 +116,7 @@ test('KPIS: every entry reads a field compute() returns', () => {
     assert.match(k.format(m[k.key]), /\d/, k.key);
     assert.ok(k.label && k.note && k.formula, k.key);
   }
-  assert.equal(KPIS.filter((k) => k.better).length, 12);       // the Compare columns after Asking
+  assert.equal(KPIS.filter((k) => k.better).length, 13);       // the Compare columns after Asking
 });
 
 test('sameListing — finds a deal by id or by its listing address, however the link is written', () => {

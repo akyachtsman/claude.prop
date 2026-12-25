@@ -29,7 +29,7 @@ Full file map: [ARCHITECTURE.md](ARCHITECTURE.md).
 |---|---|
 | Validate HTML | `npm_config_legacy_peer_deps=true npx html-validate index.html` |
 | Validate workflow YAML | `python3 -c "import yaml, sys; yaml.safe_load(open('.github/workflows/qa.yml'))"` |
-| Unit tests | `node --test tests/store.test.mjs tests/reconcile.test.mjs tests/mathinput.test.mjs tests/media.test.mjs tests/importparse.test.mjs tests/property.test.mjs` |
+| Unit tests | `node --test tests/store.test.mjs tests/reconcile.test.mjs tests/mathinput.test.mjs tests/media.test.mjs tests/importparse.test.mjs tests/property.test.mjs tests/checks.test.mjs` |
 
 - `npx html-validate` is local only; CI never runs it. The env var stops npm 10 crashing in peer
   resolution (`Cannot read properties of null (reading 'edgesOut')`); harmless where it does not.

@@ -858,7 +858,7 @@ test('Property type outside the list — an imported "Land" shows as Land, not a
   await expect(page.locator('select[aria-label="Type"]')).toHaveValue('Land');
 });
 
-test('S46 two devices — an edit made elsewhere is picked up, and an older screen never saves over it', async ({ page }) => {
+test('S47 two devices — an edit made elsewhere is picked up, and an older screen never saves over it', async ({ page }) => {
   const { rows } = await installSignedIn(page, { seed: [LAND_DEAL] });
   await page.goto('./#/p/land', { waitUntil: 'load' });
   const offer = page.locator('input[aria-label="Offer price"]');
@@ -912,7 +912,7 @@ test('S43 Listing details — the house dialog: labelled fields, Save stores, Ca
   const dlg = page.locator('dialog.desc-modal[open]');
   await expect(dlg.locator('.dialog-title')).toHaveText('Listing details');
   // §12: every field's label sits above it and stays visible.
-  for (const name of ['Subtype', 'Broker', 'Source', 'Photos link', 'Description']) {
+  for (const name of ['Address', 'City', 'State', 'ZIP', 'Subtype', 'Broker', 'Source', 'Photos link', 'Description']) {
     await expect(dlg.locator('.field .label', { hasText: name })).toBeVisible();
   }
   await expect(dlg.locator('.dialog-footer button')).toHaveText(['Cancel', 'Save']);
@@ -935,6 +935,72 @@ test('S43 Listing details — the house dialog: labelled fields, Save stores, Ca
   await page.waitForSelector('.kpi-strip');
   await page.click('button[aria-label="Listing details"]');
   await expect(subtype).toHaveValue('Strip center');
+});
+
+test('S43 location — city, state and ZIP are saved, and the Properties search finds them', async ({ page }) => {
+  await loadSample(page);
+  await page.click('button[aria-label="Listing details"]');
+  await page.fill('.desc-modal input[aria-label="City"]', 'Reno');
+  await page.fill('.desc-modal input[aria-label="State"]', 'NV');
+  await page.fill('.desc-modal input[aria-label="ZIP"]', '89501');
+  await page.locator('.desc-modal .btn-primary', { hasText: 'Save' }).click();
+  await expect(page.locator('.desc-modal')).toHaveCount(0);
+  await page.click('#nav-properties');
+  for (const q of ['reno', '89501']) {
+    await page.fill('input[aria-label="Search properties"]', q);
+    await expect(page.locator('.lcard')).toHaveCount(1);
+  }
+  await page.fill('input[aria-label="Search properties"]', 'tahoe');
+  await expect(page.locator('.lcard')).toHaveCount(0);
+});
+
+test('S46 deal checks — the count, the list, the Type switch, and every way out', async ({ page }) => {
+  const errors = watchErrors(page);
+  await loadSample(page);
+  const btn = page.locator('.checks-btn');
+  const dlg = page.locator('dialog.checks-modal');
+  await expect(btn).toHaveText('0 of 7 pass');
+  await btn.click();
+  await expect(dlg.locator('.dialog-title')).toHaveText('Deal checks');
+  await expect(dlg.locator('.check-item')).toHaveCount(7);
+  await expect(dlg.locator('.check-item .pill')).toHaveText(Array(7).fill('Fail'));   // in words, not colour alone
+  await expect(dlg.locator('.check-item').first()).toContainText('CAP 5.13%, at least the 7.87% loan cost');
+  await expect(dlg.locator('.check-item').nth(1)).toContainText('7.05%, at least 9.00%');
+  // Escape, the backdrop and × each close it and return focus to the button.
+  await page.keyboard.press('Escape');
+  await expect(dlg).toHaveCount(0);
+  await expect(btn).toBeFocused();
+  await btn.click();
+  await page.mouse.click(5, 5);
+  await expect(dlg).toHaveCount(0);
+  await btn.click();
+  await dlg.locator('button[aria-label="Close"]').click();
+  await expect(dlg).toHaveCount(0);
+  // An edit moves the count: at half the price the four loan checks pass.
+  await setField(page, 'input[aria-label="Offer price"]', '500000');
+  await expect(btn).toHaveText('4 of 7 pass');
+  // Changing Type swaps the lease checks for the apartment expense check.
+  await page.selectOption('select[aria-label="Type"]', 'Multifamily');
+  await expect(btn).toHaveText('4 of 5 pass');
+  await btn.click();
+  await expect(dlg.locator('.check-item__label').last()).toHaveText('Expenses look real');
+  await page.keyboard.press('Escape');
+  expect(errors).toEqual([]);
+});
+
+test('S46 deal checks in Compare — the four columns follow the KPIs', async ({ page }) => {
+  await loadSample(page);
+  await page.click('#nav-properties');
+  await page.click('.toolbar-add');
+  await page.waitForSelector('.kpi-strip');
+  await page.click('#nav-properties');
+  await page.click('#nav-compare');
+  await expect(page.locator('.compare-table--rows thead .th-sort').nth(-4)).toHaveText('Checks Failed');
+  const row = page.locator('.compare-table--rows tbody tr', { hasText: '715 Plumas' });
+  const cells = await row.locator('td').allTextContents();
+  expect(cells.slice(-4)).toEqual(['7', '-2.75%', '7.05%', '0.76']);
+  const blank = await page.locator('.compare-table--rows tbody tr', { hasText: 'New property' }).locator('td').allTextContents();
+  expect(blank.slice(-4)).toEqual(['—', '—', '—', '—']);
 });
 
 test('Pills check the FIXED 8% / 1.25 benchmark — a Target goal-seek moves actual CAP but not the bar', async ({ page }) => {

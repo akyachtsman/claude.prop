@@ -52,6 +52,7 @@ export function newProperty({ id, name = 'New property', info = {}, offer = {}, 
       propertyType: 'Commercial', askingPrice: 0, rentableSF: 0, lotSize: '', yearBuilt: '', zoning: '',
       hvacAge: '', roofAge: '', parking: '', ceilingHeight: '', appraisedValue: 0, apn: '', bedrooms: '',
       baths: '', subtype: '', broker: '', source: '', photosLink: '', description: '',
+      address: '', city: '', state: '', zip: '',
       ...info,
     },
     targets: { desiredCap: 0, desiredDscr: 0 },   // empty: the pills check the fixed benchmark

@@ -26,6 +26,7 @@ test('parseLoopNetHtml extracts a property from pasted page source', () => {
   assert.equal(p.info.askingPrice, 1050000);
   assert.equal(p.offer.offerPrice, 1050000);
   assert.equal(p.info.rentableSF, 4697);
+  assert.deepEqual([p.info.address, p.info.city, p.info.state, p.info.zip], ['1835 Fulton Ave', 'Sacramento', 'CA', '95825']);
   assert.equal(p.info.yearBuilt, '1960');
   assert.equal(p.info.zoning, 'SPA LC');
   assert.equal(p.info.lotSize, '0.25 AC');
