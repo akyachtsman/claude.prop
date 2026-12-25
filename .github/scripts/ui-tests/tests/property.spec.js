@@ -1115,7 +1115,7 @@ test('S55 Markets on two devices — a market added elsewhere while a form is op
   const { market } = row.data.values;
   rows.set('app-settings', { ...row, data: { ...row.data, updatedAt: 'v9',
     values: { ...row.data.values, market: { ...market, markets: [...market.markets, { ...market.markets[0], id: 'elsewhere', name: 'Tulsa, OK' }] } } } });
-  const fetched = page.waitForResponse((r) => r.url().includes('/rest/v1/properties') && r.request().method() === 'GET');
+  const fetched = page.waitForResponse((r) => r.url().includes('rest/v1/properties') && r.request().method() === 'GET');
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await fetched;
   await save();
