@@ -56,6 +56,8 @@ test('a cash deal has no loan checks, and an unknown loan type is not guessed', 
   const odd = deal(); odd.loans[0].type = 'ARM';
   assert.equal(run(odd).leverage.pass, null);
   assert.equal(run(odd).stressedDscr.pass, null);
+  const noYears = deal(); noYears.loans[0] = { ...noYears.loans[0], type: 'CONV', termYears: 0 };
+  for (const k of ['leverage', 'debtYield', 'breakeven', 'stressedDscr']) assert.equal(run(noYears)[k].pass, null, k);
 });
 
 test('a deal with a price and a loan but no rent yet is unjudged, not failed', () => {
@@ -84,6 +86,10 @@ test('the lease term must outlast the first loan to mature', () => {
   assert.equal(run(p).leaseTerm.barValue, 7);
   assert.equal(run(p).leaseTerm.pass, false);
   p.loans[0].maturityYears = 2;
+  assert.equal(run(p).leaseTerm.barValue, BARS.leaseYears);
+  p.loans[0] = { ...p.loans[0], termYears: 5, maturityYears: 7 };   // interest-only: still owed in full at year 7
+  assert.equal(run(p).leaseTerm.barValue, 7);
+  p.loans[0].type = 'CONV';                                         // paid off by year 5: nothing falls due
   assert.equal(run(p).leaseTerm.barValue, BARS.leaseYears);
 });
 

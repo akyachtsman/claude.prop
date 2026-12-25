@@ -36,14 +36,16 @@ const YEAR_MS = 365.25 * 24 * 3600 * 1000;
 const none = (missing) => ({ value: null, missing });
 
 const debtOf = (m) => m.loans.reduce((s, l) => s + l.amount, 0);
-// A loan whose type is not recognised has no payment, so debt cost is unknown.
+// A loan with no valid type or no amortization years has no payment, so what the
+// debt costs is unknown.
 const debtKnown = (m) => m.loans.every((l) => l.amount <= 0 || l.payment !== null);
+const UNKNOWN_DEBT = 'A loan is missing its type or years.';
 // What a loan check lacks, or null. A deal with no rent yet (a fresh import) is
 // unjudged, not failed.
 function needsDebt(m) {
   if (!(m.totalRent > 0)) return 'Add rent.';
   if (!(debtOf(m) > 0)) return 'No loan on this deal.';
-  return debtKnown(m) ? null : 'A loan has no valid type.';
+  return debtKnown(m) ? null : UNKNOWN_DEBT;
 }
 
 // Rent-paying rows with their lease end: a Date, or null when none is entered.
@@ -79,7 +81,10 @@ export const CHECKS = [
     show: fmt.percent2, barText: (b) => `at least ${fmt.percent2(b)}` },
   { key: 'breakeven', label: 'Breakeven occupancy', better: 'down',
     why: 'The share of rent needed to pay expenses and loans. The lower it is, the more vacancy the deal survives.',
-    measure: (p, m) => (m.breakevenOccupancy === null ? none('Add rent.') : { value: m.breakevenOccupancy, bar: BARS.breakevenOccupancy }),
+    measure: (p, m) => {
+      if (m.breakevenOccupancy === null) return none('Add rent.');
+      return debtKnown(m) ? { value: m.breakevenOccupancy, bar: BARS.breakevenOccupancy } : none(UNKNOWN_DEBT);
+    },
     show: fmt.percent2, barText: (b) => `at most ${fmt.percent2(b)}` },
   { key: 'stressedDscr', label: 'Survives a rate rise', better: 'up', column: 'DSCR at +1 pt',
     why: 'DSCR with every loan rate 1 point higher.',
@@ -109,7 +114,8 @@ export const CHECKS = [
       if (!rows.length) return none('Add rent.');
       if (rows.some((t) => !t.end)) return none('Add every lease end date.');
       const value = rows.reduce((s, t) => s + t.rent * Math.max(0, (t.end - now) / YEAR_MS), 0) / rentOf(rows);
-      const due = m.loans.filter((l) => l.hasBalloon).map((l) => l.maturityYears);
+      // Interest-only principal falls due at maturity whatever the amortization field says.
+      const due = m.loans.filter((l) => l.hasBalloon || (l.type === 'IO' && l.amount > 0 && l.maturityYears > 0)).map((l) => l.maturityYears);
       return { value, bar: Math.max(BARS.leaseYears, due.length ? Math.min(...due) : 0) };
     },
     show: years, barText: (b) => `at least ${years(b)}` },
