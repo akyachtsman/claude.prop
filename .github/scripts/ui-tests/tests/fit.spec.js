@@ -139,6 +139,9 @@ async function walkOverlays(page) {
   await expectFits(page, 'dialog.dialog[open]');                 // the archive confirmation
   await page.locator('dialog.dialog[open] .btn-danger').click();
   await expect(page.locator('dialog.dialog')).toHaveCount(0);
+  // On the short screen the "archived" toast lands over Archived (N), and its text
+  // arrives 30ms late: a press just then goes down on the button and up on the toast.
+  await expect(page.locator('.toast')).toHaveCount(0, { timeout: 10_000 });
   await page.click('#nav-archive');
   await page.waitForSelector('.archive-table');
   await page.locator('.archive-del').first().click();
