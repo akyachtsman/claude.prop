@@ -70,6 +70,13 @@ export function moneyCompact(v) {
   return orDash(v, (n) => dollars(n, compact(Math.abs(n))));
 }
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** A stored date ("2026-06-04") → "Jun 4", read as written, in no time zone. */
+export function shortDate(v) {
+  const m = /^\d{4}-(\d{2})-(\d{2})/.exec(v || '');
+  return m && MONTHS[m[1] - 1] ? `${MONTHS[m[1] - 1]} ${Number(m[2])}` : DASH;
+}
+
 /** Plain integer with thousands separators (2400 → "2,400"). */
 export function integer(v) {
   return orDash(v, (n) => Math.round(n).toLocaleString('en-US'));

@@ -1,5 +1,5 @@
 // views/list.js — the Properties page (design.md §5, §7, §15, §16): a toolbar
-// (search, Compare, Archived (N), Import a listing, then + Add property at the
+// (search, Compare, Targets, Archived (N), Import a listing, then + Add property at the
 // right) over a grid of house cards. A card opens from anywhere on it; its one
 // action, Archive, sits in the top-right corner and is confirmed by app.js.
 
@@ -63,6 +63,10 @@ function archivedButton(ctx) {
   ]);
 }
 
+function targetsButton(ctx) {
+  return el('button', { class: 'btn', type: 'button', id: 'nav-targets', onclick: () => ctx.goTargets(), text: 'Targets' });
+}
+
 export function renderList(container, ctx) {
   const props = ctx.list();
 
@@ -71,7 +75,7 @@ export function renderList(container, ctx) {
     // two other ways in beside it.
     const host = el('div', { class: 'list-first' });
     const archived = archivedButton(ctx);
-    render(container, [el('h1', { text: 'Properties' }), host, archived ? el('div', { class: 'list-under' }, [archived]) : null]);
+    render(container, [el('h1', { text: 'Properties' }), host, el('div', { class: 'list-under' }, [targetsButton(ctx), archived])]);
     const box = window.House.empty(host, {
       title: 'No properties yet.',
       text: 'Add a property to underwrite it against your CAP and DSCR targets, import a listing, or load a sample deal to explore.',
@@ -112,6 +116,7 @@ export function renderList(container, ctx) {
     el('div', { class: 'toolbar list-toolbar' }, [
       el('label', { class: 'search' }, [window.House.icon('search'), search]),
       el('button', { class: 'btn', type: 'button', id: 'nav-compare', onclick: () => ctx.goCompare(), text: 'Compare' }),
+      targetsButton(ctx),
       archivedButton(ctx),
       el('button', { class: 'btn', type: 'button', onclick: () => ctx.importUrl(), text: 'Import a listing' }),
       el('button', { class: 'btn btn-primary toolbar-add', type: 'button', onclick: () => ctx.newProperty(), text: '+ Add property' }),

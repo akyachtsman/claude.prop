@@ -1,0 +1,191 @@
+// views/targets.js — Targets: listings found on LoopNet and Crexi, before they
+// are deals. A search box, four tabs (New, Kept, Dismissed, Added) and one table
+// each, best loan coverage first. The rows come fresh from the account every
+// time the page opens; nothing is kept on the device. js/prospects.js holds the
+// scoring and the deal a prospect becomes; app.js does the writes.
+
+import { el, render, scrollWrap } from '../dom.js';
+import * as fmt from '../format.js';
+import { BENCHMARK_DSCR } from '../model.js';
+import { STATUSES, STANDARD_LOAN, coverage, pricePerSf, otherPrices, prospectText, sourceName } from '../prospects.js';
+import { safeImageUrl as safeUrl } from '../media.js';
+import { sortHeader, bindSort, backLink } from './compare.js';
+
+const num = (v) => (v === null || v === undefined || v === '' ? null : Number(v));
+
+// [label, value to sort by, text to show, numeric]. Coverage leads: it is what
+// the list is ranked on.
+const COLUMNS = [
+  ['Loan coverage', (r) => r.coverage, (r) => fmt.ratio(r.coverage), true],
+  ['Cap rate', (r) => num(r.p.cap_rate), (r) => fmt.percent2(num(r.p.cap_rate)), true],
+  ['Price', (r) => num(r.p.price), (r) => fmt.money(num(r.p.price)), true],
+  ['Size (SF)', (r) => num(r.p.size_sf), (r) => fmt.integer(num(r.p.size_sf)), true],
+  ['Price / SF', (r) => r.perSf, (r) => fmt.money(r.perSf), true],
+  ['City', (r) => r.p.city, (r) => r.p.city || '—', false],
+  ['Type', (r) => r.p.property_type, (r) => r.p.property_type || '—', false],
+  ['First seen', (r) => r.p.first_seen, (r) => fmt.shortDate(r.p.first_seen), false],
+];
+
+const EMPTY = {
+  new: ['No new listings.', 'Listings you have not decided on yet appear here.'],
+  kept: ['Nothing kept yet.', 'Press Keep on a new listing to hold it here.'],
+  dismissed: ['Nothing dismissed.', 'Dismissed listings stay here, so they never come back as new.'],
+  added: ['Nothing added yet.', 'Listings you add to your properties are linked from here.'],
+};
+
+// These outlast the page, so Back returns to the same tab, search and order (§11).
+let query = '', tab = 'new', sortKey = 0, sortDir = 'desc';
+
+export function renderTargets(container, ctx) {
+  const host = el('div');
+  render(container, [backLink(ctx), el('h1', { text: 'Targets' }), host]);
+  if (!ctx.signedIn) {
+    window.House.empty(host, { title: 'Sign in to see your targets.', text: 'They are kept in your account, not on this device.' });
+    return;
+  }
+  load();
+
+  async function load() {
+    render(host, [el('p', { class: 'view-note', role: 'status', text: 'Loading…' })]);
+    let list;
+    try { list = await ctx.load(); }
+    catch (e) {
+      if (!host.isConnected) return;
+      window.House.empty(host, {
+        title: "Couldn't load your targets.", text: 'Check your connection and try again.',
+        action: { label: 'Try again', onClick: load },
+      });
+      return;
+    }
+    if (host.isConnected) show(list);
+  }
+
+  function show(list) {
+    if (!list.length) {
+      window.House.empty(host, { title: 'No targets yet.', text: 'Listings found on LoopNet and Crexi appear here, scored and ready to keep or dismiss.' });
+      return;
+    }
+    const rows = list.map((p) => ({ p, coverage: coverage(num(p.cap_rate)), perSf: pricePerSf({ price: num(p.price), size_sf: num(p.size_sf) }), text: prospectText(p) }));
+    const inTab = (status) => rows.filter((r) => r.p.status === status);
+
+    const tabBtn = {}, panel = {};
+    for (const [status] of STATUSES) {
+      tabBtn[status] = el('button', { type: 'button', role: 'tab', id: `targets-tab-${status}`, 'aria-controls': `targets-panel-${status}`, 'aria-selected': String(status === tab) });
+      panel[status] = el('div', { id: `targets-panel-${status}`, role: 'tabpanel', 'aria-labelledby': `targets-tab-${status}`, hidden: status !== tab });
+    }
+    const tabs = el('div', { class: 'segmented', role: 'tablist', 'aria-label': 'Listings by status' }, Object.values(tabBtn));
+    tabs.addEventListener('house:select', (e) => { tab = e.detail.tab.id.replace('targets-tab-', ''); draw(); });
+
+    const search = el('input', { class: 'input', type: 'search', placeholder: 'Search targets…', 'aria-label': 'Search targets', value: query });
+    search.addEventListener('input', () => { query = search.value; draw(); });
+
+    const { ltv, rate, termYears } = STANDARD_LOAN;
+    render(host, [
+      el('div', { class: 'toolbar list-toolbar' }, [el('label', { class: 'search' }, [window.House.icon('search'), search]), tabs]),
+      el('p', { class: 'view-note', text: `Loan coverage is the advertised cap rate against a loan of ${fmt.percent(ltv)} at ${(rate * 100).toFixed(1)}% over ${termYears} years; ${BENCHMARK_DSCR} or more is green. Prices and cap rates are the sellers' own numbers, not checked.` }),
+      ...Object.values(panel),
+    ]);
+    window.House.segmented(tabs);
+    draw();
+
+    function draw() {
+      for (const [status, word] of STATUSES) {
+        tabBtn[status].textContent = `${word} (${inTab(status).length})`;
+        if (status !== tab) render(panel[status], []);
+      }
+      const all = inTab(tab), q = query.trim().toLowerCase();
+      const shown = q ? all.filter((r) => r.text.includes(q)) : all;
+      if (!shown.length) {
+        window.House.empty(panel[tab], !all.length ? { title: EMPTY[tab][0], text: EMPTY[tab][1] } : {
+          title: 'No listings match your search.',
+          action: { label: 'Clear search', onClick: () => { search.value = ''; query = ''; draw(); search.focus(); } },
+        });
+        return null;
+      }
+      return drawTable(shown);
+    }
+
+    function drawTable(shown) {
+      const keyOf = sortKey === 'name' ? (r) => r.p.name : COLUMNS[sortKey][1];
+      const sorted = shown.slice().sort((a, b) => window.House.compare(keyOf(a) ?? null, keyOf(b) ?? null, sortDir));
+      const head = el('tr', {}, [
+        sortHeader('name', 'Listing', false, sortKey, sortDir),
+        ...COLUMNS.map(([label, , , isNum], i) => sortHeader(i, label, isNum, sortKey, sortDir)),
+        el('th', { scope: 'col', class: 'compare-actions-col', text: 'Actions' }),
+      ]);
+      head.firstChild.classList.add('compare-name-col');
+      const table = el('table', { class: 'table compare-table compare-table--rows targets-table' }, [
+        el('thead', {}, head),
+        el('tbody', {}, sorted.map((r) => el('tr', { dataset: { id: r.p.id } }, [
+          el('td', { class: 'compare-name-col' }, [listing(r.p)]),
+          ...COLUMNS.map((c) => cell(r, c)),
+          el('td', { class: 'compare-actions-col' }, [actions(r)]),
+        ]))),
+      ]);
+      render(panel[tab], [scrollWrap('table-wrap compare-wrap', table)]);
+      bindSort(table, (k, d) => { sortKey = k; sortDir = d; return draw(); });
+      return table;
+    }
+
+    // One act on one row: the button waits for the account, then the row leaves
+    // for its new tab and focus goes to the row that took its place. A failed
+    // write leaves the row where it was (app.js says why).
+    async function act(r, btn, run, said) {
+      const tr = btn.closest('tr'), at = [...tr.parentNode.children].indexOf(tr);
+      const buttons = tr.querySelectorAll('.row-actions button');
+      buttons.forEach((b) => { b.disabled = true; });
+      const next = await run(r.p);
+      if (!next) { buttons.forEach((b) => { b.disabled = false; }); return; }
+      Object.assign(r.p, next);
+      ctx.say(said);
+      if (!host.isConnected) return;
+      const table = draw();
+      const row = table && table.tBodies[0].rows[Math.min(at, table.tBodies[0].rows.length - 1)];
+      (row ? row.querySelector('.row-actions button') : tabBtn[tab]).focus();
+    }
+
+    function actions(r) {
+      const { p } = r, name = p.name;
+      const to = (status, word, said, primary) => el('button', {
+        class: 'btn' + (primary ? ' btn-primary' : ''), type: 'button', 'aria-label': `${word} ${name}`, text: word,
+        onclick: (e) => act(r, e.currentTarget, (x) => ctx.update(x, { status }), `${name} ${said}.`),
+      });
+      const add = (word) => el('button', {
+        class: 'btn btn-primary targets-add', type: 'button', 'aria-label': `${word}: ${name}`, text: word,
+        onclick: (e) => act(r, e.currentTarget, ctx.add, `${name} added to your properties.`),
+      });
+      const set = {
+        new: () => [to('kept', 'Keep', 'kept'), to('dismissed', 'Dismiss', 'dismissed')],
+        kept: () => [add('Add to my properties'), to('dismissed', 'Dismiss', 'dismissed')],
+        dismissed: () => [to('new', 'Restore', 'restored to New')],
+        added: () => [ctx.hasDeal(p.property_id)
+          ? el('button', { class: 'btn', type: 'button', 'aria-label': `Open ${name}`, text: 'Open', onclick: () => ctx.open(p.property_id) })
+          : add('Add again')],
+      };
+      return el('div', { class: 'row-actions' }, set[p.status]());
+    }
+  }
+}
+
+// The name, the street under it when the name is not the street, and a link to
+// each site it was seen on.
+function listing(p) {
+  return el('div', { class: 'targets-listing' }, [
+    el('strong', { text: p.name }),
+    p.address && p.address !== p.name ? el('span', { class: 'targets-sub', text: p.address }) : null,
+    p.note ? el('span', { class: 'targets-sub', text: p.note }) : null,
+    el('span', { class: 'targets-links' }, (p.links || []).map((l) => {
+      const url = safeUrl(l.url), site = sourceName(l.source);
+      return url && el('a', { class: 'link-action', href: url, target: '_blank', rel: 'noopener noreferrer', 'aria-label': `${p.name} on ${site}, opens in a new tab`, text: `${site} ↗` });
+    })),
+  ]);
+}
+
+function cell(r, [label, , text, isNum]) {
+  const good = label === 'Loan coverage' && r.coverage >= BENCHMARK_DSCR;
+  return el('td', { class: (isNum ? 'num' : '') + (good ? ' cell--best' : '') || null }, [
+    text(r),
+    // A site that asks a different price says so under the row's own.
+    ...(label === 'Price' ? otherPrices(r.p).map((l) => el('span', { class: 'targets-sub', text: `${sourceName(l.source)}: ${fmt.money(Number(l.price))}` })) : []),
+  ]);
+}

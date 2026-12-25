@@ -1,5 +1,6 @@
 // cloud.js — Supabase read/write ops for the `properties` table, shaped for the
-// store's cloud backend (js/store.js setSession). The full property object lives
+// store's cloud backend (js/store.js setSession), and for `prospects`, the
+// listings on the Targets page. The full property object lives
 // in the `data` jsonb column; `user_id` defaults to auth.uid() server-side, so the
 // client never sends it and RLS scopes every row to the signed-in user.
 
@@ -42,5 +43,30 @@ export const cloudOps = {
   async remove(id) {
     const { error } = await supabase.from(TABLE).delete().eq('id', id);
     if (error) throw asCloudError(error);
+  },
+};
+
+// The Targets page's listings (supabase/migrations/0005_prospects.sql). The app
+// only reads them and changes a row's status; the weekly load adds them. The API
+// answers at most 1,000 rows at a time, so the read goes page by page.
+const PAGE = 1000;
+const PROSPECT_COLUMNS = 'id, name, address, city, state, zip, property_type, price, size_sf, cap_rate, year_built, broker, note, links, status, property_id, first_seen, last_seen';
+
+export const prospectOps = {
+  async fetchAll() {
+    const all = [];
+    for (;;) {
+      const { data, error } = await supabase.from('prospects').select(PROSPECT_COLUMNS).order('id').range(all.length, all.length + PAGE - 1);
+      if (error) throw asCloudError(error);
+      all.push(...data);
+      if (data.length < PAGE) return all;
+    }
+  },
+  /** `patch` is { status, property_id? }. A row that is gone is an error, not a
+   *  silent success. */
+  async update(id, patch) {
+    const { data, error } = await supabase.from('prospects').update({ ...patch, updated_at: new Date().toISOString() }).eq('id', id).select('id');
+    if (error) throw asCloudError(error);
+    if (!data.length) throw new Error('That listing is no longer in your account.');
   },
 };

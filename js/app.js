@@ -10,7 +10,9 @@ import { renderDashboard } from './views/dashboard.js';
 import { renderList } from './views/list.js';
 import { renderCompare } from './views/compare.js';
 import { renderArchive } from './views/archive.js';
+import { renderTargets } from './views/targets.js';
 import { classifyImportInput, parseLoopNetHtml } from './importparse.js';
+import { prospectDeal, dealId } from './prospects.js';
 import { newProperty, normalizeLoans, applyEstimates, isActive, isArchived } from './property.js';
 
 const view = document.getElementById('view');
@@ -44,12 +46,13 @@ function parseHash() {
     return { route: 'compare', ids: ids ? ids.split(',') : null };
   }
   if (h.startsWith('archive')) return { route: 'archive' };
+  if (h.startsWith('targets')) return { route: 'targets' };
   return { route: 'list' };
 }
 
 function navigate(hash) { location.hash = hash; }
 
-const HOUSE_ROUTES = new Set(['list', 'compare', 'archive']);
+const HOUSE_ROUTES = new Set(['list', 'compare', 'archive', 'targets']);
 
 function router() {
   // Auth gate: without a cloud session, show only the sign-in screen — the app
@@ -64,7 +67,7 @@ function router() {
   }
   document.body.classList.remove('is-gated');
   const r = parseHash();
-  // The Properties page, Compare and Archive take the house page box; the
+  // The Properties page, Compare, Archive and Targets take the house page box; the
   // dashboard its own wider, tighter one (.dash-page, the one-screen layout).
   // Resetting the class also drops a dashboard's .is-locked, which the
   // dashboard re-applies itself.
@@ -73,6 +76,7 @@ function router() {
   if (r.route === 'dashboard') return showDashboard(r.id);
   if (r.route === 'compare') return showCompare(r.ids);
   if (r.route === 'archive') return showArchive();
+  if (r.route === 'targets') return showTargets();
   return showList();
 }
 
@@ -89,6 +93,7 @@ function showList() {
     loadSample: loadSample,
     goCompare: () => navigate('#/compare'),
     goArchive: () => navigate('#/archive'),
+    goTargets: () => navigate('#/targets'),
     archivedCount: () => archivedDeals().length,
     // Archive (design.md §7): asked in the house confirmation, then hidden from
     // the list without deleting. Once answered, re-check the deal is still here
@@ -138,6 +143,33 @@ function showArchive() {
       toast(`${p.name || 'Property'} deleted.`);
       showArchive();
     },
+  });
+}
+
+// Targets: listings found on LoopNet and Crexi. Its writes go straight to the
+// account (no cache on the device), so each answers with what changed, or null
+// after saying why it did not.
+function showTargets() {
+  const update = async (p, patch) => {
+    if (!store.isOnline()) { toast("You're offline. Reconnect to edit.", { error: true }); return null; }
+    try { await account.prospects.update(p.id, patch); return patch; }
+    catch (e) { toast(`Couldn't save that change to ${p.name}. Try again.`, { error: true }); return null; }
+  };
+  renderTargets(view, {
+    signedIn: !!account && store.backendKind() === 'cloud',
+    load: () => account.prospects.fetchAll(),
+    update,
+    // The deal first, then the mark: if the mark fails, pressing again finds the
+    // deal already there (its id comes from the listing's) and only marks it.
+    add: async (p) => {
+      const id = dealId(p);
+      if (!store.get(id) && !store.save(prospectDeal(p))) return null;
+      return update(p, { status: 'added', property_id: id });
+    },
+    hasDeal: (id) => !!id && !!store.get(id),
+    open: openProperty,
+    say: (text) => toast(text),
+    goList,
   });
 }
 

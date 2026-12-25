@@ -5,6 +5,7 @@
 //
 // It injects a valid-looking session, stubs /auth/v1/** and a stateful
 // /rest/v1/properties** (GET/POST-upsert/PATCH/DELETE over an in-Node Map), and
+// a stateful /rest/v1/prospects** (GET/PATCH, the Targets page), and
 // suppresses the first-sign-in reconcile so the account starts with exactly the
 // `seed` rows — making a signed-in empty account behave like the old local
 // first-run (same "Load sample deal" / "+ Add property" affordances).
@@ -18,12 +19,12 @@ const RECON_KEY = `propanalytics.reconciled.${TEST_UID}`;
 /**
  * Install the signed-in stub on `page` BEFORE navigating.
  * @param {import('@playwright/test').Page} page
- * @param {{ email?: string, seed?: object[], reconcile?: boolean }} opts
- *        seed = full property objects; reconcile=true lets the first-sign-in
+ * @param {{ email?: string, seed?: object[], prospects?: object[], reconcile?: boolean }} opts
+ *        seed = full property objects; prospects = rows of the prospects table; reconcile=true lets the first-sign-in
  *        gap-seed run (default false → suppressed for deterministic tests).
- * @returns {Promise<{ rows: Map }>}  the live row map (id -> {id,name,data})
+ * @returns {Promise<{ rows: Map, prospectRows: Map }>}  the live row maps (id -> row)
  */
-export async function installSignedIn(page, { email = 'tester@example.com', seed = [], reconcile = false } = {}) {
+export async function installSignedIn(page, { email = 'tester@example.com', seed = [], prospects = [], reconcile = false } = {}) {
   await page.addInitScript(([authKey, reconKey, addr, suppress]) => {
     const future = Math.floor(Date.now() / 1000) + 3600 * 24 * 365;
     localStorage.setItem(authKey, JSON.stringify({
@@ -73,6 +74,19 @@ export async function installSignedIn(page, { email = 'tester@example.com', seed
     return route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
   });
 
+  const prospectRows = new Map(prospects.map((p) => [p.id, { ...p }]));
+  await page.route('**/rest/v1/prospects**', (route) => {
+    const req = route.request();
+    const id = (new URL(req.url()).searchParams.get('id') || '').replace(/^eq\./, '');
+    const answer = (body) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+    if (req.method() === 'GET') return answer([...prospectRows.values()]);
+    if (req.method() === 'PATCH' && prospectRows.has(id)) {
+      prospectRows.set(id, { ...prospectRows.get(id), ...JSON.parse(req.postData() || '{}') });
+      return answer([{ id }]);
+    }
+    return answer([]);
+  });
+
   // import-listing Edge Function — returns a canned property for a Crexi URL,
   // 400 for anything else (so the URL-import flow is exercised without network).
   await page.route('**/functions/v1/import-listing', (route) => {
@@ -101,7 +115,27 @@ export async function installSignedIn(page, { email = 'tester@example.com', seed
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ property }) });
   });
 
-  return { rows };
+  return { rows, prospectRows };
+}
+
+/** Rows of the prospects table (invented listings) for the Targets scenarios:
+ *  one with a cap rate that covers its loan, one that does not, one on both
+ *  sites at two prices, one with no price or cap rate, one already dismissed. */
+export function sampleProspects() {
+  const row = (id, name, over) => ({
+    id, name, address: name, city: 'Sacramento', state: 'CA', zip: '95800', property_type: 'Storefront', price: null, size_sf: null,
+    cap_rate: null, year_built: null, broker: null, note: null, status: 'new', property_id: null, first_seen: '2026-06-04', last_seen: '2026-06-04',
+    links: [{ source: 'loopnet', listingId: '1', url: `https://www.loopnet.com/Listing/${id}/` }], ...over,
+  });
+  return [
+    row('200-low-sacramento', '200 Low St', { price: 1500000, size_sf: 3000, cap_rate: 0.06 }),
+    row('100-high-sacramento', 'Corner Shops', { address: '100 High St', price: 1000000, size_sf: 5000, cap_rate: 0.1, year_built: 1960, broker: 'A Broker' }),
+    row('300-two-roseville', '300 Two Prices Rd', { city: 'Roseville', price: 515000, size_sf: 5500, links: [
+      { source: 'loopnet', listingId: '3', url: 'https://www.loopnet.com/Listing/3/', price: 515000 },
+      { source: 'crexi', listingId: '4', url: 'https://www.crexi.com/properties/4', price: 1325000 }] }),
+    row('name-the-plaza', 'The Plaza', { address: null, city: null, zip: null, property_type: null, note: '3 properties.' }),
+    row('400-gone-sacramento', '400 Gone Ave', { price: 45000, status: 'dismissed' }),
+  ];
 }
 
 /**

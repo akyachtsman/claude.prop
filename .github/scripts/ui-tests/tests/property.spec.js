@@ -4,7 +4,7 @@
 
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'fs';
-import { installSignedIn, CLOUD_KEY } from './_supabase-mock.js';
+import { installSignedIn, sampleProspects, CLOUD_KEY } from './_supabase-mock.js';
 
 // Laptop-first functional tests: force a desktop, fine-pointer context so the
 // one-screen and 44px-touch behaviours are tested in their intended mode.
@@ -1501,4 +1501,124 @@ test('DISMISS project overlays — gallery, photo viewer, Listing details, Impor
   }
 
   expect(errors).toEqual([]);
+});
+
+// ── S48 Targets ───────────────────────────────────────────────────────────
+// Boot signed in with prospects in the account, on the Targets page. The
+// file-level beforeEach already installed an account without any; the routes
+// registered last win, so this one replaces it.
+async function openTargets(page, prospects = sampleProspects()) {
+  const account = await installSignedIn(page, { prospects });
+  await page.goto('./', { waitUntil: 'load' });
+  await page.click('#nav-targets');
+  await expect(page.locator('h1')).toHaveText('Targets');
+  await page.waitForSelector('.targets-table');   // the rows have come back from the account
+  return account;
+}
+const targetNames = (page) => page.locator('.targets-table tbody .targets-listing strong').allTextContents();
+const targetRow = (page, name) => page.locator('.targets-table tbody tr', { hasText: name });
+
+test('S48 Targets — listings are scored, ranked by loan coverage, searchable and sortable, and link to every site they are on', async ({ page }) => {
+  const errors = watchErrors(page);
+  await openTargets(page);
+  await expect(page.locator('.segmented [role="tab"]')).toHaveText(['New (4)', 'Kept (0)', 'Dismissed (1)', 'Added (0)']);
+  // Best coverage first; the two with no cap rate last.
+  expect((await targetNames(page)).slice(0, 2)).toEqual(['Corner Shops', '200 Low St']);
+  const best = targetRow(page, 'Corner Shops');
+  await expect(best).toContainText('100 High St');
+  await expect(best.locator('td.cell--best')).toHaveText('1.76');      // 10% cap ÷ the 5.67% yearly cost of the standard loan
+  await expect(best).toContainText('10.00%');
+  await expect(best).toContainText('$1,000,000');
+  await expect(best).toContainText('Jun 4');
+  await expect(targetRow(page, '200 Low St').locator('td').nth(1)).toHaveText('1.06');
+  await expect(targetRow(page, '200 Low St').locator('td.cell--best')).toHaveCount(0);
+  await expect(targetRow(page, 'The Plaza').locator('td').nth(1)).toHaveText('—');
+  await expect(page.locator('.targets-table')).not.toContainText(/NaN|undefined|null|Infinity/);
+
+  // On two sites at two prices: both links, both prices.
+  const two = targetRow(page, '300 Two Prices Rd');
+  await expect(two.locator('.targets-links a')).toHaveText(['LoopNet ↗', 'Crexi ↗']);
+  await expect(two.locator('.targets-links a').nth(1)).toHaveAttribute('href', 'https://www.crexi.com/properties/4');
+  await expect(two.locator('.targets-links a').first()).toHaveAttribute('rel', /noopener/);
+  await expect(two).toContainText('Crexi: $1,325,000');
+
+  // Sort by price, blanks last; the header keeps the focus.
+  await page.click('.targets-table th:has-text("Price") >> nth=0 >> .th-sort');
+  const sorted = await targetNames(page);
+  expect(sorted[sorted.length - 1]).toBe('The Plaza');
+  await expect(page.locator('.targets-table th[aria-sort] .th-sort')).toBeFocused();
+
+  // Search, no match, clear.
+  const search = page.locator('input[aria-label="Search targets"]');
+  await search.fill('roseville');
+  expect(await targetNames(page)).toEqual(['300 Two Prices Rd']);
+  await search.fill('zzz');
+  await expect(page.locator('.empty-state')).toContainText('No listings match your search.');
+  await page.click('.empty-state button:has-text("Clear search")');
+  await expect(page.locator('.targets-table tbody tr')).toHaveCount(4);
+  await expect(search).toBeFocused();
+
+  await page.click('.link-action:has-text("← Properties")');
+  await expect(page.locator('#nav-targets')).toBeVisible();
+  await expect(page.locator('.targets-table')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('S48 Targets — Keep, Dismiss and Restore move a listing, Add to my properties makes one deal, and all of it survives a reload', async ({ page }) => {
+  const errors = watchErrors(page);
+  const { rows, prospectRows } = await openTargets(page);
+  const tab = (word) => page.locator('.segmented [role="tab"]', { hasText: word });
+
+  await page.click('button[aria-label="Dismiss 200 Low St"]');
+  await expect(page.locator('.toast', { hasText: '200 Low St dismissed.' })).toBeVisible();
+  await expect(targetRow(page, '200 Low St')).toHaveCount(0);
+  await expect(page.locator('.row-actions button:focus')).toHaveCount(1);   // focus is on a row, not lost
+  await page.click('button[aria-label="Keep Corner Shops"]');
+  await expect(tab('New')).toHaveText('New (2)');
+  await expect(tab('Kept')).toHaveText('Kept (1)');
+  expect(prospectRows.get('100-high-sacramento').status).toBe('kept');
+
+  await tab('Dismissed').click();
+  await page.click('button[aria-label="Restore 200 Low St"]');
+  await expect(tab('New')).toHaveText('New (3)');
+
+  await tab('Kept').click();
+  await page.click('button[aria-label="Add to my properties: Corner Shops"]');
+  await expect(page.locator('.toast', { hasText: 'Corner Shops added to your properties.' })).toBeVisible();
+  await expect(page.locator('[role="tabpanel"]:visible')).toContainText('Nothing kept yet.');
+  await expect.poll(() => rows.size).toBe(1);
+  const deal = rows.get('target-100-high-sacramento').data;
+  expect(deal.name).toBe('Corner Shops');
+  expect(deal.info).toMatchObject({ address: '100 High St', city: 'Sacramento', state: 'CA', askingPrice: 1000000, rentableSF: 5000, propertyType: 'Retail', yearBuilt: '1960', broker: 'A Broker' });
+  expect(deal.offer.offerPrice).toBe(1000000);
+  expect(prospectRows.get('100-high-sacramento')).toMatchObject({ status: 'added', property_id: 'target-100-high-sacramento' });
+
+  // A fresh load reads it all back from the account.
+  await page.goto('./#/targets', { waitUntil: 'load' });
+  await page.reload({ waitUntil: 'load' });
+  await expect(tab('Added')).toHaveText('Added (1)');
+  await tab('Added').click();
+  await page.click('button[aria-label="Open Corner Shops"]');
+  await page.waitForSelector('.kpi-strip');
+  await expect(page.locator('.switcher__name')).toContainText('Corner Shops');
+  expect(errors).toEqual([]);
+});
+
+test('S48 Targets — a refused change leaves the listing where it was, a failed load offers Try again, and an empty account says so', async ({ page }) => {
+  const { prospectRows } = await openTargets(page);
+  let fail = true;
+  await page.route('**/rest/v1/prospects**', (route) => (fail ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"boom"}' }) : route.fallback()));
+  await page.click('button[aria-label="Keep Corner Shops"]');
+  await expect(page.locator('.toast', { hasText: "Couldn't save that change to Corner Shops." })).toBeVisible();
+  await expect(page.locator('button[aria-label="Keep Corner Shops"]')).toBeEnabled();
+  await expect(page.locator('.segmented [role="tab"]').first()).toHaveText('New (4)');
+  expect(prospectRows.get('100-high-sacramento').status).toBe('new');
+
+  await page.click('.link-action:has-text("← Properties")');
+  await page.click('#nav-targets');
+  await expect(page.locator('.empty-state')).toContainText("Couldn't load your targets.");
+  fail = false;
+  prospectRows.clear();
+  await page.click('button:has-text("Try again")');
+  await expect(page.locator('.empty-state')).toContainText('No targets yet.');
 });
