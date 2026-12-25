@@ -58,6 +58,13 @@ test('a cash deal has no loan checks, and an unknown loan type is not guessed', 
   assert.equal(run(odd).stressedDscr.pass, null);
 });
 
+test('a deal with a price and a loan but no rent yet is unjudged, not failed', () => {
+  const p = deal(); p.tenants.forEach((t) => { t.monthlyIncome = 0; });
+  const checks = Object.values(run(p));
+  assert.equal(checkTally(checks).judged, 0);
+  assert.ok(checks.every((c) => c.missing === 'Add rent.'));
+});
+
 test('leases: the 24-month window, ended leases, and missing dates', () => {
   const p = deal();
   p.tenants[1].leaseExpires = '2028-12-25'; assert.equal(run(p).rollover.value, 0.5);   // on the last day

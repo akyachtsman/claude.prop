@@ -17,8 +17,8 @@ function badge(m) {
   return el('span', { class: 'pill ' + (pass ? 'pill-success' : 'pill-danger'), text: pass ? 'Meets benchmark' : 'Below benchmark' });
 }
 
-// What the search box matches: the name, plus the type and location when the deal
-// carries them.
+// What the search box matches: the name, plus the type and location when the
+// deal carries them.
 function haystack(p) {
   const i = p.info || {};
   return [p.name, i.propertyType, i.subtype, i.address, i.city, i.state, i.zip].filter(Boolean).join(' ').toLowerCase();

@@ -623,7 +623,7 @@ body.is-gated .topbar__center { display: none; }
 .offline-banner[hidden] { display: none; }
 /* signed-in + offline: block editing affordances (choke-point is the guarantee) */
 body.is-readonly #view .dash-input,
-body.is-readonly #view button:not(.topbar__link):not(.switcher__btn) {
+body.is-readonly #view button:not(.topbar__link):not(.switcher__btn):not(.checks-btn) {
   opacity: 0.55; pointer-events: none;
 }
 

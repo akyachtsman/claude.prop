@@ -38,7 +38,10 @@ const none = (missing) => ({ value: null, missing });
 const debtOf = (m) => m.loans.reduce((s, l) => s + l.amount, 0);
 // A loan whose type is not recognised has no payment, so debt cost is unknown.
 const debtKnown = (m) => m.loans.every((l) => l.amount <= 0 || l.payment !== null);
+// What a loan check lacks, or null. A deal with no rent yet (a fresh import) is
+// unjudged, not failed.
 function needsDebt(m) {
+  if (!(m.totalRent > 0)) return 'Add rent.';
   if (!(debtOf(m) > 0)) return 'No loan on this deal.';
   return debtKnown(m) ? null : 'A loan has no valid type.';
 }
@@ -63,13 +66,16 @@ export const CHECKS = [
     why: 'CAP against the yearly loan payments as a share of the loan. When CAP is lower, each borrowed dollar lowers the cash return.',
     columnValue: (r) => r.value - r.barValue,
     measure: (p, m) => {
-      const missing = needsDebt(m) || (m.cap === null ? 'Add an offer price.' : null);
+      const missing = needsDebt(m);
       return missing ? none(missing) : { value: m.cap, bar: m.annualDebt / debtOf(m) };
     },
     show: (v) => `CAP ${fmt.percent2(v)}`, barText: (b) => `at least the ${fmt.percent2(b)} loan cost` },
   { key: 'debtYield', label: 'Debt yield', better: 'up', column: 'Debt Yield',
     why: 'NOI ÷ total loans: what a lender would earn on its money if it took the building back.',
-    measure: (p, m) => (debtOf(m) > 0 ? { value: m.noi / debtOf(m), bar: BARS.debtYield } : none('No loan on this deal.')),
+    measure: (p, m) => {
+      const missing = needsDebt(m);
+      return missing ? none(missing) : { value: m.noi / debtOf(m), bar: BARS.debtYield };
+    },
     show: fmt.percent2, barText: (b) => `at least ${fmt.percent2(b)}` },
   { key: 'breakeven', label: 'Breakeven occupancy', better: 'down',
     why: 'The share of rent needed to pay expenses and loans. The lower it is, the more vacancy the deal survives.',
@@ -129,8 +135,8 @@ function passes(better, value, bar) {
 }
 
 /** The checks that apply to a deal, judged: { key, label, why, value,
- *  barValue, text, bar, pass, missing }. `m` is compute(p). pass is null when the deal lacks
- *  what the check needs, and `missing` says what. */
+ *  barValue, text, bar, pass, missing }. `m` is compute(p). pass is null when
+ *  the deal lacks what the check needs, and `missing` says what. */
 export function dealChecks(p, m, now = new Date()) {
   const cls = propertyClass(p);
   return CHECKS.filter((c) => !c.only || c.only === cls).map((c) => {

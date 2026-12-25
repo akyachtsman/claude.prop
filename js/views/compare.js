@@ -12,8 +12,9 @@ import { CHECK_COLUMNS } from '../checks.js';
 
 // The columns of both layouts: [label, selector(m, p), formatter, direction].
 // Asking leads (context only, no winner), then every KPI with a direction, in
-// the KPI strip's order (js/kpis.js), then the deal checks (js/checks.js). Direction drives best/worst (up = higher
-// is better; down = lower is better; null = neutral).
+// the KPI strip's order (js/kpis.js), then the deal checks (js/checks.js).
+// Direction drives best/worst (up = higher is better; down = lower is better;
+// null = neutral).
 export const METRICS = [
   ['Asking', (m, p) => p.info.askingPrice, fmt.money, null],
   ...KPIS.filter((k) => k.better).map((k) => [k.label, (m) => m[k.key], k.format, k.better]),
