@@ -115,6 +115,17 @@ read-only, later phase.
   (edits to a property show in the comparison).
 - **FR-21** Pass/fail against targets shows per property in the comparison.
 
+### Deal checks and location (added 2026-12-25)
+- **FR-27** Each deal is judged by pass-or-fail checks worked out from its own
+  numbers, with every threshold in `js/checks.js` `BARS`: CAP at least the yearly
+  loan cost; debt yield at least 9%; breakeven occupancy at most 85%; DSCR at
+  least 1.15 with every rate 1 point higher. Commercial adds: leases ending
+  within 24 months at most 30% of rent; rent-weighted lease term at least 3 years
+  and to the first loan maturity; largest tenant at most 50% of rent. Multifamily
+  adds: expenses 35% to 55% of income. A check without its data says what is
+  missing and counts as neither. No check changes a KPI or the verdict.
+- **FR-28** A deal carries address, city, state and ZIP, filled by both imports.
+
 ### Methodology & content
 - **FR-22** A methodology panel explains WACC, IRR, NPV, the NPV=0 break-even,
   and the discounting factor — carried **verbatim from the workbook notes**

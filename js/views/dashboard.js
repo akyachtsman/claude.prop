@@ -4,6 +4,7 @@
 
 import { el, render, scrollWrap, placeAbove } from '../dom.js';
 import { mediaButtons } from './dashboard-media.js';
+import { checksCard } from './dashboard-checks.js';
 import * as fmt from '../format.js';
 import { compute, offerForTarget } from '../model.js';
 import { KPIS } from '../kpis.js';
@@ -108,6 +109,7 @@ export function renderDashboard(container, ctx) {
     ctx.setHeaderVerdicts(m, prop);        // topbar pills
     if (!firstPaint) clearFlashes();       // drop the prior edit's highlights before marking new ones
     paintKPIs(m);
+    checks.paint(m);
     paintDerived(m);
     paintTargetRows(m);                    // Target CAP/DSCR sliders + readouts track the live actual value
   }
@@ -575,7 +577,8 @@ export function renderDashboard(container, ctx) {
       ...NOTES.map((n) => el('div', {}, [el('h3', { text: n.title }), el('p', { text: n.body })])),
     ]),
   ]);
-  const rightStack = el('div', { class: 'col-3 stack' }, [assumeCard, methodCard]);
+  const checks = checksCard(prop);
+  const rightStack = el('div', { class: 'col-3 stack' }, [assumeCard, checks.card, methodCard]);
 
 
   // Actions — rendered into the top bar (keeps the dashboard one-screen) ----

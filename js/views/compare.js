@@ -8,14 +8,16 @@ import { el, render, scrollWrap } from '../dom.js';
 import * as fmt from '../format.js';
 import { compute, dealVerdict } from '../model.js';
 import { KPIS } from '../kpis.js';
+import { CHECK_COLUMNS } from '../checks.js';
 
 // The columns of both layouts: [label, selector(m, p), formatter, direction].
 // Asking leads (context only, no winner), then every KPI with a direction, in
-// the KPI strip's order (js/kpis.js). Direction drives best/worst (up = higher
+// the KPI strip's order (js/kpis.js), then the deal checks (js/checks.js). Direction drives best/worst (up = higher
 // is better; down = lower is better; null = neutral).
 export const METRICS = [
   ['Asking', (m, p) => p.info.askingPrice, fmt.money, null],
   ...KPIS.filter((k) => k.better).map((k) => [k.label, (m) => m[k.key], k.format, k.better]),
+  ...CHECK_COLUMNS,
 ];
 
 // True when a metric value has no data ("—"): null, undefined, NaN, ±Infinity,
