@@ -3,7 +3,7 @@
 
 import { el, clear, toast, houseDialog, field, cancelButton, primaryButton, download } from './dom.js';
 import * as store from './store.js';
-import { setCriteria, applyDefaults, verdict } from './criteria.js';
+import { setCriteria, criteria, applyDefaults, verdict } from './criteria.js';
 import { sampleProperty, demoProperties } from './sample.js';
 import { renderDashboard } from './views/dashboard.js';
 import { renderList } from './views/list.js';
@@ -115,8 +115,10 @@ function showList() {
   });
 }
 
-function saveCriteria(values) {
-  if (!store.saveSettings(values)) return false;
+function saveCriteria(changes) {
+  setCriteria(store.settings());   // the ones saved now, which another tab may have changed
+  const { loan, assumptions } = criteria();
+  if (!store.saveSettings({ ...changes, loan: { ...loan, ...changes.loan }, assumptions: { ...assumptions, ...changes.assumptions } })) return false;
   if (store.isStorageOK()) toast('Buying criteria saved.'); else warnStorage();
   router({ refresh: true });   // every verdict on the page may have changed
   return true;

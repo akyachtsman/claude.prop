@@ -20,14 +20,16 @@ const NEW_DEAL = [
 ];
 const read = (from, path) => path.reduce((o, k) => o[k], from);
 
-/** Open it. `save(values)` stores them and returns false when refused. */
+/** Open it. `save(changes)` stores the ones that were changed, so another tab's
+ *  own change to a different one stands, and returns false when refused. */
 export function openCriteria({ opener, save }) {
   const inputs = [];
   const build = (defs, blankZero) => el('div', { class: 'desc-grid' }, defs.map(([label, path, kind]) => {
     const input = el('input', { class: 'input', type: 'text', inputmode: 'decimal', autocomplete: 'off' });
     const show = (from) => { const v = read(from, path); input.value = blankZero && !v ? '' : kind === 'pct' ? fmt.percentInput(v) : String(v); };
     show(criteria());
-    inputs.push({ path, show, value: () => { const { value } = commitNumericInput(input.value); return Math.max(0, kind === 'pct' ? value / 100 : value); } });
+    const shown = input.value;
+    inputs.push({ path, show, changed: () => input.value !== shown, value: () => { const { value } = commitNumericInput(input.value); return Math.max(0, kind === 'pct' ? value / 100 : value); } });
     return field(label, input);
   }));
   const reset = el('button', { class: 'btn', type: 'button', text: 'Use the standard numbers' });
@@ -46,7 +48,7 @@ export function openCriteria({ opener, save }) {
   reset.addEventListener('click', () => { inputs.forEach((i) => i.show(DEFAULTS)); d.setDirty(true); });
   saveBtn.addEventListener('click', () => {
     const next = { loan: {}, assumptions: {} };
-    inputs.forEach(({ path, value }) => { (path.length > 1 ? next[path[0]] : next)[path[path.length - 1]] = value(); });
+    inputs.filter((i) => i.changed()).forEach(({ path, value }) => { (path.length > 1 ? next[path[0]] : next)[path[path.length - 1]] = value(); });
     if (save(next) !== false) d.close();
   });
 }

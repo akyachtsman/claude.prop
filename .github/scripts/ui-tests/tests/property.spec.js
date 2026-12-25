@@ -1140,6 +1140,15 @@ test('S34 Reading and editing — Done turns every field on the dashboard into p
   for (const c of choices) await expect(c).toBeEnabled();
   await setField(page, 'input[aria-label="Offer price"]', '1250000');
   await expect(offer).toHaveValue('$1,250,000');
+  // an empty tenant row goes while reading, and comes back once something is in it
+  const last = (label) => page.locator(`input[aria-label="${label}"]`).last();
+  for (const label of ['Tenant name', 'SF', 'Lease expires']) await last(label).fill('');
+  await edit.click();
+  await expect(last('Tenant name')).toBeHidden();
+  await edit.click();
+  await last('Tenant name').fill('New tenant');
+  await edit.click();
+  await expect(last('Tenant name')).toBeVisible();
   await page.reload({ waitUntil: 'load' });   // a fresh entry reads
   await page.waitForSelector('.kpi-strip');
   await expect(offer).not.toBeEditable();
@@ -1194,6 +1203,16 @@ test('S49 Buying criteria — saved for the account, judging every deal, and sta
   await expect(dlg.getByLabel('Minimum CAP %')).toHaveValue('8');
   await dlg.locator('button', { hasText: 'Cancel' }).click();
   await expect(page.locator('.lcard .verdict').first()).toHaveText('Meets criteria');
+  // another tab changes one minimum while this form is open: saving here keeps it
+  await page.click('#btn-criteria');
+  await page.evaluate(() => {
+    const key = Object.keys(localStorage).find((k) => k.startsWith('propanalytics.cloud.'));
+    const held = JSON.parse(localStorage.getItem(key)).map((d) => (d.id === 'app-settings' ? { ...d, values: { ...d.values, minCap: 0.06 } } : d));
+    localStorage.setItem(key, JSON.stringify(held));
+  });
+  await dlg.getByLabel('Minimum IRR %').fill('9');
+  await dlg.locator('button', { hasText: 'Save' }).click();
+  await expect.poll(() => rows.get('app-settings').data.values).toMatchObject({ minCap: 0.06, minIrr: 0.09, loan: { rate: 0.0725 } });
 });
 
 test('S50 Lease rollover and Lender view — what the cards open', async ({ page }) => {
@@ -1215,6 +1234,10 @@ test('S50 Lease rollover and Lender view — what the cards open', async ({ page
   await expect(lend).toContainText('$725,708');                                           // due in year 10
   await lend.locator('button[aria-label="Close"]').click();
   await expect(lend).toHaveCount(0);
+  // the press that opens it may be what commits an edit: it shows the new numbers
+  await page.locator('input[aria-label="Loan 1 LTV"]').fill('50');
+  await page.evaluate(() => { document.activeElement.blur(); document.querySelector('button[aria-label="Lender view"]').click(); });
+  await expect(lend.locator('.dialog-facts dd').nth(1)).toHaveText('50.00%');
 });
 
 test('S51 Progress — the stage and next step show on the card, and the list filters and sorts', async ({ page }) => {

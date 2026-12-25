@@ -1,9 +1,11 @@
 // views/dashboard-dialogs.js — the read-only detail behind two dashboard cards:
 // lease rollover (Income) and the lender's view (Offer & Debt Service). Dialogs,
-// so the dashboard itself stays on one screen (S11).
+// so the dashboard itself stays on one screen (S11). Each works out its own numbers
+// when opened: the press may be what commits an edit, before the page repaints.
 
 import { el, houseDialog, scrollWrap } from '../dom.js';
 import * as fmt from '../format.js';
+import { compute } from '../model.js';
 import { leaseSummary } from '../leases.js';
 import { lenderView } from '../lender.js';
 import { criteria } from '../criteria.js';
@@ -19,10 +21,10 @@ function cardButton(text, label, open) {
   return btn;
 }
 
-/** The Income card's button. `metrics()` returns the current compute() result. */
-export function rolloverButton(prop, metrics) {
+/** The Income card's button. */
+export function rolloverButton(prop) {
   return cardButton('Rollover', 'Lease rollover', (opener) => {
-    const s = leaseSummary(prop, metrics());
+    const s = leaseSummary(prop, compute(prop));
     const head = ['Lease ends', 'Tenants', 'SF', 'Rent / yr', 'Share of rent', 'Running total'];
     const table = el('table', { class: 'table rollover-table' }, [
       el('thead', {}, el('tr', {}, head.map((h, i) => el('th', { scope: 'col', class: i > 1 ? 'num' : null, text: h })))),
@@ -52,9 +54,9 @@ export function rolloverButton(prop, metrics) {
 }
 
 /** The Offer & Debt Service card's button. */
-export function lenderButton(prop, metrics) {
+export function lenderButton(prop) {
   return cardButton('Lender view', 'Lender view', (opener) => {
-    const v = lenderView(prop, metrics(), criteria().minDscr);
+    const v = lenderView(prop, compute(prop), criteria().minDscr);
     const room = v.room === null ? '' : v.room >= 0 ? `${fmt.money(v.room)} more than Loan 1 today.` : `${fmt.money(-v.room)} less than Loan 1 today.`;
     houseDialog({
       title: 'Lender view', className: 'lender-modal', opener,

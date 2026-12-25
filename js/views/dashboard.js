@@ -35,7 +35,6 @@ export function renderDashboard(container, ctx) {
   const prop = ctx.property;               // working copy (mutable)
   prop.media = normalizeMedia(prop.media); // photos: string[] of validated image URLs (default [])
   const out = {};                          // output nodes we refresh
-  let metrics = compute(prop);             // the latest results, for the dialogs
   let timer = null;
   let firstPaint = true;                   // suppress change-flash on initial render
 
@@ -60,7 +59,6 @@ export function renderDashboard(container, ctx) {
 
   function refresh() {
     const m = compute(prop);
-    metrics = m;
     ctx.setHeaderVerdict(m);               // the top bar's verdict and its reason
     if (!firstPaint) clearFlashes();       // drop the prior edit's highlights before marking new ones
     kpis.paint(m);
@@ -175,6 +173,9 @@ export function renderDashboard(container, ctx) {
   function paintLock() {
     const locked = ctx.isLocked();
     container.classList.toggle('is-locked', locked);
+    // A tenant row with nothing in it is hidden while reading.
+    prop.tenants.forEach((t, i) => incomeRows[i].classList.toggle('tenant-row--unused',
+      !t.name && !(t.sf > 0) && !(t.monthlyIncome > 0) && !t.leaseExpires && !t.leaseOptions));
     container.querySelectorAll('input, select, textarea').forEach((node) => {
       if (node.classList.contains('pf-slider')) return;   // view-only horizon toggle, not deal data
       if (node.tagName === 'SELECT' || node.type === 'checkbox' || node.type === 'range') node.disabled = locked;
@@ -305,9 +306,7 @@ export function renderDashboard(container, ctx) {
     rentPerSFNodes.push(rps);
     const name = fieldText(t.name, (v) => { t.name = v; name.title = v; onEdit(); }, 'Tenant name');
     name.title = t.name || '';   // a name longer than its column, on hover
-    // An unused row is hidden while reading.
-    const unused = !t.name && !(t.sf > 0) && !(t.monthlyIncome > 0) && !t.leaseExpires && !t.leaseOptions;
-    return el('tr', { class: 'tenant-row' + (unused ? ' tenant-row--unused' : '') }, [
+    return el('tr', { class: 'tenant-row' }, [
       cell('Tenant', '', [name]),
       cell('SF', 'num', [fieldCount(t.sf, (v) => { t.sf = v; onEdit(); }, 'SF')]),
       cell('Rent / mo', 'num', [fieldMoney(t.monthlyIncome, (v) => { t.monthlyIncome = v; onEdit(); }, 'Rent/mo')]),
@@ -339,7 +338,7 @@ export function renderDashboard(container, ctx) {
         el('tr', { class: 'rent-totals rent-totals--eff' }, [el('td', { colspan: '4' }, [el('span', { class: 'rt-label--eff', text: 'Effective rent' }), el('span', { class: 'rt-chip rt-chip--noi', text: 'feeds NOI' })]), out.rentLessCell]),
       ]),
     ])),
-  ], { actions: [rolloverButton(prop, () => metrics)] });
+  ], { actions: [rolloverButton(prop)] });
 
   // Expenses --------------------------------------------------------------
   const expPctNodes = [];
@@ -461,7 +460,7 @@ export function renderDashboard(container, ctx) {
     el('dl', { class: 'facts facts--1col' }, [
       el('div', {}, [el('dt', { text: 'Total yearly mortgage' }), out.totalMortgageCell]),
     ]),
-  ], { actions: [lenderButton(prop, () => metrics)] });
+  ], { actions: [lenderButton(prop)] });
 
   // Pro-forma -------------------------------------------------------------
   const proforma = proformaCard();
