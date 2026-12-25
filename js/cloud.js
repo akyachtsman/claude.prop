@@ -6,6 +6,9 @@
 import { supabase } from './supabase.js';
 
 const TABLE = 'properties';
+const VERSION = 'data->>updatedAt';   // the version a stored deal is at (js/store.js stamps it)
+const DUPLICATE = '23505';            // Postgres: a row with this key already exists
+const staleError = () => Object.assign(new Error('The stored deal is a newer version'), { isStale: true });
 
 // A row is { id, name, data }. `data` is the whole property object we already
 // export — lossless round-trip: the property IS row.data.
@@ -35,9 +38,20 @@ export const cloudOps = {
     if (error) throw asCloudError(error);
     return (data || []).map(fromRow);
   },
-  async upsert(property) {
-    const { error } = await supabase.from(TABLE).upsert(toRow(property), { onConflict: 'user_id,id' });
+  // Write one deal over the version it was edited from. `base` undefined = a new
+  // deal (insert); otherwise the row must still be at `base` (null: a row saved
+  // before versions). A row that moved on, or is gone, throws `isStale`.
+  async upsert(property, base) {
+    const row = toRow(property);
+    if (base === undefined) {
+      const { error } = await supabase.from(TABLE).insert(row);
+      if (error) throw error.code === DUPLICATE ? staleError() : asCloudError(error);
+      return;
+    }
+    const at = supabase.from(TABLE).update({ name: row.name, data: row.data }).eq('id', row.id);
+    const { data, error } = await (base === null ? at.is(VERSION, null) : at.eq(VERSION, base)).select('id');
     if (error) throw asCloudError(error);
+    if (!data || !data.length) throw staleError();
   },
   async remove(id) {
     const { error } = await supabase.from(TABLE).delete().eq('id', id);

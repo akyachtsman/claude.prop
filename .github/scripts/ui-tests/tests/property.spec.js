@@ -38,6 +38,16 @@ function watchErrors(page) {
   return errors;
 }
 
+// A stored deal at a known version, of a type the Type list does not hold.
+const LAND_DEAL = {
+  id: 'land', schemaVersion: 1, name: 'Corner lot', updatedAt: 'v1',
+  info: { propertyType: 'Land', askingPrice: 100000, rentableSF: 1000 },
+  offer: { offerPrice: 100000, fees: 0, improvements: 0 },
+  loans: [{ ltv: 0.7, rate: 0.065, termYears: 25, maturityYears: 0, type: 'CONV' }],
+  tenants: [{ name: 'Lot', sf: 1000, monthlyIncome: 1000, leaseExpires: '', leaseOptions: '' }], expenses: [],
+  assumptions: { minOppCostEquity: 0.15, taxRate: 0.28, collectionLoss: 0.05, cashflowAppr: 0.02, capitalAppr: 0.02 },
+};
+
 // Read the KPI strip into a { LABEL: valueText } map.
 async function kpis(page) {
   return page.evaluate(() => {
@@ -409,9 +419,24 @@ test('S10 export/import round-trip — data restores identically', async ({ page
   const json = readFileSync(await download.path(), 'utf8');
   expect(json).toContain('715 Plumas St');
   // Import that same JSON back through the file picker → the property is still present
-  page.once('filechooser', (fc) => fc.setFiles({ name: 'export.json', mimeType: 'application/json', buffer: Buffer.from(json) }));
-  await page.click('#btn-import');
+  expect(download.suggestedFilename()).toMatch(/^property-analytics-\d{4}-\d{2}-\d{2}\.json$/);
+  const offer = page.locator('input[aria-label="Offer price"]');
+  await setField(page, 'input[aria-label="Offer price"]', '999000');
+  const load = async () => {
+    page.once('filechooser', (fc) => fc.setFiles({ name: 'export.json', mimeType: 'application/json', buffer: Buffer.from(json) }));
+    await page.click('#btn-import');
+    const dlg = page.locator('dialog.dialog[open]');
+    await expect(dlg.locator('.dialog-title')).toHaveText('Load this backup?');
+    await expect(dlg).toContainText('1 deal you have now will be replaced');
+    return dlg;
+  };
+  // Cancel leaves the deal as worked; Load backup is what replaces it.
+  await (await load()).locator('button', { hasText: 'Cancel' }).click();
+  await expect(offer).toHaveValue('999000');
+  await (await load()).locator('.btn-danger', { hasText: 'Load backup' }).click();
   await expect(page.locator('.lcard__name')).toContainText('715 Plumas St');
+  await page.click('.lcard__open');
+  await expect(offer).toHaveValue('1300000');
 });
 
 test('S11 one-screen — dashboard fits 1440×900 with no vertical scroll', async ({ page }) => {
@@ -797,6 +822,74 @@ test('S31 import — one box takes a Crexi URL (server) or LoopNet page source (
   await page.click('button[aria-label="Listing details"]');
   await expect(page.locator('input[aria-label="Subtype"]')).toHaveValue('Storefront Retail/Office');
   await expect(page.locator('input[aria-label="Source"]')).toHaveValue(/loopnet\.com/);
+  await page.keyboard.press('Escape');
+
+  // (e) the same listing again asks first: Update keeps the worked numbers and
+  // refreshes the listing's own; a separate deal leaves the first one alone.
+  const offer = page.locator('input[aria-label="Offer price"]');
+  await setField(page, 'input[aria-label="Offer price"]', '900000');
+  await page.locator('input[aria-label="Tenant name"]').first().fill('Corner Bakery');
+  await page.locator('input[aria-label="Tenant name"]').first().blur();
+  const again = async (button) => {
+    await openImport();
+    await page.fill(box, source.replace('1050000', '990000'));
+    await page.click('.import-modal .dialog-footer .btn-primary');
+    const dlg = page.locator('dialog.reimport-modal[open]');
+    await expect(dlg.locator('.dialog-title')).toHaveText('You already have this listing');
+    await dlg.locator('button', { hasText: button }).click();
+  };
+  await again('Cancel');
+  await expect(page.locator('.lcard')).toHaveCount(3);
+  await again('Update listing details');
+  await page.waitForSelector('.kpi-strip');
+  await expect(offer).toHaveValue('900000');
+  await expect(page.locator('input[aria-label="Asking"]')).toHaveValue('990000');
+  await expect(page.locator('input[aria-label="Tenant name"]').first()).toHaveValue('Corner Bakery');
+  await again('Add a separate deal');
+  await page.waitForSelector('.kpi-strip');
+  await expect(offer).toHaveValue('990000');
+  await page.click('#nav-properties');
+  await expect(page.locator('.lcard')).toHaveCount(4);
+});
+
+test('Property type outside the list — an imported "Land" shows as Land, not as the first choice', async ({ page }) => {
+  await installSignedIn(page, { seed: [{ ...JSON.parse(JSON.stringify(LAND_DEAL)) }] });
+  await page.goto('./#/p/land', { waitUntil: 'load' });
+  await expect(page.locator('select[aria-label="Type"]')).toHaveValue('Land');
+});
+
+test('S46 two devices — an edit made elsewhere is picked up, and an older screen never saves over it', async ({ page }) => {
+  const { rows } = await installSignedIn(page, { seed: [LAND_DEAL] });
+  await page.goto('./#/p/land', { waitUntil: 'load' });
+  const offer = page.locator('input[aria-label="Offer price"]');
+  const elsewhere = (offerPrice, updatedAt) => {
+    const row = rows.get('land');
+    rows.set('land', { ...row, data: { ...row.data, updatedAt, offer: { ...row.data.offer, offerPrice } } });
+  };
+  // opening a deal writes nothing
+  expect(rows.get('land').data.updatedAt).toBe('v1');
+
+  // (a) the other device saves while this screen is open; the edit here is
+  // refused, says why, and the newer deal is shown
+  await page.click('.dash-lock-btn');
+  await page.locator('input[aria-label="Fees"]').fill('5000');   // typed, not yet committed
+  elsewhere(111000, 'v2');
+  await page.locator('input[aria-label="Fees"]').blur();
+  await expect(page.locator('.toast')).toContainText('changed somewhere else');
+  await expect(offer).toHaveValue('111000');
+  await expect(page.locator('input[aria-label="Fees"]')).toHaveValue('0');
+  expect(rows.get('land').data.offer.offerPrice).toBe(111000);
+  // still open for editing, and the next edit lands on the newer version
+  await setField(page, 'input[aria-label="Fees"]', '6000');
+  await expect.poll(() => rows.get('land').data.offer.fees).toBe(6000);
+  expect(rows.get('land').data.offer.offerPrice).toBe(111000);
+
+  // (b) coming back to the tab shows what changed meanwhile, and Undo cannot
+  // reach past it
+  elsewhere(222000, 'v3');
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(offer).toHaveValue('222000');
+  await expect(page.locator('button[aria-label="Undo last change"]')).toBeDisabled();
 });
 
 test('S43 Listing details — the house dialog: labelled fields, Save stores, Cancel discards, typing holds Escape', async ({ page }) => {

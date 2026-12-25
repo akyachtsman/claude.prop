@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { newProperty, normalizeLoans, emptyLoan2, applyEstimates, ESTIMATES, isActive, isArchived } from '../js/property.js';
+import { newProperty, sameListing, updateFromListing, normalizeLoans, emptyLoan2, applyEstimates, ESTIMATES, isActive, isArchived } from '../js/property.js';
 import { compute, dealVerdict, offerForTarget } from '../js/model.js';
 import { KPIS } from '../js/kpis.js';
 import { sampleProperty, demoProperties } from '../js/sample.js';
@@ -10,7 +10,6 @@ test('newProperty builds a full, empty record', () => {
   assert.equal(p.id, 'p-1');
   assert.equal(p.name, 'New property');
   assert.equal(p.archived, false);
-  assert.equal(p.locked, false);
   assert.equal(p.info.propertyType, 'Commercial');
   assert.equal(p.loans.length, 2);
   assert.deepEqual(p.loans[1], emptyLoan2());
@@ -118,4 +117,28 @@ test('KPIS: every entry reads a field compute() returns', () => {
     assert.ok(k.label && k.note && k.formula, k.key);
   }
   assert.equal(KPIS.filter((k) => k.better).length, 12);       // the Compare columns after Asking
+});
+
+test('sameListing — finds a deal by id or by its listing address, however the link is written', () => {
+  const held = newProperty({ id: 'x', info: { source: 'https://www.crexi.com/properties/123/plaza?utm=a' } });
+  const list = [newProperty({ id: 'blank' }), held];
+  assert.equal(sameListing(list, newProperty({ id: 'y', info: { source: 'http://crexi.com/properties/123/plaza/#top' } })), held);
+  assert.equal(sameListing(list, newProperty({ id: 'x' })), held);
+  assert.equal(sameListing(list, newProperty({ id: 'z' })), null, 'two deals with no listing never match');
+});
+
+test('updateFromListing — refreshes the listing, keeps the work', () => {
+  const deal = newProperty({ id: 'x', name: 'My name', info: { askingPrice: 100, rentableSF: 10, zoning: 'C1', photosLink: 'album', propertyType: 'Retail' }, offer: { offerPrice: 90000 }, photos: ['mine', 'old'] });
+  deal.tenants[0].name = 'Bakery';
+  deal.expenses.find((e) => e.key === 'taxes').useDefault = false;
+  deal.expenses.find((e) => e.key === 'taxes').amount = 777;
+  deal.updatedAt = 'v1';
+  const fresh = newProperty({ id: 'other', name: 'Listing name', info: { askingPrice: 200, rentableSF: 20, zoning: '', photosLink: 'listing', propertyType: 'Retail' }, offer: { offerPrice: 200 }, photos: ['old', 'new'] });
+  const up = updateFromListing(deal, fresh);
+  assert.deepEqual([up.id, up.name, up.updatedAt, up.offer.offerPrice, up.tenants[0].name], ['x', 'My name', 'v1', 90000, 'Bakery']);
+  assert.deepEqual([up.info.askingPrice, up.info.rentableSF, up.info.zoning, up.info.photosLink], [200, 20, 'C1', 'album']);
+  assert.deepEqual(up.media.photos, ['old', 'new', 'mine']);
+  assert.equal(up.expenses.find((e) => e.key === 'taxes').amount, 777, 'a typed expense stays');
+  assert.equal(up.expenses.find((e) => e.key === 'insurance').amount, 20, 'an estimate follows the new size');
+  assert.equal(deal.info.askingPrice, 100, 'the original is untouched');
 });

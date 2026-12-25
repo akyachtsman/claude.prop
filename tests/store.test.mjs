@@ -177,3 +177,101 @@ test('sign out returns to local with propanalytics.v1 intact', () => {
   assert.equal(store.backendKind(), 'local');
   assert.deepEqual(store.list().map((p) => p.id), ['home'], 'local set restored intact');
 });
+
+// ── versions: an older screen never saves over a newer deal (S46) ──────────
+const wait = (ms = 20) => new Promise((r) => setTimeout(r, ms));
+// A cloud holding real versions, so two "devices" can be played against it.
+function versionedOps(rows = []) {
+  const held = new Map(rows.map((r) => [r.id, r]));
+  return {
+    held, bases: [],
+    async upsert(p, base) {
+      this.bases.push(base);
+      const cur = held.get(p.id);
+      if (base === undefined ? cur : (!cur || (cur.updatedAt ?? null) !== base)) throw Object.assign(new Error('stale'), { isStale: true });
+      held.set(p.id, JSON.parse(JSON.stringify(p)));
+    },
+    async remove(id) { held.delete(id); },
+    async fetchAll() { return [...held.values()]; },
+  };
+}
+
+test('a write names the version it replaces: none for a new deal, then the last saved one', async () => {
+  reset();
+  const ops = versionedOps();
+  store.setSession(session('u1'), ops, {});
+  const a = store.save(deal('a'));
+  await wait();
+  store.save({ ...a, name: 'renamed' });
+  await wait();
+  assert.deepEqual(ops.bases, [undefined, a.updatedAt]);
+  assert.equal(ops.held.get('a').name, 'renamed');
+});
+
+test('a save made over a newer cloud copy is refused, says so, and loads the newer one', async () => {
+  reset();
+  const ops = versionedOps([{ ...deal('a'), rent: 1, updatedAt: 'v1' }]);
+  const seen = [];
+  store.setSession(session('u1'), ops, { notify: (m) => seen.push(m), onResync: () => seen.push('RESYNC') });
+  await store.fetchAll();
+  const mine = store.get('a');
+  ops.held.set('a', { ...deal('a'), rent: 2, updatedAt: 'v2' });   // the phone saves first
+  store.save({ ...mine, fees: 9 });
+  await wait();
+  assert.equal(ops.held.get('a').rent, 2, "the phone's edit survives");
+  assert.equal(store.get('a').rent, 2, 'this screen now holds it too');
+  assert.ok(seen.some((m) => /changed somewhere else/.test(m)) && seen.includes('RESYNC'));
+});
+
+test('after refresh() the open screen\'s older copy is refused before anything is sent', async () => {
+  reset();
+  const ops = versionedOps([{ ...deal('a'), updatedAt: 'v1' }]);
+  store.setSession(session('u1'), ops, {});
+  await store.fetchAll();
+  const mine = store.get('a');
+  assert.equal(await store.refresh(), false, 'nothing changed');
+  ops.held.set('a', { ...deal('a'), rent: 2, updatedAt: 'v2' });
+  assert.equal(await store.refresh(), true, 'the other edit was picked up');
+  assert.equal(store.save({ ...mine, fees: 9 }), null);
+  assert.equal(ops.bases.length, 0, 'no write attempted');
+});
+
+test('edits queued behind a failed write are dropped with it, and only one message shows', async () => {
+  reset();
+  const ops = versionedOps([{ ...deal('a'), updatedAt: 'v2' }]);
+  const seen = [];
+  store.setSession(session('u1'), ops, { notify: (m) => seen.push(m) });
+  mem.set('propanalytics.cloud.u1', JSON.stringify([{ ...deal('a'), updatedAt: 'v1' }]));
+  const one = store.save({ ...store.get('a'), n: 1 });
+  store.save({ ...one, n: 2 });
+  await wait();
+  assert.equal(ops.bases.length, 1);
+  assert.equal(seen.length, 1);
+  assert.equal(store.get('a').updatedAt, 'v2');
+});
+
+test('refresh() waits for a pending write instead of putting the old value back', async () => {
+  reset();
+  const ops = versionedOps([{ ...deal('a'), updatedAt: 'v1' }]);
+  const slow = ops.upsert.bind(ops);
+  ops.upsert = async (p, b) => { await wait(30); return slow(p, b); };
+  store.setSession(session('u1'), ops, {});
+  await store.fetchAll();
+  store.save({ ...store.get('a'), rent: 5 });
+  await store.refresh();
+  assert.equal(store.get('a').rent, 5);
+  assert.equal(ops.held.get('a').rent, 5);
+});
+
+test('previewImport counts what a backup would replace and remove, and writes nothing', () => {
+  reset();
+  store.save(deal('a')); store.save(deal('b'));
+  const before = mem.get('propanalytics.v1');
+  const file = JSON.stringify({ properties: [deal('a'), deal('c')] });
+  assert.deepEqual(store.previewImport(file), { ok: true, count: 2, replaced: 1, removed: 1 });
+  assert.equal(mem.get('propanalytics.v1'), before);
+  assert.equal(store.previewImport('nope').ok, false);
+  store.setSession(session('u1'), mockOps(), {});
+  store.save(deal('a')); store.save(deal('b'));
+  assert.deepEqual(store.previewImport(file), { ok: true, count: 2, replaced: 1, removed: 0 }, 'signed in, nothing is removed');
+});

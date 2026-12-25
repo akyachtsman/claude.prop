@@ -56,7 +56,6 @@ export function newProperty({ id, name = 'New property', info = {}, offer = {}, 
     },
     targets: { desiredCap: 0, desiredDscr: 0 },   // empty: the pills check the fixed benchmark
     offer: { offerPrice: 0, fees: 0, improvements: 0, ...offer },
-    locked: false,   // dashboard-wide edit lock — see js/views/dashboard.js paintDashLock()
     loans: [{ ltv: 0.7, rate: 0.065, termYears: 25, maturityYears: 0, type: 'CONV' }, emptyLoan2()],
     tenants: Array.from({ length: 4 }, () => ({ name: '', sf: 0, monthlyIncome: 0, leaseExpires: '', leaseOptions: '' })),
     expenses: [
@@ -72,6 +71,29 @@ export function newProperty({ id, name = 'New property', info = {}, offer = {}, 
     ],
     assumptions: { minOppCostEquity: 0.15, taxRate: 0.28, collectionLoss: 0.05, cashflowAppr: 0.02, capitalAppr: 0.02 },
     media: { photos },   // image URLs shown in the Photos gallery
+  });
+}
+
+// A listing's address without what varies between two copies of the same link.
+const listingUrl = (p) => String((p.info && p.info.source) || '').toLowerCase().replace(/^https?:\/\/(www\.)?|[?#].*$/g, '').replace(/\/+$/, '');
+
+/** The deal in `list` that came from the same listing as `fresh`, or null. */
+export function sameListing(list, fresh) {
+  const url = listingUrl(fresh);
+  return list.find((p) => p.id === fresh.id || (url && listingUrl(p) === url)) || null;
+}
+
+/** `deal` with the listing's own details brought up to date from `fresh`: every
+ *  detail the listing states, and its photos (added ones are kept). The name,
+ *  offer, tenants, loans, typed expenses and assumptions stay as worked. */
+export function updateFromListing(deal, fresh) {
+  const stated = Object.entries(fresh.info).filter(([k, v]) => v && !(k === 'photosLink' && deal.info.photosLink));
+  const photos = (p) => (p.media && p.media.photos) || [];
+  return applyEstimates({
+    ...deal,
+    info: { ...deal.info, ...Object.fromEntries(stated) },
+    media: { ...deal.media, photos: [...new Set([...photos(fresh), ...photos(deal)])] },
+    expenses: (deal.expenses || []).map((e) => ({ ...e })),
   });
 }
 

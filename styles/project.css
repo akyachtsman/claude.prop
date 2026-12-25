@@ -621,11 +621,11 @@ body.is-gated .topbar__center { display: none; }
   border-bottom: 1px solid var(--color-border);
 }
 .offline-banner[hidden] { display: none; }
-/* signed-in + offline: block editing affordances (choke-point is the guarantee) */
-body.is-readonly #view .dash-input,
-body.is-readonly #view button:not(.topbar__link):not(.switcher__btn) {
-  opacity: 0.55; pointer-events: none;
-}
+/* signed-in + offline: only what would save is off (the store's refusal is the
+   guarantee); opening deals, Compare, formulas and photos all still work. */
+body.is-readonly .dash-page :is(input, select, textarea):not(.pf-slider) { pointer-events: none; }
+body.is-readonly #view [data-writes],
+body.is-readonly #view .dash-lock-btn { opacity: 0.55; pointer-events: none; }
 
 /* Property Info card header: title + Photos and Details buttons ------------- */
 /* Property Info card header row: title + Photos button, no extra height. */

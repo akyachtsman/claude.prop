@@ -105,6 +105,8 @@ offline, no mandatory login just to look around).
   write path when signed in, so **no conflict-resolution is needed**. Writes are
   online-only and go straight to the account; offline is view-only from cache.
   (Supersedes any "edit offline then sync" reading of FR6/SC3.)
+  Two devices online at once are covered separately (2026-12-25): a save made over a newer copy is
+  refused and the newer copy is loaded, so the first saved edit stands.
 - **Q4 → Keep local cache on sign-out.** Sign-out returns to logged-out (local)
   mode with the cache intact; it does not wipe the device.
 - **Q5 → Sign-in is optional.** The app is fully usable logged out (today's

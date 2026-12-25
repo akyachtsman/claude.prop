@@ -33,7 +33,9 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
 - `js/kpis.js` — the headline metrics, defined once (label, format, note, formula, verdict, which way
   is better): the KPI strip shows all 15; Compare and Archive show the 12 with a direction.
 - `js/store.js` — persistence repository behind a stable interface
-  (list/get/save/remove/export/import); localStorage, or Supabase when signed in.
+  (list/get/save/remove/export/import); localStorage, or Supabase when signed in. A signed-in save
+  names the version it replaces (`updatedAt`) and is refused if the deal has moved on (S46);
+  `refresh()` picks up edits from other devices.
 - `js/format.js` — number/date/rate formatting (editorial rules).
 - `js/dom.js` — `el()` / `render()` / `toast()` DOM builder (all text via `textContent`).
 - `js/notes.js` — workbook methodology text (verbatim).

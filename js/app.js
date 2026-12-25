@@ -11,7 +11,7 @@ import { renderList } from './views/list.js';
 import { renderCompare } from './views/compare.js';
 import { renderArchive } from './views/archive.js';
 import { classifyImportInput, parseLoopNetHtml } from './importparse.js';
-import { newProperty, normalizeLoans, applyEstimates, isActive, isArchived } from './property.js';
+import { newProperty, normalizeLoans, applyEstimates, sameListing, updateFromListing, isActive, isArchived } from './property.js';
 
 const view = document.getElementById('view');
 const center = document.getElementById('topbar-center');
@@ -23,9 +23,10 @@ let historyId = null;   // the property the undo/redo stacks belong to
 let committedState = null;   // the current committed state, in memory (drives undo/redo snapshots)
 // The one property currently mid-creation: set right before navigating into a
 // brand-new blank/sample/imported deal, consumed (cleared) on that one entry so
-// it starts unlocked; every OTHER entry into a property's dashboard force-locks
-// it (see showDashboard()).
+// it starts unlocked; every OTHER entry into a property's dashboard locks it
+// (see showDashboard()).
 let justCreatedId = null;
+let unlockedId = null;   // the deal open for editing; the lock is a view state, never saved
 
 function deepCopy(o) { return JSON.parse(JSON.stringify(o)); }
 
@@ -51,7 +52,8 @@ function navigate(hash) { location.hash = hash; }
 
 const HOUSE_ROUTES = new Set(['list', 'compare', 'archive']);
 
-function router() {
+// `opts.refresh`: the same page again with fresh data, not a new entry.
+function router(opts = {}) {
   // Auth gate: without a cloud session, show only the sign-in screen — the app
   // and all data stay hidden until sign-in. If the account layer failed to load
   // (auth infra unreachable), fall through to the local app so the tool still
@@ -70,7 +72,7 @@ function router() {
   // dashboard re-applies itself.
   view.className = HOUSE_ROUTES.has(r.route) ? 'page' : 'dash-page';
   clear(center);   // only the dashboard fills the top bar's centre
-  if (r.route === 'dashboard') return showDashboard(r.id);
+  if (r.route === 'dashboard') return showDashboard(r.id, { refresh: opts.refresh });
   if (r.route === 'compare') return showCompare(r.ids);
   if (r.route === 'archive') return showArchive();
   return showList();
@@ -154,25 +156,21 @@ function showCompare(ids) {
 // discarding a rejected offline edit — never a fresh entry, so it must not
 // fight an in-progress edit by force-relocking underneath the user.
 function showDashboard(id, opts = {}) {
-  let saved = store.get(id);
+  const saved = store.get(id);
   if (!saved) { toast('That property no longer exists.', { error: true }); goList(); return; }
   // The switcher cycles active properties only; keep the current one addressable
   // even if it's archived (e.g. opened straight from the Archive view).
   const props = store.list().filter((p) => isActive(p) || p.id === id);
   const idx = props.findIndex((p) => p.id === id);
 
-  // Force the dashboard locked on every fresh entry into an EXISTING property —
-  // a safety default so simply browsing into a deal (even re-opening the same
-  // one from the list after leaving it) never leaves it silently editable.
-  // Skipped for the one-shot "just created" navigation (a brand-new blank/
-  // sample/imported deal must start unlocked so it can actually be filled in)
-  // and for opts.refresh.
-  if (justCreatedId === id) {
-    justCreatedId = null;
-  } else if (!opts.refresh && !saved.locked) {
-    saved = { ...saved, locked: true };
-    store.save(saved);
-  }
+  // Every fresh entry into an EXISTING property is locked: a safety default so
+  // simply browsing into a deal (even re-opening the same one from the list
+  // after leaving it) never leaves it silently editable. Opening saves nothing,
+  // so it works offline. The one-shot "just created" navigation starts unlocked
+  // (a brand-new blank/sample/imported deal has to be filled in), and
+  // opts.refresh leaves the lock as it is.
+  if (!opts.refresh) unlockedId = justCreatedId === id ? id : null;
+  justCreatedId = null;
 
   const working = deepCopy(saved);
   normalizeLoans(working);   // guarantee a Loan 2 slot (js/property.js)
@@ -181,7 +179,9 @@ function showDashboard(id, opts = {}) {
   // prior state; Undo pops it, Redo replays it. A new edit clears the redo
   // history. The stacks are module-level so they survive the in-place re-render
   // on undo/redo, and reset when you switch to a different property.
-  if (historyId !== id) { undoStack = []; redoStack = []; historyId = id; }
+  // They also reset when the deal arrives at a version this page did not save (an
+  // edit from another device): undoing past it would throw that edit away.
+  if (historyId !== id || !committedState || committedState.updatedAt !== saved.updatedAt) { undoStack = []; redoStack = []; historyId = id; }
   committedState = deepCopy(saved);
   normalizeLoans(committedState);
   // The house undo/redo icons (design.md §3 → Undo / Redo, a product-wide
@@ -200,7 +200,9 @@ function showDashboard(id, opts = {}) {
   // committed state and history is left alone. Returns 'rejected', 'memory'
   // (kept in memory only, and said so) or 'saved'.
   const commitWorking = () => {
-    if (!store.save(working)) { showDashboard(id, { refresh: true }); return 'rejected'; }
+    const rec = store.save(working);
+    if (!rec) { showDashboard(id, { refresh: true }); return 'rejected'; }
+    working.updatedAt = rec.updatedAt;   // the version the next edit builds on
     undoStack.push(committedState);
     committedState = deepCopy(working);
     redoStack = [];
@@ -267,6 +269,8 @@ function showDashboard(id, opts = {}) {
     actionsHost,
     undoButton: undoBtn,
     redoButton: redoBtn,
+    isLocked: () => unlockedId !== id,
+    setLocked: (on) => { unlockedId = on ? null : id; },
     setHeaderVerdicts: (m, p) => paintPills(pills, m, p),
     // Returns whether it was saved: the dashboard then says so beside the cell.
     onCommit: () => commitWorking() === 'saved',
@@ -307,9 +311,12 @@ function paintPills(host, m, p) {
 // stacks untouched. The re-render is in place; history is module-level.
 function stepHistory(id, from, to) {
   if (!from.length) return;
-  if (!store.save(from[from.length - 1])) return;
+  // An older state, saved over the version now held.
+  const rec = store.save({ ...from[from.length - 1], updatedAt: committedState.updatedAt });
+  if (!rec) return;
   from.pop();
   to.push(committedState);
+  committedState = rec;
   showDashboard(id, { refresh: true });
 }
 const undo = (id) => stepHistory(id, undoStack, redoStack);
@@ -318,7 +325,7 @@ const redo = (id) => stepHistory(id, redoStack, undoStack);
 // Save a brand-new deal and open it; this one entry starts unlocked. An offline
 // reject saves nothing (the store toasts) and stays put. Returns the saved deal.
 function saveNew(property) {
-  const p = store.save(property);
+  const p = store.save(property, { asNew: true });
   if (p) justCreatedId = p.id;
   return p;
 }
@@ -327,7 +334,9 @@ function createNew() {
   if (p) openProperty(p.id);
 }
 function loadSample() {
-  const p = saveNew(sampleProperty());
+  // The sample may still be here, archived: bring that one back as it was left.
+  const held = store.get(sampleProperty().id);
+  const p = held ? store.save({ ...held, archived: false }) : saveNew(sampleProperty());
   if (!p) return;
   toast('Sample deal loaded.');
   openProperty(p.id);
@@ -354,8 +363,15 @@ function openImport() {
   });
   const say = (text, kind) => window.House.message(input, text, kind ? { kind } : undefined);
   const busy = (on) => { d.setBusy(on); importBtn.disabled = on; blankBtn.disabled = on; importBtn.textContent = on ? 'Importing…' : 'Import'; };
-  const finish = (property) => {
-    const saved = saveNew(applyEstimates(property));   // the listing function prices insurance at one flat rate
+  const finish = async (property) => {
+    const fresh = applyEstimates(property);   // the listing function prices insurance at one flat rate
+    const held = sameListing(store.list(), fresh);
+    if (held) {
+      d.setBusy(false);
+      d.close();
+      return importAgain(held, fresh);
+    }
+    const saved = saveNew(fresh);
     if (!saved) { busy(false); return; }             // offline reject (store toasts)
     // Confirm success in the still-open dialog, then open the property after a
     // brief beat so the "import successful" line registers before the switch.
@@ -394,19 +410,67 @@ function openImport() {
   blankBtn.addEventListener('click', () => { d.close(); createNew(); });
 }
 
+// The listing is already here as a deal someone may have worked on, so nothing is
+// replaced until they say which they want.
+async function importAgain(held, fresh) {
+  const name = held.name || 'This property';
+  const copyBtn = el('button', { class: 'btn', type: 'button', text: 'Add a separate deal' });
+  const updateBtn = primaryButton('Update listing details');
+  const d = houseDialog({
+    title: 'You already have this listing', className: 'reimport-modal',
+    body: [
+      el('p', { text: `${name} was added from this listing before${isArchived(held) ? ' and is in Archived' : ''}.` }),
+      el('p', { text: 'Updating refreshes the listing\u2019s own details: asking price, size, description and photos. Your name, offer, tenants, loans and expenses stay as they are.' }),
+    ],
+    footer: [cancelButton(), copyBtn, updateBtn],
+  });
+  copyBtn.addEventListener('click', () => d.close('copy'));
+  updateBtn.addEventListener('click', () => d.close('update'));
+  const choice = await d.done;
+  if (choice === 'copy') {
+    const p = saveNew({ ...fresh, id: store.newId() });
+    if (p) { toast('Listing imported as a separate deal.'); openProperty(p.id); }
+  } else if (choice === 'update') {
+    const now = store.get(held.id);
+    if (!now) { toast('That property no longer exists.', { error: true }); return; }
+    if (!store.save(updateFromListing(now, fresh))) return;
+    toast('Listing details updated.');
+    openProperty(held.id);
+  }
+}
+
 // ── export / import ──────────────────────────────────────────────────────
 function exportData() {
   const blob = new Blob([store.exportAll()], { type: 'application/json' });
-  const a = el('a', { href: URL.createObjectURL(blob), download: 'property-analytics-export.json' });
+  const a = el('a', { href: URL.createObjectURL(blob), download: `property-analytics-${new Date().toLocaleDateString('en-CA')}.json` });
   document.body.appendChild(a); a.click(); a.remove();
+}
+const deals = (n) => `${n} deal${n === 1 ? '' : 's'}`;
+// What loading a backup will do to the deals already here, in one or two sentences.
+function backupWarning({ count, replaced, removed }) {
+  const parts = [`The file holds ${deals(count)}.`];
+  if (replaced) parts.push(`${deals(replaced)} you have now will be replaced by the file\u2019s copy, and changes made since the backup will be lost.`);
+  if (removed) parts.push(`${deals(removed)} not in the file will be removed.`);
+  return parts.join(' ');
 }
 function importData() {
   const input = el('input', { type: 'file', accept: 'application/json' });
   input.addEventListener('change', () => {
     const file = input.files[0]; if (!file) return;
     const reader = new FileReader();
-    reader.onload = () => {
-      const res = store.importAll(String(reader.result));
+    reader.onload = async () => {
+      const text = String(reader.result);
+      const what = store.previewImport(text);
+      if (!what.ok) { toast(what.error, { error: true }); return; }
+      if (what.replaced || what.removed) {
+        const yes = await window.House.confirm({
+          title: 'Load this backup?',
+          body: backupWarning(what),
+          confirm: 'Load backup', kind: 'danger', opener: document.getElementById('btn-import'),
+        });
+        if (!yes) return;
+      }
+      const res = store.importAll(text);
       if (res.ok) { toast(`Backup loaded: ${res.count} propert${res.count === 1 ? 'y' : 'ies'}.`); goList(); router(); }
       else toast(res.error, { error: true });
     };
@@ -467,5 +531,5 @@ if (!account && store.backendKind() === 'local') {
   seedDemos();
 }
 
-window.addEventListener('hashchange', router);
+window.addEventListener('hashchange', () => router());
 router();
