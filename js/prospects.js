@@ -4,7 +4,7 @@
 // supabase/migrations/0005_prospects.sql; the page is js/views/targets.js.
 
 import { loanPayment } from './model.js';
-import { newProperty } from './property.js';
+import { newProperty, sameListing } from './property.js';
 
 /** The page's tabs: [status in the table, word on the screen]. */
 export const STATUSES = [['new', 'New'], ['kept', 'Kept'], ['dismissed', 'Dismissed'], ['added', 'Added']];
@@ -12,9 +12,9 @@ export const STATUSES = [['new', 'New'], ['kept', 'Kept'], ['dismissed', 'Dismis
 const SOURCE_NAMES = { loopnet: 'LoopNet', crexi: 'Crexi' };
 export const sourceName = (source) => SOURCE_NAMES[source] || 'Listing';
 
-// Words the two sites write differently, or leave out, for one address.
-const STREET_TYPES = new Set(('st street ave avenue av blvd boulevard rd road ln lane dr drive way cir circle ct court ' +
-  'pl place pkwy parkway hwy highway ter terrace').split(' '));
+// Words the two sites write differently for one address.
+const STREET_TYPES = { street: 'st', avenue: 'ave', av: 'ave', boulevard: 'blvd', road: 'rd', lane: 'ln', drive: 'dr', circle: 'cir', court: 'ct',
+  place: 'pl', parkway: 'pkwy', pky: 'pkwy', highway: 'hwy', terrace: 'ter', square: 'sq' };
 const DIRECTIONS = { north: 'n', south: 's', east: 'e', west: 'w' };
 const ORDINALS = { first: '1st', second: '2nd', third: '3rd', fourth: '4th', fifth: '5th', sixth: '6th', seventh: '7th', eighth: '8th', ninth: '9th', tenth: '10th' };
 
@@ -22,16 +22,17 @@ const words = (s) => String(s ?? '').toLowerCase().normalize('NFKD').replace(/[\
   .split(/[^a-z0-9]+/).filter(Boolean);
 
 /** One property's id, the same whichever site it came from: the first street
- *  number with its letter, the street's name without its type, any unit, and the city.
- *  "1815-1817 Del Paso Blvd, Sacramento" → "1815-del-paso-sacramento". With no
+ *  number with its letter, the street with its words shortened one way, any unit, and the city.
+ *  "1815-1817 Del Paso Blvd, Sacramento" → "1815-del-paso-blvd-sacramento". With no
  *  street number (a shopping centre, a portfolio) the listing's name stands in. */
 export function prospectKey({ address, city, name }) {
   const m = String(address ?? '').trim().match(/^(\d+(?:-?[a-z])?)(?:\s*[-–&]\s*\d+[a-z]?)*\s+(.+)$/i);
   if (!m) return ['name', ...words(name || address), ...words(city)].join('-');
   const [street, ...unit] = m[2].split(/\s*(?:#|,|\b(?:unit|suite|ste)\b)\s*/i);
   const parts = words(street).map((w) => DIRECTIONS[w] || ORDINALS[w] || w);
-  // The type goes only from the end, so "Lincoln Way" and "Avenue Rd" keep a name.
-  if (parts.length > 1 && STREET_TYPES.has(parts[parts.length - 1])) parts.pop();
+  // The type is the last word only: 4th St and 4th Ave are two streets.
+  const last = parts.length - 1;
+  if (last > 0) parts[last] = STREET_TYPES[parts[last]] || parts[last];
   const u = words(unit.join(' ')).join('');
   return [m[1].toLowerCase().replace('-', ''), ...parts, ...(u ? ['unit' + u] : []), ...words(city)].join('-');
 }
@@ -93,6 +94,17 @@ export function prospectDeal(p) {
   });
 }
 const dealId = (p) => 'target-' + p.id;
+
+/** The deal this prospect already is, if any: made from it before, or imported
+ *  from any of its links. */
+export function dealFor(p, deals) {
+  const id = dealId(p);
+  for (const source of ['', ...(p.links || []).map((l) => l.url)]) {
+    const had = sameListing(deals, { id, info: { source } });
+    if (had) return had;
+  }
+  return null;
+}
 
 /** What the search box matches. */
 export function prospectText(p) {

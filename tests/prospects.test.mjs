@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { prospectKey, coverage, pricePerSf, otherPrices, dealType, prospectDeal, prospectText } from '../js/prospects.js';
+import { prospectKey, coverage, pricePerSf, otherPrices, dealType, prospectDeal, dealFor, prospectText } from '../js/prospects.js';
 import { mergeListings, loadSql } from '../.github/scripts/prospects-sql.mjs';
 
 test('prospectKey: one address written two ways is one property', () => {
@@ -12,7 +12,7 @@ test('prospectKey: one address written two ways is one property', () => {
   same({ address: '258 Gibson Dr Unit 110', city: 'Roseville' }, { address: '258 Gibson Drive #110', city: 'Roseville' });
   same({ address: '8364 Elk Grove Florin Rd, Ste D', city: 'Elk Grove' }, { address: '8364 Elk Grove Florin Road Suite D', city: 'Elk Grove' });
   same({ address: '100-A Main St', city: 'Sacramento' }, { address: '100a Main Street', city: 'Sacramento' });
-  assert.equal(prospectKey({ address: '1815-1817 Del Paso Blvd', city: 'Sacramento' }), '1815-del-paso-sacramento');
+  assert.equal(prospectKey({ address: '1815-1817 Del Paso Blvd', city: 'Sacramento' }), '1815-del-paso-blvd-sacramento');
 });
 
 test('prospectKey: different properties stay apart', () => {
@@ -21,6 +21,7 @@ test('prospectKey: different properties stay apart', () => {
   differ({ address: '100 Main St', city: 'Lincoln' }, { address: '102 Main St', city: 'Lincoln' });
   differ({ address: '258 Gibson Dr Unit 110', city: 'Roseville' }, { address: '258 Gibson Dr Unit 120', city: 'Roseville' });
   differ({ address: '8364 Elk Grove Florin Rd, Ste D', city: 'Elk Grove' }, { address: '8364 Elk Grove Florin Rd', city: 'Elk Grove' });
+  differ({ address: '3429 4th Ave', city: 'Sacramento' }, { address: '3429 4th St', city: 'Sacramento' });
   differ({ address: '100A Main St', city: 'Sacramento' }, { address: '100B Main St', city: 'Sacramento' });
   differ({ address: '100A Main St', city: 'Sacramento' }, { address: '100 Main St', city: 'Sacramento' });
   differ({ address: '301 N 16th St', city: 'Sacramento' }, { address: '301 S 16th St', city: 'Sacramento' });
@@ -80,6 +81,15 @@ test('prospectDeal: the advertised numbers land in a normal deal, once', () => {
   assert.equal(prospectDeal({ id: 'x', name: 'X' }).offer.offerPrice, 0);
 });
 
+test('dealFor finds the deal already made or imported from any of the links', () => {
+  const p = { id: 'x', name: 'X', links: [{ source: 'loopnet', url: 'https://www.loopnet.com/Listing/1/' }, { source: 'crexi', url: 'https://www.crexi.com/properties/2' }] };
+  const imported = { id: 'p-1', info: { source: 'https://www.crexi.com/properties/2' } };
+  assert.equal(dealFor(p, [{ id: 'p-0', info: { source: '' } }, imported]), imported);
+  assert.equal(dealFor(p, [{ id: 'target-x', info: {} }]).id, 'target-x');
+  assert.equal(dealFor(p, [{ id: 'p-0', info: { source: '' } }]), null);
+  assert.equal(dealFor({ id: 'y', links: [] }, [{ id: 'p-0', info: {} }]), null);
+});
+
 test('prospectText carries the words a search would use', () => {
   const t = prospectText({ name: 'Dairy Queen', city: 'Sacramento', zip: '95822', links: [{ source: 'loopnet' }] });
   for (const w of ['dairy', 'sacramento', '95822', 'loopnet']) assert.ok(t.includes(w));
@@ -91,7 +101,7 @@ const crexi = { source: 'crexi', listingId: '2', url: 'https://www.crexi.com/pro
 test('mergeListings: one property on both sites is one row with both links', () => {
   const [row, ...rest] = mergeListings([loop, crexi]);
   assert.equal(rest.length, 0);
-  assert.equal(row.id, '9098-laguna-main-elk-grove');
+  assert.equal(row.id, '9098-laguna-main-st-elk-grove');
   assert.equal(row.name, 'Abel Pet Clinic');      // a real name beats the address
   assert.equal(row.price, 825086);                // the first site's figures lead
   assert.equal(row.cap_rate, 0.07);               // the second fills the gaps

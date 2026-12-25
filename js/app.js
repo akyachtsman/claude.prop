@@ -12,7 +12,7 @@ import { renderCompare } from './views/compare.js';
 import { renderArchive } from './views/archive.js';
 import { renderTargets } from './views/targets.js';
 import { classifyImportInput, parseLoopNetHtml } from './importparse.js';
-import { prospectDeal } from './prospects.js';
+import { prospectDeal, dealFor } from './prospects.js';
 import { newProperty, normalizeLoans, applyEstimates, sameListing, updateFromListing, isActive, isArchived } from './property.js';
 
 const view = document.getElementById('view');
@@ -166,8 +166,7 @@ function showTargets() {
     // listing's) and only marks it. A deal already imported from the same
     // listing is linked instead of made again.
     add: async (p) => {
-      const deal = prospectDeal(p);
-      const had = sameListing(store.list(), deal);
+      const deal = prospectDeal(p), had = dealFor(p, store.list());
       if (!had && !(store.save(deal) && await store.landed(deal.id))) return null;   // the store said why
       return update(p, { status: 'added', property_id: had ? had.id : deal.id });
     },
