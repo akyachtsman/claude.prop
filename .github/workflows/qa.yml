@@ -123,7 +123,7 @@ jobs:
       # and import parsing. Browser-free — shims localStorage/navigator — so
       # they run here in the blocking gate.
       - name: Unit tests (store + reconcile + mathinput + media + importparse + property + checks + prospects)
-        run: node --test tests/store.test.mjs tests/reconcile.test.mjs tests/mathinput.test.mjs tests/media.test.mjs tests/importparse.test.mjs tests/property.test.mjs tests/checks.test.mjs tests/prospects.test.mjs
+        run: node --test tests/*.test.mjs
 
   qa:
     needs: [project-checks]

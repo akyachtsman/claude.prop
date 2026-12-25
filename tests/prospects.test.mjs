@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { prospectKey, coverage, pricePerSf, otherPrices, dealType, prospectDeal, dealFor, prospectText } from '../js/prospects.js';
+import { setCriteria } from '../js/criteria.js';
 import { mergeListings, loadSql } from '../.github/scripts/prospects-sql.mjs';
 
 test('prospectKey: one address written two ways is one property', () => {
@@ -39,6 +40,13 @@ test('coverage: cap rate over the standard loan, null with no cap rate', () => {
   assert.equal(coverage(0.07).toFixed(2), '1.23');
   assert.equal(coverage(null), null);
   assert.equal(coverage(0), null);
+  // The person's own usual loan, in the score and in the deal it becomes.
+  setCriteria({ loan: { ltv: 0.5 } });
+  assert.equal(coverage(0.07).toFixed(2), '1.73');
+  assert.equal(prospectDeal({ id: 'x', name: 'X', links: [] }).loans[0].ltv, 0.5);
+  setCriteria({ loan: { ltv: 0 } });
+  assert.equal(coverage(0.07), null);
+  setCriteria(null);
 });
 
 test('pricePerSf and otherPrices', () => {

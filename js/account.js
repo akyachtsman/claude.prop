@@ -90,8 +90,8 @@ function onAuthLost() {
 function renderControl(session) {
   clear(slot);
   if (session && session.user) {
-    slot.appendChild(el('span', { class: 'account__email', title: session.user.email, text: session.user.email }));
-    slot.appendChild(el('button', { class: 'topbar__link account__btn', type: 'button', text: 'Sign out',
+    slot.appendChild(el('span', { class: 'account__email', text: session.user.email }));
+    slot.appendChild(el('button', { class: 'menu-item', type: 'button', text: 'Sign out',
       onclick: () => signOut() }));
   }
   // Logged out: nothing here — the full-page auth gate owns sign-in.

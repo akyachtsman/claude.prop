@@ -6,8 +6,8 @@
 
 import { el, render, scrollWrap } from '../dom.js';
 import * as fmt from '../format.js';
-import { BENCHMARK_DSCR } from '../model.js';
-import { STATUSES, STANDARD_LOAN, coverage, pricePerSf, otherPrices, prospectText, sourceName } from '../prospects.js';
+import { criteria } from '../criteria.js';
+import { STATUSES, coverage, pricePerSf, otherPrices, prospectText, sourceName } from '../prospects.js';
 import { safeImageUrl as safeUrl } from '../media.js';
 import { sortHeader, bindSort, backLink } from './compare.js';
 
@@ -80,10 +80,10 @@ export function renderTargets(container, ctx) {
     const search = el('input', { class: 'input', type: 'search', placeholder: 'Search targets…', 'aria-label': 'Search targets', value: query });
     search.addEventListener('input', () => { query = search.value; draw(); });
 
-    const { ltv, rate, termYears } = STANDARD_LOAN;
+    const { loan: { ltv, rate, termYears }, minDscr } = criteria();
     render(host, [
       el('div', { class: 'toolbar list-toolbar' }, [el('label', { class: 'search' }, [window.House.icon('search'), search]), tabs]),
-      el('p', { class: 'view-note', text: `Loan coverage is the advertised cap rate against a loan of ${fmt.percent(ltv)} at ${(rate * 100).toFixed(1)}% over ${termYears} years; ${BENCHMARK_DSCR} or more is green. Prices and cap rates are the sellers' own numbers, not checked.` }),
+      el('p', { class: 'view-note', text: `Loan coverage is the advertised cap rate against a loan of ${fmt.percent(ltv)} at ${fmt.percent2(rate)} over ${termYears} years${minDscr > 0 ? `; ${fmt.ratio(minDscr)} or more is green` : ''}. Both come from your buying criteria. Prices and cap rates are the sellers' own numbers, not checked.` }),
       ...Object.values(panel),
     ]);
     window.House.segmented(tabs);
@@ -191,7 +191,8 @@ function listing(p) {
 }
 
 function cell(r, [label, , text, isNum]) {
-  const good = label === 'Loan coverage' && r.coverage >= BENCHMARK_DSCR;
+  const { minDscr } = criteria();
+  const good = label === 'Loan coverage' && minDscr > 0 && r.coverage >= minDscr;
   return el('td', { class: (isNum ? 'num' : '') + (good ? ' cell--best' : '') || null }, [
     text(r),
     // A site that asks a different price says so under the row's own.

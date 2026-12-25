@@ -1,3 +1,7 @@
+// A pasted "$1,300,000" or "5.5%" is the number it shows: the sign is dropped
+// (a percent field takes percent), and so are the thousands commas.
+const plain = (raw) => String(raw ?? '').trim().replace(/[$%]|,(?=\d{3})/g, '');
+
 // Excel-style arithmetic entry for numeric fields. A committed field value may be
 // a plain number OR an arithmetic expression — `2+2` commits as `4`, `1300000/2`
 // as `650000`. Pure (no DOM), so it unit-tests directly.
@@ -9,7 +13,7 @@
 // A tiny recursive-descent parser, deliberately not `eval`, so only arithmetic
 // runs — never arbitrary JS.
 export function evalMath(raw) {
-  const s = String(raw ?? '').trim();
+  const s = plain(raw);
   if (s === '') return { empty: true };
   // Reject anything outside the arithmetic alphabet up front (blocks `eval`-style input).
   if (!/^[-+*/().\d\s]+$/.test(s)) return { ok: false };
@@ -66,7 +70,7 @@ export function commitNumericInput(raw) {
   const r = evalMath(raw);
   if (r.empty) return { value: 0, display: '' };
   if (r.ok) return { value: r.value, display: String(r.value) };
-  const f = parseFloat(raw);
+  const f = parseFloat(plain(raw));   // "11,562 SF"
   if (Number.isFinite(f)) return { value: f, display: String(f) };
   return { value: 0, display: '' };
 }

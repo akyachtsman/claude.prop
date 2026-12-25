@@ -1,16 +1,17 @@
 // app.js — hash router + shared state. Wires views to store + model, owns the
-// topbar center slot (the dashboard's switcher and pills), first-run, export/import.
+// topbar center slot (the dashboard's switcher and verdict), first-run, export/import.
 
-import { el, clear, toast, houseDialog, field, cancelButton, primaryButton } from './dom.js';
+import { el, clear, toast, houseDialog, field, cancelButton, primaryButton, download } from './dom.js';
 import * as store from './store.js';
-import * as fmt from './format.js';
-import { capVerdict, dscrVerdict, BENCHMARK_CAP, BENCHMARK_DSCR } from './model.js';
+import { setCriteria, criteria, applyDefaults, verdict } from './criteria.js';
 import { sampleProperty, demoProperties } from './sample.js';
 import { renderDashboard } from './views/dashboard.js';
 import { renderList } from './views/list.js';
 import { renderCompare } from './views/compare.js';
 import { renderArchive } from './views/archive.js';
 import { renderTargets } from './views/targets.js';
+import { verdictPill } from './views/verdict-pill.js';
+import { openCriteria } from './views/criteria-form.js';
 import { classifyImportInput, parseLoopNetHtml } from './importparse.js';
 import { prospectDeal, dealFor } from './prospects.js';
 import { newProperty, normalizeLoans, applyEstimates, sameListing, updateFromListing, isActive, isArchived } from './property.js';
@@ -68,6 +69,7 @@ function router(opts = {}) {
     return account.renderAuthScreen(view);
   }
   document.body.classList.remove('is-gated');
+  setCriteria(store.settings());   // the person's own bar; another device may have changed it
   const r = parseHash();
   // The Properties page, Compare, Archive and Targets take the house page box; the
   // dashboard its own wider, tighter one (.dash-page, the one-screen layout).
@@ -96,6 +98,7 @@ function showList() {
     goCompare: () => navigate('#/compare'),
     goArchive: () => navigate('#/archive'),
     goTargets: () => navigate('#/targets'),
+    openCriteria: (opener) => openCriteria({ opener, save: saveCriteria }),
     archivedCount: () => archivedDeals().length,
     // Archive (design.md §7): asked in the house confirmation, then hidden from
     // the list without deleting. Once answered, re-check the deal is still here
@@ -115,6 +118,15 @@ function showList() {
       showList();
     },
   });
+}
+
+function saveCriteria(changes) {
+  setCriteria(store.settings());   // the ones saved now, which another tab may have changed
+  const { loan, assumptions } = criteria();
+  if (!store.saveSettings({ ...changes, loan: { ...loan, ...changes.loan }, assumptions: { ...assumptions, ...changes.assumptions } })) return false;
+  if (store.isStorageOK()) toast('Buying criteria saved.'); else warnStorage();
+  router({ refresh: true });   // every verdict on the page may have changed
+  return true;
 }
 
 function showArchive() {
@@ -246,7 +258,7 @@ function showDashboard(id, opts = {}) {
     return 'saved';
   };
 
-  // topbar center: switcher (prev/next + title) + verdict pills
+  // topbar center: switcher (prev/next + title), verdict, actions
   clear(center);
   const prevId = props[(idx - 1 + props.length) % props.length]?.id;
   const nextId = props[(idx + 1) % props.length]?.id;
@@ -287,7 +299,7 @@ function showDashboard(id, opts = {}) {
     el('h1', {}, [nameBtn]),
     el('span', { class: 'sub', text: `Property ${idx + 1} of ${props.length}` }),
   ]);
-  const pills = el('div', { class: 'topbar__pills' });
+  const verdictHost = el('div', { class: 'topbar__verdict' });
   const actionsHost = el('div', { class: 'topbar__actions' });
   const switcher = el('div', { class: 'switcher' }, [
     el('button', { class: 'switcher__btn', type: 'button', 'aria-label': 'Previous property', onclick: () => openProperty(prevId), text: '◀' }),
@@ -295,7 +307,7 @@ function showDashboard(id, opts = {}) {
     el('button', { class: 'switcher__btn', type: 'button', 'aria-label': 'Next property', onclick: () => openProperty(nextId), text: '▶' }),
   ]);
   center.appendChild(switcher);
-  center.appendChild(pills);
+  center.appendChild(verdictHost);
   center.appendChild(actionsHost);
 
   renderDashboard(view, {
@@ -305,7 +317,8 @@ function showDashboard(id, opts = {}) {
     redoButton: redoBtn,
     isLocked: () => unlockedId !== id,
     setLocked: (on) => { unlockedId = on ? null : id; },
-    setHeaderVerdicts: (m, p) => paintPills(pills, m, p),
+    setHeaderVerdict: (m) => paintVerdict(verdictHost, m),
+    redraw: () => showDashboard(id, { refresh: true }),
     // Returns whether it was saved: the dashboard then says so beside the cell.
     onCommit: () => commitWorking() === 'saved',
   });
@@ -317,25 +330,9 @@ function warnStorage() {
   toast("Couldn't save: storage is full or the browser is in private mode. Make a backup to keep your data.", { error: true });
 }
 
-function paintPills(host, m, p) {
-  clear(host);
-  const cap = capVerdict(m.cap);
-  const dscr = dscrVerdict(m.dscr);
-  // 5-year NPV verdict: pass only when NPV > $0 (strictly positive — the deal
-  // beats its cost of capital, not merely breaks even), fail at or below $0.
-  // Matches the dashboard KPI cell's colour rule. Null (no pill) when NPV isn't
-  // a real number (e.g. a zeroed deal).
-  const npvOk = Number.isFinite(m.npv) ? m.npv > 0 : null;
-  // Pills check the FIXED benchmark, not the deal's Target (that's a goal-seek).
-  const capTxt = `CAP ${fmt.percent2(m.cap)} ${cap ? '≥' : '<'} ${fmt.percent2(BENCHMARK_CAP)}`;
-  const dscrTxt = `DSCR ${fmt.ratio(m.dscr)} ${dscr ? '≥' : '<'} ${fmt.ratio(BENCHMARK_DSCR)}`;
-  // Show the > $0 benchmark explicitly, matching the CAP/DSCR pills' "≥ target" form.
-  const npvTxt = `5Y NPV ${fmt.money(m.npv)} ${npvOk ? '>' : '≤'} $0`;
-  // The house status pill (design.md §14): green when the deal meets the bar, red when not.
-  const pill = (ok, text) => el('span', { class: 'pill ' + (ok ? 'pill-success' : 'pill-danger'), text });
-  if (cap !== null) host.appendChild(pill(cap, capTxt));
-  if (dscr !== null) host.appendChild(pill(dscr, dscrTxt));
-  if (npvOk !== null) host.appendChild(pill(npvOk, npvTxt));
+// The deal against the buying criteria: one pill, and what it misses.
+function paintVerdict(host, m) {
+  host.replaceChildren(verdictPill(m), el('span', { class: 'topbar__reason', text: verdict(m).reason }));
 }
 
 // ── actions ────────────────────────────────────────────────────────────
@@ -364,7 +361,7 @@ function saveNew(property) {
   return p;
 }
 function createNew() {
-  const p = saveNew(newProperty({ id: store.newId() }));
+  const p = saveNew(applyDefaults(newProperty({ id: store.newId() })));
   if (p) openProperty(p.id);
 }
 function loadSample() {
@@ -405,7 +402,7 @@ function openImport() {
       d.close();
       return importAgain(held, fresh);
     }
-    const saved = saveNew(fresh);
+    const saved = saveNew(applyDefaults(fresh));
     if (!saved) { busy(false); return; }             // offline reject (store toasts)
     // Confirm success in the still-open dialog, then open the property after a
     // brief beat so the "import successful" line registers before the switch.
@@ -462,7 +459,7 @@ async function importAgain(held, fresh) {
   updateBtn.addEventListener('click', () => d.close('update'));
   const choice = await d.done;
   if (choice === 'copy') {
-    const p = saveNew({ ...fresh, id: store.newId() });
+    const p = saveNew(applyDefaults({ ...fresh, id: store.newId() }));
     if (p) { toast('Listing imported as a separate deal.'); openProperty(p.id); }
   } else if (choice === 'update') {
     const now = store.get(held.id);
@@ -475,9 +472,7 @@ async function importAgain(held, fresh) {
 
 // ── export / import ──────────────────────────────────────────────────────
 function exportData() {
-  const blob = new Blob([store.exportAll()], { type: 'application/json' });
-  const a = el('a', { href: URL.createObjectURL(blob), download: `property-analytics-${new Date().toLocaleDateString('en-CA')}.json` });
-  document.body.appendChild(a); a.click(); a.remove();
+  download(store.exportAll(), 'property-analytics', 'json', 'application/json');
 }
 const deals = (n) => `${n} deal${n === 1 ? '' : 's'}`;
 // What loading a backup will do to the deals already here, in one or two sentences.
@@ -500,7 +495,7 @@ function importData() {
         const yes = await window.House.confirm({
           title: 'Load this backup?',
           body: backupWarning(what),
-          confirm: 'Load backup', kind: 'danger', opener: document.getElementById('btn-import'),
+          confirm: 'Load backup', kind: 'danger', opener: document.getElementById('topbar-menu'),
         });
         if (!yes) return;
       }

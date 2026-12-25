@@ -5,6 +5,7 @@
 
 import { loanPayment } from './model.js';
 import { newProperty, sameListing } from './property.js';
+import { criteria, applyDefaults } from './criteria.js';
 
 /** The page's tabs: [status in the table, word on the screen]. */
 export const STATUSES = [['new', 'New'], ['kept', 'Kept'], ['dismissed', 'Dismissed'], ['added', 'Added']];
@@ -37,16 +38,14 @@ export function prospectKey({ address, city, name }) {
   return [m[1].toLowerCase().replace('-', ''), ...parts, ...(u ? ['unit' + u] : []), ...words(city)].join('-');
 }
 
-/** The loan the coverage score assumes: a new deal's own first loan. */
-export const STANDARD_LOAN = { ltv: 0.7, rate: 0.065, termYears: 25, type: 'CONV' };
-
 /** Loan coverage from the advertised cap rate alone: a year's income over a
- *  year's payments on the standard loan. The price cancels out, so an unpriced
- *  listing still scores. Null when no cap rate is advertised. */
+ *  year's payments on the loan the buying criteria give a new deal. The price cancels out, so an unpriced
+ *  listing still scores. Null with no cap rate advertised, or no loan. */
 export function coverage(capRate) {
   if (!(capRate > 0)) return null;
-  const { ltv, rate, termYears, type } = STANDARD_LOAN;
-  return capRate / (12 * loanPayment({ amount: ltv, rate, termYears, type }));
+  const { ltv, rate, termYears } = criteria().loan;
+  const payments = 12 * loanPayment({ amount: ltv, rate, termYears, type: 'CONV' });
+  return payments > 0 ? capRate / payments : null;
 }
 
 export function pricePerSf(p) {
@@ -80,7 +79,7 @@ export function dealType(text) {
 export function prospectDeal(p) {
   const price = Number(p.price) || 0;
   const cap = p.cap_rate > 0 ? `Advertised cap rate ${(p.cap_rate * 100).toFixed(2)}% (the seller's number, not checked).` : '';
-  return newProperty({
+  return applyDefaults(newProperty({
     id: dealId(p),
     name: p.name,
     info: {
@@ -91,7 +90,7 @@ export function prospectDeal(p) {
       description: [cap, p.note].filter(Boolean).join(' '),
     },
     offer: { offerPrice: price },
-  });
+  }));
 }
 const dealId = (p) => 'target-' + p.id;
 

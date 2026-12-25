@@ -161,21 +161,25 @@ function openListing() {
     return inp;
   };
   const fields = LISTING_FIELDS.map(([label, key]) => [key, input(key, { 'aria-label': label })]);
-  // Photos link — a URL to the source listing / photo gallery, with a live
-  // "Open ↗" link when the value is a valid http(s) address.
+  // A field that holds a web address gets a live "Open ↗" link beside its label.
+  function openLink(inp, what) {
+    const link = el('a', { class: 'link-open', target: '_blank', rel: 'noopener noreferrer', 'aria-label': `Open ${what}`, text: 'Open ↗' });
+    const sync = () => { const u = safeImageUrl(inp.value); if (u) link.href = u; else link.removeAttribute('href'); link.hidden = !u; };
+    inp.addEventListener('input', sync);
+    sync();
+    return [' ', link];
+  }
+  // Photos elsewhere: a gallery page, when it is not the listing itself.
   const linkInp = input('photosLink', { type: 'url', 'aria-label': 'Photos link', placeholder: 'e.g. https://www.crexi.com/properties/…' });
-  const linkOpen = el('a', { class: 'link-open', target: '_blank', rel: 'noopener noreferrer', text: 'Open ↗' });
-  const syncLink = () => { const u = safeImageUrl(linkInp.value); if (u) { linkOpen.href = u; linkOpen.hidden = false; } else { linkOpen.removeAttribute('href'); linkOpen.hidden = true; } };
-  linkInp.addEventListener('input', syncLink);
-  syncLink();
+  if (linkInp.value === (prop.info.source || '')) linkInp.value = '';
   const ta = el('textarea', { class: 'input desc-ta', rows: '6', 'aria-label': 'Property description', placeholder: 'e.g. highlights, building and business extras' });
   ta.value = prop.info.description || '';
   const save = primaryButton('Save');
   const d = houseDialog({
     title: 'Listing details', className: 'desc-modal', opener: listingBtn,
     body: [
-      el('div', { class: 'desc-grid' }, LISTING_FIELDS.map(([label], i) => field(label, fields[i][1]))),
-      field('Photos link', linkInp, [' ', linkOpen]),
+      el('div', { class: 'desc-grid' }, LISTING_FIELDS.map(([label, key], i) => field(label, fields[i][1], key === 'source' ? openLink(fields[i][1], 'the listing') : null))),
+      field('Photos link', linkInp, openLink(linkInp, 'the photos')),
       field('Description', ta),
     ],
     footer: [cancelButton(), save],

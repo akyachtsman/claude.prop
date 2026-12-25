@@ -274,7 +274,7 @@ test('S41 Properties, Compare and Archive fit — the page never scrolls sideway
   expect(errors).toEqual([]);
 });
 
-test('S48 Targets fits — the page never scrolls sideways and each row\'s buttons stay on screen and tappable', async ({ page, renderWitness }) => {
+test('S55 Targets fits — the page never scrolls sideways and each row\'s buttons stay on screen and tappable', async ({ page, renderWitness }) => {
   renderWitness();
   const errors = watchErrors(page);
   await installSignedIn(page, { prospects: sampleProspects().map((p, i) => (i === 1 ? { ...p, status: 'kept' } : p)) });
