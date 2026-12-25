@@ -22,18 +22,18 @@ const words = (s) => String(s ?? '').toLowerCase().normalize('NFKD').replace(/[\
   .split(/[^a-z0-9]+/).filter(Boolean);
 
 /** One property's id, the same whichever site it came from: the first street
- *  number, the street's name without its type, any unit, and the city.
+ *  number with its letter, the street's name without its type, any unit, and the city.
  *  "1815-1817 Del Paso Blvd, Sacramento" → "1815-del-paso-sacramento". With no
  *  street number (a shopping centre, a portfolio) the listing's name stands in. */
 export function prospectKey({ address, city, name }) {
-  const m = String(address ?? '').trim().match(/^(\d+)[a-z]?(?:\s*[-–&]\s*\d+)*\s+(.+)$/i);
+  const m = String(address ?? '').trim().match(/^(\d+(?:-?[a-z])?)(?:\s*[-–&]\s*\d+[a-z]?)*\s+(.+)$/i);
   if (!m) return ['name', ...words(name || address), ...words(city)].join('-');
   const [street, ...unit] = m[2].split(/\s*(?:#|,|\b(?:unit|suite|ste)\b)\s*/i);
   const parts = words(street).map((w) => DIRECTIONS[w] || ORDINALS[w] || w);
   // The type goes only from the end, so "Lincoln Way" and "Avenue Rd" keep a name.
   if (parts.length > 1 && STREET_TYPES.has(parts[parts.length - 1])) parts.pop();
   const u = words(unit.join(' ')).join('');
-  return [m[1], ...parts, ...(u ? ['unit' + u] : []), ...words(city)].join('-');
+  return [m[1].toLowerCase().replace('-', ''), ...parts, ...(u ? ['unit' + u] : []), ...words(city)].join('-');
 }
 
 /** The loan the coverage score assumes: a new deal's own first loan. */
@@ -92,7 +92,7 @@ export function prospectDeal(p) {
     offer: { offerPrice: price },
   });
 }
-export const dealId = (p) => 'target-' + p.id;
+const dealId = (p) => 'target-' + p.id;
 
 /** What the search box matches. */
 export function prospectText(p) {

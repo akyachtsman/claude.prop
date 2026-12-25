@@ -31,7 +31,8 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
   sort headers and table styles. Read from the account on every visit (`account.prospects` →
   `prospectOps` in `js/cloud.js`), never cached on the device, so it needs a sign-in. The app only
   changes a row's `status` and `property_id`. Add to my properties saves a normal deal whose id is
-  `target-` + the prospect's, so a second press can never make a second deal.
+  `target-` + the prospect's, so a second press can never make a second deal. The listing is
+  marked Added only once that deal is in the account (`store.landed(id)`).
 - `js/prospects.js` — pure: `prospectKey()` (one property on two sites is one row: street number,
   street name, unit, city), `coverage()` (cap rate against `STANDARD_LOAN`), `prospectDeal()`.
   Unit-tested in `tests/prospects.test.mjs`.
@@ -45,7 +46,9 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
 - `js/kpis.js` — the headline metrics, defined once (label, format, note, formula, verdict, which way
   is better): the KPI strip shows all 15; Compare and Archive show the 12 with a direction.
 - `js/store.js` — persistence repository behind a stable interface
-  (list/get/save/remove/export/import); localStorage, or Supabase when signed in.
+  (list/get/save/remove/export/import); localStorage, or Supabase when signed in. A signed-in save
+  names the version it replaces (`updatedAt`) and is refused if the deal has moved on (S47);
+  `refresh()` picks up edits from other devices.
 - `js/format.js` — number/date/rate formatting (editorial rules).
 - `js/dom.js` — `el()` / `render()` / `toast()` DOM builder (all text via `textContent`).
 - `js/checks.js` — the deal checks: pass-or-fail rules (leverage, debt yield, breakeven, stressed DSCR,

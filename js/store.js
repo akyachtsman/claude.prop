@@ -39,6 +39,12 @@ function parseImport(text) {
   return { ok: true, props: props.map((p) => ({ ...p, schemaVersion: SCHEMA })) };
 }
 
+// Whether two sets hold the same deals at the same versions, in any order.
+function sameVersions(a, b) {
+  const at = new Map(a.map((p) => [p.id, p.updatedAt]));
+  return a.length === b.length && b.every((p) => at.has(p.id) && at.get(p.id) === p.updatedAt);
+}
+
 // ── localStorage-backed cache (used by both the local and cloud backends) ──
 // A little object owning one localStorage key, with an in-memory mirror/fallback.
 function makeCache(key) {
@@ -122,9 +128,19 @@ export function isOnline() {
   catch (e) { return true; }
 }
 
+//
+// Every record carries the version it was read at (`updatedAt`). A write names the
+// version it replaces, here against the cache and again in the database, so a
+// screen holding an older copy can never save over a newer one (S47).
+const STALE = "This deal was changed somewhere else, so the latest version was loaded. Your last change wasn't saved.";
+
 function makeCloudBackend(uid, ops, hooks) {
-  const cache = makeCache('propanalytics.cloud.' + uid);
+  const cacheKey = 'propanalytics.cloud.' + uid;   // shared by every tab of this browser
+  const cache = makeCache(cacheKey);
   const chains = new Map();   // id -> Promise: serialize write-through per id
+  const landing = new Map();  // id -> Promise<boolean>: whether its latest write reached the account
+  const failed = new Map();   // id -> how many of its writes failed (later queued ones are dropped)
+  let writes = 0;             // writes queued so far: tells pull() whether one started meanwhile
 
   let authLostFired = false;
 
@@ -140,42 +156,91 @@ function makeCloudBackend(uid, ops, hooks) {
     return next;
   }
 
+  // Fetch the account's rows into the cache once no write is in flight, so a
+  // fetch never puts back a value that a pending write is about to replace.
+  // Returns whether anything changed; gives up quietly if writes keep coming.
+  async function pull() {
+    for (let i = 0; i < 5; i++) {
+      const before = writes;   // counted before the wait: a write may start during it
+      await Promise.all([...chains.values()]);
+      if (before !== writes) continue;
+      const rows = await ops.fetchAll();
+      if (before !== writes) continue;
+      const changed = !sameVersions(cache.read(), rows);
+      if (changed) cache.write(rows);
+      return changed;
+    }
+    return false;
+  }
+
   // Pull the account's truth back into the cache after a failed write, so the
   // cache stays a faithful mirror of the cloud (there is no offline write queue
   // by design — spec Q3).
   async function resyncFromCloud() {
-    try { cache.write(await ops.fetchAll()); hooks.onResync(); }
+    try { await pull(); hooks.onResync(); }
     catch (e) { /* leave the cache; the next boot/online fetch reconciles */ }
   }
 
   function onWriteError(err) {
+    if (err && err.isDropped) return;   // its earlier write failed and already said so
     if (err && err.isAuth) {                                         // session expired (T18)
       if (!authLostFired) { authLostFired = true; hooks.onAuthLost(); }
       return;
     }
     // Online, but the write didn't land. Don't falsely promise a re-sync that no
     // code performs — roll the cache back to the account's truth instead.
-    hooks.notify("Couldn't save that change, so it was reloaded from your account.", { error: true });
+    hooks.notify(err && err.isStale ? STALE : "Couldn't save that change, so it was reloaded from your account.", { error: true });
     resyncFromCloud();
   }
   // Send one saved record to Supabase, in order behind any earlier write of it.
-  function writeThrough(rec) { enqueue(rec.id, () => ops.upsert(rec)).catch(onWriteError); }
+  // `base` is the version it replaces (undefined for a new deal). Once a write
+  // fails, those queued behind it for the same deal build on a version that never
+  // landed, so they are dropped with it.
+  function writeThrough(rec, base) {
+    const at = failed.get(rec.id) || 0;
+    writes++;
+    const done = enqueue(rec.id, async () => {
+      if ((failed.get(rec.id) || 0) !== at) throw Object.assign(new Error('dropped'), { isDropped: true });
+      try { await ops.upsert(rec, base); }
+      catch (e) {
+        failed.set(rec.id, at + 1);
+        // A new deal that never reached the account is not kept here either.
+        if (base === undefined && !e.isStale) cache.write(cache.read().filter((p) => p.id !== rec.id));
+        throw e;
+      }
+    });
+    done.catch(onWriteError);
+    const landed = done.then(() => true, () => false);
+    landing.set(rec.id, landed);
+    landed.then(() => { if (landing.get(rec.id) === landed) landing.delete(rec.id); });
+  }
   function rejectOffline() { hooks.notify("You're offline. Reconnect to edit.", { error: true }); }
 
   return {
     kind: 'cloud',
     uid,
+    cacheKey,
     ...cacheReads(cache),
-    save(property) {
+    save(property, { asNew = false } = {}) {
       if (!isOnline()) { rejectOffline(); return null; }             // choke-point (T10): no cache mutation
-      const { list, rec } = upsertInto(cache.read(), property);
+      const before = cache.read();
+      const held = before.find((p) => p.id === property.id);
+      // An edited record must be the version held here. `asNew` skips that: a deal
+      // just made, a fixture, an upload the user asked for.
+      if (!asNew && property.updatedAt && property.updatedAt !== (held && held.updatedAt)) {
+        hooks.notify(STALE, { error: true });
+        return null;
+      }
+      const { list, rec } = upsertInto(before, property);
       cache.write(list);
-      writeThrough(rec);
+      writeThrough(rec, held && (held.updatedAt || null));
       return rec;
     },
+    landed: (id) => landing.get(id) || Promise.resolve(true),
     remove(id) {
       if (!isOnline()) { rejectOffline(); return false; }
       cache.write(cache.read().filter((p) => p.id !== id));
+      writes++;
       enqueue(id, () => ops.remove(id)).catch(onWriteError);
       return true;
     },
@@ -187,9 +252,10 @@ function makeCloudBackend(uid, ops, hooks) {
       if (!isOnline()) { rejectOffline(); return { ok: false, error: "You're offline — reconnect to import." }; }
       let merged = cache.read();
       for (const p of r.props) {
+        const held = merged.find((x) => x.id === p.id);
         const res = upsertInto(merged, p);
         merged = res.list;
-        writeThrough(res.rec);
+        writeThrough(res.rec, held && (held.updatedAt || null));
       }
       cache.write(merged);
       return { ok: true, count: r.props.length };
@@ -204,6 +270,8 @@ function makeCloudBackend(uid, ops, hooks) {
       cache.write(rows);
       return rows.slice();
     },
+    // Pick up edits made on another device. Resolves to whether anything changed.
+    async refresh() { return isOnline() ? pull() : false; },
   };
 }
 
@@ -215,10 +283,23 @@ export function probe() { return active.probe(); }
 export function isStorageOK() { return active.isStorageOK(); }
 export function list() { return active.list(); }
 export function get(id) { return active.get(id); }
-export function save(property) { return active.save(property); }
+export function save(property, opts) { return active.save(property, opts); }
+/** Whether the save() just made of this deal reached the account. Ask straight
+ *  after the save. A failed one has already told the user. */
+export function landed(id) { return active.landed ? active.landed(id) : Promise.resolve(true); }
 export function remove(id) { return active.remove(id); }
 export function exportAll() { return active.exportAll(); }
 export function importAll(text) { return active.importAll(text); }
+/** What loading this backup would do, without doing it: { ok, count, replaced,
+ *  removed } or { ok: false, error }. Signed in, nothing is ever removed. */
+export function previewImport(text) {
+  const r = parseImport(text);
+  if (!r.ok) return r;
+  const ids = new Set(r.props.map((p) => p.id));
+  const held = active.list();
+  const replaced = held.filter((p) => ids.has(p.id)).length;
+  return { ok: true, count: r.props.length, replaced, removed: active.kind === 'cloud' ? 0 : held.length - replaced };
+}
 export function hasSeeded() { return active.hasSeeded(); }
 export function markSeeded() { return active.markSeeded(); }
 
@@ -246,9 +327,20 @@ export function setSession(session, cloudOps, hooks) {
 /** 'local' | 'cloud' — lets boot guard seeding to the local backend (T11). */
 export function backendKind() { return active.kind; }
 
+/** The signed-in account's id, or null. */
+export function sessionUid() { return active.uid || null; }
+
+/** The localStorage key the signed-in account's deals are cached under, or null. */
+export function cacheKey() { return active.cacheKey || null; }
+
 /** Initial cloud fetch after sign-in (T16). No-op on the local backend. */
 export async function fetchAll() {
   return typeof active.fetchAll === 'function' ? active.fetchAll() : active.list();
+}
+
+/** Signed in: fetch edits made elsewhere. Resolves to whether anything changed. */
+export async function refresh() {
+  return typeof active.refresh === 'function' ? active.refresh() : false;
 }
 
 /** The logged-out local set, read without switching the active backend — the

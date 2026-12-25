@@ -50,6 +50,12 @@ function refreshListingBtn() {
 refreshListingBtn();
 listingBtn.addEventListener('click', openListing);
 
+// Signed in and offline nothing can be saved, so a dialog opens to look at only.
+function viewOnlyOffline(d) {
+  if (!document.body.classList.contains('is-readonly')) return;
+  d.box.querySelectorAll('input, textarea, .btn-primary, .gallery__del, .gallery__add .btn').forEach((n) => { n.disabled = true; });
+}
+
 // The photo gallery — the house dialog (design.md §10, §12). It works on a copy:
 // Add photos and each photo's × change only the copy, and Save stores it in one
 // commit (one undo step); Cancel, × and (with nothing changed) Esc and the
@@ -103,12 +109,13 @@ function openGallery() {
     footer: [cancelButton(), save],
   });
   renderThumbs();
+  viewOnlyOffline(d);
   save.addEventListener('click', () => {
     const changed = photos.length !== prop.media.photos.length || photos.some((u, i) => u !== prop.media.photos[i]);
     prop.media.photos = photos;
     d.close();
     refreshPhotosBtn();
-    if (changed) { onEdit(); toast('Photos saved.'); }
+    if (changed && onEdit()) toast('Photos saved.');   // a refused save says so itself
   });
 }
 
@@ -173,6 +180,7 @@ function openListing() {
     ],
     footer: [cancelButton(), save],
   });
+  viewOnlyOffline(d);
   save.addEventListener('click', () => {
     const next = { photosLink: linkInp.value, description: ta.value };
     fields.forEach(([key, inp]) => { next[key] = inp.value; });
@@ -180,7 +188,7 @@ function openListing() {
     Object.assign(prop.info, next);
     d.close();
     refreshListingBtn();
-    if (changed) { onEdit(); toast('Listing details saved.'); }
+    if (changed && onEdit()) toast('Listing details saved.');
   });
 }
 

@@ -11,6 +11,7 @@ test('prospectKey: one address written two ways is one property', () => {
   same({ address: '301 North 16th St.', city: 'Sacramento' }, { address: '301 N 16th Street', city: 'Sacramento' });
   same({ address: '258 Gibson Dr Unit 110', city: 'Roseville' }, { address: '258 Gibson Drive #110', city: 'Roseville' });
   same({ address: '8364 Elk Grove Florin Rd, Ste D', city: 'Elk Grove' }, { address: '8364 Elk Grove Florin Road Suite D', city: 'Elk Grove' });
+  same({ address: '100-A Main St', city: 'Sacramento' }, { address: '100a Main Street', city: 'Sacramento' });
   assert.equal(prospectKey({ address: '1815-1817 Del Paso Blvd', city: 'Sacramento' }), '1815-del-paso-sacramento');
 });
 
@@ -20,6 +21,8 @@ test('prospectKey: different properties stay apart', () => {
   differ({ address: '100 Main St', city: 'Lincoln' }, { address: '102 Main St', city: 'Lincoln' });
   differ({ address: '258 Gibson Dr Unit 110', city: 'Roseville' }, { address: '258 Gibson Dr Unit 120', city: 'Roseville' });
   differ({ address: '8364 Elk Grove Florin Rd, Ste D', city: 'Elk Grove' }, { address: '8364 Elk Grove Florin Rd', city: 'Elk Grove' });
+  differ({ address: '100A Main St', city: 'Sacramento' }, { address: '100B Main St', city: 'Sacramento' });
+  differ({ address: '100A Main St', city: 'Sacramento' }, { address: '100 Main St', city: 'Sacramento' });
   differ({ address: '301 N 16th St', city: 'Sacramento' }, { address: '301 S 16th St', city: 'Sacramento' });
 });
 

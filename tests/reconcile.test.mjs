@@ -55,8 +55,8 @@ test('upload wins, then gap-seed fills only missing ids; local key untouched', (
   const ops = mockOps([]);
   store.setSession(session('u1'), ops, {});
 
-  // D6 step 1 — upload local deals (upsert; user copies win).
-  store.readLocalDeals().forEach((d) => store.save(d));
+  // D6 step 1 — upload local deals (user copies win).
+  store.readLocalDeals().forEach((d) => store.save(d, { asNew: true }));
   // D6 step 2 — seed only fixtures the account is missing.
   missingFixtures(store.list(), FIXTURES).forEach((f) => store.save(f));
 

@@ -115,14 +115,30 @@ test('S26 signed-in — email + Sign out shown; store is on the cloud backend; g
   expect(errors).toEqual([]);
 });
 
-test('S27 signed-in + offline — read-only banner appears and body is gated', async ({ page, context }) => {
-  await installSignedIn(page);
+test('S27 signed-in + offline — read-only banner; deals and Compare still open, only saving is off', async ({ page, context }) => {
+  const deal = { id: 'p-off', schemaVersion: 1, name: 'Offline Deal', info: { askingPrice: 500000, rentableSF: 5000 }, offer: { offerPrice: 450000, fees: 0, improvements: 0 }, loans: [], tenants: [], expenses: [], assumptions: { minOppCostEquity: 0.15, taxRate: 0.28, collectionLoss: 0.05, cashflowAppr: 0.02, capitalAppr: 0.02 } };
+  await installSignedIn(page, { seed: [deal, { ...deal, id: 'p-off-2', name: 'Second Deal' }] });
   await page.goto('./', { waitUntil: 'load' });
   await expect(page.locator('#topbar-account button', { hasText: 'Sign out' })).toBeVisible();
   await context.setOffline(true);
   await page.evaluate(() => window.dispatchEvent(new Event('offline')));
   await expect(page.locator('#offline-banner')).toBeVisible();
   await expect(page.locator('body')).toHaveClass(/is-readonly/);
+  // a card opens and nothing complains: opening a deal saves nothing
+  await page.locator('.lcard__open').first().click();
+  await expect(page.locator('input[aria-label="Offer price"]')).toHaveValue('450000');
+  await expect(page.locator('.toast.err')).toHaveCount(0);
+  await expect(page.locator('.dash-lock-btn')).toHaveCSS('pointer-events', 'none');
+  // the dialogs open to look at, with nothing to type in or save
+  await page.locator('button[aria-label="Listing details"]').click();
+  await expect(page.locator('dialog[open] input[aria-label="Subtype"]')).toBeDisabled();
+  await expect(page.locator('dialog[open] .btn-primary')).toBeDisabled();
+  await page.locator('dialog[open] .dialog-footer [data-dialog-close]').click();
+  await page.click('#nav-properties');
+  await page.click('#nav-compare');
+  await expect(page.locator('.compare-table').first()).toContainText('Offline Deal');
+  await page.click('#nav-properties');
+  await expect(page.locator('.lcard__archive').first()).toHaveCSS('pointer-events', 'none');
   await context.setOffline(false);
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
   await expect(page.locator('#offline-banner')).toBeHidden();
