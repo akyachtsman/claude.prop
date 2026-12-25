@@ -1,6 +1,6 @@
 # Refresh and template drift — Property Analytics
 
-For `cmd refresh-repo` (owner-only, `global.md` → *Owner-Only Commands*). Stamp:
+For `cmd refresh-repo` (claude.directives `.main/COMMANDS.md` → *Commands only the user starts*). Stamp:
 `.claude/directive-sync.json` → `upstream.sha`. When the installed toolkit is older than the pin,
 follow the command file and scripts from claude.directives at the pin.
 

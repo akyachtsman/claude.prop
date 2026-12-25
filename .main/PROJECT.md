@@ -11,6 +11,7 @@
   (Supabase project "property dashboard", `yucnxlimmrgzbqtdizle`); one Edge Function, `import-listing`.
 - **Build:** none
 - **Branch policy:** Develop on a `claude/<name>` feature branch; PRs target `main`
+- **Release gate:** merge to `main`
 - **Login:** the whole app sits behind an email + password sign-in ([RULINGS.md](RULINGS.md)).
 
 ## Application Architecture (summary)
@@ -35,12 +36,10 @@ Full file map: [ARCHITECTURE.md](ARCHITECTURE.md).
 - The unit tests are also a blocking step in `qa.yml` (`project-checks`).
 
 ## Opus-Start List (user ruling, 2026-11-16)
-Per `global.md` → *Token Cost and Session Models*: every thread starts on level 1
-unless its job is on this list (level 2), and whoever starts the thread picks its level then.
-- Underwriting math (CAP, DSCR, IRR)
-- Privilege changes
-
-Everything else (refresh PRs, UI moves, docs, config, PR upkeep) stays on level 1.
+This project's own level-2 list (claude.directives `.main/TOKEN_OPTIMIZATION.md` section 3): work
+that starts on level 2 here besides `investigate`, `design` and `negotiate`.
+- `underwriting`: underwriting math (CAP, DSCR, IRR)
+- `privileges`: privilege changes
 
 ## Accepted security residuals
 - `supabase_admin`'s own default privileges in `public` still grant `TRUNCATE`, `REFERENCES`,

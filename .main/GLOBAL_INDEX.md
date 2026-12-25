@@ -32,14 +32,14 @@ Each departs from a shared rule by the user's decision.
   subscription reports (a `workflow_dispatch` run with no open PR on its branch, a Pages deploy, a
   live gate on `main` after a merge): arm ONE check-in named for it and drop it when it lands.
   Merge on green is a standing order: merge inline when a webhook wake reports green.
-- **Archive page** (`design.md` §7, the Archived (N) pop-over; user ruling, 2026-10-27). Archived
-  deals keep their own `#/archive` page, laid out like the Compare table (every metric, sorting,
-  best/worst): §7's pop-over shows only a name and Restore and would hide the metrics the user
-  relies on (§1.6). Everything else on it (Restore, Delete permanently, the shared confirmation, the
-  toasts) follows the house pattern.
-- **Photos are links** (`design.md` §13, the upload box; user's decision card, 2026-11-03). The
-  Photos dialog keeps its "Add photo links" box, because a real upload needs a Supabase storage
-  bucket. Picking "Real file upload" reopens it.
+- **Archive page** (claude.directives `.main/design/CARDS_AND_LISTS.md` §7, the Archived (N)
+  pop-over; user ruling, 2026-10-27). Archived deals keep their own `#/archive` page, laid out like
+  the Compare table (every metric, sorting, best/worst): §7's pop-over shows only a name and Restore
+  and would hide the metrics the user relies on (§1.6). Everything else on it (Restore, Delete
+  permanently, the shared confirmation, the toasts) follows the house pattern.
+- **Photos are links** (claude.directives `.main/design/DIALOGS_PAGES_FORMS.md` §13, the upload box;
+  user's decision card, 2026-11-03). The Photos dialog keeps its "Add photo links" box, because a
+  real upload needs a Supabase storage bucket. Picking "Real file upload" reopens it.
 - **One-screen dashboard** (`design.md` house `.card` padding, 48px `.input`, 44px `.btn`; user's
   decision card, 2026-11-03, "Keep one screen, house parts"). On a fine pointer the dashboard keeps
   its compact cards, 26px fields and small buttons (Details, Photos, the lock, Undo, Redo) so all
