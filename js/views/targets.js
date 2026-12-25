@@ -68,6 +68,7 @@ export function renderTargets(container, ctx) {
     const rows = list.map((p) => ({ p, coverage: coverage(num(p.cap_rate)), perSf: pricePerSf({ price: num(p.price), size_sf: num(p.size_sf) }), text: prospectText(p) }));
     const inTab = (status) => rows.filter((r) => r.p.status === status);
 
+    const saving = new Set();   // ids of rows waiting for the account
     const tabBtn = {}, panel = {};
     for (const [status] of STATUSES) {
       tabBtn[status] = el('button', { type: 'button', role: 'tab', id: `targets-tab-${status}`, 'aria-controls': `targets-panel-${status}`, 'aria-selected': String(status === tab) });
@@ -128,18 +129,24 @@ export function renderTargets(container, ctx) {
     }
 
     // One act on one row: the button waits for the account, then the row leaves
-    // for its new tab and focus goes to the row that took its place. A failed
-    // write leaves the row where it was (app.js says why).
+    // for its new tab and focus goes to the row that took its place, unless the
+    // table was redrawn meanwhile (the user is elsewhere). A failed write leaves
+    // the row where it was (app.js says why).
     async function act(r, btn, run, said) {
       const tr = btn.closest('tr'), at = [...tr.parentNode.children].indexOf(tr);
-      const buttons = tr.querySelectorAll('.row-actions button');
-      buttons.forEach((b) => { b.disabled = true; });
+      const hold = (on) => {
+        saving[on ? 'add' : 'delete'](r.p.id);
+        host.querySelectorAll(`tr[data-id="${CSS.escape(r.p.id)}"] .row-actions button`).forEach((b) => { b.disabled = on; });
+      };
+      hold(true);
       const next = await run(r.p);
-      if (!next) { buttons.forEach((b) => { b.disabled = false; }); return; }
+      hold(false);
+      if (!next) return;
       Object.assign(r.p, next);
       ctx.say(said);
       if (!host.isConnected) return;
-      const table = draw();
+      const stayed = tr.isConnected, table = draw();
+      if (!stayed) return;
       const row = table && table.tBodies[0].rows[Math.min(at, table.tBodies[0].rows.length - 1)];
       (row ? row.querySelector('.row-actions button') : tabBtn[tab]).focus();
     }
@@ -162,7 +169,9 @@ export function renderTargets(container, ctx) {
           ? el('button', { class: 'btn', type: 'button', 'aria-label': `Open ${name}`, text: 'Open', onclick: () => ctx.open(p.property_id) })
           : add('Add again')],
       };
-      return el('div', { class: 'row-actions' }, set[p.status]());
+      const buttons = set[p.status]();
+      buttons.forEach((b) => { b.disabled = saving.has(p.id); });
+      return el('div', { class: 'row-actions' }, buttons);
     }
   }
 }

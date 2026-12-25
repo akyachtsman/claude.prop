@@ -125,4 +125,6 @@ test('loadSql: listing text cannot leave its quotes, and a status is never writt
   assert.ok(!outside.includes('drop table'));
   const update = sql.slice(sql.indexOf('do update set'));
   assert.ok(!/\b(status|property_id|first_seen)\s*=/.test(update));
+  // Price and cap rate follow the first site that states one, whatever order a batch lists them in.
+  assert.ok(!/excluded\.(price|cap_rate|links->)/.test(update));
 });

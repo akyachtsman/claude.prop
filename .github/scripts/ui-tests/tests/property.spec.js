@@ -1727,12 +1727,21 @@ test('S48 Targets — a refused change leaves the listing where it was, a failed
 
   // The deal itself refused: no deal, and the listing is not marked as added.
   fail = false;
-  let failDeal = true;
-  await page.route('**/rest/v1/properties**', (route) => (failDeal && route.request().method() === 'POST'
-    ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"boom"}' }) : route.fallback()));
+  let failDeal = true, letGo;
+  const held = new Promise((r) => { letGo = r; });
+  await page.route('**/rest/v1/properties**', async (route) => {
+    if (!failDeal || route.request().method() !== 'POST') return route.fallback();
+    await held;
+    return route.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"boom"}' });
+  });
   await page.click('button[aria-label="Keep Corner Shops"]');
   await page.locator('[role="tab"]', { hasText: 'Kept' }).click();
   await page.click('button[aria-label="Add to my properties: Corner Shops"]');
+  // Still saving: a redrawn row cannot be pressed again.
+  await page.locator('[role="tab"]', { hasText: 'New' }).click();
+  await page.locator('[role="tab"]', { hasText: 'Kept' }).click();
+  await expect(page.locator('button[aria-label="Add to my properties: Corner Shops"]')).toBeDisabled();
+  letGo();
   await expect(page.locator('.toast', { hasText: "Couldn't save that change" })).toBeVisible();
   await expect(page.locator('button[aria-label="Add to my properties: Corner Shops"]')).toBeEnabled();
   expect(prospectRows.get('100-high-sacramento').status).toBe('kept');

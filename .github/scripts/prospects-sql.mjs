@@ -8,7 +8,7 @@
 // Neither file belongs in the repo: it is public. The rows go to the project's
 // first account, the owner's, so no email or id is written down here. Safe to run twice: a property
 // already in the table keeps its status, its deal and its first-seen date; it
-// gets today as last seen, the newest price and link, and any blank filled in.
+// gets today as last seen, the newest price, cap rate and link, and any blank filled in.
 
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -66,24 +66,29 @@ export function loadSql(rows) {
   const json = JSON.stringify(rows, (k, v) => (v === null ? undefined : v));
   const tag = `$q${randomBytes(12).toString('hex')}$`;
   if (json.includes(tag)) throw new Error('try again');
-  const fill = ['address', 'city', 'state', 'zip', 'property_type', 'size_sf', 'cap_rate', 'year_built', 'broker', 'note'];
-  return `insert into public.prospects as p (user_id, id, name, ${fill.join(', ')}, price, links)
-select u.id, r.id, r.name, ${fill.map((c) => 'r.' + c).join(', ')}, r.price, r.links
+  const fill = ['address', 'city', 'state', 'zip', 'property_type', 'size_sf', 'year_built', 'broker', 'note'];
+  // Every site's link, the stored ones first and brought up to date.
+  const merged = `(
+    select l || coalesce((select jsonb_strip_nulls(case when n->>'listingId' is null then n - 'url' else n end)
+      from jsonb_array_elements(excluded.links) n where ${SAME} limit 1), '{}'::jsonb) as link, t.ord
+    from jsonb_array_elements(p.links) with ordinality t(l, ord)
+    union all
+    select n, 1000 + t.ord from jsonb_array_elements(excluded.links) with ordinality t(n, ord)
+    where not exists (select 1 from jsonb_array_elements(p.links) l where ${SAME})) s`;
+  // The property's own number is the first site's that states one, as in mergeListings.
+  const leading = (col, key) => `${col} = coalesce((select (s.link->>'${key}')::numeric from ${merged}
+    where s.link->>'${key}' is not null order by s.ord limit 1), p.${col})`;
+  return `insert into public.prospects as p (user_id, id, name, ${fill.join(', ')}, price, cap_rate, links)
+select u.id, r.id, r.name, ${fill.map((c) => 'r.' + c).join(', ')}, r.price, r.cap_rate, r.links
 from (select id from auth.users order by created_at limit 1) u
 cross join jsonb_to_recordset(${tag}${json}${tag}::jsonb) as r(id text, name text, address text, city text, state text, zip text,
   property_type text, size_sf numeric, cap_rate numeric, year_built integer, broker text, note text, price numeric, links jsonb)
 where true
 on conflict (user_id, id) do update set
   ${fill.map((c) => `${c} = coalesce(p.${c}, excluded.${c})`).join(',\n  ')},
-  price = case when p.price is null or (excluded.price is not null and excluded.links->0->>'source' = p.links->0->>'source')
-    then excluded.price else p.price end,
-  links = (select coalesce(jsonb_agg(s.link order by s.ord), '[]'::jsonb) from (
-    select l || coalesce((select jsonb_strip_nulls(case when n->>'listingId' is null then n - 'url' else n end)
-      from jsonb_array_elements(excluded.links) n where ${SAME} limit 1), '{}'::jsonb) as link, t.ord
-    from jsonb_array_elements(p.links) with ordinality t(l, ord)
-    union all
-    select n, 1000 + t.ord from jsonb_array_elements(excluded.links) with ordinality t(n, ord)
-    where not exists (select 1 from jsonb_array_elements(p.links) l where ${SAME})) s),
+  ${leading('price', 'price')},
+  ${leading('cap_rate', 'capRate')},
+  links = (select coalesce(jsonb_agg(s.link order by s.ord), '[]'::jsonb) from ${merged}),
   last_seen = current_date,
   updated_at = now()
 returning p.id, p.name, p.price, (p.xmax = 0) as is_new;

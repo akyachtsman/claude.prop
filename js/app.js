@@ -166,9 +166,9 @@ function showTargets() {
     // listing's) and only marks it. A deal already imported from the same
     // listing is linked instead of made again.
     add: async (p) => {
-      const deal = prospectDeal(p), had = dealFor(p, store.list());
-      if (!had && !(store.save(deal) && await store.landed(deal.id))) return null;   // the store said why
-      return update(p, { status: 'added', property_id: had ? had.id : deal.id });
+      const deal = dealFor(p, store.list()) || store.save(prospectDeal(p));
+      if (!deal || !(await store.landed(deal.id))) return null;   // the store said why
+      return update(p, { status: 'added', property_id: deal.id });
     },
     hasDeal: (id) => !!id && !!store.get(id),
     open: openProperty,
