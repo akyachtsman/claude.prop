@@ -12,6 +12,14 @@
 // js/model.js, including the owner-approved NPV correction (initial investment
 // undiscounted; workbook-model.md Fidelity note 3).
 
+// The nine expense rows, included in NOI at $0 unless `set` says otherwise.
+const EXPENSE_LABELS = {
+  insurance: 'Insurance', taxes: 'Property taxes', hoa: 'HOA', utilities: 'Utilities', management: 'Management',
+  maintenance: 'Maintenance', landscaping: 'Landscaping', cleaning: 'Cleaning', misc: 'Misc',
+};
+const expenseRows = (set) => Object.entries(EXPENSE_LABELS)
+  .map(([key, label]) => ({ key, label, amount: 0, included: true, estimated: false, ...set[key] }));
+
 export function sampleProperty() {
   return {
     id: 'sample-715-plumas',
@@ -46,17 +54,12 @@ export function sampleProperty() {
       { name: 'perfection', sf: 2914, monthlyIncome: 2500, leaseExpires: '2028-05-01', leaseOptions: '—' },
       { name: 'side space', sf: 2679, monthlyIncome: 0, leaseExpires: '2030-05-31', leaseOptions: '—' },
     ],
-    expenses: [
-      { key: 'insurance', label: 'Insurance', amount: 9073, included: true, estimated: false },
-      { key: 'taxes', label: 'Property taxes', amount: 14300, included: true, estimated: true },
-      { key: 'hoa', label: 'HOA', amount: 0, included: true, estimated: false },
-      { key: 'utilities', label: 'Utilities', amount: 0, included: true, estimated: false },
-      { key: 'management', label: 'Management', amount: 4500, included: false, estimated: false },
-      { key: 'maintenance', label: 'Maintenance', amount: 0, included: true, estimated: false },
-      { key: 'landscaping', label: 'Landscaping', amount: 0, included: true, estimated: false },
-      { key: 'cleaning', label: 'Cleaning', amount: 0, included: true, estimated: false },
-      { key: 'misc', label: 'Misc', amount: 12000, included: false, estimated: false },
-    ],
+    expenses: expenseRows({
+      insurance: { amount: 9073 },
+      taxes: { amount: 14300, estimated: true },
+      management: { amount: 4500, included: false },
+      misc: { amount: 12000, included: false },
+    }),
     assumptions: {
       minOppCostEquity: 0.15, taxRate: 0.28, collectionLoss: 0.05,
       cashflowAppr: 0.03, capitalAppr: 0.02,
@@ -93,17 +96,11 @@ export function demoProperties() {
         { name: 'Regional distributor', sf: 9800, monthlyIncome: 6200, leaseExpires: '2032-03-31', leaseOptions: '2×5 yr' },
         { name: 'Fabrication shop', sf: 4400, monthlyIncome: 3300, leaseExpires: '2029-11-30', leaseOptions: '1×5 yr' },
       ],
-      expenses: [
-        { key: 'insurance', label: 'Insurance', amount: 6000, included: true, estimated: false },
-        { key: 'taxes', label: 'Property taxes', amount: 13200, included: true, estimated: true },
-        { key: 'hoa', label: 'HOA', amount: 0, included: true, estimated: false },
-        { key: 'utilities', label: 'Utilities', amount: 0, included: true, estimated: false },
-        { key: 'management', label: 'Management', amount: 5700, included: false, estimated: true },
-        { key: 'maintenance', label: 'Maintenance', amount: 0, included: true, estimated: false },
-        { key: 'landscaping', label: 'Landscaping', amount: 0, included: true, estimated: false },
-        { key: 'cleaning', label: 'Cleaning', amount: 0, included: true, estimated: false },
-        { key: 'misc', label: 'Misc', amount: 0, included: true, estimated: false },
-      ],
+      expenses: expenseRows({
+        insurance: { amount: 6000 },
+        taxes: { amount: 13200, estimated: true },
+        management: { amount: 5700, included: false, estimated: true },
+      }),
       assumptions: { ...baseAssumptions },
     },
     {
@@ -122,17 +119,13 @@ export function demoProperties() {
         { name: 'Title company', sf: 4000, monthlyIncome: 4200, leaseExpires: '2027-12-31', leaseOptions: '—' },
         { name: 'Coworking suite', sf: 2500, monthlyIncome: 1800, leaseExpires: '2026-12-31', leaseOptions: '—' },
       ],
-      expenses: [
-        { key: 'insurance', label: 'Insurance', amount: 12000, included: true, estimated: false },
-        { key: 'taxes', label: 'Property taxes', amount: 26400, included: true, estimated: true },
-        { key: 'hoa', label: 'HOA', amount: 0, included: true, estimated: false },
-        { key: 'utilities', label: 'Utilities', amount: 9600, included: true, estimated: true },
-        { key: 'management', label: 'Management', amount: 9720, included: false, estimated: true },
-        { key: 'maintenance', label: 'Maintenance', amount: 0, included: true, estimated: false },
-        { key: 'landscaping', label: 'Landscaping', amount: 0, included: true, estimated: false },
-        { key: 'cleaning', label: 'Cleaning', amount: 6000, included: true, estimated: true },
-        { key: 'misc', label: 'Misc', amount: 0, included: true, estimated: false },
-      ],
+      expenses: expenseRows({
+        insurance: { amount: 12000 },
+        taxes: { amount: 26400, estimated: true },
+        utilities: { amount: 9600, estimated: true },
+        management: { amount: 9720, included: false, estimated: true },
+        cleaning: { amount: 6000, estimated: true },
+      }),
       assumptions: { ...baseAssumptions },
     },
     {
@@ -152,17 +145,14 @@ export function demoProperties() {
         { name: 'Unit 3 — 1BR', sf: 700, monthlyIncome: 1700, leaseExpires: '2026-10-31', leaseOptions: '—' },
         { name: 'Unit 4 — 1BR', sf: 700, monthlyIncome: 1700, leaseExpires: '2027-02-28', leaseOptions: '—' },
       ],
-      expenses: [
-        { key: 'insurance', label: 'Insurance', amount: 5200, included: true, estimated: false },
-        { key: 'taxes', label: 'Property taxes', amount: 11550, included: true, estimated: true },
-        { key: 'hoa', label: 'HOA', amount: 0, included: true, estimated: false },
-        { key: 'utilities', label: 'Utilities', amount: 4800, included: true, estimated: true },
-        { key: 'management', label: 'Management', amount: 5700, included: false, estimated: true },
-        { key: 'maintenance', label: 'Maintenance', amount: 6000, included: true, estimated: true },
-        { key: 'landscaping', label: 'Landscaping', amount: 1200, included: true, estimated: true },
-        { key: 'cleaning', label: 'Cleaning', amount: 0, included: true, estimated: false },
-        { key: 'misc', label: 'Misc', amount: 0, included: true, estimated: false },
-      ],
+      expenses: expenseRows({
+        insurance: { amount: 5200 },
+        taxes: { amount: 11550, estimated: true },
+        utilities: { amount: 4800, estimated: true },
+        management: { amount: 5700, included: false, estimated: true },
+        maintenance: { amount: 6000, estimated: true },
+        landscaping: { amount: 1200, estimated: true },
+      }),
       assumptions: { ...baseAssumptions },
     },
   ];

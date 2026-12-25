@@ -1,6 +1,7 @@
 // property.js — the shape of a property record, in one place. Pure (no DOM, no
 // storage), so the app's "+ Add property", the LoopNet import (js/importparse.js)
 // and the Loan 2 backfill all build the same record, and Node tests can import it.
+// It also owns the tax and insurance estimates behind "use default".
 //
 // The import-listing Edge Function (supabase/functions/import-listing) still
 // carries its own copy of this shape: it runs on Deno, server side, and changing
@@ -12,12 +13,40 @@ export function emptyLoan2() {
   return { ltv: 0, rate: 0.065, termYears: 25, maturityYears: 0, type: 'IO' };
 }
 
+/** Insurance estimate, $/SF a year by property type (a rough pre-quote ballpark).
+ *  Its keys are also the Type dropdown's choices. */
+export const INSURANCE_RATE = {
+  Office: 0.65, Retail: 1.00, Industrial: 0.70, Warehouse: 0.30,
+  Multifamily: 1.00, Residential: 1.00, Commercial: 0.80,
+};
+const insuranceRate = (p) => INSURANCE_RATE[p.info.propertyType] ?? INSURANCE_RATE.Commercial;
+const TAX_SHARE = 0.012;   // property tax a year, as a share of the offer
+
+/** The two expense rows with a "use default" estimate, by row key: the amount
+ *  for a property, and the formula shown beside the toggle. */
+export const ESTIMATES = {
+  taxes: {
+    amount: (p) => Math.round((Number(p.offer.offerPrice) || 0) * TAX_SHARE),
+    formula: () => `Offer × ${TAX_SHARE * 100}%`,
+  },
+  insurance: {
+    amount: (p) => Math.round((Number(p.info.rentableSF) || 0) * insuranceRate(p)),
+    formula: (p) => `SF × $${insuranceRate(p).toFixed(2)}/SF`,
+  },
+};
+
+/** Set every row whose "use default" is on to its estimate. Mutates and returns `p`. */
+export function applyEstimates(p) {
+  p.expenses.forEach((e) => { if (e.useDefault && ESTIMATES[e.key]) e.amount = ESTIMATES[e.key].amount(p); });
+  return p;
+}
+
 /** A new property: every field present and empty, Loan 1 at the default terms,
  *  Loan 2 empty, four blank tenant rows and the nine expense rows (tax and
  *  insurance on their "use default" estimate). `info` and `offer` are merged
- *  over the empty ones; `insurance` and `taxes` are those two rows' amounts. */
-export function newProperty({ id, name = 'New property', info = {}, offer = {}, insurance = 0, taxes = 0, photos = [] } = {}) {
-  return {
+ *  over the empty ones, and the two estimated rows follow from them. */
+export function newProperty({ id, name = 'New property', info = {}, offer = {}, photos = [] } = {}) {
+  return applyEstimates({
     id, schemaVersion: 1, name, archived: false,
     info: {
       propertyType: 'Commercial', askingPrice: 0, rentableSF: 0, lotSize: '', yearBuilt: '', zoning: '',
@@ -31,8 +60,8 @@ export function newProperty({ id, name = 'New property', info = {}, offer = {}, 
     loans: [{ ltv: 0.7, rate: 0.065, termYears: 25, maturityYears: 0, type: 'CONV' }, emptyLoan2()],
     tenants: Array.from({ length: 4 }, () => ({ name: '', sf: 0, monthlyIncome: 0, leaseExpires: '', leaseOptions: '' })),
     expenses: [
-      { key: 'insurance', label: 'Insurance', amount: insurance, included: true, estimated: true, useDefault: true },
-      { key: 'taxes', label: 'Property taxes', amount: taxes, included: true, estimated: true, useDefault: true },
+      { key: 'insurance', label: 'Insurance', amount: 0, included: true, estimated: true, useDefault: true },
+      { key: 'taxes', label: 'Property taxes', amount: 0, included: true, estimated: true, useDefault: true },
       { key: 'cam', label: 'CAM', amount: 0, included: false, estimated: false },
       { key: 'hoa', label: 'HOA', amount: 0, included: false, estimated: false },
       { key: 'utilities', label: 'Utilities', amount: 0, included: true, estimated: false },
@@ -43,7 +72,7 @@ export function newProperty({ id, name = 'New property', info = {}, offer = {}, 
     ],
     assumptions: { minOppCostEquity: 0.15, taxRate: 0.28, collectionLoss: 0.05, cashflowAppr: 0.02, capitalAppr: 0.02 },
     media: { photos },   // image URLs shown in the Photos gallery
-  };
+  });
 }
 
 /** Every property gets a Loan 2 slot (S33), a secondary financing option edited

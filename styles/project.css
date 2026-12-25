@@ -91,8 +91,6 @@ body {
    at 1440, so this is the widest the pills can sit without crowding the nav.
    Wide rows get true topbar centering — see the min-width:1600 rule below. */
 .topbar__pills { display: flex; gap: var(--space-2); flex-wrap: nowrap; margin-left: auto; }
-/* Compact the topbar verdict pills so all three (CAP, DSCR, 5Y NPV) fit the
-   signed-in row without crowding the nav. */
 /* Wide rows (the owner's full-screen ≥1600 target): pin the pills to the true
    center of the topbar — not merely the middle of the switcher↔actions gap,
    which reads left-of-center because the nav on the right is heavy. Absolute
@@ -112,15 +110,14 @@ body {
 }
 .topbar__nav { margin-left: auto; display: flex; gap: var(--space-1); }
 .topbar__link {
+  background: transparent; border: none; font: inherit; cursor: pointer;
   color: var(--color-on-navy); text-decoration: none;
-  font-weight: 600; font-size: var(--font-sm);
   padding: 10px var(--space-3); min-height: 44px;
   display: inline-flex; align-items: center;
   border-radius: var(--radius-sm);
   transition: background 0.15s ease;
 }
 .topbar__link:hover, .topbar__link:focus-visible { background: var(--color-navy-soft); }
-.topbar__link--active { background: var(--color-navy-soft); }
 
 /* page frame — full-width, one-screen density -------------------------- */
 .dash-page { max-width: 1760px; margin: 0 auto; padding: var(--space-2) var(--space-4); }
@@ -140,10 +137,10 @@ body {
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-sm);
+  padding: var(--space-2) var(--space-3);
 }
-.dash-card > .eyebrow { display: block; margin-bottom: var(--space-2); }
+.dash-card > .eyebrow { display: block; margin-bottom: var(--space-1); }
 .dash-grid { display: grid; gap: var(--space-2); grid-template-columns: repeat(12, 1fr); }
-.col-12 { grid-column: span 12; }
 .col-6 { grid-column: span 6; }
 .col-5 { grid-column: span 5; }
 .col-4 { grid-column: span 4; }
@@ -253,11 +250,9 @@ body {
   .kpi:nth-child(3n+1) { border-left: none; }
 }
 
-/* pills ------------------------------------------------------------------ */
-
 /* inputs --------------------------------------------------------------------- */
 .dash-field { display: flex; flex-direction: column; gap: var(--space-1); }
-.dash-field__label { font-size: var(--font-sm); font-weight: 600; color: var(--color-text-secondary); }
+.dash-field__label { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-text-secondary); }
 .dash-input {
   font: inherit; font-size: 16px;             /* never below 16px (iOS zoom) */
   min-height: 48px; padding: 10px var(--space-3);
@@ -314,10 +309,8 @@ body {
 /* A phone gives each expense the full width, so its name fits on its line. */
 @media (max-width: 599px) { .check-grid { grid-template-columns: minmax(0, 1fr); } }
 .check-grid .check-row { min-width: 0; }
-.check-row {
-  display: flex; align-items: center; gap: var(--space-2);
-  padding: 0;
-}
+.check-row { display: flex; align-items: center; gap: var(--space-2); min-height: 30px; }
+@media (pointer: coarse) { .check-row { min-height: 44px; } }
 .check-row input[type="checkbox"] {
   width: 24px; height: 24px; accent-color: var(--color-accent); flex: none;
   margin: 0;
@@ -386,7 +379,7 @@ body {
 /* generated shade on computed table cells (income/pro-forma) — numeric cells
    that hold a value, not an input, a label, or a blank placeholder. Compare
    view keeps its own best/worst fills. */
-.data-table:not(.compare-table) td.num:not(:has(input)):not(:empty) { background: var(--gen-shade); }
+.data-table td.num:not(:has(input)):not(:empty) { background: var(--gen-shade); }
 /* Income totals footer: gross rent → collection-loss deduction → effective rent
    (feeds NOI). One shaded band in three tiers, each separated by a visible rule;
    the effective figure — the one that feeds NOI — is emphasized in navy. */
@@ -504,16 +497,11 @@ body {
 
 /* app views (dashboard editable, list, compare) ------------------------- */
 .topbar__center { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-2); }
-.topbar__viewtitle { font-weight: 800; font-size: var(--font-lg); color: var(--color-on-navy); }
-.topbar__link { background: transparent; border: none; font: inherit; cursor: pointer; }
 
 /* editable field grids inside cards — dense for one-screen fit */
-.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2px var(--space-3); }
+.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1px var(--space-3); }
 .form-grid .dash-field { min-width: 0; }
-.dash-field__label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 0; }
-.dash-card { padding: var(--space-2) var(--space-3); }
-.dash-card > .eyebrow { margin-bottom: var(--space-1); }
-.dash-card .dash-input { min-height: 28px; padding: 2px var(--space-2); font-size: var(--font-sm); }
+.dash-card .dash-input { min-height: 26px; padding: 2px var(--space-2); font-size: var(--font-sm); }
 @media (pointer: coarse) { .dash-card .dash-input { min-height: 44px; font-size: 16px; } }
 /* Loan 1 / Loan 2 side by side: LTV/Rate/Amort/Maturity/Type as rows, one
    column per loan (mirrors the reference workbook's Finance Amount 1/2
@@ -533,8 +521,6 @@ body {
   overflow-wrap: break-word; min-width: 0;
 }
 .amount-input { max-width: 84px; text-align: right; }
-.check-row { min-height: 30px; }
-@media (pointer: coarse) { .check-row { min-height: 44px; } }
 .check-row .amount-input { flex: none; }
 
 /* deal summary — full-width framed band above the cards (mirrors workbook).
@@ -614,11 +600,6 @@ body {
   .topbar { flex-wrap: wrap; row-gap: 0; }
   .topbar__center { min-width: min-content; }
 }
-/* final one-screen rhythm trim */
-.dash-card .dash-input { min-height: 26px; }
-@media (pointer: coarse) { .dash-card .dash-input { min-height: 44px; } }
-.form-grid { gap: 1px var(--space-3); }
-
 /* account control (topbar) --------------------------------------------------- */
 .account { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
 .account__email {
@@ -671,10 +652,9 @@ body.is-readonly #view button:not(.topbar__link):not(.switcher__btn) {
    than the house default and the box scrolls both ways (.table-wrap). The
    checkbox, the name and the Archive's actions stay pinned while the metrics
    scroll. */
-.compare-wrap { margin-bottom: var(--space-4); }
 /* Click-and-drag panning (js/dom.js dragScroll), for a mouse whose scrollbar
    hides at rest; a drag never selects cell text. */
-.compare-wrap { cursor: grab; }
+.compare-wrap { margin-bottom: var(--space-4); cursor: grab; }
 .compare-wrap.is-dragging { cursor: grabbing; user-select: none; }
 .compare-table th, .compare-table td { padding: var(--space-1) var(--space-2); font-size: var(--font-sm); }
 .compare-table td { min-width: 80px; }

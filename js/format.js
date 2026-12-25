@@ -5,12 +5,12 @@
 const DASH = '—'; // — no-data / not-measured
 
 /** True for values that should render as "—" (null, undefined, NaN, non-finite). */
-export function isBlank(v) {
+function isBlank(v) {
   return v === null || v === undefined || (typeof v === 'number' && !Number.isFinite(v));
 }
 
 /** Wrap a formatter so blanks become "—". */
-export function orDash(v, fmt) {
+function orDash(v, fmt) {
   return isBlank(v) ? DASH : fmt(v);
 }
 
@@ -75,17 +75,3 @@ export function integer(v) {
   return orDash(v, (n) => Math.round(n).toLocaleString('en-US'));
 }
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-/** ISO date or Date → "Jun 4"; passes through free-form strings the workbook
- *  stores verbatim (e.g. "Mar 2027") and blanks → "—". */
-export function shortDate(v) {
-  if (isBlank(v) || v === '') return DASH;
-  if (v instanceof Date) return MONTHS[v.getMonth()] + ' ' + v.getDate();
-  const s = String(v);
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
-  if (m) return MONTHS[+m[2] - 1] + ' ' + +m[3];
-  return s; // free-form (workbook stores things like "Mar 2027")
-}
-
-export { DASH };
