@@ -2,8 +2,8 @@
 
 Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
 
-- `index.html` — app shell: top bar (brand + property switcher/verdict pills on the dashboard,
-  the view title on Compare/Archive + static nav: Properties · Backup · Load backup · account) and
+- `index.html` — app shell: top bar (brand + property switcher/verdict pills on the dashboard
+  + static nav: Properties · Backup · Load backup · account) and
   `<main id="view">`; loads `styles/components.js` (`defer`) then `js/app.js`. JSON export/import is
   labelled **Backup** / **Load backup**, so "Restore" means only bringing an archived deal back
   (`design.md` §2) and only "Import a listing" reads as an import.
@@ -28,7 +28,10 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
   the only state; fixtures omit it (falsy = active), so S5 is unaffected.
 - `js/model.js` — **pure calc engine** (the fidelity core): `compute(property)` → every KPI +
   5-year pro-forma. Mirrors `specs/property-dashboard/workbook-model.md` with the two
-  user-approved corrections. No DOM/storage; unit-testable.
+  user-approved corrections, and `offerForTarget()` (the Target CAP/DSCR goal-seek, over both loans).
+  No DOM/storage; unit-testable.
+- `js/kpis.js` — the headline metrics, defined once (label, format, note, formula, verdict, which way
+  is better): the KPI strip shows all 15; Compare and Archive show the 12 with a direction.
 - `js/store.js` — persistence repository behind a stable interface
   (list/get/save/remove/export/import); localStorage, or Supabase when signed in.
 - `js/format.js` — number/date/rate formatting (editorial rules).
@@ -54,6 +57,7 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
 - `js/sample.js` — the sample deal + `EXPECTED` fixture (drives the fidelity test).
 - `js/property.js` — pure record shape: `newProperty()` (the one blank-property template, used by
   `+ Add property` and the LoopNet import), `normalizeLoans()` (the Loan 2 backfill),
-  `isActive` / `isArchived`. The Edge Function keeps its own copy of the shape (Deno), kept in step
+  `isActive` / `isArchived`, and `ESTIMATES` / `applyEstimates()` (the tax and insurance "use default"
+  amounts, also applied to every imported listing). The Edge Function keeps its own copy of the shape (Deno), kept in step
   by hand. Unit-tested in `tests/property.test.mjs`.
 - Spec: `specs/property-dashboard/` (spec, plan, tasks, workbook-model, research).

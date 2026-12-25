@@ -96,11 +96,7 @@ export function compute(property) {
     const balloon = hasBalloon ? remainingBalance({ ...ln, amount }, maturityYears * 12) : null;
     return { ...ln, amount, payment, maturityYears, hasBalloon, balloon };
   });
-  const pmt1 = loanCalc[0] ? loanCalc[0].payment : 0;
-  const pmt2 = loanCalc[1] ? loanCalc[1].payment : 0;
-  const paymentsValid = [pmt1, pmt2].every((x) => x !== null);
-  const monthlyDebt = (num(pmt1) + num(pmt2));
-  const annualDebt = monthlyDebt * 12;
+  const annualDebt = loanCalc.reduce((s, l) => s + num(l.payment), 0) * 12;
   const financeTotal = loanCalc.reduce((s, l) => s + num(l.amount), 0);
   const allInCost = offerPrice - financeTotal + num(offer.fees) + num(offer.improvements);
 
@@ -166,32 +162,38 @@ export function compute(property) {
       cashflow.push(cf); appreciation.push(ap); combined.push(cf + ap);
     }
     const npv = -allInCost + combined.slice(1).reduce((s, c, i) => s + c / Math.pow(1 + wacc, i + 1), 0);
-    return { years: H, cashflow, appreciation, combined, npv,
+    return { cashflow, appreciation, combined, npv,
       totalReturn: combined.reduce((s, c) => s + c, 0), irr: irr(combined) };
   }
   const h5 = holdScenario(HOLD_YEARS), h10 = holdScenario(MAX_YEARS);
-  // Headline stays the 5-year hold (KPI strip, EXPECTED, S5 fidelity).
-  const irrValue = h5.irr, npv = h5.npv, totalReturn = h5.totalReturn;
-
   return {
     // financing
-    loans: loanCalc, pmt1, pmt2, paymentsValid, annualDebt, monthlyDebt,
-    financeTotal, allInCost,
+    loans: loanCalc, annualDebt, allInCost,
     // income
     totalMonthlyRent, totalRent, totalTenantSF, avgRentPerSF, rentLessCollection,
     tenantRentPerSF,
     // expenses
     includedExpense, allExpense, expensePctOfNoi,
-    // headline (5-year hold)
+    // headline (the 5-year hold: KPI strip, EXPECTED, S5 fidelity)
     noi, noiLessCollection, cap, dscr, noiDebtService, cashOnCash, returnOnCost,
-    onePctRule, wacc, irr: irrValue, npv, totalReturn,
+    onePctRule, wacc, irr: h5.irr, npv: h5.npv, totalReturn: h5.totalReturn,
     breakevenOccupancy, expenseRatio, priceSF,
-    // proforma: per-year series + both hold horizons; legacy 5-year aliases kept
-    proforma: {
-      operating, apprYear, maxYears: MAX_YEARS, h5, h10,
-      cashflow: h5.cashflow, appreciation: h5.appreciation, combined: h5.combined, years: HOLD_YEARS,
-    },
+    // proforma: per-year series + both hold horizons
+    proforma: { operating, apprYear, h5, h10 },
   };
+}
+
+/** Goal-seek: the Offer Price at which the deal's CAP or DSCR becomes `target`,
+ *  given its current metrics `m`; null when no price does. CAP = NOI ÷ offer.
+ *  Debt service scales with the offer, so for DSCR it is the income available
+ *  for debt over (target × a year's payments per $1 of offer), across BOTH loans
+ *  and each loan's own type, through the same loanPayment() compute() uses. */
+export function offerForTarget(property, kind, target, m) {
+  if (!(target > 0)) return null;
+  if (kind === 'cap') return m.noi > 0 ? m.noi / target : null;
+  const debtPerDollar = (property.loans || []).reduce(
+    (s, ln) => s + num(ln.ltv) * num(loanPayment({ ...ln, amount: 1 })) * 12, 0);
+  return div(m.noiLessCollection, target * debtPerDollar);
 }
 
 /** Hard-coded verdict benchmarks: the FIXED pass/fail bar the pills always check

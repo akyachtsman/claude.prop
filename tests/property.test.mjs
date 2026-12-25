@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { newProperty, normalizeLoans, emptyLoan2, isActive, isArchived } from '../js/property.js';
-import { compute, dealVerdict } from '../js/model.js';
-import { sampleProperty } from '../js/sample.js';
+import { newProperty, normalizeLoans, emptyLoan2, applyEstimates, ESTIMATES, isActive, isArchived } from '../js/property.js';
+import { compute, dealVerdict, offerForTarget } from '../js/model.js';
+import { KPIS } from '../js/kpis.js';
+import { sampleProperty, demoProperties } from '../js/sample.js';
 
 test('newProperty builds a full, empty record', () => {
   const p = newProperty({ id: 'p-1' });
@@ -19,14 +20,14 @@ test('newProperty builds a full, empty record', () => {
   assert.deepEqual(p.media, { photos: [] });
 });
 
-test('newProperty merges info and offer, and sets the two default rows', () => {
-  const p = newProperty({ id: 'x', name: 'Y', info: { askingPrice: 5, zoning: 'C1' }, offer: { offerPrice: 5 }, insurance: 7, taxes: 9, photos: ['https://a/b.jpg'] });
+test('newProperty merges info and offer, and estimates tax and insurance from them', () => {
+  const p = newProperty({ id: 'x', name: 'Y', info: { askingPrice: 5, zoning: 'C1', rentableSF: 1000, propertyType: 'Office' }, offer: { offerPrice: 100000 }, photos: ['https://a/b.jpg'] });
   assert.equal(p.info.askingPrice, 5);
   assert.equal(p.info.zoning, 'C1');
-  assert.equal(p.info.rentableSF, 0);
-  assert.deepEqual(p.offer, { offerPrice: 5, fees: 0, improvements: 0 });
-  assert.equal(p.expenses[0].amount, 7);
-  assert.equal(p.expenses[1].amount, 9);
+  assert.equal(p.info.parking, '');
+  assert.deepEqual(p.offer, { offerPrice: 100000, fees: 0, improvements: 0 });
+  assert.equal(p.expenses[0].amount, 650);    // 1,000 SF × the Office rate, $0.65
+  assert.equal(p.expenses[1].amount, 1200);   // 1.2% of the offer
   assert.deepEqual(p.media.photos, ['https://a/b.jpg']);
 });
 
@@ -69,4 +70,52 @@ test('dealVerdict: both met, one short, one missing, none', () => {
   assert.equal(dealVerdict({ cap: 0.09, dscr: null }), true);
   assert.equal(dealVerdict({ cap: null, dscr: 1.0 }), false);
   assert.equal(dealVerdict({ cap: null, dscr: null }), null);
+});
+
+test('applyEstimates re-prices only the rows on "use default", at the rate the formula names', () => {
+  const p = newProperty({ id: 'x', info: { rentableSF: 10000, propertyType: 'Warehouse' }, offer: { offerPrice: 500000 } });
+  p.expenses[0].amount = 10000;                                // an import priced at a flat $1.00/SF
+  p.expenses[1].amount = 4321; p.expenses[1].useDefault = false;   // a typed actual
+  applyEstimates(p);
+  assert.equal(p.expenses[0].amount, 3000);
+  assert.equal(ESTIMATES.insurance.formula(p), 'SF × $0.30/SF');
+  assert.equal(p.expenses[1].amount, 4321);
+  assert.equal(ESTIMATES.taxes.formula(p), 'Offer × 1.2%');
+  const before = sampleProperty(), after = applyEstimates(sampleProperty());
+  assert.deepEqual(after, before);                             // real figures are never touched
+});
+
+test('offerForTarget: the offer it returns really gives the target, whatever the loans', () => {
+  const conv = { ltv: 0.65, rate: 0.068, termYears: 25, type: 'CONV' };
+  const io = { ltv: 0.65, rate: 0.068, termYears: 25, type: 'IO' };
+  const second = { ltv: 0.15, rate: 0.09, termYears: 20, type: 'IO' };
+  for (const loans of [[conv, emptyLoan2()], [io, emptyLoan2()], [conv, second], [io, second], [{ ...conv, rate: 0 }]]) {
+    const p = demoProperties()[0];
+    p.loans = loans;
+    for (const [kind, target] of [['cap', 0.08], ['dscr', 1.25], ['dscr', 2]]) {
+      p.offer.offerPrice = offerForTarget(p, kind, target, compute(p));
+      assert.ok(Math.abs(compute(p)[kind] - target) < 1e-9, `${kind} ${target} with ${JSON.stringify(loans)}`);
+    }
+  }
+});
+
+test('offerForTarget: null when no price reaches the target', () => {
+  const p = demoProperties()[0], m = compute(p);
+  assert.equal(offerForTarget(p, 'cap', 0, m), null);
+  assert.equal(offerForTarget(p, 'dscr', 0, m), null);
+  p.loans = [emptyLoan2()];                                    // no debt, so no DSCR
+  assert.equal(offerForTarget(p, 'dscr', 1.25, compute(p)), null);
+  const blank = newProperty({ id: 'x' });
+  assert.equal(offerForTarget(blank, 'cap', 0.08, compute(blank)), null);
+});
+
+test('KPIS: every entry reads a field compute() returns', () => {
+  const m = compute(sampleProperty());
+  assert.equal(KPIS.length, 15);
+  for (const k of KPIS) {
+    assert.ok(k.key in m, k.key);
+    assert.match(k.format(m[k.key]), /\d/, k.key);
+    assert.ok(k.label && k.note && k.formula, k.key);
+  }
+  assert.equal(KPIS.filter((k) => k.better).length, 12);       // the Compare columns after Asking
 });

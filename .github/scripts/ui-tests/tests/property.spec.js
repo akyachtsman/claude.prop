@@ -456,11 +456,12 @@ test('S12 deal summary — the band is the single editable source; All-In derive
   // Offer price now lives only in the band — not duplicated in the Offer & Debt card
   await expect(page.locator('input[aria-label="Offer price"]')).toHaveCount(1);
   await expect(page.locator('.dash-card[aria-label="Offer & Debt Service"] input[aria-label="Offer price"]')).toHaveCount(0);
-  // editing it recomputes the derived All-In (300000 × (1 − 0.7269)) and the card's copy
+  // editing it recomputes the derived All-In (300000 × (1 − 0.7269))
   await summaryOffer.fill('300000');
   await summaryOffer.blur();                             // commit
   await expect(allIn).toHaveText('$81,930');
-  await expect(page.locator('.dash-card[aria-label="Offer & Debt Service"] .facts dd').last()).toHaveText('$81,930');
+  // All-In is shown once, in the band: the Offer & Debt card carries no copy
+  await expect(page.getByText('$81,930', { exact: true })).toHaveCount(1);
 });
 
 test('S13 KPI formula popup — hovering a metric reveals its formula, clamped to viewport', async ({ page }) => {
@@ -497,13 +498,11 @@ test('S14 pro-forma horizon — slider extends to 10 years with a boundary and 1
   const setHorizon = (v) => page.locator('.pf-slider').evaluate((el, val) => {
     el.value = val; el.dispatchEvent(new Event('input', { bubbles: true }));
   }, v);
-  // default: 5 years, one (5-year) stats block, no 5↔10 boundary
+  // default: 5 years, no stats block (the KPI strip shows those figures), no 5↔10 boundary
   await expect(bars).toHaveCount(5);
-  await expect(stats).toHaveCount(1);
-  await expect(stats.first()).toContainText('5-year');
-  await expect(stats.first()).toContainText('-$29,512');
+  await expect(stats).toHaveCount(0);
   await expect(page.locator('.chart__group--boundary')).toHaveCount(0);
-  // zoom to 10 → 10 bars, a boundary divider, and a second (10-year) stats block
+  // zoom to 10 → 10 bars, a boundary divider, and the 5-year and 10-year stats blocks
   await setHorizon('10');
   await expect(bars).toHaveCount(10);
   await expect(page.locator('.chart__group--boundary')).toHaveCount(1);
@@ -512,11 +511,12 @@ test('S14 pro-forma horizon — slider extends to 10 years with a boundary and 1
   await expect(stats.nth(1)).toContainText('-$45,941');
   // headline stays 5-year: top KPI strip 5Y NPV unchanged, and the 5-year block too
   expect((await kpis(page))['5Y NPV']).toBe('-$29,512');
+  await expect(stats.first()).toContainText('5-year');
   await expect(stats.first()).toContainText('-$29,512');
-  // zoom back to 5 → boundary and 10-year block gone
+  // zoom back to 5 → boundary and both blocks gone
   await setHorizon('5');
   await expect(bars).toHaveCount(5);
-  await expect(stats).toHaveCount(1);
+  await expect(stats).toHaveCount(0);
 });
 
 test('S14b table drag-to-scroll — clicking and dragging the pro-forma table pans it (overlay scrollbars auto-hide)', async ({ page }) => {
@@ -546,6 +546,11 @@ test('S15 goal-seek — typing Target CAP/DSCR back-solves the offer so the ACTU
   // Target DSCR 1.4 → offer back-solves through the loan (PV ÷ LTV) to 775,560; DSCR reads 1.40.
   await setField(page, '.deal-strip input[aria-label="Target DSCR"]', '1.4');
   await expect(offer).toHaveValue('775560');
+  await expect.poll(async () => (await kpis(page))['DSCR']).toBe('1.40');
+  // With a second, interest-only loan the target still lands: both loans' debt counts.
+  await setField(page, 'input[aria-label="Loan 2 LTV"]', '10');
+  await expect.poll(async () => (await kpis(page))['DSCR']).not.toBe('1.40');
+  await setField(page, '.deal-strip input[aria-label="Target DSCR"]', '1.4');
   await expect.poll(async () => (await kpis(page))['DSCR']).toBe('1.40');
 });
 

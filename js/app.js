@@ -1,5 +1,5 @@
 // app.js — hash router + shared state. Wires views to store + model, owns the
-// topbar center slot (switcher/pills or view title), first-run, export/import.
+// topbar center slot (the dashboard's switcher and pills), first-run, export/import.
 
 import { el, clear, toast, houseDialog, field, cancelButton, primaryButton } from './dom.js';
 import * as store from './store.js';
@@ -11,11 +11,10 @@ import { renderList } from './views/list.js';
 import { renderCompare } from './views/compare.js';
 import { renderArchive } from './views/archive.js';
 import { classifyImportInput, parseLoopNetHtml } from './importparse.js';
-import { newProperty, normalizeLoans, isActive, isArchived } from './property.js';
+import { newProperty, normalizeLoans, applyEstimates, isActive, isArchived } from './property.js';
 
 const view = document.getElementById('view');
 const center = document.getElementById('topbar-center');
-const navProps = document.getElementById('nav-properties');
 
 let account = null;     // the (dynamically imported) account layer; null if auth infra failed to load
 let undoStack = [];     // committed prior states of the property being edited (undo history)
@@ -50,12 +49,6 @@ function parseHash() {
 
 function navigate(hash) { location.hash = hash; }
 
-function setActiveNav(route) {
-  // Compare and Archive are drill-downs from the Properties page; the only
-  // static nav link is Properties (home).
-  navProps.classList.toggle('topbar__link--active', route !== 'compare' && route !== 'archive');
-}
-
 const HOUSE_ROUTES = new Set(['list', 'compare', 'archive']);
 
 function router() {
@@ -71,12 +64,12 @@ function router() {
   }
   document.body.classList.remove('is-gated');
   const r = parseHash();
-  setActiveNav(r.route);
   // The Properties page, Compare and Archive take the house page box; the
   // dashboard its own wider, tighter one (.dash-page, the one-screen layout).
   // Resetting the class also drops a dashboard's .is-locked, which the
   // dashboard re-applies itself.
   view.className = HOUSE_ROUTES.has(r.route) ? 'page' : 'dash-page';
+  clear(center);   // only the dashboard fills the top bar's centre
   if (r.route === 'dashboard') return showDashboard(r.id);
   if (r.route === 'compare') return showCompare(r.ids);
   if (r.route === 'archive') return showArchive();
@@ -84,18 +77,10 @@ function router() {
 }
 
 // ── views ────────────────────────────────────────────────────────────────
-// Compare and Archive show their name in the topbar's centre.
-function setViewTitle(text) {
-  clear(center);
-  center.appendChild(el('span', { class: 'topbar__viewtitle', text }));
-}
-
 // The Properties page carries its own toolbar (search, Compare, Archived (N),
-// Import a listing, + Add property: design.md §16), so the topbar's centre is
-// empty there. Compare and Archive are reached from that toolbar and return by
+// Import a listing, + Add property: design.md §16). Compare and Archive are reached from that toolbar and return by
 // their own "← Properties", which keeps back-navigation strictly unwindable.
 function showList() {
-  clear(center);
   renderList(view, {
     list: activeDeals,   // archived deals live in the Archive view only
     open: openProperty,
@@ -126,7 +111,6 @@ function showList() {
 }
 
 function showArchive() {
-  setViewTitle('Archive');
   renderArchive(view, {
     archived: archivedDeals,
     open: openProperty,
@@ -158,7 +142,6 @@ function showArchive() {
 }
 
 function showCompare(ids) {
-  setViewTitle('Compare');
   renderCompare(view, {
     list: activeDeals, compareIds: ids,   // archived deals excluded from Compare
     open: openProperty,
@@ -372,7 +355,7 @@ function openImport() {
   const say = (text, kind) => window.House.message(input, text, kind ? { kind } : undefined);
   const busy = (on) => { d.setBusy(on); importBtn.disabled = on; blankBtn.disabled = on; importBtn.textContent = on ? 'Importing…' : 'Import'; };
   const finish = (property) => {
-    const saved = saveNew(property);
+    const saved = saveNew(applyEstimates(property));   // the listing function prices insurance at one flat rate
     if (!saved) { busy(false); return; }             // offline reject (store toasts)
     // Confirm success in the still-open dialog, then open the property after a
     // brief beat so the "import successful" line registers before the switch.

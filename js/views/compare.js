@@ -7,34 +7,23 @@
 import { el, render, scrollWrap } from '../dom.js';
 import * as fmt from '../format.js';
 import { compute, dealVerdict } from '../model.js';
+import { KPIS } from '../kpis.js';
 
-// The single, ordered metric set shared by both layouts: [label, selector(m, p),
-// formatter, direction]. Asking leads (context only — no winner), then the 12
-// dashboard KPIs in KPI-strip order. Direction drives best/worst (up = higher
-// is better; down = lower is better; null = neutral). Kept compact by design —
-// more columns are expected here later.
+// The columns of both layouts: [label, selector(m, p), formatter, direction].
+// Asking leads (context only, no winner), then every KPI with a direction, in
+// the KPI strip's order (js/kpis.js). Direction drives best/worst (up = higher
+// is better; down = lower is better; null = neutral).
 export const METRICS = [
   ['Asking', (m, p) => p.info.askingPrice, fmt.money, null],
-  ['CAP', (m) => m.cap, fmt.percent2, 'up'],
-  ['DSCR', (m) => m.dscr, fmt.ratio, 'up'],
-  ['NOI', (m) => m.noi, fmt.money, 'up'],
-  ['NOI − Debt Svc', (m) => m.noiDebtService, fmt.money, 'up'],
-  ['NOI − Coll. Loss', (m) => m.noiLessCollection, fmt.money, 'up'],
-  ['Cash on Cash', (m) => m.cashOnCash, fmt.percent2, 'up'],
-  ['Annual IRR', (m) => m.irr, fmt.percent2, 'up'],
-  ['5Y NPV', (m) => m.npv, fmt.money, 'up'],
-  ['5Y Total Return', (m) => m.totalReturn, fmt.money, 'up'],
-  ['WACC', (m) => m.wacc, fmt.percent2, 'down'],
-  ['Return on Cost', (m) => m.returnOnCost, fmt.percent2, 'up'],
-  ['1% Rule', (m) => m.onePctRule, fmt.money, 'up'],
+  ...KPIS.filter((k) => k.better).map((k) => [k.label, (m) => m[k.key], k.format, k.better]),
 ];
 
 // True when a metric value has no data ("—"): null, undefined, NaN, ±Infinity,
 // or anything that is not a number at all.
-export const fnum = (v) => !Number.isFinite(v);
+const fnum = (v) => !Number.isFinite(v);
 
 // Best/worst value for a set given a direction; null when it can't be decided.
-export function extremes(vals, dir) {
+function extremes(vals, dir) {
   if (!dir) return { best: null, worst: null };
   const finite = vals.filter((v) => !fnum(v));
   if (finite.length < 2) return { best: null, worst: null };
@@ -70,7 +59,7 @@ export function metricsCache() {
   return (p) => { let m = memo.get(p); if (!m) memo.set(p, (m = compute(p))); return m; };
 }
 
-export function verdictPill(p, m) {
+function verdictPill(p, m) {
   const pass = dealVerdict(m);
   return el('span', { class: 'compare-verdict' }, [el('span', {
     class: 'pill' + (pass === null ? '' : pass ? ' pill-success' : ' pill-danger'),
