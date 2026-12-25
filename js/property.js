@@ -35,9 +35,9 @@ export const ESTIMATES = {
   },
 };
 
-/** Set every row whose "use default" is on to its estimate. Mutates and returns `p`. */
-export function applyEstimates(p) {
-  p.expenses.forEach((e) => { if (e.useDefault && ESTIMATES[e.key]) e.amount = ESTIMATES[e.key].amount(p); });
+/** Set every row in `keys` whose "use default" is on to its estimate. Mutates and returns `p`. */
+export function applyEstimates(p, keys = Object.keys(ESTIMATES)) {
+  p.expenses.forEach((e) => { if (e.useDefault && keys.includes(e.key)) e.amount = ESTIMATES[e.key].amount(p); });
   return p;
 }
 
@@ -57,7 +57,6 @@ export function newProperty({ id, name = 'New property', info = {}, offer = {}, 
     },
     targets: { desiredCap: 0, desiredDscr: 0 },   // empty: the pills check the fixed benchmark
     offer: { offerPrice: 0, fees: 0, improvements: 0, ...offer },
-    locked: false,   // dashboard-wide edit lock — see js/views/dashboard.js paintDashLock()
     loans: [{ ltv: 0.7, rate: 0.065, termYears: 25, maturityYears: 0, type: 'CONV' }, emptyLoan2()],
     tenants: Array.from({ length: 4 }, () => ({ name: '', sf: 0, monthlyIncome: 0, leaseExpires: '', leaseOptions: '' })),
     expenses: [
@@ -74,6 +73,40 @@ export function newProperty({ id, name = 'New property', info = {}, offer = {}, 
     assumptions: { minOppCostEquity: 0.15, taxRate: 0.28, collectionLoss: 0.05, cashflowAppr: 0.02, capitalAppr: 0.02 },
     media: { photos },   // image URLs shown in the Photos gallery
   });
+}
+
+// A listing's address without what varies between two copies of the same link. On
+// Crexi and LoopNet the number alone is the listing: the words around it change
+// when it is renamed.
+function listingUrl(p) {
+  const url = String((p.info && p.info.source) || '').toLowerCase().replace(/^https?:\/\/(www\.)?|[?#].*$/g, '').replace(/\/+$/, '');
+  const known = /^(crexi\.com)\/properties\/(\d+)/.exec(url) || /^(loopnet\.com)\/listing\/(?:[^/]+\/)?(\d+)/.exec(url);
+  return known ? `${known[1]}/${known[2]}` : url;
+}
+
+/** The deal in `list` that came from the same listing as `fresh`, or null. */
+export function sameListing(list, fresh) {
+  const url = listingUrl(fresh);
+  return list.find((p) => p.id === fresh.id || (url && listingUrl(p) === url)) || null;
+}
+
+/** `deal` with the listing's own details brought up to date from `fresh`: every
+ *  detail the listing states, and its photos (added ones are kept). The name,
+ *  offer, tenants, loans, typed expenses and assumptions stay as worked. Only
+ *  insurance is re-estimated (it follows size and type): the tax follows the
+ *  offer, which does not move, and a Target CAP/DSCR was solved against it. */
+export function updateFromListing(deal, fresh) {
+  // 'Commercial' is what an import says when the listing names no type, so it
+  // never replaces the type a deal has.
+  const stated = Object.entries(fresh.info).filter(([k, v]) => v && !(k === 'propertyType' && v === 'Commercial')
+    && !(k === 'photosLink' && deal.info.photosLink));
+  const photos = (p) => (p.media && p.media.photos) || [];
+  return applyEstimates({
+    ...deal,
+    info: { ...deal.info, ...Object.fromEntries(stated) },
+    media: { ...deal.media, photos: [...new Set([...photos(fresh), ...photos(deal)])] },
+    expenses: (deal.expenses || []).map((e) => ({ ...e })),
+  }, ['insurance']);
 }
 
 /** Every property gets a Loan 2 slot (S33), a secondary financing option edited

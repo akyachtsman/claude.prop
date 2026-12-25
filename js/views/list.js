@@ -35,7 +35,7 @@ function card(prop, m, ctx) {
   // button, stretched over the card; the Archive icon sits above that overlay.
   return el('div', { class: 'card lcard' }, [
     el('div', { class: 'card-actions' }, [
-      el('button', { class: 'btn btn-icon lcard__archive', type: 'button', 'aria-label': archive, title: archive, onclick: (e) => ctx.archive(prop, e.currentTarget) }, [window.House.icon('archive')]),
+      el('button', { class: 'btn btn-icon lcard__archive', type: 'button', 'data-writes': '', 'aria-label': archive, title: archive, onclick: (e) => ctx.archive(prop, e.currentTarget) }, [window.House.icon('archive')]),
     ]),
     el('button', { class: 'card-open lcard__open', type: 'button', onclick: () => ctx.open(prop.id) }, [
       el('span', { class: 'card-title lcard__name', text: name }),
@@ -113,8 +113,8 @@ export function renderList(container, ctx) {
       el('label', { class: 'search' }, [window.House.icon('search'), search]),
       el('button', { class: 'btn', type: 'button', id: 'nav-compare', onclick: () => ctx.goCompare(), text: 'Compare' }),
       archivedButton(ctx),
-      el('button', { class: 'btn', type: 'button', onclick: () => ctx.importUrl(), text: 'Import a listing' }),
-      el('button', { class: 'btn btn-primary toolbar-add', type: 'button', onclick: () => ctx.newProperty(), text: '+ Add property' }),
+      el('button', { class: 'btn', type: 'button', 'data-writes': '', onclick: () => ctx.importUrl(), text: 'Import a listing' }),
+      el('button', { class: 'btn btn-primary toolbar-add', type: 'button', 'data-writes': '', onclick: () => ctx.newProperty(), text: '+ Add property' }),
     ]),
     grid,
   ]);

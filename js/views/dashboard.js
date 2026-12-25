@@ -71,8 +71,11 @@ function fieldDate(value, onChange, label) {
   return fieldInput('date', value, label, (input) => onChange(input.value));
 }
 function fieldSelect(value, options, onChange, label) {
+  // A value outside the list (an imported "Land") is shown as it is, never as
+  // the first choice.
+  const choices = options.includes(value) ? options : [value, ...options];
   const sel = el('select', { class: 'dash-input', 'aria-label': label || '' },
-    options.map((o) => el('option', { value: o, selected: o === value ? true : null, text: o })));
+    choices.map((o) => el('option', { value: o, selected: o === value ? true : null, text: o })));
   sel.addEventListener('change', () => onChange(sel.value));
   return sel;
 }
@@ -118,6 +121,7 @@ export function renderDashboard(container, ctx) {
     const saved = ctx.onCommit ? ctx.onCommit() !== false : false;   // snapshot for undo + save (one call per committed edit)
     if (saved) showSaved(from);
     clearTimeout(timer); timer = setTimeout(refresh, DEBOUNCE);
+    return saved;
   }
   // "Saved", briefly, just above the right end of the cell that was committed.
   // One live region for the whole dashboard, so a screen reader hears it too.
@@ -275,10 +279,11 @@ export function renderDashboard(container, ctx) {
   // toggle, not deal data. Locking a field's own input naturally blocks any
   // path fed by its onChange — the Target CAP/DSCR goal-seek and the
   // Asking→Offer sync both stop firing once their source fields are locked, no
-  // separate guard needed. Persisted on prop.locked (auto-saved, undoable).
+  // separate guard needed. A view state app.js keeps (ctx.isLocked), never saved
+  // with the deal: opening one must write nothing.
   const dashLockBtn = el('button', { class: 'dash-lock-btn', type: 'button', 'aria-label': 'Lock all fields', title: 'Lock all fields' });
   function paintDashLock() {
-    const locked = !!prop.locked;
+    const locked = ctx.isLocked();
     container.classList.toggle('is-locked', locked);
     container.querySelectorAll('input, select, textarea').forEach((node) => {
       if (node.classList.contains('pf-slider')) return;   // view-only horizon toggle, not deal data
@@ -293,9 +298,8 @@ export function renderDashboard(container, ctx) {
     dashLockBtn.classList.toggle('dash-lock-btn--locked', locked);
   }
   dashLockBtn.addEventListener('click', () => {
-    prop.locked = !prop.locked;
+    ctx.setLocked(!ctx.isLocked());
     paintDashLock();
-    onEdit();
   });
   const offerPriceField = el('div', { class: 'offer-lock' }, [dashLockBtn, offerPriceInput]);
   // Target CAP/DSCR is a GOAL-SEEK ACTION, not a stored setting: a value

@@ -33,8 +33,8 @@ export function renderArchive(container, ctx) {
     const name = p.name || 'property';
     const del = `Delete ${name} permanently`;
     return el('div', { class: 'row-actions' }, [
-      el('button', { class: 'btn archive-restore', type: 'button', 'aria-label': `Restore ${name}`, title: 'Restore to Properties', onclick: () => ctx.restore(p), text: 'Restore' }),
-      el('button', { class: 'btn btn-icon archive-del', type: 'button', 'aria-label': del, title: del, onclick: (e) => ctx.remove(p, e.currentTarget) }, [window.House.icon('trash')]),
+      el('button', { class: 'btn archive-restore', type: 'button', 'data-writes': '', 'aria-label': `Restore ${name}`, title: 'Restore to Properties', onclick: () => ctx.restore(p), text: 'Restore' }),
+      el('button', { class: 'btn btn-icon archive-del', type: 'button', 'data-writes': '', 'aria-label': del, title: del, onclick: (e) => ctx.remove(p, e.currentTarget) }, [window.House.icon('trash')]),
     ]);
   }
 

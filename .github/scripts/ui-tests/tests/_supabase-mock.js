@@ -4,7 +4,7 @@
 // that persists across page reloads within a test.
 //
 // It injects a valid-looking session, stubs /auth/v1/** and a stateful
-// /rest/v1/properties** (GET/POST-upsert/PATCH/DELETE over an in-Node Map), and
+// /rest/v1/properties** (GET/POST-insert/PATCH-by-version/DELETE over an in-Node Map), and
 // suppresses the first-sign-in reconcile so the account starts with exactly the
 // `seed` rows — making a signed-in empty account behave like the old local
 // first-run (same "Load sample deal" / "+ Add property" affordances).
@@ -53,18 +53,26 @@ export async function installSignedIn(page, { email = 'tester@example.com', seed
     if (method === 'GET') {
       return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'content-range': range() }, body: JSON.stringify(list()) });
     }
-    if (method === 'POST') {                          // upsert (object or array)
+    if (method === 'POST') {                          // insert (object or array): an id already here is a duplicate key
       let body = [];
       try { body = JSON.parse(req.postData() || '[]'); } catch (e) { /* ignore */ }
       if (!Array.isArray(body)) body = [body];
+      if (body.some((row) => rows.has(row.id))) {
+        return route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ code: '23505', message: 'duplicate key value violates unique constraint' }) });
+      }
       for (const row of body) rows.set(row.id, { id: row.id, name: row.name ?? null, data: row.data ?? row });
       return route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(body) });
     }
     if (method === 'PATCH') {
       let body = {};
       try { body = JSON.parse(req.postData() || '{}'); } catch (e) { /* ignore */ }
-      if (idFilter && rows.has(idFilter)) rows.set(idFilter, { ...rows.get(idFilter), ...body });
-      return route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+      // The version filter (js/cloud.js): only a row still at that version is written.
+      const version = url.searchParams.get('data->>updatedAt');
+      const row = rows.get(idFilter);
+      const held = row && row.data ? row.data.updatedAt : undefined;
+      const hit = row && (version === null || (version === 'is.null' ? held == null : version === 'eq.' + held));
+      if (hit) rows.set(idFilter, { ...row, ...body });
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(hit ? [{ id: idFilter }] : []) });
     }
     if (method === 'DELETE') {
       if (idFilter) rows.delete(idFilter);

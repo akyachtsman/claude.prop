@@ -35,11 +35,11 @@ async function reconcile(uid) {
   const localDeals = store.readLocalDeals();
   if (localDeals.length) {
     const upload = await confirmUpload(localDeals.length);
-    if (upload) localDeals.forEach((d) => store.save(d));   // upsert — user copies win
+    if (upload) localDeals.forEach((d) => store.save(d, { asNew: true }));   // user copies win
   }
   // Seed only fixture ids the account is missing, so an uploaded/edited copy is
   // never overwritten and a fresh account still gets its samples.
-  missingFixtures(store.list(), fixtures()).forEach((f) => store.save(f));
+  missingFixtures(store.list(), fixtures()).forEach((f) => store.save(f, { asNew: true }));
 
   try { localStorage.setItem(RECON_KEY, new Date().toISOString()); } catch (e) { /* ignore */ }
 }
@@ -61,12 +61,13 @@ function confirmUpload(n) {
 // ── apply a session to the store (initial fetch + reconcile) ────────────────
 async function applySession(session) {
   if (!session || !session.user) { store.setSession(null); return; }
-  store.setSession(session, cloudOps, { notify: toast, onAuthLost, onResync: () => rerender() });
+  store.setSession(session, cloudOps, { notify: toast, onAuthLost, onResync: () => rerender({ refresh: true }) });
   try {
     await store.fetchAll();                 // initial cloud pull → cache
   } catch (e) {
     if (e && e.isAuth) { onAuthLost(); return; }   // expired session → sign out, don't reconcile
     toast("Couldn't load your account, so these are the deals saved on this device.", { error: true });
+    return;   // the reconcile needs the account's real rows; the next sign-in runs it
   }
   await reconcile(session.user.id);
 }
@@ -240,9 +241,48 @@ window.addEventListener('offline', refreshOnline);
 window.addEventListener('online', async () => {
   refreshOnline();
   if (store.backendKind() === 'cloud') {
-    try { await store.fetchAll(); rerender(); } catch (e) { /* stay on cache */ }
+    try { await store.refresh(); rerender({ refresh: true }); } catch (e) { /* stay on cache */ }
   }
 });
+
+// Coming back to this tab picks up edits made on another device. It never
+// repaints under an open dialog or a field being typed in: that screen keeps its
+// older version, and the store refuses its next save instead of overwriting.
+const REFRESH_EVERY_MS = 5000;
+let refreshedAt = 0;
+let later = null;   // a return too soon after the last fetch looks again when it may
+const isTyping = () => {
+  const a = document.activeElement;
+  return !!document.querySelector('dialog[open]') || (!!a && a.matches('input, textarea') && a.value !== a.defaultValue);
+};
+// `due`: newer data was fetched but not drawn yet, because someone was typing.
+let due = false;
+function repaintIfDue() {
+  if (!due || isTyping()) return;
+  due = false;
+  rerender({ refresh: true });
+}
+async function pickUpChanges() {
+  if (document.visibilityState !== 'visible' || store.backendKind() !== 'cloud') return;
+  clearTimeout(later);
+  const wait = refreshedAt + REFRESH_EVERY_MS - Date.now();
+  if (wait > 0) { later = setTimeout(pickUpChanges, wait); return; }
+  refreshedAt = Date.now();
+  try { if (await store.refresh()) due = true; } catch (e) { /* stay on cache */ }
+  repaintIfDue();
+}
+document.addEventListener('visibilitychange', pickUpChanges);
+window.addEventListener('focus', pickUpChanges);
+// Another tab of this browser saved: it wrote the cache both share, so there is
+// nothing left to fetch, only this screen to draw again.
+window.addEventListener('storage', (e) => {
+  if (!e.key || e.key !== store.cacheKey() || e.newValue === null) return;
+  due = true;
+  repaintIfDue();
+});
+// Typing ended, or a dialog closed. Next turn, so its own save goes first.
+document.addEventListener('focusout', () => { if (due) setTimeout(repaintIfDue); });
+document.addEventListener('close', () => { if (due) setTimeout(repaintIfDue); }, true);
 
 // ── boot ─────────────────────────────────────────────────────────────────────
 /** Resolve the session (exchanging a magic-link ?code), apply it, and render the
@@ -268,6 +308,9 @@ export async function initAccount({ rerender: rr }) {
     };
     onAuthChange(async (event, sess) => {
       if (event === 'PASSWORD_RECOVERY') { recovering = true; rerender(); done(); return; }
+      // Supabase repeats SIGNED_IN every time the tab is looked at again. The
+      // account is already applied then: only look for edits made elsewhere.
+      if (event === 'SIGNED_IN' && booted && !recovering && sess && sess.user.id === store.sessionUid()) { pickUpChanges(); return; }
       if (event === 'INITIAL_SESSION' || event === 'SIGNED_IN') {
         await applyAndRender(sess);
         booted ? rerender() : done();
