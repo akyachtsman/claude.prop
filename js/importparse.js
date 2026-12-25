@@ -92,7 +92,6 @@ export function parseLoopNetHtml(html) {
       source: url, photosLink: url, description,
     },
     offer: { offerPrice: price },
-    insurance: Math.round(sf * 1.0), taxes: Math.round(price * 0.012),
     photos,
   });
   return { ok: true, property };

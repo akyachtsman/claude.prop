@@ -5,7 +5,9 @@
 import { el, render, scrollWrap, placeAbove } from '../dom.js';
 import { mediaButtons } from './dashboard-media.js';
 import * as fmt from '../format.js';
-import { compute, capVerdict, dscrVerdict, onePctVerdict, BENCHMARK_CAP, BENCHMARK_DSCR } from '../model.js';
+import { compute, offerForTarget } from '../model.js';
+import { KPIS } from '../kpis.js';
+import { ESTIMATES, INSURANCE_RATE } from '../property.js';
 import { NOTES } from '../notes.js';
 import { commitNumericInput } from '../mathinput.js';
 import { normalizeMedia } from '../media.js';
@@ -130,64 +132,44 @@ export function renderDashboard(container, ctx) {
   }
   activeCue = savedCue;
 
-  // Offer inputs appear twice (the deal-summary strip atop Property Info and
-  // the Offer & Debt card); offerField keeps every input bound to the same
-  // field in sync so editing either one updates the other live. All-In Cost
-  // is derived and painted into every registered cell (out.allInCells).
-  const offerInputs = { offerPrice: [], fees: [], improvements: [] };
-  out.allInCells = [];
-  // Set the offer from outside its own field (Asking, a goal-seek): every bound
-  // Offer Price input shows it. Fires no change event, so no tax re-seed.
+  // Set the offer from outside its own field (Asking, a goal-seek). Fires no
+  // change event, so no tax re-seed.
   function setOfferPrice(v) {
     prop.offer.offerPrice = v;
-    offerInputs.offerPrice.forEach((n) => { n.value = String(v); });
+    offerPriceInput.value = String(v);
   }
   function offerField(key, label) {
-    const input = fieldNum(prop.offer[key], (v) => {
+    return fieldNum(prop.offer[key], (v) => {
       prop.offer[key] = v;
-      offerInputs[key].forEach((n) => { if (n !== input) n.value = input.value; });
       if (key === 'offerPrice') seedFormulaExpenses(['taxes']);   // offer drives the tax estimate only
       onEdit();
     }, label);
-    offerInputs[key].push(input);
-    return input;
   }
+  const offerPriceInput = offerField('offerPrice', 'Offer price');
 
-  // Estimated expense defaults. Tax scales with price (offer × 0.012); insurance
-  // scales with the building — rentableSF × a $/SF rate keyed to the Property Type
-  // (a rough pre-quote ballpark). Each defaultable row (tax, insurance) has a
+  // Estimated expense defaults (js/property.js ESTIMATES: tax scales with the
+  // offer, insurance with SF at the property type's rate). Each such row has a
   // "use default" toggle: when it's on (e.useDefault), seedFormulaExpenses(keys)
   // recomputes that row when its driver just changed (offer/Asking → taxes;
   // SF/type → insurance), so an SF edit never disturbs a goal-sought offer's taxes.
   // A row with the toggle off holds whatever the user typed (or a fixture's real
   // figure) and is never touched. Goal-seek moves the offer WITHOUT calling this
   // (sets the input value directly, firing no change event), so it stays exact.
-  const INSURANCE_RATE = {        // $/SF/yr by property type
-    Office: 0.65, Retail: 1.00, Industrial: 0.70, Warehouse: 0.30,
-    Multifamily: 1.00, Residential: 1.00, Commercial: 0.80,
-  };
-  const insuranceRate = () => INSURANCE_RATE[prop.info.propertyType] ?? INSURANCE_RATE.Commercial;
-  function estimateExpense(key) {
-    if (key === 'taxes') return Math.round((Number(prop.offer.offerPrice) || 0) * 0.012);
-    if (key === 'insurance') return Math.round((Number(prop.info.rentableSF) || 0) * insuranceRate());
-    return 0;
-  }
   // Turn a row's "use default" on (fill it with the estimate) or off (zero it),
   // and show the amount in its field.
   function setUseDefault(e, input, on) {
     e.useDefault = on;
-    e.amount = on ? estimateExpense(e.key) : 0;
-    e.seeded = on;
+    e.amount = on ? ESTIMATES[e.key].amount(prop) : 0;
     input.value = String(e.amount);
   }
-  const expAmountNodes = [];
+  const expAmountNodes = [];   // the ESTIMATES rows
   function seedFormulaExpenses(keys) {
     // Recompute only the rows whose "use default" toggle is on and whose driver
     // just changed — a typed actual (useDefault false) is never touched.
     expAmountNodes.forEach(({ e, input, sync }) => {
       if (!keys.includes(e.key) || !e.useDefault) return;
       setUseDefault(e, input, true);
-      if (sync) sync();   // insurance formula text tracks the live property-type rate
+      sync();   // insurance formula text tracks the live property-type rate
     });
   }
   function dealCell(label, control, accent) {
@@ -200,64 +182,11 @@ export function renderDashboard(container, ctx) {
   // input in place; the verdict pills still compare actual ≥ desired. Flooring
   // keeps the resulting metric at/above target so the pill reads as met.
   // Desired ≤ 0 (or cleared) leaves the offer untouched.
-  function pvAnnuity(rate, nper, pmt) {   // present value of a level payment stream
-    if (rate === 0) return -(pmt * nper);
-    return -(pmt * (1 - Math.pow(1 + rate, -nper)) / rate);
-  }
-  // Pure solve: the Offer Price that achieves a target CAP or DSCR against
-  // metrics `m` — no mutation, so both the committed goal-seek below and the
-  // ephemeral sweep in refresh() share this one formula.
-  function solveOfferForTarget(kind, target, m) {
-    if (kind === 'cap') {
-      if (target > 0 && m.noi > 0) return m.noi / target;               // CAP = NOI ÷ offer
-      return null;
-    }
-    const ln = prop.loans[0] || {};
-    const rate = Number(ln.rate) || 0, term = Number(ln.termYears) || 0, ltv = Number(ln.ltv) || 0;
-    if (target > 0 && term > 0 && ltv > 0 && Number.isFinite(m.noiLessCollection)) {
-      const loan = pvAnnuity(rate / 12, term * 12, -(m.noiLessCollection / (target * 12)));
-      return loan / ltv;                                                // gross the supported loan up by LTV
-    }
-    return null;
-  }
   function goalSeekOffer(kind, target) {
-    const offer = solveOfferForTarget(kind, target, compute(prop));
+    const offer = offerForTarget(prop, kind, target, compute(prop));
     if (Number.isFinite(offer) && offer > 0) setOfferPrice(Math.floor(offer));
   }
-  // KPI strip — def = [label, valueFn, valueClassFn, noteFn, formula].
-  // `formula` drives the hover/focus popup (mirrors workbook-model.md / model.js).
-  const KPI_DEFS = [
-    ['CAP', (m) => fmt.percent2(m.cap), (m) => verdictClass(capVerdict(m.cap)), () => `min ${fmt.percent2(BENCHMARK_CAP)}`,
-      'NOI ÷ Offer Price'],
-    ['DSCR', (m) => fmt.ratio(m.dscr), (m) => verdictClass(dscrVerdict(m.dscr)), () => `min ${fmt.ratio(BENCHMARK_DSCR)}`,
-      '(Rent − collection loss − included expenses) ÷ annual debt service'],
-    ['NOI', (m) => fmt.money(m.noi), null, () => 'per year',
-      'Total rent − included expenses'],
-    ['NOI − Debt Svc', (m) => fmt.money(m.noiDebtService), null, () => 'per year',
-      'NOI − annual debt service'],
-    ['NOI − Coll. Loss', (m) => fmt.money(m.noiLessCollection), null, () => 'less collection',
-      '(Rent − collection loss) − included expenses'],
-    ['Cash on Cash', (m) => fmt.percent2(m.cashOnCash), null, () => 'on equity',
-      '(NOI − annual debt service) ÷ all-in cost'],
-    ['Annual IRR', (m) => fmt.percent2(m.irr), (m) => m.irr !== null && m.irr >= m.wacc ? 'kpi__value--pass' : '', () => 'vs WACC',
-      'Rate where NPV of [−all-in cost, yr 1…5 cashflows] = 0'],
-    ['5Y NPV', (m) => fmt.money(m.npv), (m) => m.npv > 0 ? 'kpi__value--pass' : (m.npv < 0 ? 'kpi__value--fail' : ''), () => 'at WACC',
-      '−All-in cost + Σ (yearₜ cashflow ÷ (1 + WACC)ᵗ), t = 1…5'],
-    ['5Y Total Return', (m) => fmt.money(m.totalReturn), null, () => 'CF + appr.',
-      'Sum of the 5-year cashflow + appreciation series (incl. −all-in)'],
-    ['WACC', (m) => fmt.percent2(m.wacc), null, () => 'hurdle rate',
-      'Σ(LTV × rate × (1 − tax)) + (1 − ΣLTV) × min. opportunity cost of equity'],
-    ['Return on Cost', (m) => fmt.percent2(m.returnOnCost), null, () => 'NOI / all-in',
-      'NOI ÷ all-in cost'],
-    ['1% Rule', (m) => fmt.money(m.onePctRule), (m) => verdictClass(onePctVerdict(m.onePctRule)), () => 'rent vs 1% offer',
-      'Monthly rent − 1% of offer price'],
-    ['Breakeven Occ.', (m) => fmt.percent2(m.breakevenOccupancy), null, () => 'of gross income',
-      '(Included expenses + annual debt service) ÷ gross annual income'],
-    ['Expense Ratio', (m) => fmt.percent2(m.expenseRatio), null, () => 'of gross income',
-      'Included expenses ÷ gross annual income'],
-    ['Price/SF', (m) => fmt.moneyCents(m.priceSF), null, () => 'offer ÷ SF',
-      'Offer Price ÷ Rentable SF'],
-  ];
+  // KPI strip — one tile per js/kpis.js entry.
   // Shared formula popup — position:fixed so it escapes the strip's overflow:hidden
   // and can be clamped to the viewport. Included in render() so it's cleaned up.
   const kpiTip = el('div', { class: 'kpi-tip', role: 'tooltip' });
@@ -269,26 +198,22 @@ export function renderDashboard(container, ctx) {
   }
   function hideTip() { kpiTip.classList.remove('kpi-tip--on'); }
   const kpiStrip = el('section', { class: 'kpi-strip', 'aria-label': 'Key metrics' },
-    KPI_DEFS.map((def, i) => {
+    KPIS.map(({ label, note, formula }, i) => {
       const valNode = el('div', { class: 'kpi__value' });
-      const noteNode = el('div', { class: 'kpi__note' });
-      const formula = def[4];
-      const srDesc = formula ? el('span', { class: 'sr-only', id: 'kpi-f' + i, text: 'Formula: ' + formula }) : null;
       // The tile itself is not a control (§4, §5): the keyboard reaches the
       // formula through the label, a native button that shows it on focus; a
       // pointer shows it anywhere over the tile.
-      const label = formula
-        ? el('button', { class: 'kpi__label kpi__info', type: 'button', 'aria-describedby': 'kpi-f' + i, text: def[0] })
-        : el('span', { class: 'kpi__label', text: def[0] });
-      const cell = el('div', { class: formula ? 'kpi kpi--info' : 'kpi' }, [label, valNode, noteNode, srDesc]);
-      out['kpi' + i] = { valNode, noteNode, def, cell };
-      if (formula) {
-        cell.addEventListener('mouseenter', () => showTip(cell, formula));
-        cell.addEventListener('mouseleave', hideTip);
-        label.addEventListener('focus', () => showTip(cell, formula));
-        label.addEventListener('blur', hideTip);
-        label.addEventListener('keydown', (e) => { if (e.key === 'Escape') hideTip(); });
-      }
+      const labelBtn = el('button', { class: 'kpi__label kpi__info', type: 'button', 'aria-describedby': 'kpi-f' + i, text: label });
+      const cell = el('div', { class: 'kpi kpi--info' }, [
+        labelBtn, valNode, el('div', { class: 'kpi__note', text: note }),
+        el('span', { class: 'sr-only', id: 'kpi-f' + i, text: 'Formula: ' + formula }),
+      ]);
+      out['kpi' + i] = { valNode, cell };
+      cell.addEventListener('mouseenter', () => showTip(cell, formula));
+      cell.addEventListener('mouseleave', hideTip);
+      labelBtn.addEventListener('focus', () => showTip(cell, formula));
+      labelBtn.addEventListener('blur', hideTip);
+      labelBtn.addEventListener('keydown', (e) => { if (e.key === 'Escape') hideTip(); });
       return cell;
     }));
 
@@ -297,7 +222,7 @@ export function renderDashboard(container, ctx) {
   // still does not fit it wraps. It is never cut (design.md §1.6).
   function fitKPIValues() {
     if (!kpiStrip.isConnected) return;
-    KPI_DEFS.forEach((def, i) => {
+    KPIS.forEach((_, i) => {
       const { valNode } = out['kpi' + i];
       valNode.style.fontSize = ''; valNode.style.whiteSpace = ''; valNode.style.overflowWrap = '';
       let size = parseFloat(getComputedStyle(valNode).fontSize);
@@ -314,13 +239,12 @@ export function renderDashboard(container, ctx) {
   kpiFit.observe(kpiStrip);
 
   function paintKPIs(m) {
-    KPI_DEFS.forEach((def, i) => {
-      const { valNode, noteNode, cell } = out['kpi' + i];
-      const nv = def[1](m);
+    KPIS.forEach(({ key, format, verdict }, i) => {
+      const { valNode, cell } = out['kpi' + i];
+      const nv = format(m[key]);
       if (valNode.textContent !== nv && !firstPaint) flash(cell);   // flash the cell (valNode's class is reset below)
       valNode.textContent = nv;
-      valNode.className = 'kpi__value ' + (def[2] ? def[2](m) : '');
-      noteNode.textContent = def[3](m);
+      valNode.className = 'kpi__value ' + (verdict ? verdictClass(verdict(m)) : '');
     });
     fitKPIValues();
   }
@@ -338,10 +262,9 @@ export function renderDashboard(container, ctx) {
     ['APN', 'apn', 'text'],
   ];
   // Deal summary — full-width band ABOVE the cards, mirroring the workbook's
-  // Offer/All-In/Fees/Improvement header row. Editable, synced with the Offer
-  // & Debt card; All-In Cost derived. Built here, mounted in render() below.
-  const allInSummaryCell = el('div', { class: 'deal-cell__val' });
-  out.allInCells.push(allInSummaryCell);
+  // Offer/All-In/Fees/Improvement header row: the one place these four are
+  // shown. All-In Cost is derived. Built here, mounted in render() below.
+  out.allInCell = el('div', { class: 'deal-cell__val' });
   // Dashboard-wide edit lock: sits right in front of the Offer Price field —
   // the deal's headline figure — but toggling it shades and read-only/disables
   // every editable field across the WHOLE dashboard (Property Info, Income,
@@ -372,13 +295,11 @@ export function renderDashboard(container, ctx) {
     paintDashLock();
     onEdit();
   });
-  const offerPriceField = el('div', { class: 'offer-lock' }, [dashLockBtn, offerField('offerPrice', 'Offer price')]);
-  // Target CAP/DSCR is a GOAL-SEEK ACTION, not a stored setting: typing a value
+  const offerPriceField = el('div', { class: 'offer-lock' }, [dashLockBtn, offerPriceInput]);
+  // Target CAP/DSCR is a GOAL-SEEK ACTION, not a stored setting: a value
   // back-solves the offer price so the ACTUAL CAP/DSCR becomes that number
-  // (CAP = NOI÷offer, DSCR via PV(loan)÷LTV). It always renders EMPTY on load — a
-  // deal never carries a "target" to redisplay (any stored value is ignored) — so
-  // a value never reads as a default the user didn't set. The verdict pills check
-  // the fixed benchmark, independent of this field.
+  // (offerForTarget in js/model.js). The verdict pills check the fixed
+  // benchmark, independent of this field.
   //
   // Target CAP / Target DSCR: a slider plus a directly-editable readout field,
   // both driving the SAME permanent back-solve (goalSeekOffer) — dragging the
@@ -439,7 +360,7 @@ export function renderDashboard(container, ctx) {
   paintTargetRows(compute(prop));
   const dealStrip = el('div', { class: 'deal-strip', 'aria-label': 'Deal summary' }, [
     dealCell('Offer Price', offerPriceField),
-    dealCell('All-In Cost', allInSummaryCell, true),
+    dealCell('All-In Cost (equity)', out.allInCell, true),
     dealCell('Fees', offerField('fees', 'Fees')),
     dealCell('Improvement', offerField('improvements', 'Improvements')),
     el('div', { class: 'deal-cell deal-cell--target-combo' }, [capRow.row, dscrRow.row]),
@@ -515,14 +436,6 @@ export function renderDashboard(container, ctx) {
 
   // Expenses --------------------------------------------------------------
   const expPctNodes = [];
-  const DEFAULTABLE = { taxes: true, insurance: true };   // rows carrying a formula default
-  // Tiny human formula shown next to the "use default" toggle. Insurance reflects
-  // the live property-type rate; tax is a flat share of the offer.
-  function defaultFormula(key) {
-    if (key === 'taxes') return 'Offer × 1.2%';
-    if (key === 'insurance') return `SF × $${insuranceRate().toFixed(2)}/SF`;
-    return '';
-  }
   const expRows = prop.expenses.map((e, i) => {
     let syncDefault = null;   // assigned below for tax/insurance; refreshes the toggle + formula text
     const chk = el('input', { type: 'checkbox', id: 'exp-' + e.key, checked: e.included ? true : null, 'aria-label': e.label + ' include in NOI' });
@@ -530,12 +443,12 @@ export function renderDashboard(container, ctx) {
     // Share-of-NOI badge — omitted on the defaultable rows (tax/insurance), where
     // it carries no meaning for the owner.
     const labelKids = [e.label + ' '];
-    if (!DEFAULTABLE[e.key]) { const pct = el('span', { class: 'pct' }); expPctNodes.push({ pct, i }); labelKids.push(pct); }
+    if (!ESTIMATES[e.key]) { const pct = el('span', { class: 'pct' }); expPctNodes.push({ pct, i }); labelKids.push(pct); }
     const amount = fieldNum(e.amount, (v) => {
       e.amount = v;
       // A typed figure is the user's own actual: it clears the default toggle so a
       // later driver change never overwrites it.
-      if (DEFAULTABLE[e.key]) { e.useDefault = false; e.seeded = false; if (syncDefault) syncDefault(); }
+      if (ESTIMATES[e.key]) { e.useDefault = false; if (syncDefault) syncDefault(); }
       onEdit();
     }, e.label + ' amount');
     amount.classList.add('amount-input');
@@ -544,7 +457,7 @@ export function renderDashboard(container, ctx) {
       el('label', { for: 'exp-' + e.key }, labelKids),
       amount,
     ]);
-    if (!DEFAULTABLE[e.key]) { expAmountNodes.push({ e, input: amount }); return el('div', { class: 'exp-cell' }, [rowEl]); }
+    if (!ESTIMATES[e.key]) return el('div', { class: 'exp-cell' }, [rowEl]);
 
     // Tax & insurance: a small "use default" checkbox. Checked pre-fills the
     // estimate (recomputed when its driver moves) and shows the formula in a tiny
@@ -554,7 +467,7 @@ export function renderDashboard(container, ctx) {
     const formula = el('span', { class: 'exp-default__formula' });
     syncDefault = () => {
       dchk.checked = !!e.useDefault;
-      formula.textContent = e.useDefault ? '= ' + defaultFormula(e.key) : '';
+      formula.textContent = e.useDefault ? '= ' + ESTIMATES[e.key].formula(prop) : '';
     };
     dchk.addEventListener('change', () => {
       setUseDefault(e, amount, dchk.checked);
@@ -612,15 +525,12 @@ export function renderDashboard(container, ctx) {
     loanColsRow('Balloon due', loanOutCells('balloon')),
   ]);
   out.totalMortgageCell = el('dd', {});
-  out.allInCell = el('dd', {});
-  out.allInCells.push(out.allInCell);
-  // Offer / Fees / Improvement now live only in the deal-summary band above;
-  // this card is loan data + derived debt/equity totals.
+  // Offer, Fees, Improvement and All-In Cost live only in the deal-summary band
+  // above; this card is loan data and the yearly debt total.
   const debtCard = card('Offer & Debt Service', 'col-3', [
     loanCols, loanFacts,
     el('dl', { class: 'facts facts--1col' }, [
       el('div', {}, [el('dt', { text: 'Total yearly mortgage' }), out.totalMortgageCell]),
-      el('div', {}, [el('dt', { text: 'All-in cost (equity)' }), out.allInCell]),
     ]),
   ]);
 
@@ -715,7 +625,7 @@ export function renderDashboard(container, ctx) {
       }
     });
     setText(out.totalMortgageCell, fmt.money(m.annualDebt));
-    out.allInCells.forEach((n) => { setText(n, fmt.money(m.allInCost)); });
+    setText(out.allInCell, fmt.money(m.allInCost));
     drawProforma(m);
   }
   function setCell(cell, v) {
@@ -794,11 +704,11 @@ export function renderDashboard(container, ctx) {
       el('thead', {}, el('tr', {}, heads.map((h, i) => el('th', { scope: 'col', class: (i ? 'num' : '') + bCol(i), text: h })))),
       el('tbody', {}, [row('Cashflow', hs.cashflow), row('Appreciation', hs.appreciation), row('CF + appreciation', hs.combined, 'total')]),
     ]));
-    // stats — 5-year always; 10-year (after the boundary) only when zoomed out
-    const stats = el('div', { class: 'pf-stats' }, [
-      statRow('5-year', pf.h5),
-      boundary ? statRow('10-year', pf.h10, true) : null,
-    ]);
+    // stats — only when zoomed out, to set the 10-year figures against the
+    // 5-year ones; at 5 years the KPI strip already shows them.
+    const stats = boundary
+      ? el('div', { class: 'pf-stats' }, [statRow('5-year', pf.h5), statRow('10-year', pf.h10, true)])
+      : null;
     const note = el('p', { class: 'fineprint', text: `YR ${H} includes the return of equity (chart shows operating years); this series feeds IRR, NPV, and total return.` });
     render(pfBody, [chart, table, stats, note]);
   }
