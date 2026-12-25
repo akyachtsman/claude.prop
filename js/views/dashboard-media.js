@@ -177,7 +177,7 @@ function openListing() {
   // the apartment checks divide by.
   const counts = [['Units', 'units'], ['Units rented', 'unitsRented']].map(([label, key]) => {
     const inp = el('input', { class: 'input', type: 'number', min: '0', step: '1', inputmode: 'numeric' });
-    inp.value = prop.info[key] || '';
+    inp.value = prop.info[key] ?? '';
     return { key, inp, node: field(label, inp) };
   });
   const fitting = marketData().markets.filter((k) => typeFits(prop.info.propertyType, k));
@@ -202,9 +202,10 @@ function openListing() {
   save.addEventListener('click', () => {
     const next = { photosLink: linkInp.value, description: ta.value };
     fields.forEach(([key, inp]) => { next[key] = inp.value; });
-    const was = (k) => prop.info[k] || (typeof next[k] === 'number' ? 0 : '');
-    counts.forEach(({ key, inp }) => { next[key] = Math.max(0, Math.round(Number(inp.value) || 0)); });
-    const changed = market.value !== marketWas || Object.keys(next).some((k) => was(k) !== next[k]);
+    // Blank stays unknown: 0 rented is an empty building.
+    counts.forEach(({ key, inp }) => { next[key] = inp.value === '' ? '' : Math.max(0, Math.round(Number(inp.value))); });
+    const changed = market.value !== marketWas || Object.keys(next).some((k) => (prop.info[k] ?? '') !== next[k]);
+    counts.forEach(({ key }) => { if (next[key] === '') next[key] = null; });
     Object.assign(prop.info, next);
     if (market.value !== marketWas) prop.marketId = market.value;
     d.close();

@@ -104,7 +104,8 @@ read-only, later phase.
 - **FR-16** Create, edit, and delete properties. Deleting asks for
   confirmation stating the consequence.
 - **FR-17 Export/import:** the full set of saved properties can be exported to
-  a file and re-imported (backup / move between devices).
+  a file and re-imported (backup / move between devices), with the markets and
+  conditions (FR-31, FR-32). Loading never replaces a market already here.
 
 ### Comparison
 - **FR-18** Select 2+ saved properties and view them **side by side**: every

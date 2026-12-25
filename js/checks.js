@@ -64,7 +64,7 @@ const ADD_FIGURE = 'Add this figure to the market.';
 const isKnown = (v) => Number.isFinite(v);
 const expense = (p, key) => Number((p.expenses.find((e) => e.key === key) || {}).amount) || 0;
 const units = (p) => Number(p.info.units) || 0;
-const unitsRented = (p) => Number(p.info.unitsRented) || 0;
+const unitsRented = (p) => p.info.unitsRented ?? null;   // 0 is a known, empty building
 const ADD_RENTED = 'Add the number of units rented (Details).';
 // The space that pays rent; null until every tenant in it has its SF, because a
 // missing one would inflate the rent per SF and understate what is leased.
@@ -178,20 +178,27 @@ export const CHECKS = [
     },
     show: fmt.percent2, barText: (b) => `at least ${fmt.percent2(b)}` },
   { key: 'refinance', group: 'rates', label: 'Can be refinanced', better: 'up',
-    why: "The loan today's income supports at 1.25 DSCR and 1 point over today's rate, against what falls due before the loans are paid off.",
+    why: "The loan today's income supports at 1.25 DSCR and 1 point over today's rate, against what falls due before the loans are paid off. With two due dates, the harder one counts.",
     measure: (p, m, now, { c }) => {
       const missing = needsDebt(m);
       if (missing) return none(missing);
-      const due = m.loans.reduce((s, l) => s + (l.balloon || 0), 0);
-      if (!(due > 0)) return none('No loan falls due early.');
+      const dates = m.loans.filter((l) => l.balloon > 0).map((l) => l.maturityYears);
+      if (!dates.length) return none('No loan falls due early.');
       const today = todaysLoan(propertyClass(p), c);
       if (!isKnown(today.rate)) return none(ADD_RATE);
-      // Loans that do not fall due take their payments out of the income first,
-      // unless they are paid off by the time the first one does.
-      const paidOff = (l) => l.type === 'CONV' && Number(l.termYears) <= firstLoanDue(m);
-      const staying = m.loans.reduce((s, l) => s + (l.hasBalloon || paidOff(l) ? 0 : (l.payment || 0) * 12), 0);
-      const income = m.noiLessCollection / BARS.refiDscr - staying;
-      return { value: Math.max(0, income / loanCost({ ...today, rate: today.rate + BARS.refiShock })), bar: due };
+      // On each date, everything that has come due by then is on new loans, and a
+      // loan still running takes its payments out of the income first.
+      const cost = loanCost({ ...today, rate: today.rate + BARS.refiShock });
+      const on = dates.map((at) => {
+        const isDue = (l) => l.balloon > 0 && l.maturityYears <= at;
+        const paidOff = (l) => l.type === 'CONV' && Number(l.termYears) <= at;
+        const staying = m.loans.reduce((s, l) => s + (isDue(l) || paidOff(l) ? 0 : (l.payment || 0) * 12), 0);
+        return {
+          value: Math.max(0, (m.noiLessCollection / BARS.refiDscr - staying) / cost),
+          bar: m.loans.reduce((s, l) => s + (isDue(l) ? l.balloon : 0), 0),
+        };
+      });
+      return on.reduce((worst, r) => (r.value - r.bar < worst.value - worst.bar ? r : worst));
     },
     show: (v) => `supports ${fmt.money(v)}`,
     barText: (b, v) => `at least the ${fmt.money(b)} due${v < b ? ` (${fmt.money(b - v)} short)` : ''}` },
@@ -233,7 +240,7 @@ export const CHECKS = [
       if (!isKnown(k.vacancy)) return none(ADD_FIGURE);
       const apartments = isApartments(p);
       const leased = apartments ? unitsRented(p) : tenantSF(p), total = apartments ? units(p) : Number(p.info.rentableSF) || 0;
-      if (leased > 0 && total > 0) return { value: Math.min(1, leased / total), bar: 1 - k.vacancy };
+      if (leased !== null && total > 0) return { value: Math.min(1, leased / total), bar: 1 - k.vacancy };
       return none(apartments ? 'Add the units, and how many are rented (Details).' : "Add rentable SF and each tenant's SF.");
     },
     show: (v) => `${fmt.percent2(v)} leased`, barText: (b) => `at least ${fmt.percent2(b)}` },

@@ -172,12 +172,30 @@ test('refinancing: what the income supports a point over today, against what fal
   assert.ok(run(p).refinance.value < 94000 / 1.25 / cost - 1000);
 });
 
+test('refinancing with two due dates is judged on the harder one', () => {
+  const p = deal();
+  p.loans[0].maturityYears = 5;                              // $700,000 interest-only, due first
+  p.loans[1] = { ltv: 0.2, rate: 0.065, termYears: 25, maturityYears: 20, type: 'CONV' };
+  const cost = loanCost({ rate: 0.0769, years: 25 });
+  const second = compute(p).loans[1];
+  const r = run(p).refinance;                                // in year 5 the second loan is still being paid
+  assert.equal(r.barValue, 700000);
+  near(r.value, (94000 / 1.25 - second.payment * 12) / cost, 0.01);
+  assert.equal(r.pass, false);
+  p.loans[1].maturityYears = 5;                              // both at once: one new loan for both
+  near(run(p).refinance.barValue, 700000 + compute(p).loans[1].balloon, 0.01);
+  p.loans[0].ltv = 0.1; p.loans[1] = { ltv: 0.6, rate: 0.04, termYears: 30, maturityYears: 20, type: 'IO' };
+  assert.equal(run(p).refinance.barValue, 700000);           // the later date is the harder: both are on new loans
+});
+
 test('apartment occupancy is units rented against the market', () => {
   setMarketData({ markets: [newMarket({ id: 'v', name: 'V', type: 'Multifamily', vacancy: 0.08 })] });
   const mf = deal({ marketId: 'v' }); mf.info.propertyType = 'Multifamily'; mf.info.units = 10;
   assert.equal(run(mf).occupancy.pass, null);
   mf.info.unitsRented = 9; assert.equal(run(mf).occupancy.pass, false);     // 90%, needs 92%
   mf.info.unitsRented = 10; assert.equal(run(mf).occupancy.pass, true);
+  mf.info.unitsRented = 0; assert.equal(run(mf).occupancy.value, 0);        // empty is known, blank is not
+  assert.equal(run(mf).occupancy.pass, false);
   setMarketData(null);
 });
 

@@ -966,6 +966,15 @@ test('S43 location — city, state and ZIP are saved, and the Properties search 
   await page.click('button[aria-label="Listing details"]');
   await expect(page.locator('.desc-modal').getByLabel('Units', { exact: true })).toHaveValue('10');
   await expect(page.locator('.desc-modal').getByLabel('Units rented')).toHaveValue('9');
+  // 0 is an answer (an empty building); a blank is not
+  const rented = async (value) => {
+    await page.locator('.desc-modal').getByLabel('Units rented').fill(value);
+    await page.locator('.desc-modal .btn-primary', { hasText: 'Save' }).click();
+    await page.click('button[aria-label="Listing details"]');
+    await expect(page.locator('.desc-modal').getByLabel('Units rented')).toHaveValue(value);
+  };
+  await rented('0');
+  await rented('');
   await page.click('.desc-modal button:has-text("Cancel")');
   await page.click('#nav-properties');
   for (const q of ['reno', '89501']) {
