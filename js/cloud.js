@@ -76,9 +76,10 @@ export const prospectOps = {
       if (data.length < PAGE) return all;
     }
   },
-  /** How many listings still wait for a decision; no rows are read. */
+  /** How many listings still wait for a decision. It asks for one id, not for
+   *  headers alone: Chromium can report an answered HEAD as an aborted request. */
   async countNew() {
-    const { count, error } = await supabase.from('prospects').select('id', { count: 'exact', head: true }).eq('status', 'new');
+    const { count, error } = await supabase.from('prospects').select('id', { count: 'exact' }).eq('status', 'new').limit(1);
     if (error) throw asCloudError(error);
     return count;
   },
