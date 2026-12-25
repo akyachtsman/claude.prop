@@ -14,6 +14,7 @@ test('prospectKey: one address written two ways is one property', () => {
   same({ address: '8364 Elk Grove Florin Rd, Ste D', city: 'Elk Grove' }, { address: '8364 Elk Grove Florin Road Suite D', city: 'Elk Grove' });
   same({ address: '100-A Main St', city: 'Sacramento' }, { address: '100a Main Street', city: 'Sacramento' });
   assert.equal(prospectKey({ address: '1815-1817 Del Paso Blvd', city: 'Sacramento' }), '1815-del-paso-blvd-sacramento');
+  assert.equal(prospectKey({ address: '100 Main Street N', city: 'Sacramento' }), prospectKey({ address: '100 Main St North', city: 'Sacramento' }));
 });
 
 test('prospectKey: different properties stay apart', () => {

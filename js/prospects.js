@@ -16,7 +16,7 @@ export const sourceName = (source) => SOURCE_NAMES[source] || 'Listing';
 // Words the two sites write differently for one address.
 const STREET_TYPES = { street: 'st', avenue: 'ave', av: 'ave', boulevard: 'blvd', road: 'rd', lane: 'ln', drive: 'dr', circle: 'cir', court: 'ct',
   place: 'pl', parkway: 'pkwy', pky: 'pkwy', highway: 'hwy', terrace: 'ter', square: 'sq' };
-const DIRECTIONS = { north: 'n', south: 's', east: 'e', west: 'w' };
+const DIRECTIONS = { north: 'n', south: 's', east: 'e', west: 'w', northeast: 'ne', northwest: 'nw', southeast: 'se', southwest: 'sw' };
 const ORDINALS = { first: '1st', second: '2nd', third: '3rd', fourth: '4th', fifth: '5th', sixth: '6th', seventh: '7th', eighth: '8th', ninth: '9th', tenth: '10th' };
 
 const words = (s) => String(s ?? '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f'\u2019.]/g, '')
@@ -30,10 +30,8 @@ export function prospectKey({ address, city, name }) {
   const m = String(address ?? '').trim().match(/^(\d+(?:-?[a-z])?)(?:\s*[-–&]\s*\d+[a-z]?)*\s+(.+)$/i);
   if (!m) return ['name', ...words(name || address), ...words(city)].join('-');
   const [street, ...unit] = m[2].split(/\s*(?:#|,|\b(?:unit|suite|ste)\b)\s*/i);
-  const parts = words(street).map((w) => DIRECTIONS[w] || ORDINALS[w] || w);
-  // The type is the last word only: 4th St and 4th Ave are two streets.
-  const last = parts.length - 1;
-  if (last > 0) parts[last] = STREET_TYPES[parts[last]] || parts[last];
+  // Shortened, never dropped: 4th St and 4th Ave are two streets.
+  const parts = words(street).map((w) => DIRECTIONS[w] || ORDINALS[w] || STREET_TYPES[w] || w);
   const u = words(unit.join(' ')).join('');
   return [m[1].toLowerCase().replace('-', ''), ...parts, ...(u ? ['unit' + u] : []), ...words(city)].join('-');
 }
