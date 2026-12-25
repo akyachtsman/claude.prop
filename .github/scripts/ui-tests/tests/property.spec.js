@@ -894,6 +894,15 @@ test('S46 two devices — an edit made elsewhere is picked up, and an older scre
   await page.locator('dialog[open] [data-dialog-close]').first().click();
   await expect(offer).toHaveValue('222000');
   await expect(page.locator('button[aria-label="Undo last change"]')).toBeDisabled();
+
+  // (c) another tab of this browser saves: it writes the cache both tabs share
+  await page.evaluate(() => {
+    const key = Object.keys(localStorage).find((k) => k.startsWith('propanalytics.cloud.'));
+    const deals = JSON.parse(localStorage.getItem(key)).map((d) => (d.id === 'land' ? { ...d, updatedAt: 'v4', offer: { ...d.offer, offerPrice: 333000 } } : d));
+    localStorage.setItem(key, JSON.stringify(deals));
+    window.dispatchEvent(new StorageEvent('storage', { key, newValue: localStorage.getItem(key) }));
+  });
+  await expect(offer).toHaveValue('333000');
 });
 
 test('S43 Listing details — the house dialog: labelled fields, Save stores, Cancel discards, typing holds Escape', async ({ page }) => {

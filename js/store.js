@@ -135,7 +135,8 @@ export function isOnline() {
 const STALE = "This deal was changed somewhere else, so the latest version was loaded. Your last change wasn't saved.";
 
 function makeCloudBackend(uid, ops, hooks) {
-  const cache = makeCache('propanalytics.cloud.' + uid);
+  const cacheKey = 'propanalytics.cloud.' + uid;   // shared by every tab of this browser
+  const cache = makeCache(cacheKey);
   const chains = new Map();   // id -> Promise: serialize write-through per id
   const failed = new Map();   // id -> how many of its writes failed (later queued ones are dropped)
   let writes = 0;             // writes queued so far: tells pull() whether one started meanwhile
@@ -208,6 +209,7 @@ function makeCloudBackend(uid, ops, hooks) {
   return {
     kind: 'cloud',
     uid,
+    cacheKey,
     ...cacheReads(cache),
     save(property, { asNew = false } = {}) {
       if (!isOnline()) { rejectOffline(); return null; }             // choke-point (T10): no cache mutation
@@ -313,6 +315,9 @@ export function backendKind() { return active.kind; }
 
 /** The signed-in account's id, or null. */
 export function sessionUid() { return active.uid || null; }
+
+/** The localStorage key the signed-in account's deals are cached under, or null. */
+export function cacheKey() { return active.cacheKey || null; }
 
 /** Initial cloud fetch after sign-in (T16). No-op on the local backend. */
 export async function fetchAll() {

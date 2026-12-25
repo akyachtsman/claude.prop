@@ -35,9 +35,9 @@ export const ESTIMATES = {
   },
 };
 
-/** Set every row whose "use default" is on to its estimate. Mutates and returns `p`. */
-export function applyEstimates(p) {
-  p.expenses.forEach((e) => { if (e.useDefault && ESTIMATES[e.key]) e.amount = ESTIMATES[e.key].amount(p); });
+/** Set every row in `keys` whose "use default" is on to its estimate. Mutates and returns `p`. */
+export function applyEstimates(p, keys = Object.keys(ESTIMATES)) {
+  p.expenses.forEach((e) => { if (e.useDefault && keys.includes(e.key)) e.amount = ESTIMATES[e.key].amount(p); });
   return p;
 }
 
@@ -85,7 +85,9 @@ export function sameListing(list, fresh) {
 
 /** `deal` with the listing's own details brought up to date from `fresh`: every
  *  detail the listing states, and its photos (added ones are kept). The name,
- *  offer, tenants, loans, typed expenses and assumptions stay as worked. */
+ *  offer, tenants, loans, typed expenses and assumptions stay as worked. Only
+ *  insurance is re-estimated (it follows size and type): the tax follows the
+ *  offer, which does not move, and a Target CAP/DSCR was solved against it. */
 export function updateFromListing(deal, fresh) {
   const stated = Object.entries(fresh.info).filter(([k, v]) => v && !(k === 'photosLink' && deal.info.photosLink));
   const photos = (p) => (p.media && p.media.photos) || [];
@@ -94,7 +96,7 @@ export function updateFromListing(deal, fresh) {
     info: { ...deal.info, ...Object.fromEntries(stated) },
     media: { ...deal.media, photos: [...new Set([...photos(fresh), ...photos(deal)])] },
     expenses: (deal.expenses || []).map((e) => ({ ...e })),
-  });
+  }, ['insurance']);
 }
 
 /** Every property gets a Loan 2 slot (S33), a secondary financing option edited

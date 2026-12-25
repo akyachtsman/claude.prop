@@ -270,6 +270,13 @@ async function pickUpChanges() {
 }
 document.addEventListener('visibilitychange', pickUpChanges);
 window.addEventListener('focus', pickUpChanges);
+// Another tab of this browser saved: it wrote the cache both share, so there is
+// nothing left to fetch, only this screen to draw again.
+window.addEventListener('storage', (e) => {
+  if (!e.key || e.key !== store.cacheKey() || e.newValue === null) return;
+  due = true;
+  repaintIfDue();
+});
 // Typing ended, or a dialog closed. Next turn, so its own save goes first.
 document.addEventListener('focusout', () => { if (due) setTimeout(repaintIfDue); });
 document.addEventListener('close', () => { if (due) setTimeout(repaintIfDue); }, true);
