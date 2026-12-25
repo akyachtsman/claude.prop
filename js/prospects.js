@@ -1,0 +1,110 @@
+// prospects.js — listings found on LoopNet and Crexi, before they become deals.
+// Pure (no DOM, no storage): the key that makes one property on two sites one
+// row, the loan coverage score, and the deal a prospect turns into. The table is
+// supabase/migrations/0005_prospects.sql; the page is js/views/targets.js.
+
+import { loanPayment } from './model.js';
+import { newProperty, sameListing } from './property.js';
+import { criteria, applyDefaults } from './criteria.js';
+
+/** The page's tabs: [status in the table, word on the screen]. */
+export const STATUSES = [['new', 'New'], ['kept', 'Kept'], ['dismissed', 'Dismissed'], ['added', 'Added']];
+
+const SOURCE_NAMES = { loopnet: 'LoopNet', crexi: 'Crexi' };
+export const sourceName = (source) => SOURCE_NAMES[source] || 'Listing';
+
+// Words the two sites write differently for one address.
+const STREET_TYPES = { street: 'st', avenue: 'ave', av: 'ave', boulevard: 'blvd', road: 'rd', lane: 'ln', drive: 'dr', circle: 'cir', court: 'ct',
+  place: 'pl', parkway: 'pkwy', pky: 'pkwy', highway: 'hwy', terrace: 'ter', square: 'sq' };
+const DIRECTIONS = { north: 'n', south: 's', east: 'e', west: 'w', northeast: 'ne', northwest: 'nw', southeast: 'se', southwest: 'sw' };
+const ORDINALS = { first: '1st', second: '2nd', third: '3rd', fourth: '4th', fifth: '5th', sixth: '6th', seventh: '7th', eighth: '8th', ninth: '9th', tenth: '10th' };
+
+const words = (s) => String(s ?? '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f'\u2019.]/g, '')
+  .split(/[^a-z0-9]+/).filter(Boolean);
+
+/** One property's id, the same whichever site it came from: the first street
+ *  number with its letter, the street with its words shortened one way, any unit, and the city.
+ *  "1815-1817 Del Paso Blvd, Sacramento" → "1815-del-paso-blvd-sacramento". With no
+ *  street number (a shopping centre, a portfolio) the listing's name stands in. */
+export function prospectKey({ address, city, name }) {
+  const m = String(address ?? '').trim().match(/^(\d+(?:-?[a-z])?)(?:\s*[-–&]\s*\d+[a-z]?)*\s+(.+)$/i);
+  if (!m) return ['name', ...words(name || address), ...words(city)].join('-');
+  const [street, ...unit] = m[2].split(/\s*(?:#|,|\b(?:unit|suite|ste)\b)\s*/i);
+  // Shortened, never dropped: 4th St and 4th Ave are two streets.
+  const parts = words(street).map((w) => DIRECTIONS[w] || ORDINALS[w] || STREET_TYPES[w] || w);
+  const u = words(unit.join(' ')).join('');
+  return [m[1].toLowerCase().replace('-', ''), ...parts, ...(u ? ['unit' + u] : []), ...words(city)].join('-');
+}
+
+/** Loan coverage from the advertised cap rate alone: a year's income over a
+ *  year's payments on the loan the buying criteria give a new deal. The price cancels out, so an unpriced
+ *  listing still scores. Null with no cap rate advertised, or no loan. */
+export function coverage(capRate) {
+  if (!(capRate > 0)) return null;
+  const { ltv, rate, termYears } = criteria().loan;
+  const payments = 12 * loanPayment({ amount: ltv, rate, termYears, type: 'CONV' });
+  return payments > 0 ? capRate / payments : null;
+}
+
+export function pricePerSf(p) {
+  return p.price > 0 && p.size_sf > 0 ? p.price / p.size_sf : null;
+}
+
+/** The sites that advertise a different price from the row's own (a rounding
+ *  difference, under half a percent, is the same price). */
+export function otherPrices(p) {
+  const own = Number(p.price) || 0;
+  return (p.links || []).filter((l) => l.price > 0 && Math.abs(Number(l.price) - own) > own * 0.005);
+}
+
+// The listing sites' type words → the deal's own Type choices (js/property.js).
+const TYPE_WORDS = [
+  ['Multifamily', /apartment|fourplex|duplex|triplex|multifamily|bedroom units/i],
+  ['Industrial', /industrial|auto repair|auto shop|service building/i],
+  ['Retail', /retail|store|restaurant|showroom|freestanding|bank|car wash|dealership|nnn/i],
+  ['Office', /office|medical|veterinary/i],
+  ['Warehouse', /warehouse/i],
+];
+export function dealType(text) {
+  const hit = TYPE_WORDS.find(([, re]) => re.test(text || ''));
+  return hit ? hit[0] : 'Commercial';
+}
+
+/** The deal a prospect becomes. Its id comes from the prospect's, so adding the
+ *  same one twice can never make two deals. Rents and expenses are not on a
+ *  results page: they start empty, and the advertised cap rate goes in the
+ *  description, said to be the seller's number. */
+export function prospectDeal(p) {
+  const price = Number(p.price) || 0;
+  const cap = p.cap_rate > 0 ? `Advertised cap rate ${(p.cap_rate * 100).toFixed(2)}% (the seller's number, not checked).` : '';
+  return applyDefaults(newProperty({
+    id: dealId(p),
+    name: p.name,
+    info: {
+      address: p.address || '', city: p.city || '', state: p.state || '', zip: p.zip || '',
+      propertyType: dealType(p.property_type), subtype: p.property_type || '',
+      askingPrice: price, rentableSF: Number(p.size_sf) || 0, yearBuilt: p.year_built ? String(p.year_built) : '',
+      broker: p.broker || '', source: (p.links && p.links[0] && p.links[0].url) || '',
+      description: [cap, p.note].filter(Boolean).join(' '),
+    },
+    offer: { offerPrice: price },
+  }));
+}
+const dealId = (p) => 'target-' + p.id;
+
+/** The deal this prospect already is, if any: made from it before, or imported
+ *  from any of its links. */
+export function dealFor(p, deals) {
+  const id = dealId(p);
+  for (const source of ['', ...(p.links || []).map((l) => l.url)]) {
+    const had = sameListing(deals, { id, info: { source } });
+    if (had) return had;
+  }
+  return null;
+}
+
+/** What the search box matches. */
+export function prospectText(p) {
+  return [p.name, p.address, p.city, p.zip, p.property_type, p.broker, p.note,
+    ...(p.links || []).map((l) => sourceName(l.source))].filter(Boolean).join(' ').toLowerCase();
+}

@@ -291,3 +291,19 @@ test('previewImport counts what a backup would replace and remove, and writes no
   store.save(deal('a')); store.save(deal('b'));
   assert.deepEqual(store.previewImport(file), { ok: true, count: 2, replaced: 1, removed: 0 }, 'signed in, nothing is removed');
 });
+
+test('landed() tells whether a save reached the account, and a new deal that did not is not kept', async () => {
+  reset();
+  const ops = versionedOps([]);
+  store.setSession(session('u1'), ops, {});
+  store.save(deal('a'));
+  assert.equal(await store.landed('a'), true);
+  assert.equal(ops.held.has('a'), true);
+  ops.upsert = async () => { throw new Error('boom'); };
+  store.save(deal('b'));
+  assert.equal(await store.landed('b'), false);
+  assert.equal(store.get('b'), null);
+  assert.equal(store.get('a').id, 'a');
+  store.setSession(null);
+  assert.equal(await store.landed('a'), true, 'on the device a save is there at once');
+});

@@ -17,7 +17,7 @@ This is a code project: the shared index's "Code work" table applies in full.
 | Screens, styles, words, icons and components | [DESIGN.md](DESIGN.md) |
 | Writing or reviewing app code, the financial model, number formatting, contrast pairs | [CODING.md](CODING.md) |
 | Sign-in, Supabase, RLS, keys, the Edge Function, listing import | [SECURITY.md](SECURITY.md) |
-| Tests, QA, the UI test kit, the S5–S54 scenarios | [TESTING.md](TESTING.md) |
+| Tests, QA, the UI test kit, the S5–S55 scenarios | [TESTING.md](TESTING.md) |
 | Running the UI suite locally in an agent sandbox | [SANDBOX.md](SANDBOX.md) |
 | `cmd refresh-repo`, template drift, `.claude/directive-sync.json`, `.claude/settings.json`, CI callers | [REFRESH.md](REFRESH.md) |
 

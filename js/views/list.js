@@ -1,5 +1,5 @@
 // views/list.js — the Properties page (design.md §5, §7, §15, §16): a toolbar
-// (search, show, sort, Compare, Buying criteria, Archived (N), Import a listing, then + Add
+// (search, show, sort, Compare, Targets, Buying criteria, Archived (N), Import a listing, then + Add
 // property at the right) over a grid of house cards. A card opens from anywhere
 // on it; its one action, Archive, sits in the top-right corner and is confirmed
 // by app.js.
@@ -105,6 +105,9 @@ function archivedButton(ctx) {
   ]);
 }
 
+function targetsButton(ctx) {
+  return el('button', { class: 'btn', type: 'button', id: 'nav-targets', onclick: () => ctx.goTargets(), text: 'Targets' });
+}
 const option = ([value, text], current) => el('option', { value, selected: value === current ? true : null, text });
 
 export function renderList(container, ctx) {
@@ -115,7 +118,7 @@ export function renderList(container, ctx) {
     // two other ways in beside it.
     const host = el('div', { class: 'list-first' });
     const archived = archivedButton(ctx);
-    render(container, [el('h1', { text: 'Properties' }), host, archived ? el('div', { class: 'list-under' }, [archived]) : null]);
+    render(container, [el('h1', { text: 'Properties' }), host, el('div', { class: 'list-under' }, [targetsButton(ctx), archived])]);
     const box = window.House.empty(host, {
       title: 'No properties yet.',
       text: 'Add a property to judge it against your buying criteria, import a listing, or load a sample deal to explore.',
@@ -165,6 +168,7 @@ export function renderList(container, ctx) {
       el('label', { class: 'search' }, [window.House.icon('search'), search]),
       showSel, sortSel,
       el('button', { class: 'btn', type: 'button', id: 'nav-compare', onclick: () => ctx.goCompare(), text: 'Compare' }),
+      targetsButton(ctx),
       el('button', { class: 'btn', type: 'button', id: 'btn-criteria', 'data-writes': '', onclick: (e) => ctx.openCriteria(e.currentTarget), text: 'Buying criteria' }),
       archivedButton(ctx),
       el('button', { class: 'btn', type: 'button', 'data-writes': '', onclick: () => ctx.importUrl(), text: 'Import a listing' }),

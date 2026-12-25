@@ -4,7 +4,7 @@
 // stable interface; views are untouched.
 
 import { signIn, signUp, resetPassword, updatePassword, signOut, getSession, onAuthChange } from './supabase.js';
-import { cloudOps } from './cloud.js';
+import { cloudOps, prospectOps } from './cloud.js';
 import * as store from './store.js';
 import { el, clear, toast, houseDialog, field, cancelButton, primaryButton } from './dom.js';
 import { sampleProperty, demoProperties } from './sample.js';
@@ -71,6 +71,14 @@ async function applySession(session) {
   }
   await reconcile(session.user.id);
 }
+
+// The Targets page's account access: an expired session signs out here, as it
+// does for a deal, and every failure still reaches the page.
+const signedInOnly = (run) => async (...args) => {
+  try { return await run(...args); }
+  catch (e) { if (e && e.isAuth) onAuthLost(); throw e; }
+};
+export const prospects = { fetchAll: signedInOnly(prospectOps.fetchAll), update: signedInOnly(prospectOps.update) };
 
 // store calls this when a write-through hits a 401 (session expired mid-edit).
 function onAuthLost() {

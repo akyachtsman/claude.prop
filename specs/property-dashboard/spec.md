@@ -127,6 +127,15 @@ read-only, later phase.
   missing and counts as neither. No check changes a KPI or the verdict.
 - **FR-28** A deal carries address, city, state and ZIP, filled by both imports.
 
+### Targets (added 2026-12-25)
+- **FR-29** A signed-in user has a list of listings found on LoopNet and Crexi, one
+  row per property whichever sites carry it, ranked by loan coverage: the
+  advertised cap rate against a loan of 70% at 6.5% over 25 years. Each listing is
+  New, Kept, Dismissed or Added. A dismissed listing never comes back as new.
+- **FR-30** Add to my properties turns a listing into a normal deal carrying its
+  address, price, size, year, broker and link. The advertised cap rate is noted as
+  the seller's number and changes no KPI.
+
 ### Methodology & content
 - **FR-22** A methodology panel explains WACC, IRR, NPV, the NPV=0 break-even,
   and the discounting factor — carried **verbatim from the workbook notes**
@@ -161,7 +170,7 @@ read-only, later phase.
 ## Non-goals (v1)
 - **NG-1** No backend / multi-device sync in v1 (local-first; Supabase is a
   planned later phase per the owner decision — data.md governs it then).
-- **NG-2** No listing/MLS/comps/rent-estimate data import (paid APIs; out of
+- **NG-2** (except FR-29, owner 2026-12-25) No listing/MLS/comps/rent-estimate data import (paid APIs; out of
   static-tier scope).
 - **NG-3** No shareable public report link or lender-grade PDF export in v1
   (later differentiator).
