@@ -127,6 +127,40 @@ read-only, later phase.
   missing and counts as neither. No check changes a KPI or the verdict.
 - **FR-28** A deal carries address, city, state and ZIP, filled by both imports.
 
+### Markets (added 2026-12-25)
+Every figure is typed in by the person; nothing is fetched (NG-2 stands).
+- **FR-29** One saved record of today's conditions: 10-year Treasury, loan rates,
+  inflation, US population and job growth, and national cap rate, rent growth,
+  vacancy and construction by property type, with the date entered. Over 30 days
+  old is flagged. Starting values, all from the end of 2026: Treasury and loan
+  rates (Commercial Loan Direct, Apartment Loan Store; the low end of each range),
+  mortgage (Freddie Mac, 24 Dec), inflation (BLS, November), population (Census
+  Vintage 2026), job growth (our estimate from BLS monthly payrolls), cap rates
+  (IntellCRE medians), vacancy, rents and construction (CoStar, CBRE, Cushman &
+  Wakefield, Marcus & Millichap, Census, Cotality). A figure nobody publishes
+  starts blank.
+- **FR-30** A market is a place and a property type with its own figures, judged by
+  eleven rules (`js/markets.js` `MARKET_BARS`). Yield: M1 cap rate at least the
+  Treasury plus 2 points; M2 cap rate at least a year of payments on today's loan.
+  Growth: M3 rent growth above national; M4 at least inflation; M5 vacancy below
+  national and not rising; M6 construction at most national; M7 population and jobs
+  growing at least as fast as the US. Cautions: M8 rent at most 30% of income and
+  M9 owning at least 1.25 times renting (housing only); M10 tax plus insurance at
+  most 2% of value; M11 price at most 80% of the cost to build.
+- **FR-31** Verdict. Look: both yield rules or four growth rules pass, and at most
+  one caution fails. Watch: a test is missed by one rule, or two or more cautions
+  fail. Skip: the rest. With figures missing, a verdict is given only when they
+  could not change it.
+- **FR-32** Deal checks against today's rates: CAP at least the Treasury plus 2
+  points; cash on cash at least the Treasury plus 3; the loan the income supports at
+  1.25 DSCR and 1 point over today's rate covers what falls due early. Multifamily
+  adds maintenance of at least $250 a unit a year.
+- **FR-33** A deal can be linked to one market of its own type, and is then checked
+  against it: CAP, price, cost to build, rent (at most 105%; under 85% is room to
+  raise), occupancy, collection loss against vacancy, assumed growth, tax plus
+  insurance within 20%; homes instead of rent and occupancy: rent for the price,
+  rent within 10%, and at least 5 months of homes for sale.
+
 ### Methodology & content
 - **FR-22** A methodology panel explains WACC, IRR, NPV, the NPV=0 break-even,
   and the discounting factor — carried **verbatim from the workbook notes**

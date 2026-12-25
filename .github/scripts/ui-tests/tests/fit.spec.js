@@ -107,6 +107,25 @@ async function walkOverlays(page) {
   await page.click('.checks-modal button[aria-label="Close"]');
   await expect(page.locator('.checks-modal')).toHaveCount(0);
 
+  // ── The Markets page and its three dialogs
+  await page.goto('./#/markets', { waitUntil: 'load' });
+  await page.waitForSelector('.markets-table');
+  const marketsWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+  expect(marketsWidth, 'the Markets page must not scroll sideways').toBeLessThanOrEqual(page.viewportSize().width + 1);
+  await page.getByRole('button', { name: 'Market conditions' }).click();
+  await expectFits(page, 'dialog.market-modal[open]');
+  await page.click('.market-modal button:has-text("Cancel")');
+  await expect(page.locator('.market-modal')).toHaveCount(0);
+  await page.click('.toolbar-add');
+  await expectFits(page, 'dialog.market-modal[open]');
+  await page.locator('.market-modal').getByLabel('Market', { exact: true }).fill('Reno, NV');
+  await page.click('.market-modal .btn-primary');
+  await expect(page.locator('.market-modal')).toHaveCount(0);
+  await page.click('.markets-table .row-open');
+  await expectFits(page, 'dialog.checks-modal[open]');
+  await page.click('.checks-modal button[aria-label="Close"]');
+  await expect(page.locator('.checks-modal')).toHaveCount(0);
+
   // ── Import a listing (list view)
   await page.goto('./', { waitUntil: 'load' });
   await page.waitForSelector('.lcard');

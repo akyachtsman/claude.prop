@@ -15,6 +15,7 @@
 // layering and every dismissal path are S30/S40's subject.
 
 import { el, clear, toast, houseDialog, field, cancelButton, primaryButton } from '../dom.js';
+import { marketData, typeFits } from '../markets.js';
 import { safeImageUrl, parsePhotoUrls } from '../media.js';
 
 /** Build the Photos (N) and Listing-details buttons, each fully wired to
@@ -53,7 +54,7 @@ listingBtn.addEventListener('click', openListing);
 // Signed in and offline nothing can be saved, so a dialog opens to look at only.
 function viewOnlyOffline(d) {
   if (!document.body.classList.contains('is-readonly')) return;
-  d.box.querySelectorAll('input, textarea, .btn-primary, .gallery__del, .gallery__add .btn').forEach((n) => { n.disabled = true; });
+  d.box.querySelectorAll('input, select, textarea, .btn-primary, .gallery__del, .gallery__add .btn').forEach((n) => { n.disabled = true; });
 }
 
 // The photo gallery — the house dialog (design.md §10, §12). It works on a copy:
@@ -172,6 +173,14 @@ function openListing() {
   // Photos elsewhere: a gallery page, when it is not the listing itself.
   const linkInp = input('photosLink', { type: 'url', 'aria-label': 'Photos link', placeholder: 'e.g. https://www.crexi.com/properties/…' });
   if (linkInp.value === (prop.info.source || '')) linkInp.value = '';
+  // What the deal is held against (js/checks.js): its market, and the unit count
+  // the apartment checks divide by.
+  const units = el('input', { class: 'input', type: 'number', min: '0', step: '1', inputmode: 'numeric' });
+  units.value = prop.info.units || '';
+  const fitting = marketData().markets.filter((k) => typeFits(prop.info.propertyType, k));
+  const market = el('select', { class: 'input' }, [['', fitting.length ? 'None' : 'None yet (add on the Markets page)'],
+    ...fitting.map((k) => [k.id, `${k.name}, ${k.type.toLowerCase()}`])].map(([value, text]) => el('option', { value, selected: value === prop.marketId, text })));
+  const marketWas = market.value;   // a held market of another type is not listed, and stays unless one is chosen
   const ta = el('textarea', { class: 'input desc-ta', rows: '6', 'aria-label': 'Property description', placeholder: 'e.g. highlights, building and business extras' });
   ta.value = prop.info.description || '';
   const save = primaryButton('Save');
@@ -179,6 +188,7 @@ function openListing() {
     title: 'Listing details', className: 'desc-modal', opener: listingBtn,
     body: [
       el('div', { class: 'desc-grid' }, LISTING_FIELDS.map(([label, key], i) => field(label, fields[i][1], key === 'source' ? openLink(fields[i][1], 'the listing') : null))),
+      el('div', { class: 'desc-grid' }, [el('div', { class: 'desc-wide' }, [field('Market to compare with', market)]), field('Units', units)]),
       field('Photos link', linkInp, openLink(linkInp, 'the photos')),
       field('Description', ta),
     ],
@@ -188,8 +198,10 @@ function openListing() {
   save.addEventListener('click', () => {
     const next = { photosLink: linkInp.value, description: ta.value };
     fields.forEach(([key, inp]) => { next[key] = inp.value; });
-    const changed = Object.keys(next).some((k) => (prop.info[k] || '') !== next[k]);
+    next.units = Math.max(0, Math.round(Number(units.value) || 0));
+    const changed = market.value !== marketWas || Object.keys(next).some((k) => (prop.info[k] || (k === 'units' ? 0 : '')) !== next[k]);
     Object.assign(prop.info, next);
+    if (market.value !== marketWas) prop.marketId = market.value;
     d.close();
     refreshListingBtn();
     if (changed && onEdit()) toast('Listing details saved.');

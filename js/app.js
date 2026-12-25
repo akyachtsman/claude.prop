@@ -3,12 +3,14 @@
 
 import { el, clear, toast, houseDialog, field, cancelButton, primaryButton, download } from './dom.js';
 import * as store from './store.js';
+import { setMarketData, marketOf } from './markets.js';
 import { setCriteria, criteria, applyDefaults, verdict } from './criteria.js';
 import { sampleProperty, demoProperties } from './sample.js';
 import { renderDashboard } from './views/dashboard.js';
 import { renderList } from './views/list.js';
 import { renderCompare } from './views/compare.js';
 import { renderArchive } from './views/archive.js';
+import { renderMarkets } from './views/markets.js';
 import { verdictPill } from './views/verdict-pill.js';
 import { openCriteria } from './views/criteria-form.js';
 import { classifyImportInput, parseLoopNetHtml } from './importparse.js';
@@ -46,12 +48,13 @@ function parseHash() {
     return { route: 'compare', ids: ids ? ids.split(',') : null };
   }
   if (h.startsWith('archive')) return { route: 'archive' };
+  if (h.startsWith('markets')) return { route: 'markets' };
   return { route: 'list' };
 }
 
 function navigate(hash) { location.hash = hash; }
 
-const HOUSE_ROUTES = new Set(['list', 'compare', 'archive']);
+const HOUSE_ROUTES = new Set(['list', 'compare', 'archive', 'markets']);
 
 // `opts.refresh`: the same page again with fresh data, not a new entry.
 function router(opts = {}) {
@@ -66,7 +69,9 @@ function router(opts = {}) {
     return account.renderAuthScreen(view);
   }
   document.body.classList.remove('is-gated');
-  setCriteria(store.settings());   // the person's own bar; another device may have changed it
+  const settings = store.settings();   // another device may have changed them
+  setCriteria(settings);
+  setMarketData(settings && settings.market);
   const r = parseHash();
   // The Properties page, Compare and Archive take the house page box; the
   // dashboard its own wider, tighter one (.dash-page, the one-screen layout).
@@ -77,6 +82,7 @@ function router(opts = {}) {
   if (r.route === 'dashboard') return showDashboard(r.id, { refresh: opts.refresh });
   if (r.route === 'compare') return showCompare(r.ids);
   if (r.route === 'archive') return showArchive();
+  if (r.route === 'markets') return showMarkets();
   return showList();
 }
 
@@ -93,6 +99,7 @@ function showList() {
     loadSample: loadSample,
     goCompare: () => navigate('#/compare'),
     goArchive: () => navigate('#/archive'),
+    goMarkets: () => navigate('#/markets'),
     openCriteria: (opener) => openCriteria({ opener, save: saveCriteria }),
     archivedCount: () => archivedDeals().length,
     // Archive (design.md §7): asked in the house confirmation, then hidden from
@@ -115,13 +122,32 @@ function showList() {
   });
 }
 
+// Save part of the person's settings and redraw: every verdict may have changed.
+// Returns false when refused.
+function saveSettings(values, said) {
+  if (!store.saveSettings(values)) return false;
+  if (store.isStorageOK()) toast(said); else warnStorage();
+  router({ refresh: true });
+  return true;
+}
 function saveCriteria(changes) {
   setCriteria(store.settings());   // the ones saved now, which another tab may have changed
   const { loan, assumptions } = criteria();
-  if (!store.saveSettings({ ...changes, loan: { ...loan, ...changes.loan }, assumptions: { ...assumptions, ...changes.assumptions } })) return false;
-  if (store.isStorageOK()) toast('Buying criteria saved.'); else warnStorage();
-  router({ refresh: true });   // every verdict on the page may have changed
-  return true;
+  return saveSettings({ ...changes, loan: { ...loan, ...changes.loan }, assumptions: { ...assumptions, ...changes.assumptions } }, 'Buying criteria saved.');
+}
+
+function showMarkets() {
+  // Read at the moment of saving, not when the page was drawn: another device may
+  // have added a market while a form was open here.
+  const held = () => (store.settings() || {}).market || {};
+  renderMarkets(view, {
+    goList,
+    newId: store.newId,
+    dealsIn: (market) => activeDeals().filter((p) => marketOf(p) === market),
+    saveConditions: (conditions) => saveSettings({ market: { ...held(), conditions } }, 'Market conditions saved.'),
+    /** `change` takes the saved markets and returns the new list. */
+    saveMarkets: (change, said) => saveSettings({ market: { ...held(), markets: change(held().markets || []) } }, said),
+  });
 }
 
 function showArchive() {

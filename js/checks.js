@@ -1,13 +1,15 @@
-// checks.js — the deal checks: pass-or-fail rules beside the headline KPIs,
-// each worked out from numbers a deal already carries (no market data). Pure:
+// checks.js — the deal checks: pass-or-fail rules beside the headline KPIs, in
+// three groups: the deal's own numbers, today's rates (js/markets.js conditions)
+// and, once a market is chosen for the deal, that market's figures. Pure:
 // no DOM, no storage. The dashboard's Deal checks dialog lists all that apply;
-// Compare and Archive add the ones with a `column`, plus the failed count.
+// Compare and Archive add the ones with a `column`, plus the share that passed.
 //
 // They never change a KPI, the buying criteria (js/criteria.js) or the verdict.
 
 import * as fmt from './format.js';
 import { compute } from './model.js';
 import { payingTenants as paying, rentOf, shareEndingBy, averageYearsLeft, firstLoanDue, monthsOn } from './leases.js';
+import { MARKET_BARS, loanCost, marketData, marketOf, todaysLoan } from './markets.js';
 
 /** Every threshold, in one place. */
 export const BARS = {
@@ -20,6 +22,15 @@ export const BARS = {
   leaseYears: 3,            // rent-weighted lease term, at least (longer if a loan matures later)
   largestTenant: 0.50,      // of the rent, at most
   expenseLow: 0.35, expenseHigh: 0.55,   // apartment expenses as a share of income
+  cashSpread: 0.03,         // cash on cash over the 10-year Treasury, at least
+  refiShock: 0.01,          // added to today's loan rate for the refinance check
+  refiDscr: 1.25,           // the DSCR a new lender would want
+  repairsPerUnit: 250,      // apartment maintenance a unit a year, at least
+  rentHigh: 1.05,           // in-place rent against the market's, at most…
+  rentRoom: 0.85,           // …and below this there is room to raise it
+  costBand: 0.20,           // tax and insurance within this share of the market's
+  homeRentBand: 0.10,       // a home's rent within this share of the market's
+  buyersMonths: 5,          // months of homes for sale that favour a buyer, at least
 };
 
 /** 'multifamily' | 'residential' | 'commercial', from the deal's Type. Imports
@@ -48,10 +59,27 @@ function needsDebt(m) {
   return debtKnown(m) ? null : UNKNOWN_DEBT;
 }
 
+const ADD_RATE = "Add today's rates on the Markets page.";
+const ADD_FIGURE = 'Add this figure to the market.';
+const isKnown = (v) => Number.isFinite(v);
+const expense = (p, key) => Number((p.expenses.find((e) => e.key === key) || {}).amount) || 0;
+const units = (p) => Number(p.info.units) || 0;
+const tenantSF = (p) => paying(p).reduce((s, t) => s + t.sf, 0);
+const isApartments = (p) => propertyClass(p) === 'multifamily';
+// Price a unit for apartments, a square foot for everything else.
+function unitPrice(p, m) {
+  if (!isApartments(p)) return m.priceSF ? { value: m.priceSF } : none('Add the offer price and rentable SF.');
+  return units(p) > 0 && Number(p.offer.offerPrice) > 0 ? { value: p.offer.offerPrice / units(p) } : none('Add the offer price and the number of units (Details).');
+}
+const perUnit = (v) => (v >= 1000 ? fmt.money(v) : fmt.moneyCents(v));
+
 // Each check: key, label, why (one line for the dialog), and
-//   measure(p, m, now) → { value, bar, missing? }  value null = can't be judged
+//   measure(p, m, now, { c, k }) → { value, bar, missing? }  value null = can't
+//            be judged; c = today's conditions, k = the deal's market
+//   group    absent = the deal's own numbers; 'rates' = today's conditions;
+//            'market' = needs a market, and is left out until the deal has one
 //   better   'up' = at least the bar, 'down' = at most it, 'range' = within it
-//   show     the value as text; barText, the bar as text
+//   show     the value as text; barText(bar, value), the bar as text
 //   only     the property class it applies to (absent = every deal)
 //   column   its Compare header, when it is a column there (columnValue: what
 //            that column shows, when not the value itself)
@@ -122,24 +150,138 @@ export const CHECKS = [
     why: 'Expenses as a share of income. Below the range they are probably understated; above it the building is costly to run.',
     measure: (p, m) => (m.expenseRatio === null ? none('Add rent.') : { value: m.expenseRatio, bar: [BARS.expenseLow, BARS.expenseHigh] }),
     show: fmt.percent2, barText: ([lo, hi]) => `${fmt.percent(lo)} to ${fmt.percent(hi)}` },
+  { key: 'repairs', label: 'Repairs are budgeted', better: 'up', only: 'multifamily',
+    why: 'The Maintenance expense a unit a year. A smaller budget usually means repairs were put off.',
+    measure: (p) => (units(p) > 0 ? { value: expense(p, 'maintenance') / units(p), bar: BARS.repairsPerUnit } : none('Add the number of units (Details).')),
+    show: (v) => `${fmt.money(v)} a unit`, barText: (b) => `at least ${fmt.money(b)}` },
+
+  { key: 'capSpread', group: 'rates', label: 'Pays more than Treasuries', better: 'up',
+    why: 'CAP against the 10-year Treasury plus 2 points, the least that pays for taking property risk.',
+    measure: (p, m, now, { c }) => {
+      if (!(m.totalRent > 0) || m.cap === null) return none('Add rent.');
+      return isKnown(c.treasury10) ? { value: m.cap, bar: c.treasury10 + MARKET_BARS.yieldSpread } : none(ADD_RATE);
+    },
+    show: (v) => `CAP ${fmt.percent2(v)}`, barText: (b) => `at least ${fmt.percent2(b)}` },
+  { key: 'cashSpread', group: 'rates', label: 'Your cash beats Treasuries', better: 'up',
+    why: 'Cash on cash against the 10-year Treasury plus 3 points, because your cash takes the first loss.',
+    measure: (p, m, now, { c }) => {
+      if (!(m.totalRent > 0) || m.cashOnCash === null || !(m.allInCost > 0)) return none('Add rent and your cash in.');
+      if (!debtKnown(m)) return none(UNKNOWN_DEBT);
+      return isKnown(c.treasury10) ? { value: m.cashOnCash, bar: c.treasury10 + BARS.cashSpread } : none(ADD_RATE);
+    },
+    show: fmt.percent2, barText: (b) => `at least ${fmt.percent2(b)}` },
+  { key: 'refinance', group: 'rates', label: 'Can be refinanced', better: 'up',
+    why: "The loan today's income supports at 1.25 DSCR and 1 point over today's rate, against what falls due before the loans are paid off.",
+    measure: (p, m, now, { c }) => {
+      const missing = needsDebt(m);
+      if (missing) return none(missing);
+      const due = m.loans.reduce((s, l) => s + (l.balloon || 0), 0);
+      if (!(due > 0)) return none('No loan falls due early.');
+      const today = todaysLoan(propertyClass(p), c);
+      if (!isKnown(today.rate)) return none(ADD_RATE);
+      // Loans that do not fall due keep taking their payments out of the income.
+      const staying = m.loans.reduce((s, l) => s + (l.hasBalloon ? 0 : (l.payment || 0) * 12), 0);
+      const income = m.noiLessCollection / BARS.refiDscr - staying;
+      return { value: Math.max(0, income / loanCost({ ...today, rate: today.rate + BARS.refiShock })), bar: due };
+    },
+    show: (v) => `supports ${fmt.money(v)}`,
+    barText: (b, v) => `at least the ${fmt.money(b)} due${v < b ? ` (${fmt.money(b - v)} short)` : ''}` },
+
+  { key: 'marketCap', group: 'market', label: 'CAP beats the market', better: 'up', column: 'CAP − Market',
+    why: 'Below the market cap rate you are paying more than others do for the same income.',
+    columnValue: (r) => r.value - r.barValue,
+    measure: (p, m, now, { k }) => {
+      if (!(m.totalRent > 0) || m.cap === null) return none('Add rent.');
+      return isKnown(k.capRate) ? { value: m.cap, bar: k.capRate } : none(ADD_FIGURE);
+    },
+    show: (v) => `CAP ${fmt.percent2(v)}`, barText: (b) => `at least ${fmt.percent2(b)}` },
+  { key: 'marketPrice', group: 'market', label: 'Price is in line', better: 'down',
+    why: 'Price a square foot, or a unit for apartments, against what is typical.',
+    measure: (p, m, now, { k }) => (isKnown(k.price) ? { ...unitPrice(p, m), bar: k.price } : none(ADD_FIGURE)),
+    show: perUnit, barText: (b) => `at most ${perUnit(b)}` },
+  { key: 'buildCost', group: 'market', label: 'Cheaper than building', better: 'down',
+    why: 'At 80% of the cost to build or less, nobody can profitably build a competitor next door.',
+    measure: (p, m, now, { k }) => (isKnown(k.buildCost) ? { ...unitPrice(p, m), bar: k.buildCost * MARKET_BARS.priceToBuild } : none(ADD_FIGURE)),
+    show: perUnit, barText: (b) => `at most ${perUnit(b)}` },
+  { key: 'marketRent', group: 'market', label: 'Rents will hold', better: 'down', only: ['commercial', 'multifamily'],
+    why: 'Rent in place against market rent. Above it, rent is likely to fall when leases end.',
+    measure: (p, m, now, { k }) => {
+      if (!(k.rent > 0)) return none(ADD_FIGURE);
+      if (!(m.totalRent > 0)) return none('Add rent.');
+      const per = isApartments(p) ? units(p) : tenantSF(p);
+      if (!(per > 0)) return none(isApartments(p) ? 'Add the number of units (Details).' : "Add each tenant's SF.");
+      return { value: m.totalMonthlyRent / per / k.rent, bar: BARS.rentHigh };
+    },
+    show: (v) => `${fmt.percent(v)} of market rent`,
+    barText: (b, v) => `at most ${fmt.percent(b)}${v < BARS.rentRoom ? ' (room to raise)' : ''}` },
+  { key: 'occupancy', group: 'market', label: 'As full as the market', better: 'up', only: 'commercial',
+    why: 'The share of the building that pays rent. Emptier than its market points to a problem with the building.',
+    measure: (p, m, now, { k }) => {
+      if (!isKnown(k.vacancy)) return none(ADD_FIGURE);
+      const leased = tenantSF(p), total = Number(p.info.rentableSF) || 0;
+      return leased > 0 && total > 0 ? { value: Math.min(1, leased / total), bar: 1 - k.vacancy } : none("Add rentable SF and each tenant's SF.");
+    },
+    show: (v) => `${fmt.percent2(v)} leased`, barText: (b) => `at least ${fmt.percent2(b)}` },
+  { key: 'vacancyBudget', group: 'market', label: 'Vacancy is budgeted', better: 'up',
+    why: "The deal's collection loss against the market's vacancy.",
+    measure: (p, m, now, { k }) => (isKnown(k.vacancy) ? { value: Number(p.assumptions.collectionLoss) || 0, bar: k.vacancy } : none(ADD_FIGURE)),
+    show: fmt.percent2, barText: (b) => `at least ${fmt.percent2(b)}` },
+  { key: 'growthAssumed', group: 'market', label: 'Growth is realistic', better: 'down',
+    why: "The deal's yearly cashflow growth against how fast rents are rising here.",
+    measure: (p, m, now, { k }) => (isKnown(k.rentGrowth) ? { value: Number(p.assumptions.cashflowAppr) || 0, bar: k.rentGrowth } : none(ADD_FIGURE)),
+    show: fmt.percent2, barText: (b) => `at most ${fmt.percent2(b)}` },
+  { key: 'marketCosts', group: 'market', label: 'Tax and insurance look right', better: 'range',
+    why: 'Property tax plus insurance as a share of the price, against what is typical here. Tax is usually reset to the new price after a sale.',
+    measure: (p, m, now, { k }) => {
+      if (!isKnown(k.taxRate) || !isKnown(k.insuranceRate)) return none(ADD_FIGURE);
+      const tax = expense(p, 'taxes'), insurance = expense(p, 'insurance'), price = Number(p.offer.offerPrice) || 0;
+      if (!(tax > 0 && insurance > 0 && price > 0)) return none('Add the price, tax and insurance.');
+      const usual = k.taxRate + k.insuranceRate;
+      return { value: (tax + insurance) / price, bar: [usual * (1 - BARS.costBand), usual * (1 + BARS.costBand)] };
+    },
+    show: fmt.percent2, barText: ([lo, hi]) => `${fmt.percent2(lo)} to ${fmt.percent2(hi)}` },
+  { key: 'homeYield', group: 'market', label: 'Rent for the price', better: 'up', only: 'residential',
+    why: "A year of rent as a share of the price, against the market's typical home.",
+    measure: (p, m, now, { k }) => {
+      const price = Number(p.offer.offerPrice) || 0;
+      if (!(k.rent > 0 && k.homePrice > 0)) return none(ADD_FIGURE);
+      return m.totalRent > 0 && price > 0 ? { value: m.totalRent / price, bar: (k.rent * 12) / k.homePrice } : none('Add rent and the price.');
+    },
+    show: fmt.percent2, barText: (b) => `at least ${fmt.percent2(b)}` },
+  { key: 'homeRent', group: 'market', label: 'Rent is believable', better: 'range', only: 'residential',
+    why: 'Rent far from the market is either at risk or a guess.',
+    measure: (p, m, now, { k }) => {
+      if (!(k.rent > 0)) return none(ADD_FIGURE);
+      return m.totalRent > 0 ? { value: m.totalMonthlyRent / k.rent, bar: [1 - BARS.homeRentBand, 1 + BARS.homeRentBand] } : none('Add rent.');
+    },
+    show: (v) => `${fmt.percent(v)} of market rent`, barText: ([lo, hi]) => `${fmt.percent(lo)} to ${fmt.percent(hi)}` },
+  { key: 'buyersMarket', group: 'market', label: 'Buyers have leverage', better: 'up', only: 'residential',
+    why: 'Months of homes for sale at the current pace. With 5 or more, sellers negotiate.',
+    measure: (p, m, now, { k }) => (isKnown(k.monthsSupply) ? { value: k.monthsSupply, bar: BARS.buyersMonths } : none(ADD_FIGURE)),
+    show: (v) => `${v.toFixed(1)} months`, barText: (b) => `at least ${b}` },
 ];
 
+// The hair of tolerance keeps a value typed at the bar itself (0.0704 against
+// 0.0504 + 0.02) from failing on floating-point noise.
+const HAIR = 1e-9;
 function passes(better, value, bar) {
-  if (better === 'range') return value >= bar[0] && value <= bar[1];
-  return better === 'up' ? value >= bar : value <= bar;
+  if (better === 'range') return value >= bar[0] - HAIR && value <= bar[1] + HAIR;
+  return better === 'up' ? value >= bar - HAIR : value <= bar + HAIR;
 }
 
-/** The checks that apply to a deal, judged: { key, label, why, value,
+const applies = (c, cls, market) => (!c.only || [].concat(c.only).includes(cls)) && (c.group !== 'market' || market);
+
+/** The checks that apply to a deal, judged: { key, group, label, why, value,
  *  barValue, text, bar, pass, missing }. `m` is compute(p). pass is null when
  *  the deal lacks what the check needs, and `missing` says what. */
 export function dealChecks(p, m, now = new Date()) {
-  const cls = propertyClass(p);
-  return CHECKS.filter((c) => !c.only || c.only === cls).map((c) => {
-    const { value, bar, missing } = c.measure(p, m, now);
+  const cls = propertyClass(p), k = marketOf(p), c = marketData().conditions;
+  return CHECKS.filter((x) => applies(x, cls, k)).map((x) => {
+    const { value, bar, missing } = x.measure(p, m, now, { c, k });
     const known = Number.isFinite(value);
-    return { key: c.key, label: c.label, why: c.why, value: known ? value : null, barValue: known ? bar : null,
-      text: known ? c.show(value) : '—', bar: known ? c.barText(bar) : '',
-      pass: known ? passes(c.better, value, bar) : null, missing: known ? '' : missing || 'Not enough data.' };
+    return { key: x.key, group: x.group || 'deal', label: x.label, why: x.why, value: known ? value : null, barValue: known ? bar : null,
+      text: known ? x.show(value) : '—', bar: known ? x.barText(bar, value) : '',
+      pass: known ? passes(x.better, value, bar) : null, missing: known ? '' : missing || 'Not enough data.' };
   });
 }
 
@@ -156,9 +298,10 @@ const checksFor = (p, m) => { if (!memo.has(m)) memo.set(m, dealChecks(p, m)); r
 
 /** Compare and Archive columns, in METRICS form: [label, selector, formatter, direction]. */
 export const CHECK_COLUMNS = [
-  ['Checks Failed', (m, p) => { const t = checkTally(checksFor(p, m)); return t.judged ? t.failed : null; }, fmt.integer, 'down'],
+  // A share, not a count: a deal with a market is held to more checks than one without.
+  ['Checks Passed', (m, p) => { const t = checkTally(checksFor(p, m)); return t.judged ? t.passed / t.judged : null; }, fmt.percent, 'up'],
   ...CHECKS.filter((c) => c.column).map((c) => [c.column, (m, p) => {
     const r = checksFor(p, m).find((x) => x.key === c.key);
-    return r.value === null ? null : c.columnValue ? c.columnValue(r) : r.value;
+    return !r || r.value === null ? null : c.columnValue ? c.columnValue(r) : r.value;
   }, c.columnValue ? fmt.percent2 : c.show, c.better]),
 ];

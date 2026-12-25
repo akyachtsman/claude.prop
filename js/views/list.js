@@ -104,6 +104,9 @@ function archivedButton(ctx) {
   ]);
 }
 
+// Where to look comes before any deal, so the first-run page carries it too.
+const marketsButton = (ctx) => el('button', { class: 'btn', type: 'button', id: 'nav-markets', onclick: () => ctx.goMarkets(), text: 'Markets' });
+
 const option = ([value, text], current) => el('option', { value, selected: value === current ? true : null, text });
 
 export function renderList(container, ctx) {
@@ -114,7 +117,7 @@ export function renderList(container, ctx) {
     // two other ways in beside it.
     const host = el('div', { class: 'list-first' });
     const archived = archivedButton(ctx);
-    render(container, [el('h1', { text: 'Properties' }), host, archived ? el('div', { class: 'list-under' }, [archived]) : null]);
+    render(container, [el('h1', { text: 'Properties' }), host, el('div', { class: 'list-under' }, [marketsButton(ctx), archived])]);
     const box = window.House.empty(host, {
       title: 'No properties yet.',
       text: 'Add a property to judge it against your buying criteria, import a listing, or load a sample deal to explore.',
@@ -164,6 +167,7 @@ export function renderList(container, ctx) {
       el('label', { class: 'search' }, [window.House.icon('search'), search]),
       showSel, sortSel,
       el('button', { class: 'btn', type: 'button', id: 'nav-compare', onclick: () => ctx.goCompare(), text: 'Compare' }),
+      marketsButton(ctx),
       el('button', { class: 'btn', type: 'button', id: 'btn-criteria', 'data-writes': '', onclick: (e) => ctx.openCriteria(e.currentTarget), text: 'Buying criteria' }),
       archivedButton(ctx),
       el('button', { class: 'btn', type: 'button', 'data-writes': '', onclick: () => ctx.importUrl(), text: 'Import a listing' }),

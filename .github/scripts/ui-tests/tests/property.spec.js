@@ -973,13 +973,13 @@ test('S46 deal checks — the count, the list, the Type switch, and every way ou
   await loadSample(page);
   const btn = page.locator('.checks-btn');
   const dlg = page.locator('dialog.checks-modal');
-  await expect(btn).toHaveText('0 of 7 pass');
+  await expect(btn).toHaveText('0 of 10 pass');
   await btn.click();
   await expect(dlg.locator('.dialog-title')).toHaveText('Deal checks');
-  await expect(dlg.locator('.check-item')).toHaveCount(7);
-  await expect(dlg.locator('.check-item .pill')).toHaveText(Array(7).fill('Fail'));   // in words, not colour alone
-  await expect(dlg.locator('.check-item').first()).toContainText('CAP 5.13%, at least the 7.87% loan cost');
-  await expect(dlg.locator('.check-item').nth(1)).toContainText('7.05%, at least 9.00%');
+  await expect(dlg.locator('.check-item')).toHaveCount(10);
+  await expect(dlg.locator('.check-item .pill')).toHaveText(Array(10).fill('Fail'));   // in words, not colour alone
+  await expect(dlg.locator('.check-item').first()).toContainText('CAP 5.13%, needs at least the 7.87% loan cost');
+  await expect(dlg.locator('.check-item').nth(1)).toContainText('7.05%, needs at least 9.00%');
   // Escape, the backdrop and × each close it and return focus to the button.
   await page.keyboard.press('Escape');
   await expect(dlg).toHaveCount(0);
@@ -990,31 +990,137 @@ test('S46 deal checks — the count, the list, the Type switch, and every way ou
   await btn.click();
   await dlg.locator('button[aria-label="Close"]').click();
   await expect(dlg).toHaveCount(0);
-  // An edit moves the count: at half the price the four loan checks pass.
+  // An edit moves the count: at half the price the four loan checks and the three rate checks pass.
   await setField(page, 'input[aria-label="Offer price"]', '500000');
-  await expect(btn).toHaveText('4 of 7 pass');
+  await expect(btn).toHaveText('7 of 10 pass');
   // Changing Type swaps the lease checks for the apartment expense check.
   await page.selectOption('select[aria-label="Type"]', 'Multifamily');
-  await expect(btn).toHaveText('4 of 5 pass');
+  await expect(btn).toHaveText('7 of 8 pass');
   await btn.click();
-  await expect(dlg.locator('.check-item__label').last()).toHaveText('Expenses look real');
+  await expect(dlg.locator('.check-item__label').last()).toHaveText('Can be refinanced');
   await page.keyboard.press('Escape');
   expect(errors).toEqual([]);
 });
 
-test('S46 deal checks in Compare — the four columns follow the KPIs', async ({ page }) => {
+test('S46 deal checks in Compare — the five columns follow the KPIs', async ({ page }) => {
   await loadSample(page);
   await page.click('#nav-properties');
   await page.click('.toolbar-add');
   await page.waitForSelector('.kpi-strip');
   await page.click('#nav-properties');
   await page.click('#nav-compare');
-  await expect(page.locator('.compare-table--rows thead .th-sort').nth(-4)).toHaveText('Checks Failed');
+  await expect(page.locator('.compare-table--rows thead .th-sort').nth(-5)).toHaveText('Checks Passed');
   const row = page.locator('.compare-table--rows tbody tr', { hasText: '715 Plumas' });
   const cells = await row.locator('td').allTextContents();
-  expect(cells.slice(-4)).toEqual(['7', '-2.75%', '7.05%', '0.76']);
+  expect(cells.slice(-5)).toEqual(['0%', '-2.75%', '7.05%', '0.76', '—']);
   const blank = await page.locator('.compare-table--rows tbody tr', { hasText: 'New property' }).locator('td').allTextContents();
-  expect(blank.slice(-4)).toEqual(['—', '—', '—', '—']);
+  expect(blank.slice(-5)).toEqual(['—', '—', '—', '—', '—']);
+});
+
+test('S55 Markets — conditions, a market with its verdict, and a deal held against it', async ({ page }) => {
+  const errors = watchErrors(page);
+  const { rows } = await installSignedIn(page, {});
+  await loadSample(page);
+  await page.click('#nav-properties');
+  await page.click('#nav-markets');
+  await expect(page.locator('h1')).toHaveText('Markets');
+  const types = page.locator('.markets-table').first().locator('tbody tr');
+  await expect(types).toHaveCount(5);
+  await expect(types.filter({ hasText: 'Residential' }).locator('td').nth(3)).toHaveText('—');   // no cap rate: no gap
+  const saved = () => rows.get('app-settings')?.data.values.market;
+
+  // a market: a figure that is not a number is refused beside its field
+  await page.click('.empty-act');
+  const form = page.locator('dialog.market-modal[open]');
+  await form.locator('.btn-primary').click();
+  await expect(form).toContainText('Name the market.');
+  await form.getByLabel('Market', { exact: true }).fill('Yuba City, CA');
+  await form.getByLabel('Cap rate %').fill('9');
+  await expect(form.getByLabel('Median household income $')).toBeVisible();
+  await form.getByLabel('Property type').selectOption('Retail');
+  await expect(form.getByLabel('Median household income $')).toHaveCount(0);
+  await expect(form.getByLabel('Cap rate %')).toHaveValue('9');                     // typed figures survive the switch
+  await form.getByLabel('Vacancy %').fill('lots');
+  await form.locator('.btn-primary').click();
+  await expect(form).toContainText('Enter a number, or leave it blank.');
+  await form.getByLabel('Vacancy %').fill('5');
+  await form.getByLabel('Property tax, share of value %').fill('1.2');
+  await form.getByLabel('Insurance, share of value %').fill('0.5');
+  await form.locator('.btn-primary').click();
+  await expect(form).toHaveCount(0);
+  const row = page.locator('.markets-table').nth(1).locator('tbody tr');
+  await expect(row).toHaveCount(1);
+  await expect(row.locator('.pill')).toHaveText('Look: pays now');
+  await expect.poll(() => saved()?.markets[0].capRate).toBe(0.09);
+  expect(saved().markets[0].supply).toBe(null);                                     // blank stays blank, never 0
+  expect(saved().conditions).toBeUndefined();                                       // saving a market does not date the rates
+
+  // its rules, and the conditions they move with
+  await row.locator('.row-open').click();
+  const rules = page.locator('dialog.checks-modal[open]');
+  await expect(rules.locator('.check-item')).toHaveCount(9);
+  await expect(rules.locator('.check-item').first()).toContainText('cap rate 9.00%, needs at least 7.04%');
+  await page.keyboard.press('Escape');
+  await expect(rules).toHaveCount(0);
+  await page.getByRole('button', { name: 'Market conditions' }).click();
+  await form.getByLabel('10-year Treasury %').fill('8');
+  await form.locator('.btn-primary').click();
+  await expect(form).toHaveCount(0);
+  await expect(row.locator('.pill')).toHaveText('Needs data');                      // one yield rule missed, growth unknown
+  await expect.poll(() => saved()?.conditions?.treasury10).toBe(0.08);
+  expect(saved().markets).toHaveLength(1);
+
+  // the deal, linked in Listing details
+  await page.click('.view-back');
+  await page.click('.lcard__open');
+  await expect(page.locator('.checks-btn')).toHaveText('0 of 10 pass');
+  await page.click('button[aria-label="Listing details"]');
+  await page.locator('.desc-modal').getByLabel('Market to compare with').selectOption({ label: 'Yuba City, CA, retail' });
+  await page.click('.desc-modal .btn-primary');
+  await expect(page.locator('.checks-btn')).toHaveText('2 of 14 pass');             // vacancy budget and running costs pass
+  await page.click('.checks-btn');
+  await expect(rules.locator('.check-group')).toHaveText(["The deal's own numbers", /^Today's rates, entered /, 'Against its market: Yuba City, CA']);
+  await expect(rules).toContainText('CAP 5.13%, needs at least 9.00%');
+  await page.keyboard.press('Escape');
+
+  // reload, then delete the market: the deal goes back to having none
+  await page.goto('./#/markets', { waitUntil: 'load' });
+  await page.reload({ waitUntil: 'load' });
+  await expect(row.locator('td').last()).toHaveText('1');
+  await row.locator('.row-open').click();
+  await rules.locator('button', { hasText: 'Delete' }).click();
+  const ask = page.locator('dialog.dialog[open]');
+  await expect(ask).toContainText('1 deal is compared with it now');
+  await ask.locator('button', { hasText: 'Delete' }).click();
+  await expect(page.locator('.empty-title')).toHaveText('No markets yet.');
+  await page.click('.view-back');
+  await page.click('.lcard__open');
+  await expect(page.locator('.checks-btn')).toHaveText('0 of 10 pass');
+  expect(errors).toEqual([]);
+});
+
+test('S55 Markets on two devices — a market added elsewhere while a form is open here is kept', async ({ page }) => {
+  const { rows } = await installSignedIn(page, {});
+  await page.goto('./#/markets', { waitUntil: 'load' });
+  const add = async (name) => {
+    await page.click('.toolbar-add');
+    await page.locator('.market-modal').getByLabel('Market', { exact: true }).fill(name);
+  };
+  const save = () => page.click('.market-modal .btn-primary');
+  await add('Reno, NV');
+  await save();
+  await expect.poll(() => rows.get('app-settings')?.data.values.market.markets.length).toBe(1);
+  await add('Boise, ID');
+  const row = rows.get('app-settings');
+  const { market } = row.data.values;
+  rows.set('app-settings', { ...row, data: { ...row.data, updatedAt: 'v9',
+    values: { ...row.data.values, market: { ...market, markets: [...market.markets, { ...market.markets[0], id: 'elsewhere', name: 'Tulsa, OK' }] } } } });
+  const fetched = page.waitForResponse((r) => r.url().includes('/rest/v1/properties') && r.request().method() === 'GET');
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await fetched;
+  await save();
+  await expect(page.locator('.row-open')).toHaveText(['Boise, ID', 'Reno, NV', 'Tulsa, OK']);
+  await expect.poll(() => rows.get('app-settings').data.values.market.markets.length).toBe(3);
 });
 
 test('Target CAP/DSCR are live readouts of the actual value — not a separately stored target', async ({ page }) => {
