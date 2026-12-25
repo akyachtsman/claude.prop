@@ -64,6 +64,8 @@ const ADD_FIGURE = 'Add this figure to the market.';
 const isKnown = (v) => Number.isFinite(v);
 const expense = (p, key) => Number((p.expenses.find((e) => e.key === key) || {}).amount) || 0;
 const units = (p) => Number(p.info.units) || 0;
+const unitsRented = (p) => Number(p.info.unitsRented) || 0;
+const ADD_RENTED = 'Add the number of units rented (Details).';
 // The space that pays rent; null until every tenant in it has its SF, because a
 // missing one would inflate the rent per SF and understate what is leased.
 function tenantSF(p) {
@@ -184,8 +186,10 @@ export const CHECKS = [
       if (!(due > 0)) return none('No loan falls due early.');
       const today = todaysLoan(propertyClass(p), c);
       if (!isKnown(today.rate)) return none(ADD_RATE);
-      // Loans that do not fall due keep taking their payments out of the income.
-      const staying = m.loans.reduce((s, l) => s + (l.hasBalloon ? 0 : (l.payment || 0) * 12), 0);
+      // Loans that do not fall due take their payments out of the income first,
+      // unless they are paid off by the time the first one does.
+      const paidOff = (l) => l.type === 'CONV' && Number(l.termYears) <= firstLoanDue(m);
+      const staying = m.loans.reduce((s, l) => s + (l.hasBalloon || paidOff(l) ? 0 : (l.payment || 0) * 12), 0);
       const income = m.noiLessCollection / BARS.refiDscr - staying;
       return { value: Math.max(0, income / loanCost({ ...today, rate: today.rate + BARS.refiShock })), bar: due };
     },
@@ -213,18 +217,24 @@ export const CHECKS = [
     measure: (p, m, now, { k }) => {
       if (!(k.rent > 0)) return none(ADD_FIGURE);
       if (!(m.totalRent > 0)) return none('Add rent.');
-      const per = isApartments(p) ? units(p) : tenantSF(p);
-      if (!(per > 0)) return none(isApartments(p) ? 'Add the number of units (Details).' : "Add each tenant's SF.");
-      return { value: m.totalMonthlyRent / per / k.rent, bar: BARS.rentHigh };
+      // Only space that pays rent counts: vacant units would pass off as cheap rent.
+      // Without the rented count, rent over the bar across every unit is a sure fail.
+      const apartments = isApartments(p);
+      const per = apartments ? unitsRented(p) || units(p) : tenantSF(p);
+      if (!(per > 0)) return none(apartments ? ADD_RENTED : "Add each tenant's SF.");
+      const value = m.totalMonthlyRent / per / k.rent;
+      return apartments && !unitsRented(p) && value <= BARS.rentHigh ? none(ADD_RENTED) : { value, bar: BARS.rentHigh };
     },
     show: (v) => `${fmt.percent(v)} of market rent`,
     barText: (b, v) => `at most ${fmt.percent(b)}${v < BARS.rentRoom ? ' (room to raise)' : ''}` },
-  { key: 'occupancy', group: 'market', label: 'As full as the market', better: 'up', only: 'commercial',
+  { key: 'occupancy', group: 'market', label: 'As full as the market', better: 'up', only: ['commercial', 'multifamily'],
     why: 'The share of the building that pays rent. Emptier than its market points to a problem with the building.',
     measure: (p, m, now, { k }) => {
       if (!isKnown(k.vacancy)) return none(ADD_FIGURE);
-      const leased = tenantSF(p), total = Number(p.info.rentableSF) || 0;
-      return leased > 0 && total > 0 ? { value: Math.min(1, leased / total), bar: 1 - k.vacancy } : none("Add rentable SF and each tenant's SF.");
+      const apartments = isApartments(p);
+      const leased = apartments ? unitsRented(p) : tenantSF(p), total = apartments ? units(p) : Number(p.info.rentableSF) || 0;
+      if (leased > 0 && total > 0) return { value: Math.min(1, leased / total), bar: 1 - k.vacancy };
+      return none(apartments ? 'Add the units, and how many are rented (Details).' : "Add rentable SF and each tenant's SF.");
     },
     show: (v) => `${fmt.percent2(v)} leased`, barText: (b) => `at least ${fmt.percent2(b)}` },
   { key: 'vacancyBudget', group: 'market', label: 'Vacancy is budgeted', better: 'up',

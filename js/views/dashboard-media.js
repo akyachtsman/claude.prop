@@ -173,10 +173,13 @@ function openListing() {
   // Photos elsewhere: a gallery page, when it is not the listing itself.
   const linkInp = input('photosLink', { type: 'url', 'aria-label': 'Photos link', placeholder: 'e.g. https://www.crexi.com/properties/…' });
   if (linkInp.value === (prop.info.source || '')) linkInp.value = '';
-  // What the deal is held against (js/checks.js): its market, and the unit count
+  // What the deal is held against (js/checks.js): its market, and the unit counts
   // the apartment checks divide by.
-  const units = el('input', { class: 'input', type: 'number', min: '0', step: '1', inputmode: 'numeric' });
-  units.value = prop.info.units || '';
+  const counts = [['Units', 'units'], ['Units rented', 'unitsRented']].map(([label, key]) => {
+    const inp = el('input', { class: 'input', type: 'number', min: '0', step: '1', inputmode: 'numeric' });
+    inp.value = prop.info[key] || '';
+    return { key, inp, node: field(label, inp) };
+  });
   const fitting = marketData().markets.filter((k) => typeFits(prop.info.propertyType, k));
   const market = el('select', { class: 'input' }, [['', fitting.length ? 'None' : 'None yet (add on the Markets page)'],
     ...fitting.map((k) => [k.id, `${k.name}, ${k.type.toLowerCase()}`])].map(([value, text]) => el('option', { value, selected: value === prop.marketId, text })));
@@ -188,7 +191,8 @@ function openListing() {
     title: 'Listing details', className: 'desc-modal', opener: listingBtn,
     body: [
       el('div', { class: 'desc-grid' }, LISTING_FIELDS.map(([label, key], i) => field(label, fields[i][1], key === 'source' ? openLink(fields[i][1], 'the listing') : null))),
-      el('div', { class: 'desc-grid' }, [el('div', { class: 'desc-wide' }, [field('Market to compare with', market)]), field('Units', units)]),
+      field('Market to compare with', market),
+      el('div', { class: 'desc-grid' }, counts.map((c) => c.node)),
       field('Photos link', linkInp, openLink(linkInp, 'the photos')),
       field('Description', ta),
     ],
@@ -198,8 +202,9 @@ function openListing() {
   save.addEventListener('click', () => {
     const next = { photosLink: linkInp.value, description: ta.value };
     fields.forEach(([key, inp]) => { next[key] = inp.value; });
-    next.units = Math.max(0, Math.round(Number(units.value) || 0));
-    const changed = market.value !== marketWas || Object.keys(next).some((k) => (prop.info[k] || (k === 'units' ? 0 : '')) !== next[k]);
+    const was = (k) => prop.info[k] || (typeof next[k] === 'number' ? 0 : '');
+    counts.forEach(({ key, inp }) => { next[key] = Math.max(0, Math.round(Number(inp.value) || 0)); });
+    const changed = market.value !== marketWas || Object.keys(next).some((k) => was(k) !== next[k]);
     Object.assign(prop.info, next);
     if (market.value !== marketWas) prop.marketId = market.value;
     d.close();

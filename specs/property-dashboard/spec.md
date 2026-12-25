@@ -157,7 +157,7 @@ Every figure is typed in by the person; nothing is fetched (NG-2 stands).
   adds maintenance of at least $250 a unit a year.
 - **FR-33** A deal can be linked to one market of its own type, and is then checked
   against it: CAP, price, cost to build, rent (at most 105%; under 85% is room to
-  raise), occupancy, collection loss against vacancy, assumed growth, tax plus
+  raise; only space that pays rent counts), occupancy, collection loss against vacancy, assumed growth, tax plus
   insurance within 20%; homes instead of rent and occupancy: rent for the price,
   rent within 10%, and at least 5 months of homes for sale.
 

@@ -165,6 +165,20 @@ test('refinancing: what the income supports a point over today, against what fal
   p.expenses[0].amount = 20000;
   p.loans[1] = { ltv: 0.1, rate: 0.06, termYears: 25, maturityYears: 0, type: 'IO' };
   near(run(p).refinance.value, (94000 / 1.25 - 6000) / cost, 0.01);
+  // One paid off before then has no payments left to take out; one that is not, does.
+  p.loans[1] = { ltv: 0.1, rate: 0.06, termYears: 5, maturityYears: 0, type: 'CONV' };
+  near(run(p).refinance.value, 94000 / 1.25 / cost, 0.01);
+  p.loans[1].termYears = 15;
+  assert.ok(run(p).refinance.value < 94000 / 1.25 / cost - 1000);
+});
+
+test('apartment occupancy is units rented against the market', () => {
+  setMarketData({ markets: [newMarket({ id: 'v', name: 'V', type: 'Multifamily', vacancy: 0.08 })] });
+  const mf = deal({ marketId: 'v' }); mf.info.propertyType = 'Multifamily'; mf.info.units = 10;
+  assert.equal(run(mf).occupancy.pass, null);
+  mf.info.unitsRented = 9; assert.equal(run(mf).occupancy.pass, false);     // 90%, needs 92%
+  mf.info.unitsRented = 10; assert.equal(run(mf).occupancy.pass, true);
+  setMarketData(null);
 });
 
 const RENO = newMarket({ id: 'k', name: 'Reno, NV', type: 'Retail', capRate: 0.08, rentGrowth: 0.03, vacancy: 0.05,
@@ -216,7 +230,14 @@ test('apartments are measured a unit, homes against homes', () => {
   assert.match(run(mf).marketPrice.missing, /number of units/);
   assert.equal(run(mf).repairs.pass, null);
   mf.info.units = 10; mf.expenses.find((e) => e.key === 'maintenance').amount = 2000;
-  assert.equal(run(mf).marketPrice.value, 100000); assert.equal(run(mf).marketRent.value, 1);
+  assert.equal(run(mf).marketPrice.value, 100000);
+  // $10,000 over ten units: fine if all are rented, 25% over the market if only eight are.
+  assert.match(run(mf).marketRent.missing, /units rented/);
+  mf.info.unitsRented = 10; assert.equal(run(mf).marketRent.value, 1);
+  mf.info.unitsRented = 8; assert.equal(run(mf).marketRent.pass, false);
+  assert.equal(run(mf).occupancy.missing, 'Add this figure to the market.');
+  mf.info.units = 9; mf.info.unitsRented = 0; assert.equal(run(mf).marketRent.pass, false);   // over it even if full
+  mf.info.units = 10;
   assert.equal(run(mf).repairs.value, 200); assert.equal(run(mf).repairs.pass, false);
   assert.equal(run(mf).marketCap.missing, 'Add this figure to the market.');
   const home = deal({ marketId: 'h' }); home.info.propertyType = 'Single Family';

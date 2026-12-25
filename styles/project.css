@@ -795,8 +795,6 @@ body.is-readonly .topbar [data-writes] { opacity: 0.55; pointer-events: none; }
 .desc-grid--four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 @media (max-width: 599px) { .desc-grid--four { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .market-rising { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 44px; }
-.desc-wide { grid-column: span 2; }
-@media (max-width: 599px) { .desc-wide { grid-column: auto; } }
 .check-group { margin-bottom: var(--space-1); font-size: var(--font-base); }
 .markets-table .pill { white-space: nowrap; }
 .markets-head { margin-top: var(--space-5); }

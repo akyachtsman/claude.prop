@@ -958,8 +958,15 @@ test('S43 location — city, state and ZIP are saved, and the Properties search 
   await page.fill('.desc-modal input[aria-label="City"]', 'Reno');
   await page.fill('.desc-modal input[aria-label="State"]', 'NV');
   await page.fill('.desc-modal input[aria-label="ZIP"]', '89501');
+  await page.locator('.desc-modal').getByLabel('Units', { exact: true }).fill('10');
+  await page.locator('.desc-modal').getByLabel('Units rented').fill('9');
   await page.locator('.desc-modal .btn-primary', { hasText: 'Save' }).click();
   await expect(page.locator('.desc-modal')).toHaveCount(0);
+  await page.reload({ waitUntil: 'load' });
+  await page.click('button[aria-label="Listing details"]');
+  await expect(page.locator('.desc-modal').getByLabel('Units', { exact: true })).toHaveValue('10');
+  await expect(page.locator('.desc-modal').getByLabel('Units rented')).toHaveValue('9');
+  await page.click('.desc-modal button:has-text("Cancel")');
   await page.click('#nav-properties');
   for (const q of ['reno', '89501']) {
     await page.fill('input[aria-label="Search properties"]', q);
