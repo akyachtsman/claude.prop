@@ -749,11 +749,28 @@ body.is-readonly .topbar [data-writes] { opacity: 0.55; pointer-events: none; }
 /* A phone keeps room for the metrics to scroll beside the pinned name. */
 @media (max-width: 600px) { .compare-table .compare-name-col { min-width: 140px; } }
 
+/* ── Targets ──────────────────────────────────────────────────────────────
+   The Compare table's row layout, with words as well as numbers in its cells. */
+.targets-table td { min-width: 0; }
+.targets-table .compare-name-col { min-width: 220px; max-width: 300px; }
+.targets-listing { display: flex; flex-direction: column; }
+.targets-sub { display: block; font-size: var(--font-xs); color: var(--color-text-secondary); }
+.targets-links { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); }
+.targets-table .targets-links .link-action { padding: 0; }
+.targets-table .row-actions .btn { white-space: nowrap; }
+/* A phone stacks a row's two buttons and lets the name scroll away with the
+   rest, so the pinned actions never cover the numbers. */
+@media (max-width: 600px) {
+  .targets-table .compare-name-col { position: static; min-width: 170px; max-width: 200px; }
+  .targets-table .row-actions { flex-direction: column; }
+  .targets-table .row-actions .btn { white-space: normal; max-width: 118px; padding: var(--space-1) var(--space-2); }
+}
+
 /* ── Properties ───────────────────────────────────────────────────────────
    The house toolbar and grid of house cards. Each card adds the six headline
    numbers under its pill (the owner reads the list by them, §1.6). */
 .list-toolbar { margin: 0 0 var(--space-4); }
-.list-under { display: flex; justify-content: center; margin-top: var(--space-2); }
+.list-under { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); margin-top: var(--space-2); }
 .list-select { flex: 0 1 auto; width: auto; }
 @media (max-width: 600px) { .list-select { flex: 1 1 130px; min-width: 0; } }
 .lcard .card-sub { margin-top: var(--space-1); }

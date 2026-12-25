@@ -14,6 +14,9 @@
 - **`.claude/settings.json`** (2026-10-13). Take `templates/claude-settings.json` whole. An `allow`
   entry beyond the template needs a recorded reason in `.claude/directive-sync.json` →
   `refresh_declined` under `permissions.allow (local extra)`.
+- **Targets** (2026-12-25). Listing import is allowed for the Targets page only: the rest of the
+  roadmap stays on hold. Listings arrive weekly from the LoopNet and Crexi alert emails, read outside
+  this repo. No software opens, clicks or searches LoopNet, signed in or not: its terms forbid it.
 - **No scheduled task** (2026-10-13). No `cron-notify.yml`; re-add it only together with a real
   task (`docs/standards/cicd-setup.md` → 9f).
 - **`synced`** (2026-10-14). In `.claude/directive-sync.json`, `synced` is the date the upstream

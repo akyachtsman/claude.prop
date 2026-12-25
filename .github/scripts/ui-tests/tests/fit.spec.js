@@ -11,7 +11,7 @@
 
 import { test, expect } from './lib/fixtures.js';
 import { fitProblems } from './lib/fit.js';
-import { installSignedIn, seedLocalDealForReconcile } from './_supabase-mock.js';
+import { installSignedIn, sampleProspects, seedLocalDealForReconcile } from './_supabase-mock.js';
 
 // One fit check per overlay, allowed to take longer than the kit's 2s cap: a
 // check that does not finish here is a failure, not a budget note, because this
@@ -290,5 +290,22 @@ test('S41 Properties, Compare and Archive fit — the page never scrolls sideway
   await page.waitForSelector('.archive-table');
   await expectNoSideways(page, 'Archive');
   expect(await pinnedProblems(page, ['.archive-table .row-open', '.archive-table .archive-restore', '.archive-table .archive-del'])).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test('S55 Targets fits — the page never scrolls sideways and each row\'s buttons stay on screen and tappable', async ({ page, renderWitness }) => {
+  renderWitness();
+  const errors = watchErrors(page);
+  await installSignedIn(page, { prospects: sampleProspects().map((p, i) => (i === 1 ? { ...p, status: 'kept' } : p)) });
+  await page.goto('./#/targets', { waitUntil: 'load' });
+  await page.waitForSelector('.targets-table');
+  await expectNoSideways(page, 'Targets');
+  expect(await pinnedProblems(page, ['.toolbar .search input', '.segmented [role="tab"]', '.targets-table .row-actions .btn', '.targets-table .targets-links a'])).toEqual([]);
+  await page.locator('.compare-wrap').evaluate((w) => { w.scrollLeft = w.scrollWidth; });
+  expect(await pinnedProblems(page, ['.targets-table .row-actions .btn'])).toEqual([]);
+  await page.locator('[role="tab"]', { hasText: 'Kept' }).click();
+  await page.waitForSelector('.targets-add');
+  await expectNoSideways(page, 'Targets (Kept)');
+  expect(await pinnedProblems(page, ['.targets-table .targets-add'])).toEqual([]);
   expect(errors).toEqual([]);
 });

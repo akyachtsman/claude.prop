@@ -11,9 +11,11 @@ import { renderList } from './views/list.js';
 import { renderCompare } from './views/compare.js';
 import { renderArchive } from './views/archive.js';
 import { renderMarkets } from './views/markets.js';
+import { renderTargets } from './views/targets.js';
 import { verdictPill } from './views/verdict-pill.js';
 import { openCriteria } from './views/criteria-form.js';
 import { classifyImportInput, parseLoopNetHtml } from './importparse.js';
+import { prospectDeal, dealFor } from './prospects.js';
 import { newProperty, normalizeLoans, applyEstimates, sameListing, updateFromListing, isActive, isArchived } from './property.js';
 
 const view = document.getElementById('view');
@@ -49,12 +51,13 @@ function parseHash() {
   }
   if (h.startsWith('archive')) return { route: 'archive' };
   if (h.startsWith('markets')) return { route: 'markets' };
+  if (h.startsWith('targets')) return { route: 'targets' };
   return { route: 'list' };
 }
 
 function navigate(hash) { location.hash = hash; }
 
-const HOUSE_ROUTES = new Set(['list', 'compare', 'archive', 'markets']);
+const HOUSE_ROUTES = new Set(['list', 'compare', 'archive', 'markets', 'targets']);
 
 // `opts.refresh`: the same page again with fresh data, not a new entry.
 function router(opts = {}) {
@@ -73,7 +76,7 @@ function router(opts = {}) {
   setCriteria(settings);
   setMarketData(settings && settings.market);
   const r = parseHash();
-  // The Properties page, Compare and Archive take the house page box; the
+  // The Properties page, Compare, Archive, Markets and Targets take the house page box; the
   // dashboard its own wider, tighter one (.dash-page, the one-screen layout).
   // Resetting the class also drops a dashboard's .is-locked, which the
   // dashboard re-applies itself.
@@ -83,6 +86,7 @@ function router(opts = {}) {
   if (r.route === 'compare') return showCompare(r.ids);
   if (r.route === 'archive') return showArchive();
   if (r.route === 'markets') return showMarkets();
+  if (r.route === 'targets') return showTargets();
   return showList();
 }
 
@@ -100,6 +104,7 @@ function showList() {
     goCompare: () => navigate('#/compare'),
     goArchive: () => navigate('#/archive'),
     goMarkets: () => navigate('#/markets'),
+    goTargets: () => navigate('#/targets'),
     openCriteria: (opener) => openCriteria({ opener, save: saveCriteria }),
     archivedCount: () => archivedDeals().length,
     // Archive (design.md §7): asked in the house confirmation, then hidden from
@@ -179,6 +184,35 @@ function showArchive() {
       toast(`${p.name || 'Property'} deleted.`);
       showArchive();
     },
+  });
+}
+
+// Targets: listings found on LoopNet and Crexi. Its writes go straight to the
+// account (no cache on the device), so each answers with what changed, or null
+// after saying why it did not.
+function showTargets() {
+  const update = async (p, patch) => {
+    if (!store.isOnline()) { toast("You're offline. Reconnect to edit.", { error: true }); return null; }
+    try { await account.prospects.update(p.id, patch); return patch; }
+    catch (e) { toast(`Couldn't save that change to ${p.name}. Try again.`, { error: true }); return null; }
+  };
+  renderTargets(view, {
+    signedIn: !!account && store.backendKind() === 'cloud',
+    load: () => account.prospects.fetchAll(),
+    update,
+    // The deal first, and only once it is in the account the mark: if the mark
+    // fails, pressing again finds the deal already there (its id comes from the
+    // listing's) and only marks it. A deal already imported from the same
+    // listing is linked instead of made again.
+    add: async (p) => {
+      const deal = dealFor(p, store.list()) || store.save(prospectDeal(p));
+      if (!deal || !(await store.landed(deal.id))) return null;   // the store said why
+      return update(p, { status: 'added', property_id: deal.id });
+    },
+    hasDeal: (id) => !!id && !!store.get(id),
+    open: openProperty,
+    say: (text) => toast(text),
+    goList,
   });
 }
 

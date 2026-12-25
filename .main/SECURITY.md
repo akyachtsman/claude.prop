@@ -15,6 +15,9 @@
 - The `import-listing` Edge Function (server side, so no secret in the browser) fetches only known
   provider hosts from an id parsed out of a recognized listing URL, never an arbitrary URL, and is
   `verify_jwt` gated. Everything else is computed client-side.
+- Listing text and links in `public.prospects` were written by other people: shown through
+  `textContent`, linked only when `safeImageUrl()` finds a web address, and loaded as one quoted JSON
+  value (`.github/scripts/prospects-sql.mjs`).
 - Deploying it stays behind the `ask` gate (`mcp__Supabase__deploy_edge_function` in
   `.claude/settings.json`).
 
@@ -34,6 +37,8 @@
 
 ## Verified outside CI
 - RLS isolation and authenticated-role upsert: proven at the DB via the Supabase MCP
-  (impersonated, rolled back).
+  (impersonated, rolled back). `public.prospects` (migration `0005_prospects`) on 2026-12-25: another
+  signed-in user reads 0 rows, updates 0 and cannot insert for someone else; signed out is refused.
+  Both default-grant checks were re-run after it: `anon` has nothing.
 - The password-reset email round-trip: manual. The user sets Auth Site URL + Redirect URLs to the
   Pages URL and `http://localhost:8099`.

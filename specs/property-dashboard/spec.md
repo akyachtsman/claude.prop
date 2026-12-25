@@ -127,9 +127,18 @@ read-only, later phase.
   missing and counts as neither. No check changes a KPI or the verdict.
 - **FR-28** A deal carries address, city, state and ZIP, filled by both imports.
 
+### Targets (added 2026-12-25)
+- **FR-29** A signed-in user has a list of listings found on LoopNet and Crexi, one
+  row per property whichever sites carry it, ranked by loan coverage: the
+  advertised cap rate against a loan of 70% at 6.5% over 25 years. Each listing is
+  New, Kept, Dismissed or Added. A dismissed listing never comes back as new.
+- **FR-30** Add to my properties turns a listing into a normal deal carrying its
+  address, price, size, year, broker and link. The advertised cap rate is noted as
+  the seller's number and changes no KPI.
+
 ### Markets (added 2026-12-25)
 Every figure is typed in by the person; nothing is fetched (NG-2 stands).
-- **FR-29** One saved record of today's conditions: 10-year Treasury, loan rates,
+- **FR-31** One saved record of today's conditions: 10-year Treasury, loan rates,
   inflation, US population and job growth, and national cap rate, rent growth,
   vacancy and construction by property type, with the date entered. Over 30 days
   old is flagged. Starting values, all from the end of 2026: Treasury and loan
@@ -139,7 +148,7 @@ Every figure is typed in by the person; nothing is fetched (NG-2 stands).
   (IntellCRE medians), vacancy, rents and construction (CoStar, CBRE, Cushman &
   Wakefield, Marcus & Millichap, Census, Cotality). A figure nobody publishes
   starts blank.
-- **FR-30** A market is a place and a property type with its own figures, judged by
+- **FR-32** A market is a place and a property type with its own figures, judged by
   eleven rules (`js/markets.js` `MARKET_BARS`). Yield: M1 cap rate at least the
   Treasury plus 2 points; M2 cap rate at least a year of payments on today's loan.
   Growth: M3 rent growth above national; M4 at least inflation; M5 vacancy below
@@ -147,15 +156,15 @@ Every figure is typed in by the person; nothing is fetched (NG-2 stands).
   growing at least as fast as the US. Cautions: M8 rent at most 30% of income and
   M9 owning at least 1.25 times renting (housing only); M10 tax plus insurance at
   most 2% of value; M11 price at most 80% of the cost to build.
-- **FR-31** Verdict. Look: both yield rules or four growth rules pass, and at most
+- **FR-33** Verdict. Look: both yield rules or four growth rules pass, and at most
   one caution fails. Watch: a test is missed by one rule, or two or more cautions
   fail. Skip: the rest. With figures missing, a verdict is given only when they
   could not change it.
-- **FR-32** Deal checks against today's rates: CAP at least the Treasury plus 2
+- **FR-34** Deal checks against today's rates: CAP at least the Treasury plus 2
   points; cash on cash at least the Treasury plus 3; the loan the income supports at
   1.25 DSCR and 1 point over today's rate covers what falls due early. Multifamily
   adds maintenance of at least $250 a unit a year.
-- **FR-33** A deal can be linked to one market of its own type, and is then checked
+- **FR-35** A deal can be linked to one market of its own type, and is then checked
   against it: CAP, price, cost to build, rent (at most 105%; under 85% is room to
   raise; only space that pays rent counts), occupancy, collection loss against vacancy, assumed growth, tax plus
   insurance within 20%; homes instead of rent and occupancy: rent for the price,
@@ -195,7 +204,7 @@ Every figure is typed in by the person; nothing is fetched (NG-2 stands).
 ## Non-goals (v1)
 - **NG-1** No backend / multi-device sync in v1 (local-first; Supabase is a
   planned later phase per the owner decision — data.md governs it then).
-- **NG-2** No listing/MLS/comps/rent-estimate data import (paid APIs; out of
+- **NG-2** (except FR-29, owner 2026-12-25) No listing/MLS/comps/rent-estimate data import (paid APIs; out of
   static-tier scope).
 - **NG-3** No shareable public report link or lender-grade PDF export in v1
   (later differentiator).

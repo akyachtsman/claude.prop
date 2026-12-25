@@ -122,7 +122,7 @@ jobs:
       # Node-native tests for the storage layer, reconcile, math input, media
       # and import parsing. Browser-free — shims localStorage/navigator — so
       # they run here in the blocking gate.
-      - name: Unit tests (store + reconcile + mathinput + media + importparse + property + checks)
+      - name: Unit tests (store + reconcile + mathinput + media + importparse + property + checks + prospects)
         run: node --test tests/*.test.mjs
 
   qa:

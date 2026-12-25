@@ -146,6 +146,7 @@ function makeCloudBackend(uid, ops, hooks) {
   const cacheKey = 'propanalytics.cloud.' + uid;   // shared by every tab of this browser
   const cache = makeCache(cacheKey);
   const chains = new Map();   // id -> Promise: serialize write-through per id
+  const landing = new Map();  // id -> Promise<boolean>: whether its latest write reached the account
   const failed = new Map();   // id -> how many of its writes failed (later queued ones are dropped)
   let writes = 0;             // writes queued so far: tells pull() whether one started meanwhile
 
@@ -206,11 +207,20 @@ function makeCloudBackend(uid, ops, hooks) {
   function writeThrough(rec, base) {
     const at = failed.get(rec.id) || 0;
     writes++;
-    enqueue(rec.id, async () => {
+    const done = enqueue(rec.id, async () => {
       if ((failed.get(rec.id) || 0) !== at) throw Object.assign(new Error('dropped'), { isDropped: true });
       try { await ops.upsert(rec, base); }
-      catch (e) { failed.set(rec.id, at + 1); throw e; }
-    }).catch(onWriteError);
+      catch (e) {
+        failed.set(rec.id, at + 1);
+        // A new deal that never reached the account is not kept here either.
+        if (base === undefined && !e.isStale) cache.write(cache.read().filter((p) => p.id !== rec.id));
+        throw e;
+      }
+    });
+    done.catch(onWriteError);
+    const landed = done.then(() => true, () => false);
+    landing.set(rec.id, landed);
+    landed.then(() => { if (landing.get(rec.id) === landed) landing.delete(rec.id); });
   }
   function rejectOffline() { hooks.notify("You're offline. Reconnect to edit.", { error: true }); }
 
@@ -234,6 +244,7 @@ function makeCloudBackend(uid, ops, hooks) {
       writeThrough(rec, held && (held.updatedAt || null));
       return rec;
     },
+    landed: (id) => landing.get(id) || Promise.resolve(true),
     remove(id) {
       if (!isOnline()) { rejectOffline(); return false; }
       cache.write(cache.read().filter((p) => p.id !== id));
@@ -281,6 +292,9 @@ export function isStorageOK() { return active.isStorageOK(); }
 export function list() { return active.list(); }
 export function get(id) { return active.get(id); }
 export function save(property, opts) { return active.save(property, opts); }
+/** Whether the save() just made of this deal reached the account. Ask straight
+ *  after the save. A failed one has already told the user. */
+export function landed(id) { return active.landed ? active.landed(id) : Promise.resolve(true); }
 /** The saved settings' values, or null when none were ever saved. */
 export function settings() { const s = active.settings(); return s && s.values; }
 /** Save these over the rest: a key not given keeps its value. Returns null when

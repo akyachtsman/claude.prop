@@ -26,7 +26,7 @@ export const MARKET_BARS = {
 };
 
 /** Today's rates and national averages, as typed. The starting figures are
- *  dated and sourced (specs/property-dashboard/spec.md, FR-29); an average with
+ *  dated and sourced (specs/property-dashboard/spec.md, FR-31); an average with
  *  no published figure starts empty, and its rule waits for one. */
 export const DEFAULT_CONDITIONS = {
   asOf: '2026-12-25',

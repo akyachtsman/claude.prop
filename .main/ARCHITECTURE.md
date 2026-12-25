@@ -7,18 +7,19 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
   `<main id="view">`; loads `styles/components.js` (`defer`) then `js/app.js`. JSON export/import is
   labelled **Backup** / **Load backup**, so "Restore" means only bringing an archived deal back
   (`design.md` §2) and only "Import a listing" reads as an import.
-- `js/app.js` — the hash router (`#/`, `#/p/:id`, `#/compare`, `#/archive`, `#/markets`) + shared state.
+- `js/app.js` — the hash router (`#/`, `#/p/:id`, `#/compare`, `#/archive`, `#/markets`, `#/targets`) + shared state.
   `router()` gives `#view` the house `page` class on `HOUSE_ROUTES` and the sign-in wall, and
   `dash-page` on the dashboard.
 - `js/views/list.js` — the Properties page: the house toolbar (`design.md` §16: a `type=search`
-  box filtering cards by name or type as you type, Show, Sort by, Compare `#nav-compare`, Markets `#nav-markets`, Buying criteria, Archived (N)
+  box filtering cards by name or type as you type, Show, Sort by, Compare `#nav-compare`, Markets `#nav-markets`, Targets `#nav-targets`,
+  Buying criteria, Archived (N)
   `#nav-archive` (hidden at 0), Import a listing, then `+ Add property` `.toolbar-add` at the right)
   over a `.grid` of house `.card`s (the title is the `.card-open` button stretched over the card;
   the archive-box icon top-right). The search survives a trip to Compare/Archive and back. The
   toolbar is not shown on the dashboard or the Compare/Archive/Markets drill-downs: those return via their
   own "← Properties" link, which keeps back-navigation strictly unwindable (proven by S39, not by
   the generic `app.spec.js` NAV invariant, which skips here).
-- `js/views/{dashboard,list,compare,archive,markets}.js` — the views. The dashboard's parts: `fields.js` (every
+- `js/views/{dashboard,list,compare,archive,markets,targets}.js` — the views. The dashboard's parts: `fields.js` (every
   field and card), `kpi-strip.js`, `proforma.js`, `dashboard-media.js`, `dashboard-checks.js`,
   `dashboard-dialogs.js` (lease rollover, lender view). `verdict-pill.js`, `criteria-form.js` and
   `rule-list.js` (pass-or-fail rules, for a deal and for a market) serve several.
@@ -29,6 +30,19 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
   the toolbar's **Archived (N)**; a card is archived by its archive-box icon, confirmed in
   `House.confirm` ("Archive *name*?"), toast "*Name* archived." (`design.md` §7). `archived` is
   the only state; fixtures omit it (falsy = active), so S5 is unaffected.
+- `js/views/targets.js` — Targets: listings found on LoopNet and Crexi, before they are deals. One
+  table per status tab (New, Kept, Dismissed, Added), best loan coverage first, reusing Compare's
+  sort headers and table styles. Read from the account on every visit (`account.prospects` →
+  `prospectOps` in `js/cloud.js`), never cached on the device, so it needs a sign-in. The app only
+  changes a row's `status` and `property_id`. Add to my properties saves a normal deal whose id is
+  `target-` + the prospect's, so a second press can never make a second deal. The listing is
+  marked Added only once that deal is in the account (`store.landed(id)`).
+- `js/prospects.js` — pure: `prospectKey()` (one property on two sites is one row: street number,
+  street name, unit, city), `coverage()` (cap rate against the buying criteria's loan), `prospectDeal()`.
+  Unit-tested in `tests/prospects.test.mjs`.
+- `.github/scripts/prospects-sql.mjs` — run by hand or by the weekly run, never by the app or CI:
+  turns listings (JSON, kept out of this public repo) into the one SQL statement that loads
+  `public.prospects`. A listing already there keeps its status, its deal and its first-seen date.
 - `js/model.js` — **pure calc engine** (the fidelity core): `compute(property)` → every KPI +
   5-year pro-forma. Mirrors `specs/property-dashboard/workbook-model.md` with the two
   user-approved corrections, and `offerForTarget()` (the Target CAP/DSCR goal-seek, over both loans).
@@ -41,7 +55,7 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
   `refresh()` picks up edits from other devices.
 - `js/criteria.js` — the buying criteria and new-deal defaults, and `verdict()`, the only judge of a deal.
   Saved through the store as the reserved record `app-settings`; `router()` loads it before each render.
-- `js/markets.js` — pure: today's conditions (`DEFAULT_CONDITIONS`, dated and sourced in the spec, FR-29), the
+- `js/markets.js` — pure: today's conditions (`DEFAULT_CONDITIONS`, dated and sourced in the spec, FR-31), the
   market rules M1 to M11 with every threshold in `MARKET_BARS`, and a market's Look / Watch / Skip. Saved under
   the settings record's `market` key; `router()` loads it with `setMarketData()`. A deal points at its market
   with `prop.marketId`. Everything is typed in; nothing is fetched (NG-2). Unit-tested in `tests/markets.test.mjs`.
