@@ -119,6 +119,7 @@ export function renderDashboard(container, ctx) {
     const saved = ctx.onCommit ? ctx.onCommit() !== false : false;   // snapshot for undo + save (one call per committed edit)
     if (saved) showSaved(from);
     clearTimeout(timer); timer = setTimeout(refresh, DEBOUNCE);
+    return saved;
   }
   // "Saved", briefly, just above the right end of the cell that was committed.
   // One live region for the whole dashboard, so a screen reader hears it too.

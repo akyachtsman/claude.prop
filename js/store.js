@@ -159,8 +159,9 @@ function makeCloudBackend(uid, ops, hooks) {
   // Returns whether anything changed; gives up quietly if writes keep coming.
   async function pull() {
     for (let i = 0; i < 5; i++) {
+      const before = writes;   // counted before the wait: a write may start during it
       await Promise.all([...chains.values()]);
-      const before = writes;
+      if (before !== writes) continue;
       const rows = await ops.fetchAll();
       if (before !== writes) continue;
       const changed = !sameVersions(cache.read(), rows);

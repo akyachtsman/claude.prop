@@ -254,14 +254,25 @@ const isTyping = () => {
   const a = document.activeElement;
   return !!document.querySelector('dialog[open]') || (!!a && a.matches('input, textarea') && a.value !== a.defaultValue);
 };
+// `due`: newer data was fetched but not drawn yet, because someone was typing.
+let due = false;
+function repaintIfDue() {
+  if (!due || isTyping()) return;
+  due = false;
+  rerender({ refresh: true });
+}
 async function pickUpChanges() {
   if (document.visibilityState !== 'visible' || store.backendKind() !== 'cloud') return;
   if (Date.now() - refreshedAt < REFRESH_EVERY_MS) return;
   refreshedAt = Date.now();
-  try { if (await store.refresh() && !isTyping()) rerender({ refresh: true }); } catch (e) { /* stay on cache */ }
+  try { if (await store.refresh()) due = true; } catch (e) { /* stay on cache */ }
+  repaintIfDue();
 }
 document.addEventListener('visibilitychange', pickUpChanges);
 window.addEventListener('focus', pickUpChanges);
+// Typing ended, or a dialog closed. Next turn, so its own save goes first.
+document.addEventListener('focusout', () => { if (due) setTimeout(repaintIfDue); });
+document.addEventListener('close', () => { if (due) setTimeout(repaintIfDue); }, true);
 
 // ── boot ─────────────────────────────────────────────────────────────────────
 /** Resolve the session (exchanging a magic-link ?code), apply it, and render the

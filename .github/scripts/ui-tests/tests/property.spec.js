@@ -884,10 +884,14 @@ test('S46 two devices — an edit made elsewhere is picked up, and an older scre
   await expect.poll(() => rows.get('land').data.offer.fees).toBe(6000);
   expect(rows.get('land').data.offer.offerPrice).toBe(111000);
 
-  // (b) coming back to the tab shows what changed meanwhile, and Undo cannot
-  // reach past it
+  // (b) coming back to the tab with a dialog open leaves the page alone; once it
+  // closes, the page shows what changed meanwhile, and Undo cannot reach past it
+  await page.locator('button[aria-label="Listing details"]').click();
   elsewhere(222000, 'v3');
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await page.waitForTimeout(300);
+  await expect(offer).toHaveValue('111000');
+  await page.locator('dialog[open] [data-dialog-close]').first().click();
   await expect(offer).toHaveValue('222000');
   await expect(page.locator('button[aria-label="Undo last change"]')).toBeDisabled();
 });

@@ -129,6 +129,11 @@ test('S27 signed-in + offline — read-only banner; deals and Compare still open
   await expect(page.locator('input[aria-label="Offer price"]')).toHaveValue('450000');
   await expect(page.locator('.toast.err')).toHaveCount(0);
   await expect(page.locator('.dash-lock-btn')).toHaveCSS('pointer-events', 'none');
+  // the dialogs open to look at, with nothing to type in or save
+  await page.locator('button[aria-label="Listing details"]').click();
+  await expect(page.locator('dialog[open] input[aria-label="Subtype"]')).toBeDisabled();
+  await expect(page.locator('dialog[open] .btn-primary')).toBeDisabled();
+  await page.locator('dialog[open] .dialog-footer [data-dialog-close]').click();
   await page.click('#nav-properties');
   await page.click('#nav-compare');
   await expect(page.locator('.compare-table').first()).toContainText('Offline Deal');

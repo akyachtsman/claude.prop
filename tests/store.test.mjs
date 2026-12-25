@@ -263,6 +263,22 @@ test('refresh() waits for a pending write instead of putting the old value back'
   assert.equal(ops.held.get('a').rent, 5);
 });
 
+test('refresh() also waits for a write that starts while it is already waiting', async () => {
+  reset();
+  const ops = versionedOps([{ ...deal('a'), updatedAt: 'v1' }]);
+  const slow = ops.upsert.bind(ops);
+  ops.upsert = async (p, b) => { await wait(20); return slow(p, b); };
+  store.setSession(session('u1'), ops, {});
+  await store.fetchAll();
+  store.save({ ...store.get('a'), rent: 5 });
+  const refreshed = store.refresh();
+  await wait(5);
+  store.save({ ...store.get('a'), rent: 6 });
+  await refreshed;
+  assert.equal(store.get('a').rent, 6);
+  assert.equal(ops.held.get('a').rent, 6);
+});
+
 test('previewImport counts what a backup would replace and remove, and writes nothing', () => {
   reset();
   store.save(deal('a')); store.save(deal('b'));
