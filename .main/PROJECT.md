@@ -15,7 +15,7 @@
 - **Login:** the whole app sits behind an email + password sign-in ([RULINGS.md](RULINGS.md)).
 
 ## Application Architecture (summary)
-Single-page app, hash-routed (`#/` Home, `#/properties`, `#/p/:id`, `#/compare`, `#/archive`, `#/markets`, `#/targets`), no build.
+Single-page app, hash-routed (`#/` Home, `#/analysis`, `#/properties`, `#/p/:id`, `#/compare`, `#/archive`, `#/markets`, `#/targets`), no build.
 - `index.html` — app shell (top bar + `<main id="view">`), loads `styles/components.js` then `js/app.js`.
 - `js/model.js` — pure calc engine: `compute(property)` → every KPI + the pro-forma. The fidelity core.
 - `js/store.js` — persistence behind one interface (localStorage, or Supabase signed in).

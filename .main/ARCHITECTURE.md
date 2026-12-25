@@ -3,12 +3,13 @@
 Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
 
 - `index.html` — app shell: top bar (brand + property switcher, verdict with its reason, Undo, Redo
-  and Edit on the dashboard + static nav: Home, Properties, Targets, Markets, then a ⋮ menu: Backup · Load backup · account) and
+  and Edit on the dashboard + static nav: Home, Analysis, Properties, Targets, Markets, then a ⋮ menu: Backup · Load backup · account) and
   `<main id="view">`; loads `styles/components.js` (`defer`) then `js/app.js`. JSON export/import is
   labelled **Backup** / **Load backup**, so "Restore" means only bringing an archived deal back
   (`design.md` §2) and only "Import a listing" reads as an import.
-- `js/app.js` — the hash router (`#/` Home, `#/properties`, `#/p/:id`, `#/compare`, `#/archive`, `#/markets`, `#/targets`) + shared state.
-  `markPlace()` marks the top bar's link for the place you are in (`aria-current`); a deal, Compare and Archive mark Properties.
+- `js/app.js` — the hash router (`#/` Home, `#/analysis`, `#/properties`, `#/p/:id`, `#/compare`, `#/archive`, `#/markets`, `#/targets`) + shared state.
+  `markPlace()` marks the top bar's link for the place you are in (`aria-current`); a deal's page is Analysis, Compare and Archive mark Properties.
+  `#/analysis` is replaced by the address of the deal looked at last (`lastDeal()`, kept on the device).
   `router()` gives `#view` the house `page` class on `HOUSE_ROUTES` and the sign-in wall, and
   `dash-page` on the dashboard.
 - `js/views/home.js` — Home, where the app opens: a house card for each place with what is in it now, then the active

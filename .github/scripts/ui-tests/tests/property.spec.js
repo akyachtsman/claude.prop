@@ -2061,14 +2061,21 @@ test('S57 Home — a new account lands on Home with the ways to start and a card
   const errors = watchErrors(page);
   await page.goto('./', { waitUntil: 'load' });
   await expect(page.locator('h1')).toHaveText('Home');
-  await expect(page.locator('.topbar__nav a')).toHaveText(['Home', 'Properties', 'Targets', 'Markets']);
+  await expect(page.locator('.topbar__nav a')).toHaveText(['Home', 'Analysis', 'Properties', 'Targets', 'Markets']);
   await expect(place(page)).toHaveText(['Home']);
   await expect(page.locator('.empty-state button')).toHaveText(['+ Add property', 'Import a listing', 'Load sample deal']);
-  await expect(page.locator('.home-card .card-title')).toHaveText(['Properties', 'Targets', 'Markets', 'Compare', 'Buying criteria']);
+  await expect(page.locator('.home-card .card-title')).toHaveText(['Analysis', 'Properties', 'Targets', 'Markets', 'Compare', 'Buying criteria']);
   await expect(page.locator('#home-properties')).toContainText('No deals yet');
   await expect(page.locator('#home-targets')).toContainText('No new listings');
   await expect(page.locator('#home-compare')).toContainText('Needs two deals');
   await expect(page.locator('.home-steps')).toHaveCount(0);
+  // Analysis with no deals: its own page with the ways to start, not a dead end.
+  await page.click('#nav-analysis');
+  await expect(page.locator('h1')).toHaveText('Analysis');
+  await expect(place(page)).toHaveText(['Analysis']);
+  await page.click('.empty-state button:has-text("Load sample deal")');
+  await page.waitForSelector('.kpi-strip');
+  await expect(place(page)).toHaveText(['Analysis']);
   expect(errors).toEqual([]);
 });
 
@@ -2095,7 +2102,7 @@ test('S57 Home — each card says what is there and opens it, the top bar marks 
   await expect(page.locator('.home-steps tbody tr')).toHaveText([/Bravo.*Follow up.*Jan 15.*\(late\)/, /Alpha.*Call the broker.*Mar 1/, /Charlie.*Ask for rent roll.*—/]);
   await page.locator('.home-steps .row-open', { hasText: 'Alpha' }).click();
   await expect(page.locator('.switcher__name')).toContainText('Alpha');
-  await expect(page.locator('#nav-properties')).toHaveAttribute('aria-current', 'true');   // a deal is inside Properties
+  await expect(place(page)).toHaveText(['Analysis']);                                 // a deal's page is Analysis
 
   // Each card opens its place, and Home is one press away from everywhere.
   for (const [card, heading, here] of [
@@ -2119,5 +2126,40 @@ test('S57 Home — each card says what is there and opens it, the top bar marks 
   await page.click('.criteria-modal .btn-primary');
   await expect(page.locator('#home-criteria')).toContainText('At least CAP 5.00%');
   await expect(page.locator('#home-properties')).toContainText('4 deals, 4 meet your criteria');
+  expect(errors).toEqual([]);
+});
+
+test('S57 Analysis — opens the deal looked at last, from the top bar and from Home, and Back skips the hop', async ({ page }) => {
+  const errors = watchErrors(page);
+  const deal = (id, name) => ({ ...sampleProperty(), id, name });
+  await installSignedIn(page, { seed: [deal('a', 'Alpha'), deal('b', 'Bravo'), deal('c', 'Charlie')] });
+  const name = page.locator('.switcher__name');
+  await page.goto('./', { waitUntil: 'load' });
+  await expect(page.locator('#home-analysis')).toContainText('Alpha: CAP 5.13%, DSCR 0.84');   // none looked at yet: the first
+  await page.click('#nav-analysis');
+  await expect(name).toContainText('Alpha');
+
+  await page.click('button[aria-label="Next property"]');
+  await expect(name).toContainText('Bravo');
+  await page.click('.topbar__edit');
+  await page.click('#nav-analysis');                                                    // already there: the edit goes on
+  await expect(page.locator('.topbar__edit')).toHaveText('Done');
+
+  await page.click('#nav-targets');
+  await expect(page.locator('h1')).toHaveText('Targets');
+  await page.click('#nav-analysis');
+  await expect(name).toContainText('Bravo');
+  await page.goBack();
+  await expect(page.locator('h1')).toHaveText('Targets');
+
+  await page.goto('./', { waitUntil: 'load' });                                          // it outlasts a reload
+  await page.click('#home-analysis');
+  await expect(name).toContainText('Bravo');
+
+  // Archived, it is not a deal to open: the first one again.
+  await page.click('#nav-properties');
+  await archiveCard(page, 'button[aria-label="Archive Bravo"]');
+  await page.click('#nav-analysis');
+  await expect(name).toContainText('Alpha');
   expect(errors).toEqual([]);
 });

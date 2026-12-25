@@ -123,10 +123,13 @@ body {
 }
 /* On a deal the bar also holds its name, verdict and buttons: where one row is
    tight (a phone, a small laptop) the logo stands without its words. */
-@media (max-width: 600px), (min-width: 1101px) and (max-width: 1399px) {
+@media (max-width: 600px), (min-width: 1101px) and (max-width: 1439px) {
   .topbar:has(.topbar__center:not(:empty)) .topbar__brand-name { display: none; }
 }
-/* A phone: the brand and the buttons, then the four places on a row of their own. */
+@media (max-width: 1279px) {
+  .topbar__center:not(:empty) + .topbar__nav .topbar__link { padding-left: var(--space-2); padding-right: var(--space-2); }
+}
+/* A phone: the brand and the buttons, then the places on a row of their own. */
 @media (max-width: 600px) {
   .topbar__center:empty ~ .topbar__menu { margin-left: auto; }
   .topbar__menu { order: 1; }
@@ -134,6 +137,7 @@ body {
   .topbar__nav .topbar__link { flex: 1 1 auto; justify-content: center; padding-left: var(--space-2); padding-right: var(--space-2); }
   .topbar__verdict { flex-basis: 100%; padding-bottom: var(--space-1); }
 }
+@media (max-width: 359px) { .topbar .topbar__center + .topbar__nav .topbar__link.topbar__link { padding-left: 2px; padding-right: 2px; } }
 
 /* page frame — full-width, one-screen density -------------------------- */
 .dash-page { max-width: 1760px; margin: 0 auto; padding: var(--space-2) var(--space-4); }
