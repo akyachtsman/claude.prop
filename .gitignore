@@ -1,4 +1,5 @@
 node_modules/
+.mcp.json
 .claude/mcp.json
 .claude/settings.local.json
 .env

@@ -3,6 +3,8 @@
 The house style (`directives/design.md`) binds this project: house components, words, icons and
 patterns. `.claude/directive-sync.json` → `"house_style": true`. Palette: Banker Navy
 ([RULINGS.md](RULINGS.md)); departures: "Exceptions" in [GLOBAL_INDEX.md](GLOBAL_INDEX.md).
+A `design.md` § number, here, in the code and in the tests, keeps its number wherever it now
+lives: `design.md` → *Which part to read* names the file.
 
 ## Stylesheets and the page script (load order)
 - `styles/tokens.css` — every house token name with a Banker Navy value, plus the project's own
