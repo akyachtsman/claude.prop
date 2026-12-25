@@ -250,6 +250,7 @@ window.addEventListener('online', async () => {
 // older version, and the store refuses its next save instead of overwriting.
 const REFRESH_EVERY_MS = 5000;
 let refreshedAt = 0;
+let later = null;   // a return too soon after the last fetch looks again when it may
 const isTyping = () => {
   const a = document.activeElement;
   return !!document.querySelector('dialog[open]') || (!!a && a.matches('input, textarea') && a.value !== a.defaultValue);
@@ -263,7 +264,9 @@ function repaintIfDue() {
 }
 async function pickUpChanges() {
   if (document.visibilityState !== 'visible' || store.backendKind() !== 'cloud') return;
-  if (Date.now() - refreshedAt < REFRESH_EVERY_MS) return;
+  clearTimeout(later);
+  const wait = refreshedAt + REFRESH_EVERY_MS - Date.now();
+  if (wait > 0) { later = setTimeout(pickUpChanges, wait); return; }
   refreshedAt = Date.now();
   try { if (await store.refresh()) due = true; } catch (e) { /* stay on cache */ }
   repaintIfDue();

@@ -903,6 +903,11 @@ test('S47 two devices — an edit made elsewhere is picked up, and an older scre
     window.dispatchEvent(new StorageEvent('storage', { key, newValue: localStorage.getItem(key) }));
   });
   await expect(offer).toHaveValue('333000');
+
+  // (d) coming back again within seconds of the last look still picks up a change
+  elsewhere(444000, 'v5');
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(offer).toHaveValue('444000', { timeout: 8000 });
 });
 
 test('S43 Listing details — the house dialog: labelled fields, Save stores, Cancel discards, typing holds Escape', async ({ page }) => {

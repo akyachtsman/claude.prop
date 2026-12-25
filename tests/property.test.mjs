@@ -123,6 +123,8 @@ test('sameListing — finds a deal by id or by its listing address, however the 
   const held = newProperty({ id: 'x', info: { source: 'https://www.crexi.com/properties/123/plaza?utm=a' } });
   const list = [newProperty({ id: 'blank' }), held];
   assert.equal(sameListing(list, newProperty({ id: 'y', info: { source: 'http://crexi.com/properties/123/plaza/#top' } })), held);
+  assert.equal(sameListing(list, newProperty({ id: 'y', info: { source: 'https://www.crexi.com/properties/123/renamed-plaza' } })), held, 'a renamed listing');
+  assert.equal(sameListing(list, newProperty({ id: 'y', info: { source: 'https://www.crexi.com/properties/1234/plaza' } })), null);
   assert.equal(sameListing(list, newProperty({ id: 'x' })), held);
   assert.equal(sameListing(list, newProperty({ id: 'z' })), null, 'two deals with no listing never match');
 });

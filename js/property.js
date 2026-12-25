@@ -75,8 +75,14 @@ export function newProperty({ id, name = 'New property', info = {}, offer = {}, 
   });
 }
 
-// A listing's address without what varies between two copies of the same link.
-const listingUrl = (p) => String((p.info && p.info.source) || '').toLowerCase().replace(/^https?:\/\/(www\.)?|[?#].*$/g, '').replace(/\/+$/, '');
+// A listing's address without what varies between two copies of the same link. On
+// Crexi and LoopNet the number alone is the listing: the words around it change
+// when it is renamed.
+function listingUrl(p) {
+  const url = String((p.info && p.info.source) || '').toLowerCase().replace(/^https?:\/\/(www\.)?|[?#].*$/g, '').replace(/\/+$/, '');
+  const known = /^(crexi\.com)\/properties\/(\d+)/.exec(url) || /^(loopnet\.com)\/listing\/(?:[^/]+\/)?(\d+)/.exec(url);
+  return known ? `${known[1]}/${known[2]}` : url;
+}
 
 /** The deal in `list` that came from the same listing as `fresh`, or null. */
 export function sameListing(list, fresh) {
