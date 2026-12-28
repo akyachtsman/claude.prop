@@ -865,7 +865,9 @@ body.is-readonly .topbar [data-writes] { opacity: 0.55; pointer-events: none; }
 .desc-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); }
 @media (max-width: 599px) { .desc-grid { grid-template-columns: minmax(0, 1fr); } }
 .checks-modal, .criteria-modal, .lender-modal { width: min(620px, 94vw); }
-.rollover-modal { width: min(860px, 94vw); }
+.rollover-modal, .aftertax-modal { width: min(860px, 94vw); }
+.aftertax-table :is(th, .num) { white-space: nowrap; }
+.aftertax-answer { display: grid; gap: var(--space-3); }
 .releasing-answer { font-weight: 600; }
 .releasing-table th small { display: block; font-size: var(--font-xs); font-weight: 400; color: var(--color-text-secondary); white-space: nowrap; }
 .releasing-table .num { white-space: nowrap; }

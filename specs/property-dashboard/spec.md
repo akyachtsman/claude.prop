@@ -239,6 +239,15 @@ Every figure is typed in by the person; nothing is fetched (NG-2 stands).
   invest: every deal and priced listing then says whether it fits, apart from the verdict,
   and Properties says how much of it the open offers would take.
 
+### After tax (added 2026-12-28)
+- **FR-48** After tax shows each year of the 5-year hold after income tax, from the
+  pro-forma's own cash flow: loan interest, depreciation of the building and improvements
+  over 39 years (27.5 for housing), taxable income, tax at the deal's own rate, and the cash
+  and cash on cash after it. The land's share of the price (20% to start) and a share of the
+  building written off in year 1 (0) are typed in. A loss waits for a later year's profit
+  unless the owner says it can be used at once. It is an estimate and says so; no KPI,
+  return or verdict changes. The tax on a sale is not covered.
+
 ### Methodology & content
 - **FR-22** A methodology panel explains WACC, IRR, NPV, the NPV=0 break-even,
   and the discounting factor — carried **verbatim from the workbook notes**

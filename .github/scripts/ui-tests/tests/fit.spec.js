@@ -127,6 +127,10 @@ async function walkOverlays(page) {
   await expectFits(page, 'dialog.cash-modal[open]');
   await page.click('.cash-modal button:has-text("Cancel")');
   await expect(page.locator('.cash-modal')).toHaveCount(0);
+  await page.click('button[aria-label="After tax"]');
+  await expectFits(page, 'dialog.aftertax-modal[open]');
+  await page.click('.aftertax-modal button:has-text("Cancel")');
+  await expect(page.locator('.aftertax-modal')).toHaveCount(0);
 
   // ── The Markets page and its three dialogs
   await page.goto('./#/markets', { waitUntil: 'load' });

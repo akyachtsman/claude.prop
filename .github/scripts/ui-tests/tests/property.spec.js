@@ -2614,3 +2614,36 @@ test('S64 Cash to close — the fees by line, and whether each deal and listing 
   await expect(page.locator('.targets-cash').first()).toContainText(' down. ');
   expect(errors).toEqual([]);
 });
+
+test('S65 After tax — five years after income tax, on the deal\'s own numbers, outside every KPI', async ({ page }) => {
+  const errors = watchErrors(page);
+  await installSignedIn(page, { seed: [{ ...sampleProperty(), id: 'a', name: 'Alpha' }] });
+  const button = page.locator('button[aria-label="After tax"]'), box = page.locator('.aftertax-modal');
+  await page.goto('./#/analysis', { waitUntil: 'load' });
+  const values = () => page.locator('.kpi__value').allTextContents();
+  await expect(page.locator('.kpi__value')).toHaveCount(15);
+  const kpis = await values();
+  await button.click();
+  await expect(box).toContainText('not tax advice');
+  await expect(box.locator('.aftertax-answer')).toContainText('No tax over 5 years. $81,674 of losses are left to use later.');
+  await expect(box.locator('tbody tr').first()).toHaveText(/Year 1\$66,627\$58,035\$26,667-\$18,075\$0-\$7,757-\$7,757-2\.18%/);
+  await box.getByLabel('Building written off').fill('20');
+  await box.getByLabel('I can use a loss').check();
+  await expect(box.locator('tbody tr').first()).toContainText('$54,050');
+  await box.locator('.btn-primary').click();
+  await expect(box).toHaveCount(0);
+  expect(await values()).toEqual(kpis);
+
+  await page.evaluate(() => localStorage.clear());
+  await page.goto('./', { waitUntil: 'load' });
+  await page.click('#home-analysis');
+  await button.click();
+  await expect(box.getByLabel('Building written off')).toHaveValue('20');
+  await expect(box.getByLabel('I can use a loss')).toBeChecked();
+  await box.getByLabel('Land').fill('50');
+  await box.locator('button:has-text("Cancel")').click();
+  await expect(box).toHaveCount(0);
+  await button.click();
+  await expect(box.getByLabel('Land')).toHaveValue('20');
+  expect(errors).toEqual([]);
+});
