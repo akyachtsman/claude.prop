@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { gridPage, parseDelimited, piecesPage } from '../js/doclines.js';
 import { readWorkbook, shownAs } from '../js/xlsx.js';
-import { applyReading, costRow, keepTerms, readDate, readDocument, readIncrease, readNumber, readSomething } from '../js/docread.js';
+import { applyReading, costRow, dealAt, keepTerms, readDate, readDocument, readIncrease, readNumber, readSomething } from '../js/docread.js';
 import { newProperty } from '../js/property.js';
 
 // Every document here is invented. A line of a PDF: [y, [x, text], [x, text] …], 5 wide a letter.
@@ -443,4 +443,30 @@ test('a dollar style is a dollar, and one row matches a cost for showing and sav
   assert.deepEqual(shownAs('<styleSheet><numFmts><numFmt numFmtId="170" formatCode="&quot;$&quot;#,##0"/><numFmt numFmtId="171" formatCode="[$-409]0.0"/></numFmts><cellXfs><xf numFmtId="44"/><xf numFmtId="170"/><xf numFmtId="171"/><xf numFmtId="3"/></cellXfs></styleSheet>'), ['dollar', 'dollar', '', '']);
   const deal = { expenses: [{ key: 'c1', custom: true, label: 'Snow, ice', amount: 100 }] };
   assert.equal(costRow(deal, { key: '', label: 'Snow ice' }), deal.expenses[0]);
+});
+
+test('a use in a "Type" column is not a lease type', () => {
+  const deal = { ...newProperty({ id: 'x' }), tenants: [{ name: 'Alpha', sf: 1000, monthlyIncome: 1500, leaseExpires: '', leaseOptions: '', pays: 'share', billCap: 500 }] };
+  const [a] = applyReading(deal, table('Unit,Tenant,Type,SF,Monthly Rent\n1,Alpha,Office,1000,2000\n2,Beta,Retail,900,1500')).tenants;
+  assert.deepEqual([a.monthlyIncome, a.pays, a.billCap], [2000, 'share', 500]);
+});
+
+test('the deal at the address read, and no other', () => {
+  const d = (id, name, address, zip, city = '', state = '') => ({ id, name, info: { address, zip, city, state } });
+  const read = (also) => ({ info: [{ key: 'address', value: '100 Main St', also }] });
+  const at = (deals, also) => dealAt(deals, read(also))?.id;
+  const il = { city: 'Springfield', state: 'IL', zip: '62701' };
+  assert.equal(at([d('a', '100 Main St - Retail', '', '10001'), d('b', 'Shops', '100 Main St', '62701')], il), 'b');
+  assert.equal(at([d('a', '100 Main St - Retail', '', '10001')], il), undefined);
+  assert.equal(at([d('a', 'Salem', '100 Main St', '', 'Salem', 'OR')], il), undefined);
+  assert.equal(at([d('a', 'x', '100 Main St', ''), d('b', 'y', '100 Main St', '62701', 'Spfld', 'IL')], il), 'b');
+  assert.equal(at([d('a', '100 Main St - Retail', '', '')], il), 'a');
+});
+
+test('a new street does not keep the old ZIP, the same street does', () => {
+  const deal = { ...newProperty({ id: 'x' }) };
+  Object.assign(deal.info, { address: '1 Old Rd', city: 'Oldtown', state: 'CA', zip: '90000' });
+  const zip = (value) => applyReading(deal, { info: [{ key: 'address', value, also: { city: 'Newtown', state: 'CA', zip: '' } }] }).info.zip;
+  assert.equal(zip('9 New St'), '');
+  assert.equal(zip('1 Old Rd'), '90000');
 });

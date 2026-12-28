@@ -655,13 +655,14 @@ function openImport() {
 }
 
 // What a document says, ticked by the person, onto a new deal or one already here.
-async function takeReading(reading, fileName, into) {
+// `was` is an earlier answer that could not be saved, to start from.
+async function takeReading(reading, fileName, into, was) {
   const blank = () => { const p = applyDefaults(newProperty({ id: store.newId() })); return p; };
-  const choice = await reviewReading({ reading, fileName, deals: activeDeals(), blank, into });
+  const choice = await reviewReading({ reading, fileName, deals: activeDeals(), blank, into, was });
   if (!choice) return;
   if (!choice.deal) {
     const p = saveNew({ ...applyReading(blank(), choice.taken, { offerToo: true }), name: choice.name || 'New property' });
-    if (p) { toast('Property added.'); openProperty(p.id); } else takeReading(reading, fileName, '');   // not saved: what was read is not lost
+    if (p) { toast('Property added.'); openProperty(p.id); } else takeReading(reading, fileName, '', choice);   // not saved: what was read is not lost
     return;
   }
   const id = choice.deal.id, held = store.get(id);
@@ -669,13 +670,13 @@ async function takeReading(reading, fileName, into) {
   // Changed in another tab while the review was open: what it was held against is gone.
   if (held.updatedAt !== choice.deal.updatedAt) {
     toast('That property was changed meanwhile. Look over the figures again.', { error: true });
-    takeReading(reading, fileName, id);
+    takeReading(reading, fileName, id, choice);
     return;
   }
   const before = deepCopy(held);
   normalizeLoans(before);
   const saved = store.save(applyReading(before, choice.taken));
-  if (!saved) { takeReading(reading, fileName, id); return; }   // offline reject (store toasts): what was read is not lost
+  if (!saved) { takeReading(reading, fileName, id, choice); return; }   // offline reject (store toasts): what was read is not lost
   // One change, so Undo on the deal's page takes the whole reading back.
   const sameHistory = historyId === id && committedState && committedState.updatedAt === held.updatedAt;
   undoStack = [...(sameHistory ? undoStack : []), before];

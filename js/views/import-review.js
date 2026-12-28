@@ -6,28 +6,19 @@
 import { el, render, houseDialog, scrollWrap, field, cancelButton, primaryButton, viewOnlyOffline } from '../dom.js';
 import * as fmt from '../format.js';
 import { compute } from '../model.js';
-import { applyReading, costRow, infoLabel, keepTerms } from '../docread.js';
+import { applyReading, costRow, dealAt, infoLabel, keepTerms } from '../docread.js';
 import { leaseSummary } from '../leases.js';
 
 const MONEY = new Set(['askingPrice']), COUNT = new Set(['rentableSF', 'units']);
 const show = (key, v) => (v === '' || v === null || v === undefined || v === 0 ? '—' : MONEY.has(key) ? fmt.money(v) : COUNT.has(key) ? fmt.integer(v) : String(v));
 const place = (street, { city, state, zip }) => [street, city, [state, zip].filter(Boolean).join(' ')].filter(Boolean).join(', ') || '—';
-const squash = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-
-/** The deal in `deals` at the address that was read, or null. */
-export function dealAt(deals, reading) {
-  const at = reading.info.find((i) => i.key === 'address') || {}, street = squash(at.value), zip = squash(at.also && at.also.zip);
-  if (!street) return null;
-  // Another ZIP is another building; the same ZIP is surer than none, and the address than the name.
-  const could = deals.filter((d) => !zip || !d.info.zip || squash(d.info.zip) === zip), there = could.filter((d) => squash(d.info.address) === street);
-  return there.find((d) => zip && squash(d.info.zip) === zip) || there[0] || could.find((d) => squash(d.name).startsWith(street)) || null;
-}
 
 /** Ask what to take. Resolves to null (cancelled) or { deal, name, taken }: `deal` is
- *  null for a new property, `taken` holds the ticked rows for applyReading(). `into` is
+ *  null for a new property, `taken` holds the ticked rows for applyReading(). `was` is an
+ *  earlier answer to the same reading, to start from its name and ticks. `into` is
  *  the id of the deal to start on, '' for a new property; without it, the one at the
  *  address that was read. */
-export function reviewReading({ reading, fileName, deals, blank, into: chosen }) {
+export function reviewReading({ reading, fileName, deals, blank, into: chosen, was }) {
   const { info, expenses, stated, notes } = reading;
   const into = el('select', { class: 'input' }, [
     el('option', { value: '', text: 'A new property' }),
@@ -37,11 +28,13 @@ export function reviewReading({ reading, fileName, deals, blank, into: chosen })
   into.value = same ? same.id : '';
   const name = el('input', { class: 'input', type: 'text', autocomplete: 'off', placeholder: 'e.g. 715 Plumas St' });
   name.value = reading.name || fileName.replace(/\.\w{2,5}$/, '').replace(/[_-]+/g, ' ').replace(/\b(om|offering memorandum|rent roll|final|copy|v?\d)\b/gi, ' ').replace(/\s+/g, ' ').trim();
+  if (was) name.value = was.name;
   const nameField = field('Name', name);
   const target = () => deals.find((d) => d.id === into.value) || null;
   const save = primaryButton('Add property');
   const body = el('div', { class: 'review-parts' }), sums = el('div', { role: 'status' });
 
+  let ticks = was ? was.ticks : null;   // for the first showing only: another target has ticks of its own
   let rows = { info: [], tenants: [], expenses: [] };   // [{ box, item }], rebuilt with the target
   const taken = () => Object.fromEntries(Object.entries(rows).map(([k, list]) => [k, list.filter((r) => r.box.checked).map((r) => r.item)]));
 
@@ -49,9 +42,9 @@ export function reviewReading({ reading, fileName, deals, blank, into: chosen })
   const part = (key, title, note, items, heads, cells, on = () => true) => {
     if (!items.length) { rows[key] = []; return null; }
     const every = el('input', { class: 'checkbox', type: 'checkbox', 'aria-label': `Take all: ${title}` });
-    rows[key] = items.map((item) => {
+    rows[key] = items.map((item, n) => {
       const box = el('input', { class: 'checkbox', type: 'checkbox', 'aria-label': `Take ${cells(item)[0]}` });
-      box.checked = on(item);
+      box.checked = ticks ? ticks[key][n] : on(item);
       return { box, item };
     });
     const sync = () => {
@@ -79,7 +72,7 @@ export function reviewReading({ reading, fileName, deals, blank, into: chosen })
     // A detail the deal already has stays unless it is ticked: it may have been worked on.
     const empty = (key) => { const v = deal.info[key]; return !v || (key === 'propertyType' && v === 'Commercial'); };
     const empties = tenants.filter((t) => t.empty).length;
-    const anyUp = tenants.some((t) => t.tenant.increase !== undefined), anyPays = tenants.some((t) => t.tenant.pays), anyOptions = tenants.some((t) => t.tenant.leaseOptions), anyEnd = tenants.some((t) => t.tenant.leaseExpires);
+    const anyUp = tenants.some((t) => t.tenant.increase !== undefined), anyPays = tenants.some((t) => t.tenant.pays) || (tenants.length > 0 && !!deal && deal.tenants.some((t) => t.pays)), anyOptions = tenants.some((t) => t.tenant.leaseOptions), anyEnd = tenants.some((t) => t.tenant.leaseExpires);
     const held = deal ? deal.tenants.filter((t) => t.name || t.monthlyIncome > 0).length : 0;
     const costNow = (e) => { const had = costRow(deal, e); return had ? fmt.money(had.amount) : '—'; };
     render(body, [
@@ -95,6 +88,7 @@ export function reviewReading({ reading, fileName, deals, blank, into: chosen })
       part('info', 'Details', '', info, [['Detail'], ['In the document'], ...nowHead.map(([h]) => [h]), ['Found on']],
         (i) => [infoLabel(i.key), i.also ? place(i.value, i.also) : show(i.key, i.value), ...now(() => (i.also ? place(deal.info.address, deal.info) : show(i.key, deal.info[i.key]))), i.where], (i) => !deal || empty(i.key)),
     ]);
+    ticks = null;
     paintSums();
   }
 
@@ -128,6 +122,6 @@ export function reviewReading({ reading, fileName, deals, blank, into: chosen })
   paint();
   d.setDirty(true);   // reading it took a moment: Escape and the backdrop do not throw it away
   viewOnlyOffline(d);
-  save.addEventListener('click', () => d.close({ deal: target(), name: name.value.trim(), taken: taken() }));
+  save.addEventListener('click', () => d.close({ deal: target(), name: name.value.trim(), taken: taken(), ticks: Object.fromEntries(Object.entries(rows).map(([k, list]) => [k, list.map((r) => r.box.checked)])) }));
   return d.done.then((v) => (v && v.taken ? v : null));
 }

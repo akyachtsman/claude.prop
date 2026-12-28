@@ -98,6 +98,7 @@ export async function readWorkbook(bytes) {
     const target = rels.get(attr(s.tag, 'id')) || '';
     const xml = await zip.text(target.startsWith('/') ? target.slice(1) : 'xl/' + target, budget);
     const rows = [];
+    let at = 0;   // the number of the last row read
     for (const r of all(xml, 'row')) {
       const row = [];
       for (const c of all(r.body, 'c')) {
@@ -107,6 +108,9 @@ export async function readWorkbook(bytes) {
         row[col] = type === 's' ? shared[Number(v)] ?? '' : type === 'inlineStr' ? words(c.body)
           : type === 'str' || type === 'b' ? v : type === 'e' ? '' : show(v, as[Number(attr(c.tag, 's')) || 0], from1904);
       }
+      // Excel leaves empty rows out; they still set tables apart.
+      for (let gap = Math.min(Number(attr(r.tag, 'r')) - 1 - at, 20); gap > 0; gap -= 1) rows.push([]);
+      at = Number(attr(r.tag, 'r')) || at + 1;
       rows.push(Array.from(row, (x) => x ?? ''));
     }
     sheets.push({ name: attr(s.tag, 'name'), rows });

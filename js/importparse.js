@@ -18,10 +18,10 @@ export function classifyImportInput(text) {
   if (!t) return 'empty';
   if (t.includes('<') && /<(?:!doctype|html|script|section|div|meta)\b/i.test(t)) return 'html';
   if (/^https?:\/\/\S+$/i.test(t) || /^www\.\S+$/i.test(t)) return 'url';
-  // Cells copied from a spreadsheet: tabs on more than one line, or a CSV's text, where
+  // Cells copied from a spreadsheet: tabs on more than one line, or a CSV's text (some use semicolons), where
   // a line with one comma counts when it is a label and a figure ("Taxes,12000").
   const figure = /(?:\D,|\d,(?!\d{3}\b))\s*"?\(?\$?\s*\d[\d,]*(?:\.\d+)?\)?"?\s*$/;
-  const rows = t.split(/\r?\n/).filter((l) => /\S.*\t/.test(l) || (l.match(/,(?!\d{3}\b)/g) || []).length >= 2 || figure.test(l));
+  const rows = t.split(/\r?\n/).filter((l) => /\S.*\t/.test(l) || (l.match(/,(?!\d{3}\b)/g) || []).length >= 2 || (l.match(/;/g) || []).length >= 2 || figure.test(l));
   if (rows.length >= 2) return 'table';
   return 'unknown';
 }

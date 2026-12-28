@@ -68,6 +68,8 @@ export function readIncrease(text) {
 // Renewal options as their count and length; the rent in each is left to the lease.
 const readOptions = (text) => (isNothing(text) ? '' : text.split(/\s+(?=Option 1\b)/i)[0].slice(0, 120));
 // Whether the tenant pays its share of taxes, insurance and upkeep.
+// Whether the words name a lease type at all: a "Type" column may say "Office" or "2BR".
+const leaseType = (t) => /\bn{1,3}\b|\bnet\b|triple|gross|absolute|modified|full service|\b(mg|fsg?|ig)\b/i.test(t);
 const paysShare = (t) => /\bn{2,3}\b|triple|\bnet\b/i.test(t) && !/gross/i.test(t);
 
 // ── the rent roll ────────────────────────────────────────────────────────
@@ -329,7 +331,7 @@ function tenantsFrom(rows, cols) {
     const increase = empty ? undefined : readIncrease(r.of(at.increase) + each);
     if (increase !== undefined) t.increase = increase;
     if (!empty && paysShare(r.of(at.pays))) t.pays = 'share';
-    return { tenant: t, empty, asking: empty ? Math.round(month * 100) / 100 : 0, said: { end: !!r.of(at.end), options: !!r.of(at.options), pays: !!r.of(at.pays) } };
+    return { tenant: t, empty, asking: empty ? Math.round(month * 100) / 100 : 0, said: { end: !!r.of(at.end), options: !!r.of(at.options), pays: leaseType(r.of(at.pays)) } };
   }).filter((x) => x.empty || x.tenant.monthlyIncome > 0 || x.tenant.sf > 0);
   const byRent = byFeet ? undefined : at.mo >= 0 !== at.yr >= 0 ? at.mo >= 0 : at.mo < 0 && at.rent >= 0 ? !rentIsYearly : undefined;
   return { list: tenants, at, monthly: byRent, byFeet, assumed: !spoken && (byFeet || paid[0]?.[0] === 'rent' || (at.mo < 0 && at.yr < 0)) && (at.rent >= 0 && !byFeet ? (rentIsYearly ? 'yr' : 'mo') : at.psf >= 0 && !cols[at.psf].period ? (psfIsYearly ? 'yr' : 'mo') : '') };
@@ -757,7 +759,7 @@ function oneTenant(pages) {
   const increase = readIncrease(got.increase || '');
   if (increase !== undefined) t.increase = increase;
   if (paysShare(got.pays || '')) t.pays = 'share';
-  return { list: [{ tenant: t, empty: false, asking: 0, said: { end: !!got.end, options: !!got.options, pays: !!got.pays } }], where, assumed: '', totals: [], cols: [], rows: [] };
+  return { list: [{ tenant: t, empty: false, asking: 0, said: { end: !!got.end, options: !!got.options, pays: leaseType(got.pays || '') } }], where, assumed: '', totals: [], cols: [], rows: [] };
 }
 
 // ── the whole document ───────────────────────────────────────────────────
@@ -832,6 +834,17 @@ export function readDocument(pages, now = new Date()) {
 export const readSomething = (r) => r.tenants.length > 0 || r.expenses.length > 0 || r.info.some((i) => i.key !== 'propertyType');
 
 // ── onto a deal ──────────────────────────────────────────────────────────
+/** The deal in `deals` at the address that was read, or null. */
+export function dealAt(deals, reading) {
+  const at = reading.info.find((i) => i.key === 'address');
+  if (!at || !squash(at.value)) return null;
+  const { city = '', state = '', zip = '' } = at.also || {}, street = squash(at.value), other = (a, b) => !!a && !!b && squash(a) !== squash(b);
+  // Another ZIP is another building, and so is another city or state where a ZIP is missing;
+  // the same ZIP is surer than none, and the address than the name.
+  const could = deals.filter(({ info: i }) => (zip && i.zip ? !other(zip, i.zip) : !other(city, i.city) && !other(state, i.state))), there = could.filter((d) => squash(d.info.address || '') === street);
+  return there.find((d) => zip && d.info.zip) || there[0] || could.find((d) => squash(d.name || '').startsWith(street)) || null;
+}
+
 /** The deal's own row for the document's expense `c`, if it has one. */
 export const costRow = (deal, c) => deal.expenses.find((e) => (c.key ? e.key === c.key : e.custom && squash(e.label) === squash(c.label)));
 
@@ -848,7 +861,7 @@ export function keepTerms(deal, tenants) {
     if (!x.tenant.sf) tenant.sf = had.sf;
     if (!said.end && !x.tenant.leaseExpires) tenant.leaseExpires = had.leaseExpires;
     if (!said.options && !x.tenant.leaseOptions) tenant.leaseOptions = had.leaseOptions;
-    const { pays, billCap, ...rest } = tenant;
+    const { pays, billCap, ...rest } = tenant;   // for a lease type that shares nothing
     return { ...x, tenant: said.pays && !x.tenant.pays ? rest : tenant, kept: true };
   });
 }
@@ -860,7 +873,11 @@ export function keepTerms(deal, tenants) {
  *  saving is what is saved. */
 export function applyReading(deal, { info = [], tenants = [], expenses: costs = [] }, { offerToo = false } = {}) {
   const next = JSON.parse(JSON.stringify(deal));
-  for (const { key, value, also } of info) Object.assign(next.info, { [key]: value }, Object.fromEntries(Object.entries(also || {}).filter(([, v]) => v)));
+  for (const { key, value, also } of info) {
+    // The city, state and ZIP go with the street: a new street does not keep the old one's.
+    const same = key === 'address' && (!deal.info.address || squash(deal.info.address) === squash(value));
+    Object.assign(next.info, { [key]: value }, Object.fromEntries(Object.entries(also || {}).filter(([, v]) => v || !same)));
+  }
   const price = info.find((i) => i.key === 'askingPrice');
   if (price && offerToo) next.offer.offerPrice = price.value;
   if (tenants.length) next.tenants = keepTerms(deal, tenants).map((x) => ({ ...x.tenant }));

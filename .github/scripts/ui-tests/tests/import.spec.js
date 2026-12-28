@@ -53,6 +53,7 @@ test('S74 import \u2014 a rent roll or offering memorandum is read on the device
   await review.getByLabel('Put it in').selectOption({ label: '715 Plumas St \u2014 Commercial' });
   await expect(review).toContainText('The ticked rows replace the');
   await expect(review.getByLabel('Take Rentable SF')).not.toBeChecked();
+  await review.getByLabel('Take Rentable SF').check();
   // another tab saves the deal meanwhile: nothing is taken until it has been looked at again
   const [id, held] = [...rows].find(([, r]) => /^715 Plumas/.test(r.data.name || ''));
   rows.set(id, { ...held, data: { ...held.data, updatedAt: 'elsewhere' } });
@@ -65,6 +66,8 @@ test('S74 import \u2014 a rent roll or offering memorandum is read on the device
   await expect(page.getByText('That property was changed meanwhile.')).toBeVisible();
   await expect(review).toHaveCount(1);
   await expect(review.getByLabel('Put it in')).toHaveValue(id);
+  await expect(review.getByLabel('Take Rentable SF')).toBeChecked();   // the person's own ticks are still there
+  await review.getByLabel('Take Rentable SF').uncheck();
   await review.getByRole('button', { name: 'Update property' }).click();
   await page.waitForSelector('.kpi-strip');
   const first = page.locator('.income-table input[aria-label*="ame"]').first();
