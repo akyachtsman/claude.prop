@@ -38,7 +38,7 @@ export function readDate(text) {
   const add = (m, iso) => { if (iso) found.push([m.index, iso]); };
   for (const m of t.matchAll(/\b(\d{4})-(\d{1,2})-(\d{1,2})\b/g)) add(m, isoDate(+m[1], +m[2], +m[3]));
   for (const m of t.matchAll(/\b(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})\b/g)) add(m, isoDate(fullYear(m[3]), +m[1], +m[2]));
-  for (const m of t.matchAll(/(?<![\d/])(\d{1,2})\/(\d{4})\b/g)) add(m, isoDate(+m[2], +m[1]));
+  for (const m of t.matchAll(/(^|[^\d/])(\d{1,2})\/(\d{4})\b/g)) add(m, isoDate(+m[3], +m[2]));
   for (const m of t.matchAll(/\b(\d{1,2})[\s-]([a-z]{3})[a-z]*\.?[\s-](\d{4}|\d{2})\b/gi)) {
     const month = MONTHS.indexOf(m[2].toLowerCase()) + 1;
     if (month) return isoDate(fullYear(m[3]), month, +m[1]);
@@ -481,7 +481,7 @@ function typeOf(pages) {
 }
 
 // ── expenses ─────────────────────────────────────────────────────────────
-const NOT_EXPENSE = /total|netoperating|^noi|vacan|debt|income|revenue|effective|cashflow|reimb|(?<!non)recover|perunit|caprate|^net|gross|principal|mortgage|loan|price|capital/;
+const NOT_EXPENSE = /total|netoperating|^noi|vacan|debt|income|revenue|effective|cashflow|reimb|(^|[^n]|[^o]n|[^n]on)recover|perunit|caprate|^net|gross|principal|mortgage|loan|price|capital/;
 const LINES = [
   ['management', /manage/], ['insurance', /insur/], ['taxes', /tax/], ['landscaping', /landscap|gardener|groundskeep/],
   ['cleaning', /janitor|cleaning|sweeping/], ['cam', /^cam|commonarea/], ['hoa', /^hoa|association/],
