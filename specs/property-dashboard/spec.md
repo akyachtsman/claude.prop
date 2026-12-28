@@ -271,7 +271,8 @@ Every figure is typed in by the person; nothing is fetched (NG-2 stands).
   in NOI, up to a yearly cap that does not grow. This departs from the workbook, on the owner's word, and only
   where typed in: a lease's own increase replaces the deal's growth rate for that rent in the
   5 and 10 year figures, and what tenants pay back is added to NOI and every figure built on
-  it. A deal with no lease terms computes exactly as before (S5). The dialog shows the deal
+  it. Empty space pays nothing back: Once full holds back the same share of it, and Lease
+  rollover adds it to the rent lost. A deal with no lease terms computes exactly as before (S5). The dialog shows the deal
   with and without them.
 
 ### Methodology & content

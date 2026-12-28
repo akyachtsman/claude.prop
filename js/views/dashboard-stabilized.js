@@ -19,7 +19,7 @@ function table(m, s) {
     el('tbody', {}, [
       row('Rent a year', m.totalRent, s.rent, fmt.money),
       row('Held empty', null, 0 - s.held, fmt.money),
-      row(m.billed > 0 ? 'Expenses you pay' : 'Expenses', m.billed - m.includedExpense, m.billed - m.includedExpense, fmt.money),
+      row(m.billed > 0 ? 'Expenses you pay' : 'Expenses', m.billed - m.includedExpense, s.billed - m.includedExpense, fmt.money),
       row('NOI', m.noi, s.noi, fmt.money),
       row('DSCR', m.dscr, s.dscr, fmt.ratio),
       row('Cash on cash', m.cashOnCash, s.cashOnCash, fmt.percent2),
@@ -63,7 +63,7 @@ export function stabilizedButton({ prop, onEdit }) {
         el('p', { text: market ? `Starts from ${market.name}. A number you change here is kept for this deal only.` : 'Choose a market in Details and these fill in.' }),
         el('div', { class: 'desc-grid desc-grid--four' }, inputs.map((i) => field(i.label, i.input))),
         said,
-        el('p', { class: 'view-note', text: 'Rent already above the market stays as it is, and expenses stay as today. None of this is in CAP, DSCR, IRR or the verdict.' }),
+        el('p', { class: 'view-note', text: 'Rent already above the market stays as it is, and expenses stay as today. What tenants pay back falls with the share held empty. None of this is in CAP, DSCR, IRR or the verdict.' }),
       ],
       footer: [cancelButton(), save],
     });

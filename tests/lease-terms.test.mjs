@@ -4,6 +4,8 @@ import { billedBack, hasLeaseTerms } from '../js/lease-terms.js';
 import { compute } from '../js/model.js';
 import { mostToPay, atOffer } from '../js/most.js';
 import { ownedProperty } from '../js/owned.js';
+import { stabilized } from '../js/stabilized.js';
+import { releasingCost } from '../js/releasing.js';
 import { setCriteria, verdict } from '../js/criteria.js';
 import { sampleProperty } from '../js/sample.js';
 
@@ -84,4 +86,15 @@ test('a minimum that only a cap brings into play is still found, however high th
   assert.ok(price > 1e6, String(price));
   assert.equal(verdict(compute(atOffer(p, price))).pass, true);
   assert.equal(verdict(compute(atOffer(p, price * 1.01))).pass, false);
+});
+
+test('empty space pays nothing back: once full, and while a space is re-leased', () => {
+  const plain = sampleProperty(), shared = withTenants({ pays: 'share' });
+  const bill = 23373 * 2679 / 11562, full = { rent: 1, vacancy: 0.05, cap: 0.08, spend: 0 };
+  const once = (p) => stabilized(p, compute(p), full);
+  near(once(shared).billed, bill * 0.95);
+  near(once(shared).noi - once(plain).noi, bill * 0.95);
+  const terms = { monthsEmpty: 6, improvementsPerSF: 20, commission: 0.06, leaseYears: 5 };
+  const lost = (p) => releasingCost(p, compute(p), terms, new Date('2026-12-28')).years.reduce((s, y) => s + y.lostRent, 0);
+  near(lost(shared) - lost(plain), bill / 2);
 });
