@@ -8,6 +8,7 @@ import { el, render, scrollWrap, download } from '../dom.js';
 import * as fmt from '../format.js';
 import { compute } from '../model.js';
 import { verdict } from '../criteria.js';
+import { mostToPay } from '../most.js';
 import { stageOf } from '../property.js';
 import { toCsv } from '../csv.js';
 import { KPIS } from '../kpis.js';
@@ -22,6 +23,7 @@ import { verdictPill } from './verdict-pill.js';
 export const METRICS = [
   ['Asking', (m, p) => p.info.askingPrice, fmt.money, null],
   ['Offer', (m, p) => p.offer.offerPrice, fmt.money, null],
+  ['Most you can pay', (m, p) => mostToPay(p).price, fmt.money, null],
   ['Loan to value', (m, p) => p.loans.reduce((s, l) => s + (Number(l.ltv) || 0), 0), fmt.percent2, null],
   ['Loan 1 rate', (m, p) => (p.loans[0] ? Number(p.loans[0].rate) : null), fmt.percent2, null],
   ...KPIS.filter((k) => k.better).map((k) => [k.label, (m) => m[k.key], k.format, k.better]),

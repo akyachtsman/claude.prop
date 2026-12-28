@@ -208,10 +208,10 @@ test('S8 compare — best/worst highlight and per-column verdict', async ({ page
   await expect(page.locator('.cell--worst').first()).toBeVisible();
   await expect(page.locator('td.compare-verdict-col .pill').first()).toBeVisible();
   await expect(page.locator('td.compare-verdict-col .compare-reason').first()).toHaveText(/^CAP .*, needs 8\.00%$/);
-  // sorting: press the CAP header (the house .th-sort, METRICS[4]) → ascending
+  // sorting: press the CAP header (the house .th-sort, METRICS[5]) → ascending
   // first, then toggle; the house mark " ▲" / " ▼" follows the label, and focus
   // stays on the header across the re-render.
-  const capTh = page.locator('.compare-table--rows thead th[data-key="4"]');
+  const capTh = page.locator('.compare-table--rows thead th[data-key="5"]');
   await capTh.locator('.th-sort').click();
   await expect(capTh).toHaveAttribute('aria-sort', 'ascending');
   await expect(capTh.locator('.th-sort')).toHaveText('CAP ▲');
@@ -1367,6 +1367,37 @@ test('S49 Buying criteria — saved for the account, judging every deal, and sta
   await expect.poll(() => rows.get('app-settings').data.values).toMatchObject({ minCap: 0.06, minIrr: 0.09, loan: { rate: 0.0725 } });
 });
 
+test('S58 The most you can pay — on the deal, its card, Compare and Targets, following the buying criteria', async ({ page }) => {
+  const errors = watchErrors(page);
+  await loadSample(page);
+  const cell = page.locator('.deal-cell--most');
+  await expect(cell.locator('.deal-cell__val')).toHaveText('$832,800');          // $66,627 NOI ÷ 8%
+  await expect(cell.locator('.deal-cell__note')).toHaveText('CAP sets it · 38% below asking');
+  // Offering exactly that meets the criteria, and the answer does not move with the offer.
+  await setField(page, '.deal-strip input[aria-label="Offer price"]', '832800');
+  await expect(page.locator('.topbar__verdict .pill')).toHaveText('Meets criteria');
+  await expect(cell.locator('.deal-cell__val')).toHaveText('$832,800');
+  await setField(page, 'input[aria-label="Insurance amount"]', '19073');         // $10,000 less income
+  await expect(cell.locator('.deal-cell__val')).toHaveText('$707,800');
+  await page.click('#nav-properties');
+  await expect(page.locator('.lcard__most')).toHaveText('Most you can pay: $707,800, 48% below asking');
+  // Different criteria, different price.
+  await page.click('#btn-criteria');
+  await page.fill('.criteria-modal .field:has-text("Minimum CAP") input', '10');
+  await page.click('.criteria-modal .btn-primary');
+  await expect(page.locator('.lcard__most')).toContainText('$566,200');
+  // A deal with no rent has no price and no line on its card.
+  await page.click('.toolbar-add');
+  await expect(cell.locator('.deal-cell__val')).toHaveText('—');
+  await expect(cell.locator('.deal-cell__note')).toHaveText('Add rent to see it.');
+  await page.click('#nav-properties');
+  await expect(page.locator('.lcard__most')).toHaveCount(1);
+  await page.click('#nav-compare');
+  await expect(page.locator('.compare-table--rows thead .th-sort', { hasText: 'Most you can pay' })).toHaveCount(1);
+  await expect(page.locator('.compare-table--rows tbody tr', { hasText: '715 Plumas' })).toContainText('$566,200');
+  expect(errors).toEqual([]);
+});
+
 test('S50 Lease rollover and Lender view — what the cards open', async ({ page }) => {
   await loadSample(page);
   await page.click('button[aria-label="Lease rollover"]');
@@ -1447,8 +1478,8 @@ test('S53 Compare as CSV — the included deals, every column', async ({ page })
   expect(file.suggestedFilename()).toMatch(/^property-comparison-\d{4}-\d{2}-\d{2}\.csv$/);
   const lines = readFileSync(await file.path(), 'utf8').trim().split('\r\n');
   expect(lines).toHaveLength(2);
-  expect(lines[0]).toMatch(/^Property,Address,City,State,Stage,Verdict,Missed,Asking,Offer,Loan to value,Loan 1 rate,CAP,DSCR/);
-  expect(lines[1]).toMatch(/^715 Plumas[^,]*,,,,Screening,Below criteria,"CAP 5\.13%, needs 8\.00% · DSCR 0\.84, needs 1\.25",1350000,1300000,0\.7269,0\.0619,0\.051/);
+  expect(lines[0]).toMatch(/^Property,Address,City,State,Stage,Verdict,Missed,Asking,Offer,Most you can pay,Loan to value,Loan 1 rate,CAP,DSCR/);
+  expect(lines[1]).toMatch(/^715 Plumas[^,]*,,,,Screening,Below criteria,"CAP 5\.13%, needs 8\.00% · DSCR 0\.84, needs 1\.25",1350000,1300000,832800,0\.7269,0\.0619,0\.051/);
 });
 
 test('S54 On a phone — CAP and DSCR stay in view, and a card folds and stays folded', async ({ page }) => {
@@ -1934,6 +1965,10 @@ test('S55 Targets — listings are scored, ranked by loan coverage, searchable a
   await expect(targetRow(page, '200 Low St').locator('td').nth(1)).toHaveText('1.06');
   await expect(targetRow(page, '200 Low St').locator('td.cell--best')).toHaveCount(0);
   await expect(targetRow(page, 'The Plaza').locator('td').nth(1)).toHaveText('—');
+  // Most to pay: the seller's income (cap rate × price) at an 8% CAP.
+  await expect(best.locator('td').nth(4)).toHaveText('$1,250,00025% above asking');
+  await expect(targetRow(page, '200 Low St').locator('td').nth(4)).toHaveText('$1,125,00025% below asking');
+  await expect(targetRow(page, 'The Plaza').locator('td').nth(4)).toHaveText('—');
   await expect(page.locator('.targets-table')).not.toContainText(/NaN|undefined|null|Infinity/);
 
   // On two sites at two prices: both links, both prices.

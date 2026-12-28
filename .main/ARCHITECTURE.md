@@ -51,6 +51,9 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
   5-year pro-forma. Mirrors `specs/property-dashboard/workbook-model.md` with the two
   user-approved corrections, and `offerForTarget()` (the Target CAP/DSCR goal-seek, over both loans).
   No DOM/storage; unit-testable.
+- `js/most.js` — pure: `mostToPay()`, the highest offer that still clears every minimum of the buying criteria, and
+  which one sets it (FR-39); `atOffer()`, the deal at another price. `offerForTarget()` moves the offer to one target;
+  this never changes the deal. A listing's own version is `mostForListing()` in `js/prospects.js`.
 - `js/kpis.js` — the headline metrics, defined once (label, format, note, formula, verdict, which way
   is better): the KPI strip shows all 15; Compare and Archive show those with a direction, all 15.
 - `js/store.js` — persistence repository behind a stable interface
