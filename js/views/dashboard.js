@@ -321,12 +321,13 @@ export function renderDashboard(container, ctx) {
   const setTrack = (key) => (v) => { track()[key] = v; escrow.paint(); letter.paint(); onEdit(); };
   const escrow = escrowButton({ prop, onEdit });   // there while the deal is under contract
   const letter = letterButton({ prop, onEdit });   // there before that
+  const reportBtn = el('button', { class: 'photos-btn escrow-btn', type: 'button', title: 'A report to print or save as a PDF', text: 'Report', onclick: ctx.openReport });
   const tracked = prop.track || {};
   const progressCard = card('Progress', '', [el('div', { class: 'progress-fields' }, [
     labeledField('Stage', fieldSelect(stageOf(prop), STAGES, setTrack('stage'), 'Stage')),
     labeledField('Next step', fieldText(tracked.next, setTrack('next'), 'Next step')),
     labeledField('By', fieldDate(tracked.nextDate, setTrack('nextDate'), 'Next step by')),
-  ])], { actions: [escrow.button, letter.button, logButton({ prop, onEdit }).button] });
+  ])], { actions: [escrow.button, letter.button, logButton({ prop, onEdit }).button, reportBtn] });
   const infoCard = card('Property Info', 'col-3', [
     ...infoGroups.map(([title, defs]) => fieldGroup(title, defs.map(([label, key, kind]) => labeledField(label, infoField[kind](label, key))))),
   ], { actions: [listingBtn, photosBtn] });

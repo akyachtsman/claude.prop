@@ -7,7 +7,7 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
   `<main id="view">`; loads `styles/components.js` (`defer`) then `js/app.js`. JSON export/import is
   labelled **Backup** / **Load backup**, so "Restore" means only bringing an archived deal back
   (`design.md` §2) and only "Import" (a listing, a rent roll, an offering memorandum) reads as an import.
-- `js/app.js` — the hash router (`#/` Home, `#/analysis`, `#/properties`, `#/p/:id`, `#/compare`, `#/archive`, `#/owned`, `#/markets`, `#/targets`) + shared state.
+- `js/app.js` — the hash router (`#/` Home, `#/analysis`, `#/properties`, `#/p/:id`, `#/report/:id`, `#/compare`, `#/archive`, `#/owned`, `#/markets`, `#/targets`) + shared state.
   `markPlace()` marks the top bar's link for the place you are in (`aria-current`); a deal's page is Analysis; Compare, Archive and Owned mark Properties.
   `#/analysis` is replaced by the address of the deal looked at last (`lastDeal()`, kept on the device).
   `router()` gives `#view` the house `page` class on `HOUSE_ROUTES` and the sign-in wall, and
@@ -70,6 +70,10 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
 - `js/lease-terms.js` — pure, imports nothing: a tenant's `increase`, `pays` and `billCap` (absent until typed in), read by
   `compute()` as `billedBack()` and `ownGrowth()` (FR-51). The dialog is `js/views/dashboard-leases.js`, from the Income
   card. A cap bends the line `js/most.js` solves, so it searches those deals.
+- `js/report.js` — pure: `buildReport()`, the deal as formatted text for someone else (FR-56), holding only the ticked
+  parts, so nothing left out is on the page; `PARTS` lists them, `own` ones starting off. A new part is one entry there.
+  The page is `js/views/report.js` (`#/report/<id>`), from the Progress card; its ticks live in `app.js` `reportPicks`
+  while it is open, and printing hides everything but `.report`.
 - `js/letter.js` — pure: `letterText()`, a letter of intent in plain text from the deal and `prop.letter` (absent until
   saved; its `text` holds hand-edited words, '' otherwise) (FR-50). The dialog is `js/views/dashboard-letter.js`, from the
   Progress card; printing shows only `.letter-print`.
