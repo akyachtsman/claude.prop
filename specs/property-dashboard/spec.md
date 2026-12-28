@@ -283,6 +283,15 @@ Every figure is typed in by the person; nothing is fetched (NG-2 stands).
   app until a button that says what is sent, and to whom, is pressed; each is sent once. An
   address not found, or a deal with none, is listed under the map.
 
+### Loan quotes (added 2026-12-28)
+- **FR-54** From Lender view, up to four lenders' quotes are typed beside the deal's own Loan 1
+  (loan to value, rate, amortization, maturity, type, points, lender fees), and each shows the
+  loan, payment, DSCR, cash needed, cash on cash, the rate with its points and fees counted
+  over 5 years or until it comes due, and what is owed then, with the best in a row marked. A
+  quote changes no figure of the deal until it is used; using one makes it Loan 1 and sets the
+  lender points and lender fees in Cash to close, as one undo step. Every other fee and Loan 2
+  stay. The page itself gains nothing.
+
 ### Methodology & content
 - **FR-22** A methodology panel explains WACC, IRR, NPV, the NPV=0 break-even,
   and the discounting factor — carried **verbatim from the workbook notes**
@@ -321,7 +330,7 @@ Every figure is typed in by the person; nothing is fetched (NG-2 stands).
   static-tier scope).
 - **NG-3** No shareable public report link or lender-grade PDF export in v1
   (later differentiator).
-- **NG-4** No sensitivity sliders / scenario A-B / "profit if sold in year N"
+- **NG-4** (except FR-54, owner 2026-12-28) No sensitivity sliders / scenario A-B / "profit if sold in year N"
   in v1 (deferred per research.md §5; would deviate from exact-workbook math).
 - **NG-5** No authentication / multi-user in v1.
 - **NG-6** No more than 4 tenants or 2 loans (matches the workbook).
