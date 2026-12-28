@@ -1,5 +1,5 @@
 // prospects-sql.mjs — turns listings read from LoopNet and Crexi into the one SQL
-// statement that loads them into public.prospects (0005_prospects.sql).
+// statement that loads them into public.prospects (0005_prospects.sql, 0006_prospects_history.sql).
 //
 //   node .github/scripts/prospects-sql.mjs listings.json > load.sql
 //
@@ -8,13 +8,16 @@
 // Neither file belongs in the repo: it is public. The rows go to the project's
 // first account, the owner's, so no email or id is written down here. Safe to run twice: a property
 // already in the table keeps its status, its deal and its first-seen date; it
-// gets today as last seen, the newest price, cap rate and link, and any blank filled in.
+// gets today as last seen, the newest price, cap rate and link, and any blank filled in. A new price, and a return
+// after GONE_DAYS unseen, is added to its `history`.
 
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { prospectKey } from '../../js/prospects.js';
 import { safeImageUrl as safeUrl } from '../../js/media.js';
+
+const GONE_DAYS = 21;   // an alert email lists what is new, so a listing can skip a week or two
 
 const text = (v) => { const s = String(v ?? '').replace(/\s+/g, ' ').trim(); return s || null; };
 
@@ -79,18 +82,23 @@ export function loadSql(rows) {
     select n, coalesce((select min(o.ord) from jsonb_array_elements(p.links) with ordinality o(l, ord) where n->>'source' = l->>'source'), 1000) + t.ord / 1000.0 from jsonb_array_elements(excluded.links) with ordinality t(n, ord)
     where not exists (select 1 from jsonb_array_elements(p.links) l where ${SAME})) s`;
   // The property's own number is the first site's that states one, as in mergeListings.
-  const leading = (col, key) => `${col} = coalesce((select (s.link->>'${key}')::numeric from ${merged}
+  const leading = (col, key) => `coalesce((select (s.link->>'${key}')::numeric from ${merged}
     where s.link->>'${key}' is not null order by s.ord limit 1), p.${col})`;
-  return `insert into public.prospects as p (user_id, id, name, ${fill.join(', ')}, price, cap_rate, links)
-select u.id, r.id, r.name, ${fill.map((c) => 'r.' + c).join(', ')}, r.price, r.cap_rate, r.links
+  const price = leading('price', 'price'), back = `p.last_seen <= current_date - ${GONE_DAYS}`;
+  return `insert into public.prospects as p (user_id, id, name, ${fill.join(', ')}, price, cap_rate, links, history)
+select u.id, r.id, r.name, ${fill.map((c) => 'r.' + c).join(', ')}, r.price, r.cap_rate, r.links,
+  case when r.price is null then '[]'::jsonb else jsonb_build_array(jsonb_build_object('on', current_date, 'price', r.price)) end
 from (select id from auth.users order by created_at limit 1) u
 cross join jsonb_to_recordset(${tag}${json}${tag}::jsonb) as r(id text, name text, address text, city text, state text, zip text,
   property_type text, size_sf numeric, cap_rate numeric, year_built integer, broker text, note text, price numeric, links jsonb)
 where true
 on conflict (user_id, id) do update set
   ${fill.map((c) => `${c} = coalesce(p.${c}, excluded.${c})`).join(',\n  ')},
-  ${leading('price', 'price')},
-  ${leading('cap_rate', 'capRate')},
+  price = ${price},
+  cap_rate = ${leading('cap_rate', 'capRate')},
+  history = p.history || case when ${back} or ${price} is distinct from p.price
+    then jsonb_build_array(jsonb_strip_nulls(jsonb_build_object('on', current_date, 'price', ${price}, 'back', case when ${back} then p.last_seen end)))
+    else '[]'::jsonb end,
   links = (select coalesce(jsonb_agg(s.link order by s.ord), '[]'::jsonb) from ${merged}),
   last_seen = current_date,
   updated_at = now()

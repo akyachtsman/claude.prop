@@ -9,7 +9,7 @@ import * as fmt from '../format.js';
 import { commitNumericInput } from '../mathinput.js';
 import { criteria } from '../criteria.js';
 import { againstAsking } from '../most.js';
-import { STATUSES, coverage, mostForListing, pricePerSf, otherPrices, prospectText, sourceName, dealType, filterListing, weeksListed } from '../prospects.js';
+import { STATUSES, coverage, mostForListing, pricePerSf, otherPrices, prospectText, sourceName, dealType, filterListing, weeksListed, priceChange, cameBack } from '../prospects.js';
 import { safeImageUrl as safeUrl } from '../media.js';
 import { sortHeader, bindSort } from './compare.js';
 
@@ -242,6 +242,7 @@ function listing(p) {
     el('strong', { text: p.name }),
     p.address && p.address !== p.name ? el('span', { class: 'targets-sub', text: p.address }) : null,
     p.note ? el('span', { class: 'targets-sub', text: p.note }) : null,
+    cameBack(p) ? el('span', { class: 'targets-back' }, [el('span', { class: 'pill pill-info', text: cameBack(p) })]) : null,
     el('span', { class: 'targets-links' }, (p.links || []).map((l) => {
       const url = safeUrl(l.url), site = sourceName(l.source);
       return url && el('a', { class: 'link-action', href: url, target: '_blank', rel: 'noopener noreferrer', 'aria-label': `${p.name} on ${site}, opens in a new tab`, text: `${site} ↗` });
@@ -257,6 +258,7 @@ function cell(r, [label, , text, isNum]) {
     // A site that asks a different price says so under the row's own.
     label === 'Most to pay' ? el('span', { class: 'targets-sub', text: againstAsking(r.most, num(r.p.price)) }) : null,
     label === 'First seen' ? el('span', { class: 'targets-sub', text: weeksListed(r.p) }) : null,
+    label === 'Price' && priceChange(r.p) ? el('span', { class: 'targets-sub' + (priceChange(r.p).startsWith('Down') ? ' targets-cut' : ''), text: priceChange(r.p) }) : null,
     ...(label === 'Price' ? otherPrices(r.p).map((l) => el('span', { class: 'targets-sub', text: `${sourceName(l.source)}: ${fmt.money(Number(l.price))}` })) : []),
   ]);
 }

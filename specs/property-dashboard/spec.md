@@ -217,6 +217,8 @@ Every figure is typed in by the person; nothing is fetched (NG-2 stands).
   every tab, and stays so on that device until cleared. A listing that does not state the
   number asked about is left out and counted. Each listing says how many weeks ago it was
   first seen.
+- **FR-44** A listing keeps the prices it was seen at. Its price says how far it has moved
+  since the first one, and a listing seen again after three weeks or more is marked back.
 
 ### Methodology & content
 - **FR-22** A methodology panel explains WACC, IRR, NPV, the NPV=0 break-even,

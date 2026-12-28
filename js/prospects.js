@@ -6,6 +6,7 @@
 import { loanPayment } from './model.js';
 import { newProperty, sameListing } from './property.js';
 import { criteria, applyDefaults } from './criteria.js';
+import * as fmt from './format.js';
 
 /** The page's tabs: [status in the table, word on the screen]. */
 export const STATUSES = [['new', 'New'], ['kept', 'Kept'], ['dismissed', 'Dismissed'], ['added', 'Added']];
@@ -126,6 +127,21 @@ export function filterListing(p, { minCap = 0, maxPrice = 0, type = '', city = '
   const price = Number(p.price), cap = Number(p.cap_rate);
   if ((maxPrice > 0 && price > maxPrice) || (minCap > 0 && cap > 0 && cap < minCap - 1e-9)) return 'fail';   // 7.2 / 100 is a hair over 0.072
   return (maxPrice > 0 && !(price > 0)) || (minCap > 0 && !(cap > 0)) ? 'unknown' : 'pass';
+}
+
+/** The price against the first one it was seen at, from its `history` (kept by the
+ *  weekly load): "Down $100,000 (10%) since Nov 1", or '' when it has not moved. */
+export function priceChange(p) {
+  const first = (p.history || []).find((h) => h.price > 0), price = Number(p.price);
+  if (!first || !(price > 0) || price === first.price) return '';
+  const by = Math.abs(price - first.price);
+  return `${price < first.price ? 'Down' : 'Up'} ${fmt.money(by)} (${fmt.percent(by / first.price)}) since ${fmt.shortDate(first.on)}`;
+}
+
+/** "Back Dec 28, last seen Nov 28" when it returned after weeks unseen; else ''. */
+export function cameBack(p) {
+  const last = (p.history || []).findLast((h) => h.back);
+  return last ? `Back ${fmt.shortDate(last.on)}, last seen ${fmt.shortDate(last.back)}` : '';
 }
 
 /** How long ago a listing was first seen, in whole weeks: "This week", "3 weeks". */

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { prospectKey, coverage, pricePerSf, otherPrices, dealType, prospectDeal, dealFor, prospectText, filterListing, weeksListed } from '../js/prospects.js';
+import { prospectKey, coverage, pricePerSf, otherPrices, dealType, prospectDeal, dealFor, prospectText, filterListing, weeksListed, priceChange, cameBack } from '../js/prospects.js';
 import { setCriteria } from '../js/criteria.js';
 import { mergeListings, loadSql } from '../.github/scripts/prospects-sql.mjs';
 
@@ -156,4 +156,14 @@ test('filterListing: each filter alone, and a listing that states no number is u
 test('weeksListed: whole weeks since first seen', () => {
   const now = new Date(2026, 11, 28, 9);
   assert.deepEqual(['2026-12-28', '2026-12-22', '2026-12-21', '2026-12-01', null].map((first_seen) => weeksListed({ first_seen }, now)), ['This week', 'This week', '1 week', '3 weeks', '']);
+});
+
+test('priceChange and cameBack: against the first price seen, and only once something happened', () => {
+  const y = new Date().getFullYear();
+  const p = (price, ...history) => ({ price, history });
+  assert.equal(priceChange(p(900000, { on: `${y}-11-01`, price: 1000000 }, { on: `${y}-12-01`, price: 950000 })), 'Down $100,000 (10%) since Nov 1');
+  assert.equal(priceChange(p(1100000, { on: `${y}-11-01` }, { on: `${y}-11-08`, price: 1000000 })), 'Up $100,000 (10%) since Nov 8');
+  for (const same of [p(1000000, { on: `${y}-11-01`, price: 1000000 }), p(null, { on: `${y}-11-01`, price: 5 }), p(5), { price: 5 }]) assert.equal(priceChange(same), '');
+  assert.equal(cameBack(p(1, { on: `${y}-11-01`, price: 1 }, { on: `${y}-12-28`, price: 1, back: `${y}-11-28` })), 'Back Dec 28, last seen Nov 28');
+  assert.equal(cameBack(p(1, { on: `${y}-11-01`, price: 1 })), '');
 });
