@@ -18,8 +18,10 @@ export const ACCEPT = '.pdf,.xlsx,.xlsm,.csv,.tsv,.txt,application/pdf,text/csv,
 export class Unreadable extends Error {}
 const refuse = (text) => { throw new Unreadable(text); };
 
+const NOT_LOADED = 'The PDF reader could not be loaded. Check your connection, reload the page and try again.';
 async function pdfPages(data, onPage) {
-  const pdfjs = await import('./vendor/pdf.min.mjs');
+  let pdfjs;
+  try { pdfjs = await import('./vendor/pdf.min.mjs'); } catch { refuse(NOT_LOADED); }
   pdfjs.GlobalWorkerOptions.workerSrc = new URL('./vendor/pdf.worker.min.mjs', import.meta.url).href;
   const task = pdfjs.getDocument({ data, verbosity: 0, isEvalSupported: false, disableFontFace: true, enableXfa: false });
   // Without this pdf.js would wait for a password for ever.
@@ -28,6 +30,7 @@ async function pdfPages(data, onPage) {
   try { doc = await task.promise; }
   catch (e) {
     if (e && /password/i.test(e.name + e.message) || task.destroyed) refuse('This PDF is locked with a password. Save an unlocked copy and choose that.');
+    if (e && /worker|dynamically imported|module script/i.test(e.message)) refuse(NOT_LOADED);
     refuse('This PDF could not be opened. It may be damaged. Try saving it again.');
   }
   const pages = [];

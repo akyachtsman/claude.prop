@@ -70,7 +70,7 @@ const readOptions = (text) => (isNothing(text) ? '' : text.split(/\s+(?=Option 1
 // Whether the tenant pays its share of taxes, insurance and upkeep.
 // Whether the words name a lease type at all: a "Type" column may say "Office" or "2BR".
 const leaseType = (t) => /\bn{1,3}\b|\bnet\b|triple|gross|absolute|modified|full service|\b(mg|fsg?|ig)\b/i.test(t);
-const paysShare = (t) => /\bn{2,3}\b|triple|\bnet\b/i.test(t) && !/gross/i.test(t);
+const paysShare = (t) => !/\b(non|not)\b[\s-]*(a |an )?(n{1,3}\b|net\b|triple)/i.test(t) && /\bn{2,3}\b|triple|\bnet\b/i.test(t) && !/gross/i.test(t);
 
 // ── the rent roll ────────────────────────────────────────────────────────
 const HEADER_WORDS = new Set(('tenant tenants name unit suite ste space apt bay no number rent rents rental rate price base current monthly annual month months year years yr mo per sf rsf psf sq ft feet foot square footage gla nra area size leased rentable '
@@ -847,16 +847,21 @@ export function dealAt(deals, reading) {
 }
 
 /** The deal's own row for the document's expense `c`, if it has one. */
-export const costRow = (deal, c) => deal.expenses.find((e) => (c.key ? e.key === c.key : e.custom && squash(e.label) === squash(c.label)));
+export const costRow = (deal, c) => (c.key && deal.expenses.find((e) => e.key === c.key)) || deal.expenses.find((e) => e.custom && squash(e.label) === squash(c.label));
 
 /** The tenants read, with what the document leaves unsaid about a lease (its end, options,
- *  increase, share of the expenses) as the deal has it for the tenant of the same name. */
+ *  increase, share of the expenses) as the deal has it for the tenant of the same name.
+ *  Each comes back with `kept`, whether anything was, and is then left as it is. */
 export function keepTerms(deal, tenants) {
   const used = new Set();
   return tenants.map((x) => {
-    if (x.empty || x.kept) return x;
-    const same = deal.tenants.filter((t) => squash(t.name) && !used.has(t) && squash(t.name) === squash(x.tenant.name)), had = same.find((t) => near(t.sf, x.tenant.sf, 0.01)) || same[0];
-    if (!had) return x;
+    if (x.kept !== undefined) return x;
+    if (x.empty) return { ...x, kept: false };
+    // Of two spaces under one name, the one of the same size.
+    const named = (t) => squash(t.name) === squash(x.tenant.name), fits = (t, y) => near(t.sf, y.tenant.sf, 0.01);
+    const same = deal.tenants.filter((t) => squash(t.name) && !used.has(t) && named(t));
+    const had = same.find((t) => fits(t, x)) || same.find((t) => !tenants.some((y) => y !== x && named(y.tenant) && fits(t, y)));
+    if (!had) return { ...x, kept: false };
     used.add(had);
     const said = x.said || {}, tenant = { ...had, ...x.tenant };
     if (!x.tenant.sf) tenant.sf = had.sf;

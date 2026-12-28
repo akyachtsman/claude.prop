@@ -54,12 +54,22 @@ test('S74 import \u2014 a rent roll or offering memorandum is read on the device
   await expect(review).toContainText('The ticked rows replace the');
   await expect(review.getByLabel('Take Rentable SF')).not.toBeChecked();
   await review.getByLabel('Take Rentable SF').check();
+  // a tenant left out stays out when the target changes
+  const one = review.getByRole('checkbox', { name: /^Take (?!all)/ }).first();
+  await one.uncheck();
+  await review.getByLabel('Put it in').selectOption({ label: 'A new property' });
+  await expect(one).not.toBeChecked();
+  await one.check();
+  await review.getByLabel('Put it in').selectOption({ label: '715 Plumas St \u2014 Commercial' });
+  await review.getByLabel('Take Rentable SF').check();
   // offline nothing is saved, and nothing that was read or ticked is lost
   await page.context().setOffline(true);
   await review.getByRole('button', { name: 'Update property' }).click();
   await expect(page.getByText('Reconnect, then press it again.')).toBeVisible();
   await expect(review.getByLabel('Take Rentable SF')).toBeChecked();
+  const again = page.waitForResponse((r) => /\/rest\/v1\/properties/.test(r.url()) && r.request().method() === 'GET');   // back online, the deals are read again
   await page.context().setOffline(false);
+  await (await again).finished();
   await expect(page.locator('body')).not.toHaveClass(/is-readonly/);
   // another tab saves the deal meanwhile: nothing is taken until it has been looked at again
   const [id, held] = [...rows].find(([, r]) => /^715 Plumas/.test(r.data.name || ''));

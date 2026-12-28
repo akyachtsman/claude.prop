@@ -34,7 +34,9 @@ export function reviewReading({ reading, fileName, deals, blank, into: chosen, w
   const save = primaryButton('Add property');
   const body = el('div', { class: 'review-parts' }), sums = el('div', { role: 'status' });
 
-  let ticks = (was && was.ticks) || null;   // for the first showing only: another target has ticks of its own
+  // The ticks to show again: a detail's go by what the deal has, so another target starts those anew.
+  let ticks = (was && was.ticks) || {};
+  const ticked = () => Object.fromEntries(Object.entries(rows).map(([k, list]) => [k, list.map((r) => r.box.checked)]));
   let rows = { info: [], tenants: [], expenses: [] };   // [{ box, item }], rebuilt with the target
   const taken = () => Object.fromEntries(Object.entries(rows).map(([k, list]) => [k, list.filter((r) => r.box.checked).map((r) => r.item)]));
 
@@ -44,7 +46,7 @@ export function reviewReading({ reading, fileName, deals, blank, into: chosen, w
     const every = el('input', { class: 'checkbox', type: 'checkbox', 'aria-label': `Take all: ${title}` });
     rows[key] = items.map((item, n) => {
       const box = el('input', { class: 'checkbox', type: 'checkbox', 'aria-label': `Take ${cells(item)[0]}` });
-      box.checked = ticks ? ticks[key][n] : on(item);
+      box.checked = ticks[key] ? ticks[key][n] : on(item);
       return { box, item };
     });
     const sync = () => {
@@ -88,7 +90,6 @@ export function reviewReading({ reading, fileName, deals, blank, into: chosen, w
       part('info', 'Details', '', info, [['Detail'], ['In the document'], ...nowHead.map(([h]) => [h]), ['Found on']],
         (i) => [infoLabel(i.key), i.also ? place(i.value, i.also) : show(i.key, i.value), ...now(() => (i.also ? place(deal.info.address, deal.info) : show(i.key, deal.info[i.key]))), i.where], (i) => !deal || empty(i.key)),
     ]);
-    ticks = null;
     paintSums();
   }
 
@@ -118,13 +119,13 @@ export function reviewReading({ reading, fileName, deals, blank, into: chosen, w
     ],
     footer: [cancelButton(), save],
   });
-  into.addEventListener('change', paint);
+  into.addEventListener('change', () => { ticks = { ...ticked(), info: null }; paint(); });
   paint();
   d.setDirty(true);   // reading it took a moment: Escape and the backdrop do not throw it away
   save.addEventListener('click', () => {
     // Offline nothing can be saved: the review stays as it is until the connection is back.
     if (document.body.classList.contains('is-readonly')) { toast('You\u2019re offline. Reconnect, then press it again.', { error: true }); return; }
-    d.close({ deal: target(), name: name.value.trim(), taken: taken(), ticks: Object.fromEntries(Object.entries(rows).map(([k, list]) => [k, list.map((r) => r.box.checked)])) });
+    d.close({ deal: target(), name: name.value.trim(), taken: taken(), ticks: ticked() });
   });
   return d.done.then((v) => (v && v.taken ? v : null));
 }

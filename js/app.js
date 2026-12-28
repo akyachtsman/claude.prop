@@ -668,7 +668,7 @@ async function takeReading(reading, fileName, into, was) {
   const id = choice.deal.id, held = store.get(id);
   if (!held || isArchived(held)) {
     toast(held ? 'That property is in Archived now. Choose again where to put this.' : 'That property no longer exists. Choose again where to put this.', { error: true });
-    takeReading(reading, fileName, '', { name: choice.name });   // the ticks were for that deal
+    takeReading(reading, fileName, '', { ...choice, ticks: { ...choice.ticks, info: null } });   // the details were ticked for that deal
     return;
   }
   // Changed in another tab while the review was open: what it was held against is gone.

@@ -512,3 +512,26 @@ test('a comma before cents, a quote with no other, and a file in UTF-16', async 
   const pages = await readFile(new Blob([new Uint8Array([0xff, 0xfe]), Uint16Array.from([...text].map((c) => c.charCodeAt(0)))]));
   assert.deepEqual(rents(readDocument(pages)), [2000, 1500, 1400]);
 });
+
+test('a cost read twice into a deal without its row is one line', () => {
+  const deal = { ...newProperty({ id: 'x' }) };
+  deal.expenses = deal.expenses.filter((e) => e.key !== 'misc');
+  const taken = { expenses: [{ key: 'misc', label: 'Miscellaneous', amount: 12000 }] };
+  const twice = applyReading(applyReading(deal, taken), taken);
+  assert.deepEqual(twice.expenses.filter((e) => /misc/i.test(e.label)).map((e) => e.amount), [12000]);
+});
+
+test('two spaces under one name: what is shown is what is saved', () => {
+  const had = { name: 'Alpha', sf: 1000, monthlyIncome: 1500, leaseExpires: '2030-01-31', leaseOptions: '2 x 5', pays: 'share', increase: 0.03 };
+  const deal = { ...newProperty({ id: 'x' }), tenants: [had] };
+  for (const [sizes, whose] of [[[1000, 500], 0], [[500, 1000], 1], [[700, 500], 0]]) {
+    const read = table(`Suite,Tenant,SF,Monthly Rent\n100,Alpha,${sizes[0]},2000\n200,Alpha,${sizes[1]},900`).tenants, shown = keepTerms(deal, read);
+    assert.deepEqual(shown.map((t) => t.tenant.leaseExpires === had.leaseExpires), [whose === 0, whose === 1]);
+    assert.deepEqual(applyReading(deal, { tenants: shown }).tenants, shown.map((t) => t.tenant));
+  }
+});
+
+test('a lease that is not net shares nothing', () => {
+  const r = table('Tenant,SF,Monthly Rent,Lease Type\nA,1000,2000,Non-NNN\nB,900,1500,NNN\nC,900,1500,Not net');
+  assert.deepEqual(r.tenants.map((t) => t.tenant.pays), [undefined, 'share', undefined]);
+});

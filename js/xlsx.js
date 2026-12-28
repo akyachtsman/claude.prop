@@ -42,7 +42,10 @@ function entries(bytes) {
       if (!e) return '';
       const from = e.start + 30 + v.getUint16(e.start + 26, true) + v.getUint16(e.start + 28, true);
       const raw = bytes.subarray(from, from + e.size);
-      return e.method === 0 ? new TextDecoder().decode(raw) : inflate(raw, budget);
+      if (e.method !== 0) return inflate(raw, budget);
+      budget.left -= raw.length;
+      if (budget.left < 0) throw new Error('too big');
+      return new TextDecoder().decode(raw);
     },
   };
 }
