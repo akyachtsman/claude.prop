@@ -866,14 +866,14 @@ body.is-readonly .topbar [data-writes] { opacity: 0.55; pointer-events: none; }
 @media (max-width: 599px) { .desc-grid { grid-template-columns: minmax(0, 1fr); } }
 .checks-modal, .criteria-modal, .lender-modal { width: min(620px, 94vw); }
 .rollover-modal, .aftertax-modal { width: min(860px, 94vw); }
-.aftertax-table :is(th, .num) { white-space: nowrap; }
+.aftertax-table :is(th, .num), .stabilized-table .num { white-space: nowrap; }
 .aftertax-answer { display: grid; gap: var(--space-3); }
 .releasing-answer { font-weight: 600; }
 .releasing-table th small { display: block; font-size: var(--font-xs); font-weight: 400; color: var(--color-text-secondary); white-space: nowrap; }
 .releasing-table .num { white-space: nowrap; }
 .criteria-modal h3, .escrow-modal h3, .log-modal h3, .rollover-modal h3 { margin-bottom: 0; font-size: var(--font-base); }
 /* Escrow: a row for each date (the field, Done, how far off it is), then the papers. */
-.escrow-modal, .log-modal, .cash-modal { width: min(620px, 94vw); }
+.escrow-modal, .log-modal, .cash-modal, .stabilized-modal { width: min(620px, 94vw); }
 .escrow-date { display: grid; grid-template-columns: minmax(0, 1.4fr) 76px minmax(0, 1fr); align-items: end; gap: var(--space-3); }
 .escrow-date + .escrow-date { margin-top: var(--space-2); }
 .escrow-when { grid-column: 3; display: flex; align-items: center; min-height: 44px; font-size: var(--font-sm); color: var(--color-text-secondary); }

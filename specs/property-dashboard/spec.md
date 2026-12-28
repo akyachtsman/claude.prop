@@ -248,6 +248,16 @@ Every figure is typed in by the person; nothing is fetched (NG-2 stands).
   unless the owner says it can be used at once. It is an estimate and says so; no KPI,
   return or verdict changes. The tax on a sale is not covered.
 
+### Once full (added 2026-12-28)
+- **FR-49** Once full shows today's rent, NOI, DSCR and cash on cash beside the same with the
+  empty space leased and low rents raised to the market's (each on its own; apartments in total,
+  and it says so, when the tenants listed are not one per rented unit), less a share held empty; that NOI
+  on everything put in; and what the building would be worth at the market CAP. Market rent,
+  vacancy and CAP follow the deal's linked market until typed for the deal; money still to
+  spend is typed. Rents above the market and expenses stay as they are. With a figure
+  missing it says which. No KPI, return or verdict changes, and there is no second copy of
+  the deal.
+
 ### Methodology & content
 - **FR-22** A methodology panel explains WACC, IRR, NPV, the NPV=0 break-even,
   and the discounting factor — carried **verbatim from the workbook notes**
