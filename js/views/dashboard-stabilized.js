@@ -33,6 +33,7 @@ function answer(p, m, s) {
   const from = [s.raised > 0 && `${fmt.money(s.raised)} from raising rents`, s.filled > 0 && `${fmt.money(s.filled)} from ${space} now empty`].filter(Boolean);
   return [
     el('p', { class: 'releasing-answer', text: from.length ? `${fmt.money(s.raised + s.filled)} more rent a year: ${from.join(' and ')}.` : 'It is full at market rent already.' }),
+    s.inTotal ? el('p', { class: 'view-note', text: 'The tenants listed do not match the rented units one for one, so their rent is compared with the market in total. A high rent can hide a low one.' }) : null,
     facts([
       ['Income on everything put in', fmt.percent2(s.onCost), `${fmt.money(s.noi)} of NOI on ${fmt.money(s.cost)}.`],
       ['Worth once full', fmt.money(s.value), s.value === null ? 'Type the market CAP to see it.' : `${fmt.money(Math.abs(s.gain))} ${s.gain < 0 ? 'less' : 'more'} than you put in.`],

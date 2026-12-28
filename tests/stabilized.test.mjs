@@ -41,6 +41,17 @@ test('apartments go by the unit, a home as one', () => {
   near(run({ ...p, tenants: [] }, { ...TERMS, rent: 9500 }).filled, 114000);
 });
 
+test('with a tenant per rented unit each rent is raised on its own; otherwise the total is, and it says so', () => {
+  const p = { ...sampleProperty(), tenants: [{ monthlyIncome: 2000 }, { monthlyIncome: 1000 }] };
+  p.info = { ...p.info, propertyType: 'Multifamily', units: 3, unitsRented: 2 };
+  const s = run(p, { ...TERMS, rent: 1500 });
+  near(s.raised, 12 * 500); near(s.rent, 12 * (2000 + 1500 + 1500)); assert.equal(s.inTotal, false);
+  p.info = { ...p.info, units: 4, unitsRented: 4 };
+  const t = run(p, { ...TERMS, rent: 700 });
+  near(t.raised, 0); assert.equal(t.inTotal, true);
+  assert.equal(run(sampleProperty(), TERMS).inTotal, false);
+});
+
 test('what is missing is named, never guessed', () => {
   const p = sampleProperty();
   assert.match(run(p).missing, /market rent/);

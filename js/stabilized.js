@@ -40,12 +40,16 @@ function fullRent(p, rent) {
   const rented = isHome ? Math.min(1, rows.length) : p.info.unitsRented;
   if (rented === null || rented === undefined) return 'Add the number of units rented (Details).';
   const empty = Math.max(0, units - rented);
-  return { let: Math.max(inPlace, rented * rent), filled: empty * rent, empty };
+  // One row per rented unit: each at its own rent or the market's. Otherwise a row
+  // holds several units (or two share one), and only the total can be compared.
+  const each = rows.length === rented;
+  return { let: each ? rows.reduce((s, t) => s + Math.max(t.rent, rent), 0) : Math.max(inPlace, rented * rent), filled: empty * rent, empty, inTotal: !each && rented > 1 };
 }
 
 /** `m` is compute(p). { missing } says what to add first, or
  *  { raised, filled   a year's rent from raising low rents, and from empty space
  *    empty            how much space is empty now, in rentPer()
+ *    inTotal          true when rents could only be held against the market in total
  *    rent, held, noi  a year's rent once full, the share held empty, income after expenses
  *    cost             offer, fees, improvements and `spend`
  *    onCost, dscr, cashOnCash
@@ -59,7 +63,7 @@ export function stabilized(p, m, terms = stabilizedTerms(p)) {
   const cost = m.allInCost + m.loans.reduce((s, l) => s + l.amount, 0) + terms.spend;
   const cash = m.allInCost + terms.spend, value = terms.cap > 0 && noi > 0 ? noi / terms.cap : null;
   return {
-    raised: 12 * full.let - m.totalRent, filled: 12 * full.filled, empty: full.empty, rent, held, noi, cost,
+    raised: 12 * full.let - m.totalRent, filled: 12 * full.filled, empty: full.empty, inTotal: !!full.inTotal, rent, held, noi, cost,
     onCost: cost > 0 ? noi / cost : null, dscr: m.annualDebt > 0 ? noi / m.annualDebt : null,
     cashOnCash: cash > 0 ? (noi - m.annualDebt) / cash : null, value, gain: value === null ? null : value - cost,
   };
