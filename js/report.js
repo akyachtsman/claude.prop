@@ -83,9 +83,9 @@ function rentRoll(p, m, picks) {
 }
 
 function income(p, m) {
-  const costs = (p.expenses || []).filter((e) => Number(e.amount) > 0);
+  const costs = (p.expenses || []).filter((e) => Number(e.amount));   // a credit is below 0
   const left = costs.filter((e) => !e.included);
-  const minus = (v) => fmt.money(v > 0 ? -v : 0);
+  const minus = (v) => fmt.money(-v);
   return {
     table: {
       heads: ['A year today', 'Amount'], words: 1,

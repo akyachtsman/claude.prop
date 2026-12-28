@@ -24,7 +24,8 @@ test('the report carries the deal\'s own figures, dated', () => {
 });
 
 test('the income statement adds up to NOI and to cash flow, and says what it leaves out', () => {
-  for (const p of [deal(), deal((d) => { d.tenants[1].pays = 'share'; })]) {
+  const credit = { key: 'c', label: 'Solar credit', amount: -1200, included: true, custom: true };
+  for (const p of [deal(), deal((d) => { d.tenants[1].pays = 'share'; }), deal((d) => { d.expenses.push(credit); })]) {
     const m = compute(p), rows = cells(make(p), 'income'), dollars = (t) => Number(t.replace(/[$,]/g, ''));
     const at = rows.findIndex(([label]) => label.startsWith('Net operating'));
     const sum = rows.slice(0, at).reduce((s, [, v]) => s + dollars(v), 0);

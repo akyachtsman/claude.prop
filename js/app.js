@@ -104,6 +104,7 @@ function router(opts = {}) {
   // works rather than showing a dead gate.
   if (account && account.needsAuthScreen()) {
     document.body.classList.add('is-gated');
+    reportPicks = null;   // whoever signs in next starts a report over
     view.className = 'page';   // the sign-in wall is on the house style
     clear(center);
     return account.renderAuthScreen(view);

@@ -4,7 +4,7 @@
 
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'fs';
-import { installSignedIn, sampleProspects, CLOUD_KEY } from './_supabase-mock.js';
+import { installSignedIn, sampleProspects, CLOUD_KEY, TEST_UID } from './_supabase-mock.js';
 import { sampleProperty } from '../../../../js/sample.js';
 
 // Laptop-first functional tests: force a desktop, fine-pointer context so the
@@ -2829,6 +2829,20 @@ test('S73 Deal report — a page from the deal to print, holding only what is ti
   await expect(pick('Tenant names')).toBeChecked();
   await expect(pick('Deal checks')).not.toBeChecked();
   await expect(sheet).toContainText('smoke shop');
+
+  // Signing out ends it too: whoever signs in next, on the same page, starts over.
+  await page.route('**/auth/v1/token**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
+    access_token: 'a', refresh_token: 'b', token_type: 'bearer', expires_in: 31536000, expires_at: Math.floor(Date.now() / 1000) + 31536000,
+    user: { id: TEST_UID, email: 'tester@example.com', aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {} },
+  }) }));
+  await pick('Deal checks').check();
+  await menu(page, '#topbar-account button:has-text("Sign out")');
+  await expect(page.locator('body.is-gated')).toHaveCount(1);
+  await page.locator('.authgate').getByLabel('Email').fill('tester@example.com');
+  await page.locator('.authgate').getByLabel('Password').fill('correct horse battery');
+  await page.locator('.authgate .btn-primary').click();
+  await expect(sheet).toBeVisible();
+  await expect(pick('Deal checks')).not.toBeChecked();
 
   // A phone reads it without the page sliding sideways.
   await page.setViewportSize({ width: 390, height: 844 });
