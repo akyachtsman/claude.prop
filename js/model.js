@@ -154,7 +154,7 @@ export function compute(property) {
   const cfAppr = num(a.cashflowAppr), capAppr = num(a.capitalAppr);
   // Operating cashflow (no equity return) and appreciation, per year 1..MAX_YEARS.
   const operating = [];
-  // A lease with its own yearly increase grows at that instead of the deal's rate.
+  // A lease with its own yearly increase grows at that instead of the deal's rate, and a billing cap does not grow.
   { let ob = noi - annualDebt;
     for (let t = 1; t <= MAX_YEARS; t++) { operating.push(ob + ownGrowth(property, t, cfAppr)); ob = ob * (1 + cfAppr); } }
   const apprYear = [];

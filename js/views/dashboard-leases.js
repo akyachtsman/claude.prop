@@ -77,7 +77,7 @@ export function leasesButton({ prop, onEdit }) {
       body: rows.length ? [
         el('p', { text: `These change the deal's figures. A lease left blank grows at the deal's ${growth}%, and you pay its taxes, insurance and upkeep, as now.` }),
         ...rows.map((r) => r.node), said,
-        el('p', { class: 'view-note', text: "A tenant's share is its SF over the building's, of the taxes, insurance, CAM, HOA, maintenance, landscaping and cleaning counted in NOI. An expense you have left out of NOI is not billed. A lease that ends is taken to renew on the same terms." }),
+        el('p', { class: 'view-note', text: "A tenant's share is its SF over the building's, of the taxes, insurance, CAM, HOA, maintenance, landscaping and cleaning counted in NOI. An expense you have left out of NOI is not billed. A billing cap stays the same every year. A lease that ends is taken to renew on the same terms." }),
       ] : [el('p', { text: 'No tenant pays rent yet.' })],
       footer: rows.length ? [cancelButton(), save] : [],
     });

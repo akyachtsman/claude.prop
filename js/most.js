@@ -30,11 +30,21 @@ const SURPLUS = [
   { min: 'minIrr', label: 'IRR', left: (m, min) => presentValue(m.proforma.h5.combined, min) },
 ];
 
-// The price at which a falling line that may bend reaches zero; null if it never does.
+// The highest price at which a line that a cap bends is still above zero; null when
+// paying more never breaks it. It can climb first, but once it falls it keeps falling.
 function searched(left) {
   let low = 0, high = FAR;
-  while (left(high) > 0 && high < 1e12) high *= 4;
-  if (left(high) > 0) return null;
+  const falling = (price) => left(price) < left(price * 0.99);
+  while ((left(high) > 0 || !falling(high)) && high < 1e12) high *= 4;
+  if (left(high) > 0 || !falling(high)) return null;
+  if (!(left(0) > 0)) {   // below zero at no price at all: start from its top
+    for (let from = 0, to = high, i = 0; i < 80; i += 1) {
+      const a = from + (to - from) / 3, b = to - (to - from) / 3;
+      if (left(a) < left(b)) from = a; else to = b;
+      low = from;
+    }
+    if (!(left(low) > 0)) return 0;
+  }
   for (let i = 0; i < 50; i += 1) { const mid = (low + high) / 2; if (left(mid) > 0) low = mid; else high = mid; }
   return low;
 }
@@ -53,9 +63,8 @@ export function mostToPay(p) {
   let lowest = null;
   for (const { min, label, left } of set) {
     const start = left(near, criteria()[min], 0), fall = (start - left(far, criteria()[min], FAR)) / FAR;
-    if (!(fall > 0)) continue;   // paying more never breaks this one
-    const at = bends ? searched((price) => left(compute(atOffer(p, price)), criteria()[min], price)) : start / fall;
-    if (at !== null && (!lowest || at < lowest.at)) lowest = { at, label };
+    const at = bends ? searched((price) => left(compute(atOffer(p, price)), criteria()[min], price)) : fall > 0 ? start / fall : null;
+    if (at !== null && (!lowest || at < lowest.at)) lowest = { at, label };   // null: paying more never breaks this one
   }
   if (!lowest) return none('No price breaks your minimums.');
   // Tax is a whole dollar amount, so the exact limit can miss by a few dollars.

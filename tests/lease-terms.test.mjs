@@ -63,3 +63,25 @@ test('the most you can pay still sits on the minimum, capped or not', () => {
     }
   }
 });
+
+test('by hand: a billing cap is the same dollars every year, and a bill below it grows into it', () => {
+  const plain = compute(sampleProperty());
+  const added = (cap) => compute(withTenants({ pays: 'share', billCap: cap })).proforma.operating.map((v, i) => v - plain.proforma.operating[i]);
+  added(5000).forEach((v) => near(v, 5000));            // its share, $5,416, is over the cap from the start
+  const today = 23373 * 2679 / 11562;
+  added(5800).forEach((v, i) => near(v, Math.min(5800, today * 1.03 ** i)));
+});
+
+test('a minimum that only a cap brings into play is still found, however high the price', () => {
+  const p = sampleProperty();
+  p.info.rentableSF = 10000;
+  p.tenants = [{ name: 'One', sf: 10000, monthlyIncome: 4000, pays: 'share', billCap: 25000 }];
+  p.loans = [{ ltv: 0.7, rate: 0.02, termYears: 25, maturityYears: 0, type: 'IO' }];
+  p.assumptions.cashflowAppr = 0; p.assumptions.capitalAppr = 0.05;
+  p.expenses.forEach((e) => { if (e.key === 'taxes') e.useDefault = true; });
+  setCriteria({ minCap: 0, minDscr: 0, minIrr: 0.1 });
+  const { price } = mostToPay(p);
+  assert.ok(price > 1e6, String(price));
+  assert.equal(verdict(compute(atOffer(p, price))).pass, true);
+  assert.equal(verdict(compute(atOffer(p, price * 1.01))).pass, false);
+});
