@@ -42,7 +42,7 @@ export function parseDelimited(text) {
   return rows;
 }
 
-const VALUE = String.raw`\(?-?\$?\s?\d[\d,]*(?:\.\d+)?%?\)?|\d{1,2}\/\d{1,2}\/\d{2,4}`;
+const VALUE = String.raw`\d{1,2}\/\d{1,2}\/\d{2,4}|\(?-?(?:\$\s?)?\d[\d,]*(?:\.\d+)?%?\)?`;   // a date before the numbers in it
 const VALUES = new RegExp(`^(?:${VALUE})(?:\\s+(?:${VALUE}))+$`);
 const isMoney = (t) => /^\(?-?\$\s?\d/.test(t);
 

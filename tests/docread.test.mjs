@@ -197,3 +197,29 @@ test('one tenant set out as labels: its rent is beside its label, never a cost b
   assert.deepEqual(lease('Annual Rent,60000'), [['Sample Coffee LLC', 0, 5000]]);
   assert.deepEqual(lease('Monthly Rent,'), []);
 });
+
+test('a tenant called Total is a tenant, and a total under the property\u2019s name is a total', () => {
+  const shop = table('Tenant,SF,Monthly Rent\nSample A,1000,2000\nTotal Wine & More,3000,6000\nSample B,500,900\nTotal,4500,8900');
+  assert.deepEqual(rows(shop), [['Sample A', 1000, 2000], ['Total Wine & More', 3000, 6000], ['Sample B', 500, 900]]);
+  assert.equal(said(shop, /rents read/).ok, true);
+  assert.equal(table('Tenant,SF,Monthly Rent\nSample A,1000,2000\nSample B,500,900\nTotal Oak Plaza,1500,2900').tenants.length, 2);
+});
+
+test('two dates a PDF wrote as one piece of text stay dates', () => {
+  const r = readDocument([pdf('page 1', [80, [40, 'Tenant'], [200, 'SF'], [300, 'Monthly Rent'], [420, 'Lease Term']],
+    [100, [40, 'Sample A'], [200, '1,000'], [300, '$2,000'], [400, '1/1/2025 12/31/2030']],
+    [120, [40, 'Sample B'], [200, '500'], [300, '$900'], [400, '2/1/2025 1/31/2028']])]);
+  assert.deepEqual(r.tenants.map((x) => x.tenant.leaseExpires), ['2030-12-31', '2028-01-31']);
+});
+
+test('expenses: twelve months are a year, and the last lines count without a total', () => {
+  const amounts = (text) => table(text).expenses.map((e) => [e.key || e.label, e.amount]);
+  const lines = 'Property Taxes,12000\nInsurance,4000\nTotal Expenses,16000';
+  assert.deepEqual(amounts(`Expense,Trailing 12 Months\n${lines}`), [['taxes', 12000], ['insurance', 4000]]);
+  assert.deepEqual(amounts(`Expense,3 Months\n${lines}`), [['taxes', 48000], ['insurance', 16000]]);
+  assert.deepEqual(amounts(`Expense,2026 Monthly\n${lines}`), [['taxes', 144000], ['insurance', 48000]]);
+  assert.deepEqual(amounts('Expense,Annual Amount\nProperty Taxes,12000\nInsurance,4000\nPest Control,700\nNet Income,50000'),
+    [['taxes', 12000], ['insurance', 4000], ['Pest Control', 700]]);
+  assert.deepEqual(amounts('Expenses,2024 Actual,2025 Actual,2026 Pro Forma\nReal Estate Taxes,11000,12000,13000\nInsurance,2000,2400,2600\nTotal Expenses,13000,14400,15600'),
+    [['taxes', 12000], ['insurance', 2400]]);   // the last year that happened
+});

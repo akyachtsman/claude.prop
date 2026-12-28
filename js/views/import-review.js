@@ -7,6 +7,7 @@ import { el, render, houseDialog, scrollWrap, field, cancelButton, primaryButton
 import * as fmt from '../format.js';
 import { compute } from '../model.js';
 import { applyReading, infoLabel } from '../docread.js';
+import { leaseSummary } from '../leases.js';
 
 const MONEY = new Set(['askingPrice']), COUNT = new Set(['rentableSF', 'units']);
 const show = (key, v) => (v === '' || v === null || v === undefined || v === 0 ? '—' : MONEY.has(key) ? fmt.money(v) : COUNT.has(key) ? fmt.integer(v) : String(v));
@@ -21,14 +22,15 @@ export function dealAt(deals, reading) {
 }
 
 /** Ask what to take. Resolves to null (cancelled) or { deal, name, taken }: `deal` is
- *  null for a new property, `taken` holds the ticked rows for applyReading(). */
-export function reviewReading({ reading, fileName, deals, blank }) {
+ *  null for a new property, `taken` holds the ticked rows for applyReading(). `into` is
+ *  the id of the deal to start on; without it, the one at the address that was read. */
+export function reviewReading({ reading, fileName, deals, blank, into: chosen }) {
   const { info, tenants, expenses, stated, notes } = reading;
   const into = el('select', { class: 'input' }, [
     el('option', { value: '', text: 'A new property' }),
     ...deals.map((d) => el('option', { value: d.id, text: d.name || 'Unnamed property' })),
   ]);
-  const same = dealAt(deals, reading);
+  const same = deals.find((d) => d.id === chosen) || dealAt(deals, reading);
   into.value = same ? same.id : '';
   const name = el('input', { class: 'input', type: 'text', autocomplete: 'off', placeholder: 'e.g. 715 Plumas St' });
   name.value = reading.name || fileName.replace(/\.\w{2,5}$/, '').replace(/[_-]+/g, ' ').replace(/\b(om|offering memorandum|rent roll|final|copy|v?\d)\b/gi, ' ').replace(/\s+/g, ' ').trim();
@@ -98,8 +100,7 @@ export function reviewReading({ reading, fileName, deals, blank }) {
     const all = taken(), deal = target();
     save.disabled = !(all.info.length + all.tenants.length + all.expenses.length);
     const after = applyReading(deal || blank(), all, { offerToo: !deal }), m = compute(after);
-    const paid = after.tenants.filter((t) => t.monthlyIncome > 0).reduce((s, t) => s + t.sf, 0), size = after.tenants.reduce((s, t) => s + (Number(t.sf) || 0), 0);
-    const lines = [['NOI, a year', stated.noi, m.noi, fmt.money], ['CAP', stated.cap, m.cap, fmt.percent2], ['Space rented', stated.occupancy, size > 0 ? paid / size : null, fmt.percent]].filter(([, said]) => said !== null);
+    const lines = [['NOI, a year', stated.noi, m.noi, fmt.money], ['CAP', stated.cap, m.cap, fmt.percent2], ['Space rented', stated.occupancy, leaseSummary(after, m).occupancy, fmt.percent]].filter(([, said]) => said !== null);
     render(sums, lines.length ? [
       el('h3', { text: 'The seller\u2019s numbers' }),
       scrollWrap('table-wrap', el('table', { class: 'table review-table' }, [

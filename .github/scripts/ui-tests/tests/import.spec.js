@@ -11,7 +11,7 @@ test('S74 import \u2014 a rent roll or offering memorandum is read on the device
   const errors = [], away = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('request', (r) => { if (!r.url().startsWith(new URL(baseURL).origin) && !/supabase\.co|^(blob|data):/.test(r.url())) away.push(r.url()); });
-  await installSignedIn(page, { seed: [sampleProperty()] });
+  const { rows } = await installSignedIn(page, { seed: [sampleProperty()] });
   const review = page.locator('dialog.review-modal'), input = page.locator('.import-modal input[type=file]');
   const open = async () => { await page.goto('./', { waitUntil: 'load' }); await page.click('#nav-properties'); await page.waitForSelector('.lcard'); await page.click('.toolbar button:text-is("Import")'); await expect(page.locator('.import-modal')).toBeVisible(); };
   const fixture = (name) => fileURLToPath(new URL(`../../../../tests/fixtures/${name}`, import.meta.url));
@@ -53,6 +53,18 @@ test('S74 import \u2014 a rent roll or offering memorandum is read on the device
   await review.getByLabel('Put it in').selectOption({ label: '715 Plumas St \u2014 Commercial' });
   await expect(review).toContainText('The ticked rows replace the');
   await expect(review.getByLabel('Take Rentable SF')).not.toBeChecked();
+  // another tab saves the deal meanwhile: nothing is taken until it has been looked at again
+  const [id, held] = [...rows].find(([, r]) => /^715 Plumas/.test(r.data.name || ''));
+  rows.set(id, { ...held, data: { ...held.data, updatedAt: 'elsewhere' } });
+  await page.evaluate((deal) => {
+    const key = Object.keys(localStorage).find((k) => k.startsWith('propanalytics.cloud.'));
+    localStorage.setItem(key, JSON.stringify(JSON.parse(localStorage.getItem(key)).map((d) => (d.id === deal.id ? deal : d))));
+    window.dispatchEvent(new StorageEvent('storage', { key, newValue: localStorage.getItem(key) }));
+  }, rows.get(id).data);
+  await review.getByRole('button', { name: 'Update property' }).click();
+  await expect(page.getByText('That property was changed meanwhile.')).toBeVisible();
+  await expect(review).toHaveCount(1);
+  await expect(review.getByLabel('Put it in')).toHaveValue(id);
   await review.getByRole('button', { name: 'Update property' }).click();
   await page.waitForSelector('.kpi-strip');
   const first = page.locator('.income-table input[aria-label*="ame"]').first();

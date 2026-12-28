@@ -144,6 +144,17 @@ const PLACINGS = {
   centre: (cols) => (c) => { const d = cols.map((k) => Math.abs(mid(k) - mid(c))); return d.indexOf(Math.min(...d)); },
 };
 const TOTAL = /\b(center|property|portfolio|complex|overall|grand) totals?$|^(grand|sub)?totals?\b|^(total|gross|occupied|leased|average|avg)\b|^\d+ units?$/i;
+// "Total Wine & More" is a tenant: words a total line would not use, in the names, over
+// figures that are not the rows above added up.
+const TOTAL_WORDS = /^(sum|subtotals?|totals?|grand|average|avg|vacant|occupied|leased|units?|spaces?|suites?|tenants?|center|centre|property|portfolio|complex|overall|project|scheduled|income|weighted|r?sf|nnn)$/;
+function isTotal(l, place, cols, above) {
+  const { text } = l.cells[0];
+  if (!TOTAL.test(text)) return false;
+  const words = text.toLowerCase().replace(/[^a-z]+/g, ' ').trim().split(' ');
+  if (/totals?$/i.test(text) || cols[place(l.cells[0])].kind !== 'name' || words.every((w) => TOTAL_WORDS.test(w) || HEADER_WORDS.has(w))) return true;
+  const figures = l.cells.slice(1).map((c) => ({ k: place(c), n: readNumber(c.text) })).filter(({ k, n }) => n && ['sf', 'rent'].includes(cols[k].kind));
+  return !figures.length || figures.some(({ k, n }) => near(n.v, sum(above, (row) => (row.anchor && row.at.has(k) ? (readNumber(row.at.get(k)) || { v: 0 }).v : 0)), 0.01));
+}
 const SUBTOTAL = /[a-z] totals?\W*$/i;   // one part's total, with more rows after it
 const EMPTY = /^\s*(vacant|available|vacancy)\b|\bvacant\b|^\s*to be leased/i;
 const isDateish = (t) => !!readDate(t) || isNothing(t) || /^(mtm|m-t-m|month[- ]to[- ]month|vacant)/i.test(t);
@@ -169,7 +180,7 @@ function rowsUnder(page, head, start, placing) {
   let score = 0, end = page.lines.length, closed = false;
   for (let i = start; i < page.lines.length; i += 1) {
     const l = page.lines[i], first = l.cells[0].text;
-    if (TOTAL.test(first)) {
+    if (isTotal(l, place, cols, lines)) {
       closed = true; end = i;
       for (let j = i; j < Math.min(page.lines.length, i + 6); j += 1) if (TOTAL.test(page.lines[j].cells[0].text) || j <= i + (l.cells.length > 1 ? 0 : 2)) total(page.lines[j]);
       break;
@@ -542,6 +553,8 @@ function expenses(pages) {
         if (col[i].total && col[i].values.length) { to = i; break; }
         if (col[i].key && col[i].values.length && (i === from || col[i].li - col[to].li < 8)) to = i;
         else if (/noi|netoperating/.test(squash(col[i].c.text))) break;
+        // With no total to end on, the lines straight below go on being expenses.
+        else if (col[i].values.length && i === to + 1 && !NOT_EXPENSE.test(squash(col[i].c.text)) && !/^(price|cost|rent|per|cap|year|size|units?|building|lot|land|parking)/.test(squash(col[i].c.text)) && col[i].l.y - col[to].l.y < 2.2 * Math.max(col[i].l.h, col[to].l.h)) to = i;
       }
       const inside = col.slice(from, to + 1).filter((r) => r.values.length || r.key), last = inside[inside.length - 1];
       const heads = page.lines.slice(Math.max(0, inside[0].li - 6), inside[0].li);
@@ -554,11 +567,19 @@ function expenses(pages) {
   const best = blocks.reduce((a, b) => (!a || b.score > a.score ? b : a), null);
   if (!best || (best.score < 3)) return null;
   // Several figures on a line (a year, a month, a square foot): the year's.
+  // What makes a figure a year's: "Trailing 12 Months" is one already.
+  const yearOf = (h) => {
+    if (!/month/.test(h) || /annual|year|twelvemonth/.test(h)) return 1;
+    const m = /(?:^|\D)(\d{1,2})months?(?!ly)/.exec(h);
+    return 12 / (m && +m[1] >= 1 && +m[1] <= 12 ? +m[1] : 1);
+  };
   const head = (v) => best.heads.flatMap((l) => l.cells).filter((c) => Math.min(c.x1, v.x1) - Math.max(c.x0, v.x0) > -4).map((c) => squash(c.text)).join(' ');
+  // Of several years that happened, the last; a projection is read from its first.
+  const dated = (h) => (/actual/.test(h) && Number(/20\d\d/.exec(h)?.[0])) || 0, latest = Math.max(...best.inside.flatMap((r) => r.values.map((v) => dated(head(v)))));
   const rate = (v, i, most) => {
     const h = head(v);
     if (/psf|persf|\/sf|%|perunit|\/unit/.test(h)) return -5;
-    return (/annual|year|total|actual|current|t12|amount/.test(h) ? 2 : 0) - (/proforma|stabil|market/.test(h) ? 1 : 0) - (/month/.test(h) ? 1 : 0) - (v.v < most / 6 ? 2 : 0) - i * 0.1;
+    return (/annual|year|total|actual|current|t12|amount/.test(h) ? 2 : 0) - (/proforma|stabil|market|budget/.test(h) ? 1 : 0) - (dated(h) ? (latest - dated(h)) * 0.3 : 0) - (yearOf(h) > 1 ? 1 : 0) - (v.v < most / 6 ? 2 : 0) - i * 0.1;
   };
   // Every line is read from one column, the best on the whole, so a year is never
   // mixed with another; a line with a single figure has only that one.
@@ -575,7 +596,7 @@ function expenses(pages) {
   const pick = (r) => {
     const v = r.values.find((x) => (best.page.grid ? x.x0 === usual.x0 : Math.min(x.x1, usual.x1) - Math.max(x.x0, usual.x0) > 0)) || (best.closed && best.closed.values.length > 1 ? null : r.values[0]);
     if (!v) return null;
-    const amount = Math.round(v.v * (/month/.test(head(v)) && !/annual|year/.test(head(v)) ? 12 : 1));
+    const amount = Math.round(v.v * yearOf(head(v)));
     return amount > 0 || v.v === 0 ? amount : null;   // a figure under half a dollar is a rate, not a cost
   };
   const out = [];

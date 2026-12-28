@@ -629,9 +629,9 @@ function openImport() {
 }
 
 // What a document says, ticked by the person, onto a new deal or one already here.
-async function takeReading(reading, fileName) {
+async function takeReading(reading, fileName, into) {
   const blank = () => { const p = applyDefaults(newProperty({ id: store.newId() })); return p; };
-  const choice = await reviewReading({ reading, fileName, deals: activeDeals(), blank });
+  const choice = await reviewReading({ reading, fileName, deals: activeDeals(), blank, into });
   if (!choice) return;
   if (!choice.deal) {
     const p = saveNew({ ...applyReading(blank(), choice.taken, { offerToo: true }), name: choice.name || 'New property' });
@@ -640,6 +640,12 @@ async function takeReading(reading, fileName) {
   }
   const id = choice.deal.id, held = store.get(id);
   if (!held) { toast('That property no longer exists.', { error: true }); return; }
+  // Changed in another tab while the review was open: what it was held against is gone.
+  if (held.updatedAt !== choice.deal.updatedAt) {
+    toast('That property was changed meanwhile. Look over the figures again.', { error: true });
+    takeReading(reading, fileName, id);
+    return;
+  }
   const before = deepCopy(held);
   normalizeLoans(before);
   const saved = store.save(applyReading(before, choice.taken));
