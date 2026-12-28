@@ -395,3 +395,23 @@ test('S55 Targets fits — the page never scrolls sideways and each row\'s butto
   expect(await pinnedProblems(page, ['#targets-filters input', '#targets-filters select'])).toEqual([]);
   expect(errors).toEqual([]);
 });
+
+test('S72 A long tenant list fits — the page never scrolls sideways and each remove button is on screen and tappable', async ({ page, renderWitness }) => {
+  renderWitness();
+  const errors = watchErrors(page), deal = sampleProperty();
+  deal.tenants = Array.from({ length: 12 }, (_, i) => ({ ...deal.tenants[0], name: `A tenant with a long name ${i + 1}` }));
+  await installSignedIn(page, { seed: [deal] });
+  await page.goto('./#/analysis', { waitUntil: 'load' });
+  await page.waitForSelector('.tenant-row');
+  await expectNoSideways(page, 'the dashboard, reading');
+  await page.click('.topbar__edit');
+  await expectNoSideways(page, 'the dashboard, editing');
+  for (const at of [0, 11]) {
+    const button = page.locator('.tenant-row .row-remove').nth(at);
+    await button.scrollIntoViewIfNeeded();
+    await button.click({ trial: true });   // on screen, and nothing over it
+  }
+  await page.click('.add-tenant');
+  await expect(page.locator('.tenant-row')).toHaveCount(13);
+  expect(errors).toEqual([]);
+});
