@@ -241,6 +241,22 @@ test('S41 overlays fit — the "Move your local deals in?" prompt fits the scree
   expect(errors).toEqual([]);
 });
 
+// The report's own overlay, with several links in it so the list has to scroll.
+for (const short of [false, true]) {
+  test(`S41 overlays fit — the report's Share a link dialog${short ? ' on a short screen' : ''}`, async ({ page }) => {
+    test.setTimeout(60_000);
+    const errors = watchErrors(page);
+    if (short) await shortScreen(page);
+    const { shares } = await installSignedIn(page, { seed: [{ ...sampleProperty(), id: 'a' }] });
+    for (const token of ['one', 'two', 'three']) shares.set(token, { token, deal_id: 'a', created_at: '2026-12-01T12:00:00Z', expires_at: '2026-12-31T12:00:00Z' });
+    await page.goto('./#/report/a', { waitUntil: 'load' });
+    await page.locator('button:text-is("Share a link")').click();
+    await expect(page.locator('.share-links li')).toHaveCount(3);
+    await expectFits(page, '.share-modal');
+    expect(errors).toEqual([]);
+  });
+}
+
 // The dashboard's top bar: every control is on screen and is what a tap at its
 // centre lands on. A sideways-scroll check cannot see this case: between 961 and
 // about 1290px the switcher, pills and undo/redo used to paint over the nav

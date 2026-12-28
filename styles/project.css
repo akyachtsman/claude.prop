@@ -958,7 +958,7 @@ body.is-readonly .topbar [data-writes] { opacity: 0.55; pointer-events: none; }
 /* A link to it: the dialog, and the page a visitor sees, with no way into the app. */
 .report-acts, .share-row { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .share-modal { width: min(620px, 94vw); }
-.share-links { display: grid; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
+.share-links { display: grid; gap: var(--space-3); margin: var(--space-3) 0 0; padding: 0; list-style: none; }
 .share-links li > span { display: block; margin-bottom: var(--space-1); font-size: var(--font-sm); }
 .share-links:empty { display: none; }
 .share-row .input { flex: 1 1 220px; width: auto; min-width: 0; }
