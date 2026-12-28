@@ -71,6 +71,7 @@ test('empty space comes in at $0, its asking rent left out', () => {
   assert.deepEqual(rows(r), [['Sample A', 1000, 2000], ['Vacant (Unit 2)', 500, 0], ['Vacant (Unit 3)', 700, 0]]);
   assert.equal(r.tenants[1].asking, 900);
   assert.ok(said(r, /Empty space comes in at \$0/));
+  assert.deepEqual(rows(table('Unit,Type,Rent\n1,2BR,1500\n2,1BR,1200\n3,1BR,Vacant')), [['Unit 1', 0, 1500], ['Unit 2', 0, 1200], ['Vacant (Unit 3)', 0, 0]]);
 });
 
 test('part totals, rent steps and footnote marks are not tenants', () => {
@@ -323,4 +324,17 @@ test('a sheet\u2019s later rent steps are not tenants', () => {
 test('a period in the cell beats the heading\u2019s, for rents too', () => {
   assert.deepEqual(rows(table('Tenant,SF,Monthly Rent\nSample A,1000,"$24,000/yr"\nSample B,500,$900')), [['Sample A', 1000, 2000], ['Sample B', 500, 900]]);
   assert.equal(table('Expense,Quarterly\nProperty Taxes,3000\nInsurance,1000\nTotal,4000').expenses[0].amount, 12000);
+});
+
+test('rents by the square foot: a period in the cell counts, and so does its unit', () => {
+  assert.deepEqual(rows(table('Tenant,SF,Rent / SF\nSample A,1000,$4/yr')), [['Sample A', 1000, 333.33]]);
+  assert.deepEqual(rows(table('Tenant,SF,Rent / SF\nSample A,1000,$24.00/SF/yr\nSample B,500,$1.80/SF/mo')), [['Sample A', 1000, 2000], ['Sample B', 500, 900]]);
+});
+
+test('a refund among the expenses comes off them, whichever sign the costs have', () => {
+  const lines = (tax, insurance, refund, total) => table(`Expense,Annual Amount\nProperty Taxes,${tax}\nInsurance,${insurance}\nTax Refund,${refund}\nTotal Expenses,${total}`);
+  for (const r of [lines('12000', '4000', '(2000)', '14000'), lines('(12000)', '(4000)', '2000', '(14000)')]) {
+    assert.deepEqual(r.expenses.map((e) => [e.key, e.amount]), [['taxes', 10000], ['insurance', 4000]]);
+    assert.equal(said(r, /expenses read/).ok, true);
+  }
 });

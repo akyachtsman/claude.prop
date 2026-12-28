@@ -87,7 +87,7 @@ export function reviewReading({ reading, fileName, deals, blank, into: chosen })
           ...(anyEnd ? [fmt.shortDate(t.leaseExpires)] : []), ...(anyOptions ? [t.leaseOptions || '—'] : []),
           ...(anyUp ? [t.increase === undefined ? '—' : fmt.percent2(t.increase)] : []), ...(anyPays ? [t.pays ? 'Pays its share' : '—'] : [])]),
       part('expenses', 'Expenses, a year', expenses.some((e) => !e.amount) ? 'A cost the document puts at $0 starts unticked.' : '', expenses, [['Line'], ['In the document', true], ...nowHead, ['Found on']],
-        (e) => [e.label, fmt.money(e.amount), ...now(() => costNow(e)), e.where], (e) => e.amount > 0),
+        (e) => [e.label, fmt.money(e.amount), ...now(() => costNow(e)), e.where], (e) => e.amount !== 0),
       sums,
       part('info', 'Details', '', info, [['Detail'], ['In the document'], ...nowHead.map(([h]) => [h]), ['Found on']],
         (i) => [infoLabel(i.key), i.also ? place(i.value, i.also) : show(i.key, i.value), ...now(() => (i.also ? place(deal.info.address, deal.info) : show(i.key, deal.info[i.key]))), i.where], (i) => !deal || empty(i.key)),
