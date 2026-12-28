@@ -107,6 +107,12 @@ async function walkOverlays(page) {
   await page.click('.checks-modal button[aria-label="Close"]');
   await expect(page.locator('.checks-modal')).toHaveCount(0);
 
+  await page.selectOption('select[aria-label="Stage"]', 'Under contract');
+  await page.click('button:has-text("Add escrow dates")');
+  await expectFits(page, 'dialog.escrow-modal[open]');
+  await page.click('.escrow-modal button:has-text("Cancel")');
+  await expect(page.locator('.escrow-modal')).toHaveCount(0);
+
   // ── The Markets page and its three dialogs
   await page.goto('./#/markets', { waitUntil: 'load' });
   await page.waitForSelector('.markets-table');

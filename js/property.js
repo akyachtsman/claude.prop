@@ -8,6 +8,7 @@
 // it means a redeploy, so it is kept in step by hand.
 
 import { DEFAULTS } from './criteria.js';
+import { openDeadlines } from './escrow.js';
 
 /** The second financing slot every property carries: 0% LTV, so it adds $0 of
  *  debt and changes no KPI until it is filled in (S33; S5 holds). */
@@ -126,9 +127,18 @@ export function normalizeLoans(p) {
 /** Where a deal stands. '' (a deal from before stages) reads as the first. */
 export const STAGES = ['Screening', 'Offer made', 'Under contract', 'Closed', 'Passed'];
 export const stageOf = (p) => (p.track && p.track.stage) || STAGES[0];
+export const inEscrow = (p) => stageOf(p) === 'Under contract';
 
-/** The deal's next step: { text, date }, each '' when not set. */
-export const nextStep = (p) => ({ text: ((p.track && p.track.next) || '').trim(), date: (p.track && p.track.nextDate) || '' });
+/** What is next on the deal, soonest first and undated last: the step typed on
+ *  it and, while it is under contract, each escrow date still to meet. */
+export function nextSteps(p) {
+  const { next, nextDate } = p.track || {};
+  const typed = { text: (next || '').trim(), date: nextDate || '' };
+  return [...(typed.text || typed.date ? [typed] : []), ...(inEscrow(p) ? openDeadlines(p) : [])]
+    .sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999'));
+}
+/** The first of them: { text, date }, each '' when not set. */
+export const nextStep = (p) => nextSteps(p)[0] || { text: '', date: '' };
 /** Whether a next step's date (YYYY-MM-DD) is before today, on this device's clock. */
 export const isLate = (date, now = new Date()) => !!date && date < now.toLocaleDateString('en-CA');
 

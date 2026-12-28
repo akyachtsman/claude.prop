@@ -14,7 +14,7 @@
 // must stay one-screen (S11) and touch inputs are 44px tall; the gallery/viewer
 // layering and every dismissal path are S30/S40's subject.
 
-import { el, clear, toast, houseDialog, field, cancelButton, primaryButton } from '../dom.js';
+import { el, clear, toast, houseDialog, field, cancelButton, primaryButton, viewOnlyOffline } from '../dom.js';
 import { marketData, typeFits } from '../markets.js';
 import { safeImageUrl, parsePhotoUrls } from '../media.js';
 
@@ -50,12 +50,6 @@ function refreshListingBtn() {
 }
 refreshListingBtn();
 listingBtn.addEventListener('click', openListing);
-
-// Signed in and offline nothing can be saved, so a dialog opens to look at only.
-function viewOnlyOffline(d) {
-  if (!document.body.classList.contains('is-readonly')) return;
-  d.box.querySelectorAll('input, select, textarea, .btn-primary, .gallery__del, .gallery__add .btn').forEach((n) => { n.disabled = true; });
-}
 
 // The photo gallery — the house dialog (design.md §10, §12). It works on a copy:
 // Add photos and each photo's × change only the copy, and Save stores it in one

@@ -13,7 +13,7 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
   `router()` gives `#view` the house `page` class on `HOUSE_ROUTES` and the sign-in wall, and
   `dash-page` on the dashboard.
 - `js/views/home.js` — Home, where the app opens: a house card for each place with what is in it now, then the active
-  deals' next steps (`nextStep()` in `js/property.js`), soonest first. The Targets count is `account.prospects.countNew()`.
+  deals' next steps (`nextSteps()` in `js/property.js`), soonest first. The Targets count is `account.prospects.countNew()`.
   With no deals it shows `firstRun()` from `list.js`.
 - `js/views/list.js` — the Properties page: the house toolbar (`design.md` §16: a `type=search`
   box filtering cards by name or type as you type, Show, Sort by, Compare `#nav-compare`, Buying criteria, Archived (N)
@@ -51,6 +51,9 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
   5-year pro-forma. Mirrors `specs/property-dashboard/workbook-model.md` with the two
   user-approved corrections, and `offerForTarget()` (the Target CAP/DSCR goal-seek, over both loans).
   No DOM/storage; unit-testable.
+- `js/escrow.js` — pure: the deposit, dates and papers of a deal under contract (`prop.escrow`, absent until saved), read
+  through `escrowOf()`. Its open dates join the typed step in `nextSteps()` (`js/property.js`). The dialog is
+  `js/views/dashboard-escrow.js`, opened from the Progress card.
 - `js/most.js` — pure: `mostToPay()`, the highest offer that still clears every minimum of the buying criteria, and
   which one sets it (FR-39); `atOffer()`, the deal at another price. `offerForTarget()` moves the offer to one target;
   this never changes the deal. A listing's own version is `mostForListing()` in `js/prospects.js`.

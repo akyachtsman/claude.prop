@@ -2198,3 +2198,82 @@ test('S57 Analysis — opens the deal looked at last, from the top bar and from 
   await expect(name).toContainText('Alpha');
   expect(errors).toEqual([]);
 });
+
+test('S59 Escrow — dates and papers on a deal under contract, among the next steps until done, kept with the account', async ({ page }) => {
+  const errors = watchErrors(page);
+  const day = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString('en-CA'); };
+  await installSignedIn(page, { seed: [
+    { ...sampleProperty(), id: 'a', name: 'Alpha' },
+    { ...sampleProperty(), id: 'b', name: 'Bravo', track: { stage: 'Screening', next: 'Call the broker', nextDate: day(1) } },
+  ] });
+  await page.goto('./#/p/a', { waitUntil: 'load' });
+  await page.waitForSelector('.kpi-strip');
+  const button = page.locator('.photos-btn', { hasText: /escrow/i });
+  await expect(button).toBeHidden();                                                    // nothing to track while screening
+  await page.click('.topbar__edit');
+  await page.selectOption('select[aria-label="Stage"]', 'Under contract');
+  await expect(button).toHaveText('Add escrow dates');
+
+  await button.click();
+  const box = page.locator('.escrow-modal');
+  const date = (label) => box.getByLabel(label, { exact: true });
+  await box.getByLabel('Deposit $').fill('25,000');
+  await date('Inspection ends').fill(day(-2));
+  await date('Appraisal due').fill(day(5));
+  await date('Loan approval due').fill(day(12));
+  await date('Deposit refundable until').fill(day(8));
+  await date('Closing date').fill(day(30));
+  await expect(box.locator('.escrow-when')).toHaveText(['2 days late', 'In 5 days', 'In 12 days', 'In 8 days', 'In 30 days']);
+  await box.getByLabel(/^Rent roll/).check();
+  await box.getByLabel(/^Title report/).check();
+  await box.locator('.btn-primary').click();
+  await expect(button).toHaveText('Escrow: 1 late');
+
+  // Home: every date with the other deals' steps, soonest first; five, then all.
+  await page.click('#nav-home');
+  const steps = page.locator('.home-steps tbody tr');
+  await expect(steps).toHaveText([/Alpha.*Inspection deadline.*\(late\)/, /Bravo.*Call the broker/, /Alpha.*Appraisal deadline/,
+    /Alpha.*Last day to get the \$25,000 deposit back/, /Alpha.*Loan approval deadline/]);
+  await page.click('button:has-text("Show all 6 steps")');
+  await expect(steps).toHaveCount(6);
+  await expect(steps.last()).toContainText('Closing date');
+  await expect(steps.last().locator('.row-open')).toBeFocused();
+  await page.click('#nav-properties');
+  await expect(page.locator('.lcard', { hasText: 'Alpha' }).locator('.lcard__next')).toContainText('Next: Inspection deadline by');
+
+  // Kept with the account: a device that has never seen the deal shows the same.
+  await page.evaluate(() => localStorage.clear());
+  await page.reload({ waitUntil: 'load' });
+  await page.locator('.lcard__open', { hasText: 'Alpha' }).click();
+  await button.click();
+  await expect(box.getByLabel('Deposit $')).toHaveValue('25,000');
+  await expect(date('Closing date')).toHaveValue(day(30));
+  await expect(box.locator('.escrow-papers input:checked')).toHaveCount(2);
+
+  // Done: no longer late, no longer a step. Cancel keeps what was saved.
+  await date('Inspection ends: done').check();
+  await box.locator('.btn-primary').click();
+  await expect(button).toHaveText('Escrow: 2 of 8 papers');
+  await button.click();
+  await date('Closing date').fill('');
+  await box.locator('button:has-text("Cancel")').click();
+  await page.click('#nav-home');
+  await expect(steps).toHaveCount(5);
+  await expect(steps.first()).toContainText('Call the broker');
+
+  // Closed: the dates are over, and what was typed is still there if it reopens.
+  await page.goto('./#/p/a', { waitUntil: 'load' });
+  await page.waitForSelector('.kpi-strip');
+  await page.click('.topbar__edit');
+  await page.selectOption('select[aria-label="Stage"]', 'Closed');
+  await expect(button).toBeHidden();
+  await page.click('#nav-home');
+  await expect(steps).toHaveCount(1);
+  await page.click('.home-steps .row-open');
+  await page.goto('./#/p/a', { waitUntil: 'load' });
+  await page.waitForSelector('.kpi-strip');
+  await page.click('.topbar__edit');
+  await page.selectOption('select[aria-label="Stage"]', 'Under contract');
+  await expect(button).toHaveText('Escrow: 2 of 8 papers');
+  expect(errors).toEqual([]);
+});
