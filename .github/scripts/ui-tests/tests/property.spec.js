@@ -2480,3 +2480,39 @@ test('S61 Owned — closed deals added together, loans and leases by year, and e
   await expect(page.locator('main')).toContainText('Nothing owned yet.');
   expect(errors).toEqual([]);
 });
+
+test('S62 Calendar file — the open dates on Home, and the leases and loans of an owned property', async ({ page }) => {
+  const errors = watchErrors(page);
+  const deal = (id, name, over = {}) => ({ ...sampleProperty(), id, name, ...over });
+  await installSignedIn(page, { seed: [
+    deal('a', 'Alpha, LLC', { track: { stage: 'Screening', next: 'Call the broker', nextDate: '2099-03-01' } }),
+    deal('b', 'Bravo', { track: { stage: 'Closed', next: '', nextDate: '' }, escrow: { dates: { closing: '2026-06-01' } } }),
+    deal('z', 'Zulu', { archived: true, track: { stage: 'Screening', next: 'Never', nextDate: '2099-01-01' } }),
+  ] });
+  const file = async () => {
+    const [d] = await Promise.all([page.waitForEvent('download'), page.click('button:has-text("Add to calendar")')]);
+    expect(d.suggestedFilename()).toMatch(/^property-dates-\d{4}-\d{2}-\d{2}\.ics$/);
+    return readFileSync(await d.path(), 'utf8').replace(/\r\n /g, '');
+  };
+  await page.goto('./', { waitUntil: 'load' });
+  const home = await file();
+  expect(home).toContain('DTSTART;VALUE=DATE:20990301\r\nSUMMARY:Call the broker (Alpha\\, LLC)\r\n');
+  expect(home).toContain('DTSTART;VALUE=DATE:20360601\r\nSUMMARY:Loan 1 comes due (Bravo)\r\n');
+  expect(home).not.toContain('Never');
+  await page.click('#home-owned');
+  const owned = await file();
+  expect(owned).toContain('Loan 1 comes due (Bravo)');
+  expect(owned).not.toContain('Alpha');
+  expect(errors).toEqual([]);
+});
+
+test('S62 Calendar file, no next step on any deal — Home still offers the dates of what you own', async ({ page }) => {
+  const errors = watchErrors(page);
+  await installSignedIn(page, { seed: [{ ...sampleProperty(), id: 'b', name: 'Bravo', track: { stage: 'Closed', next: '', nextDate: '' }, escrow: { dates: { closing: '2026-06-01' } } }] });
+  await page.goto('./', { waitUntil: 'load' });
+  await expect(page.locator('h2', { hasText: 'Dates ahead' })).toBeVisible();
+  await expect(page.locator('.home-steps')).toHaveCount(0);
+  const [d] = await Promise.all([page.waitForEvent('download'), page.click('button:has-text("Add to calendar")')]);
+  expect(readFileSync(await d.path(), 'utf8').replace(/\r\n /g, '')).toContain('Loan 1 comes due (Bravo)');
+  expect(errors).toEqual([]);
+});

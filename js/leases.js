@@ -4,12 +4,13 @@
 
 const YEAR_MS = 365.25 * 24 * 3600 * 1000;
 
-/** The rent-paying rows: { name, rent, sf, end }, `end` a Date or null when no
+/** The rent-paying rows: { row, name, rent, sf, end }, `row` the tenant's place on
+ *  the deal (it stays put when another stops paying), `end` a Date or null when no
  *  usable lease end is entered. */
 export function payingTenants(p) {
-  return (p.tenants || []).map((t) => {
+  return (p.tenants || []).map((t, row) => {
     const end = t.leaseExpires ? new Date(t.leaseExpires) : null;
-    return { name: String(t.name || '').trim(), rent: Number(t.monthlyIncome) || 0, sf: Number(t.sf) || 0,
+    return { row, name: String(t.name || '').trim(), rent: Number(t.monthlyIncome) || 0, sf: Number(t.sf) || 0,
       end: end && Number.isFinite(end.getTime()) ? end : null };
   }).filter((t) => t.rent > 0);
 }

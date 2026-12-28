@@ -220,6 +220,12 @@ Every figure is typed in by the person; nothing is fetched (NG-2 stands).
 - **FR-44** A listing keeps the prices it was seen at. Its price says how far it has moved
   since the first one, and a listing seen again after three weeks or more is marked back.
 
+### Calendar file (added 2026-12-28)
+- **FR-45** The dates can be downloaded as one calendar file: every open next step and escrow
+  date, reminded a day ahead, and for owned properties the leases ending and loans due,
+  reminded six months ahead. Adding a newer file moves an entry, never doubles it. Nothing is
+  sent anywhere.
+
 ### Methodology & content
 - **FR-22** A methodology panel explains WACC, IRR, NPV, the NPV=0 break-even,
   and the discounting factor — carried **verbatim from the workbook notes**

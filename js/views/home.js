@@ -2,13 +2,14 @@
 // what is in it now, then the deals' next steps, soonest first. With no deals
 // yet, the same ways to start as the Properties page come first.
 
-import { el, render } from '../dom.js';
+import { el, render, download } from '../dom.js';
 import * as fmt from '../format.js';
 import { compute } from '../model.js';
 import { criteria, verdict } from '../criteria.js';
 import { marketData, screenMarket } from '../markets.js';
 import { nextSteps, isLate } from '../property.js';
 import { portfolio } from '../owned.js';
+import { calendarEvents, calendarFile } from '../calendar.js';
 import { firstRun } from './list.js';
 
 const STEPS_SHOWN = 5;
@@ -68,11 +69,24 @@ function targetsNow(ctx) {
   return now;
 }
 
+/** A heading with "Add to calendar" beside it, when `deals` have a date to add. */
+export function headWithCalendar(text, deals) {
+  const events = calendarEvents(deals);
+  const button = events.length ? el('button', { class: 'btn', type: 'button', text: 'Add to calendar',
+    title: 'Download a calendar file with these dates',
+    onclick: () => download(calendarFile(events), 'property-dates', 'ics', 'text/calendar') }) : null;
+  return el('div', { class: 'home-head home-head--action' }, [el('h2', { text }), button]);
+}
+
 function stepsTable(deals, ctx) {
   // A step with no date goes last.
   const rows = deals.flatMap((p) => nextSteps(p).map((step) => ({ p, ...step })))
     .sort((a, b) => window.House.compare(a.date || null, b.date || null, 'asc'));
-  if (!rows.length) return [];
+  if (!rows.length) {
+    // What you own can still have dates to add: leases ending, loans due.
+    return calendarEvents(deals).length ? [headWithCalendar('Dates ahead', deals),
+      el('p', { class: 'view-note', text: 'The calendar file has the leases ending and loans due on the properties you own.' })] : [];
+  }
   const th = (text) => el('th', { scope: 'col', text });
   const row = ({ p, text, date }) => el('tr', {}, [
     el('td', {}, [el('button', { class: 'row-open', type: 'button', text: p.name || 'Untitled property', onclick: () => ctx.open(p.id) })]),
@@ -89,7 +103,7 @@ function stepsTable(deals, ctx) {
     });
   }
   return [
-    el('h2', { class: 'home-head', text: 'Next steps' }),
+    headWithCalendar('Next steps', deals),
     el('div', { class: 'table-wrap' }, [el('table', { class: 'table home-steps' }, [
       el('thead', {}, [el('tr', {}, [th('Deal'), th('Next step'), th('By')])]),
       body,

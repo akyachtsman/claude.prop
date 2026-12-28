@@ -61,6 +61,8 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
 - `js/owned.js` — pure: `portfolio()`, the Closed deals added together (FR-42), and `ownedProperty()`, one of them against
   its plan. What the owner typed in is `prop.owned`. The page is `js/views/owned.js` (`#/owned`), from Home and the
   Properties toolbar (`#nav-owned`, hidden at 0).
+- `js/calendar.js` — pure: `calendarEvents()`, the open next steps plus, for owned deals, leases ending and loans due, and
+  `calendarFile()`, the `.ics` text (FR-45). The button is `headWithCalendar()` in `js/views/home.js`, on Home and Owned.
 - `js/most.js` — pure: `mostToPay()`, the highest offer that still clears every minimum of the buying criteria, and
   which one sets it (FR-39); `atOffer()`, the deal at another price. `offerForTarget()` moves the offer to one target;
   this never changes the deal. A listing's own version is `mostForListing()` in `js/prospects.js`.

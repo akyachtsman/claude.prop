@@ -821,6 +821,8 @@ body.is-readonly .topbar [data-writes] { opacity: 0.55; pointer-events: none; }
 .home-card .card-sub { display: block; margin-top: var(--space-1); }
 .home-card:hover { border-color: var(--color-accent); }
 .home-head { margin: var(--space-6) 0 var(--space-3); font-size: var(--font-lg); }
+.home-head--action { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); }
+.home-head--action h2 { margin: 0; font-size: inherit; }
 .home-more { margin-top: var(--space-3); }
 .list-first + .home-grid { margin-top: var(--space-6); }
 @media (max-width: 600px) { .home-card { padding: var(--space-4); } }
