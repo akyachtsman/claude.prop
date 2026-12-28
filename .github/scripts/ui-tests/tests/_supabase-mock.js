@@ -196,7 +196,7 @@ export async function installMapServices(page, places = {}) {
     asked.push(address);
     const at = places[address];
     const body = { result: { addressMatches: at ? [{ coordinates: { y: at[0], x: at[1] } }] : [] } };
-    return route.fulfill({ contentType: 'application/javascript', body: `/**/${q.get('callback')}(${JSON.stringify(body)})` });
+    return route.fulfill({ contentType: 'application/javascript', body: `${q.get('callback')}(${JSON.stringify(body)})` });
   });
   await page.route('https://tile.openstreetmap.org/**', (route) => {
     tiles += 1;
