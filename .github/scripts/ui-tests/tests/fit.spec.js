@@ -12,6 +12,7 @@
 import { test, expect } from './lib/fixtures.js';
 import { fitProblems } from './lib/fit.js';
 import { installSignedIn, sampleProspects, seedLocalDealForReconcile } from './_supabase-mock.js';
+import { sampleProperty } from '../../../../js/sample.js';
 
 // One fit check per overlay, allowed to take longer than the kit's 2s cap: a
 // check that does not finish here is a failure, not a budget note, because this
@@ -316,6 +317,20 @@ test('S41 Properties, Compare and Archive fit — the page never scrolls sideway
   await page.waitForSelector('.archive-table');
   await expectNoSideways(page, 'Archive');
   expect(await pinnedProblems(page, ['.archive-table .row-open', '.archive-table .archive-restore', '.archive-table .archive-del'])).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test('S61 Owned fits — the page never scrolls sideways, each row\'s Update is on screen, and its dialog fits', async ({ page, renderWitness }) => {
+  renderWitness();
+  const errors = watchErrors(page);
+  await installSignedIn(page, { seed: [{ ...sampleProperty(), track: { stage: 'Closed', next: '', nextDate: '' } }] });
+  await page.goto('./#/owned', { waitUntil: 'load' });
+  await page.waitForSelector('.owned-table');
+  await expectNoSideways(page, 'Owned');
+  await page.locator('.owned-table .row-open').scrollIntoViewIfNeeded();   // the totals fill a phone's first screen
+  expect(await pinnedProblems(page, ['.owned-table .row-open', '.owned-table .row-actions .btn'])).toEqual([]);
+  await page.click('.owned-table .row-actions .btn');
+  await expectFits(page, 'dialog.owned-modal[open]');
   expect(errors).toEqual([]);
 });
 

@@ -2350,3 +2350,78 @@ test('S60 The cost of re-leasing — by year against the cash flow, on the usual
   await expect(box.getByLabel('Months empty')).toHaveValue('3');
   expect(errors).toEqual([]);
 });
+
+test('S61 Owned — closed deals added together, loans and leases by year, and each against its plan', async ({ page }) => {
+  test.setTimeout(90_000);   // about as long as S59: see S31's budget
+  const errors = watchErrors(page);
+  const deal = (id, name, over = {}) => ({ ...sampleProperty(), id, name, ...over });
+  const { rows } = await installSignedIn(page, { seed: [
+    deal('a', 'Alpha', { track: { stage: 'Closed', next: '', nextDate: '' }, escrow: { dates: { closing: '2026-06-01' } } }),
+    deal('b', 'Bravo', { track: { stage: 'Closed', next: '', nextDate: '' } }),
+    deal('c', 'Charlie'),
+  ] });
+  await page.goto('./', { waitUntil: 'load' });
+  await expect(page.locator('#home-owned')).toContainText('2 properties, equity $');
+  await page.click('#home-owned');
+  await expect(page.locator('h1')).toHaveText('Owned');
+  await expect(place(page)).toHaveText(['Properties']);
+  const totals = page.locator('.owned-totals dd');
+  await expect(totals.first()).toHaveText('$2,600,000');                                // what was paid, until a value is typed in
+  await expect(totals.last()).toHaveText('0.84');                                       // two of the same deal: its own DSCR
+  const props = page.locator('.owned-table').nth(0);
+  await expect(props.locator('tbody tr')).toHaveText([/Alpha.*Jun 1.*as planned/, /Bravo.*—.*as planned/]);
+  await expect(page.locator('main')).toContainText('2 properties have no actual rent and expenses yet');
+  await expect(page.locator('main')).toContainText('1 loan is not shown');              // Bravo has no date
+  await expect(page.locator('.owned-table').nth(1)).toContainText('2036Alpha, Loan 1$725,708');
+  await expect(page.locator('.rollover-table tbody tr').first()).toContainText('perfection (Alpha), perfection (Alpha), perfection (Bravo), perfection (Bravo)');
+
+  // Actual figures: both or neither, and they replace the plan in the totals.
+  await page.click('button[aria-label="Update Bravo"]');
+  const box = page.locator('.owned-modal');
+  await box.getByLabel('Bought on').fill('2025-01-15');
+  await box.getByLabel('Worth today $').fill('1,500,000');
+  await box.getByLabel('Rent collected $').fill('100000');
+  await box.locator('.btn-primary').click();
+  await expect(box).toContainText('Enter both the rent and the expenses');
+  await box.getByLabel('Expenses paid $').fill('20000');
+  await box.locator('.btn-primary').click();
+  await expect(box).toHaveCount(0);
+  await expect(totals.first()).toHaveText('$2,800,000');
+  await expect(totals.last()).toHaveText('0.96');                                       // (62,127 + 80,000) over two years of payments
+  await expect(page.locator('.owned-table').nth(1).locator('tbody tr')).toHaveText([/Bravo.*\$100,000planned \$85,500.*\$20,000planned \$23,373.*\$80,000planned \$62,127.*1\.08planned 0\.84/]);
+
+  // Changed on another device while the box is open here: refused, and the newer one kept.
+  await expect.poll(() => rows.get('b').data.owned?.rent).toBe(100000);
+  await page.click('button[aria-label="Update Bravo"]');
+  await box.getByLabel('Rent collected $').fill('1');
+  const row = rows.get('b');
+  rows.set('b', { ...row, data: { ...row.data, updatedAt: 'v9', owned: { ...row.data.owned, valueToday: 1600000 } } });
+  const fetched = page.waitForResponse((r) => r.url().includes('rest/v1/properties') && r.request().method() === 'GET');
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await fetched;
+  await box.locator('.btn-primary').click();
+  await expect(box).toContainText('changed on another device');
+  await box.locator('button:has-text("Cancel")').click();
+  await expect(totals.first()).toHaveText('$2,900,000');
+  expect(rows.get('b').data.owned).toMatchObject({ rent: 100000, valueToday: 1600000 });
+
+  // Kept with the account, and the deal's own page has not moved.
+  await page.evaluate(() => localStorage.clear());
+  await page.reload({ waitUntil: 'load' });
+  await expect(totals.first()).toHaveText('$2,900,000');
+  await props.locator('.row-open', { hasText: 'Bravo' }).click();
+  await expect(page.locator('.kpi-strip')).toContainText('5.13%');
+  await page.goBack();
+  await expect(page.locator('h1')).toHaveText('Owned');
+  await page.click('.view-back');
+  await expect(page.locator('#nav-owned')).toHaveText('Owned (2)');
+
+  // Archived, it is no longer owned; with none left the page says how one gets here.
+  await archiveCard(page, 'button[aria-label="Archive Alpha"]');
+  await expect(page.locator('#nav-owned')).toHaveText('Owned (1)');
+  await archiveCard(page, 'button[aria-label="Archive Bravo"]');
+  await expect(page.locator('#nav-owned')).toHaveCount(0);
+  await page.goto('./#/owned', { waitUntil: 'load' });
+  await expect(page.locator('main')).toContainText('Nothing owned yet.');
+  expect(errors).toEqual([]);
+});

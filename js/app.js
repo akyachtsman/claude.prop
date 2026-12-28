@@ -11,12 +11,14 @@ import { renderHome } from './views/home.js';
 import { renderList, firstRun } from './views/list.js';
 import { renderCompare } from './views/compare.js';
 import { renderArchive } from './views/archive.js';
+import { renderOwned } from './views/owned.js';
 import { renderMarkets } from './views/markets.js';
 import { renderTargets } from './views/targets.js';
 import { verdictPill } from './views/verdict-pill.js';
 import { openCriteria } from './views/criteria-form.js';
 import { classifyImportInput, parseLoopNetHtml } from './importparse.js';
 import { prospectDeal, dealFor } from './prospects.js';
+import { isOwned } from './owned.js';
 import { newProperty, normalizeLoans, applyEstimates, sameListing, updateFromListing, isActive, isArchived } from './property.js';
 
 const view = document.getElementById('view');
@@ -38,6 +40,7 @@ function deepCopy(o) { return JSON.parse(JSON.stringify(o)); }
 
 const activeDeals = () => store.list().filter(isActive);
 const archivedDeals = () => store.list().filter(isArchived);
+const ownedDeals = () => store.list().filter(isOwned);
 const signedIn = () => !!account && store.backendKind() === 'cloud';
 const openProperty = (id) => navigate('#/p/' + encodeURIComponent(id));
 const goList = () => navigate('#/properties');
@@ -62,6 +65,7 @@ function parseHash() {
     return { route: 'compare', ids: ids ? ids.split(',') : null };
   }
   if (h.startsWith('archive')) return { route: 'archive' };
+  if (h.startsWith('owned')) return { route: 'owned' };
   if (h.startsWith('markets')) return { route: 'markets' };
   if (h.startsWith('targets')) return { route: 'targets' };
   if (h.startsWith('properties')) return { route: 'list' };
@@ -71,10 +75,10 @@ function parseHash() {
 
 function navigate(hash) { location.hash = hash; }
 
-const HOUSE_ROUTES = new Set(['home', 'analysis', 'list', 'compare', 'archive', 'markets', 'targets']);
+const HOUSE_ROUTES = new Set(['home', 'analysis', 'list', 'compare', 'archive', 'owned', 'markets', 'targets']);
 
 // The top bar's links are the app's five places. The one you are in is marked;
-// a deal's page is Analysis, and Compare and Archive are inside Properties.
+// a deal's page is Analysis, and Compare, Archive and Owned are inside Properties.
 const PLACES = { home: 'nav-home', analysis: 'nav-analysis', dashboard: 'nav-analysis', list: 'nav-properties', targets: 'nav-targets', markets: 'nav-markets' };
 function markPlace(route) {
   const here = PLACES[route] || PLACES.list;
@@ -114,6 +118,7 @@ function router(opts = {}) {
   if (r.route === 'dashboard') return showDashboard(r.id, { refresh: opts.refresh });
   if (r.route === 'compare') return showCompare(r.ids);
   if (r.route === 'archive') return showArchive();
+  if (r.route === 'owned') return showOwned();
   if (r.route === 'markets') return showMarkets();
   if (r.route === 'targets') return showTargets();
   if (r.route === 'list') return showList();
@@ -135,6 +140,7 @@ function showHome() {
   renderHome(view, {
     list: activeDeals,
     archivedCount: archivedDeals().length,
+    owned: ownedDeals(),
     lastDeal: lastDeal(),
     open: openProperty,
     newProperty: createNew,
@@ -158,6 +164,8 @@ function showList() {
     loadSample: loadSample,
     goCompare: () => navigate('#/compare'),
     goArchive: () => navigate('#/archive'),
+    goOwned: () => navigate('#/owned'),
+    ownedCount: () => ownedDeals().length,
     openCriteria: (opener) => openCriteria({ opener, save: saveCriteria }),
     archivedCount: () => archivedDeals().length,
     // Archive (design.md §7): asked in the house confirmation, then hidden from
@@ -206,6 +214,23 @@ function showMarkets() {
     saveConditions: (conditions) => saveSettings({ market: { ...held(), conditions } }, 'Market conditions saved.'),
     /** `change` takes the saved markets and returns the new list. */
     saveMarkets: (change, said) => saveSettings({ market: { ...held(), markets: change(held().markets || []) } }, said),
+  });
+}
+
+function showOwned() {
+  renderOwned(view, {
+    owned: ownedDeals,
+    open: openProperty,
+    goList,
+    current: (p) => store.get(p.id),
+    // `now` is the deal as it is at the moment of saving, not as it was drawn.
+    // Returns false when refused (the store says why).
+    save: (now, owned) => {
+      if (!store.save({ ...now, owned })) return false;
+      toast(`${now.name || 'Property'} updated.`);
+      showOwned();
+      return true;
+    },
   });
 }
 
