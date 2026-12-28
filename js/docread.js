@@ -37,7 +37,7 @@ const readPercent = (text) => { const m = /^±?\s*(\d{1,3}(?:\.\d+)?)\s*%/.exec(
 
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
 const monthOf = (word) => MONTHS.findIndex((m) => m.startsWith(word.toLowerCase())) + 1;   // "Sept", not "Market"
-const fullYear = (y) => (y.length === 4 ? Number(y) : 2000 + Number(y));
+const fullYear = (y) => (y.length === 4 ? Number(y) : (y >= '70' ? 1900 : 2000) + Number(y));
 function isoDate(y, m, d) {
   const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
   if (!(y >= 1950 && y <= 2150 && m >= 1 && m <= 12) || (d && d > last)) return '';
@@ -47,14 +47,14 @@ function isoDate(y, m, d) {
 function datesIn(text) {
   const t = String(text), found = [], days = [];
   const add = (m, iso) => { if (iso) found.push([m.index, iso]); };
-  for (const m of t.matchAll(/\b(\d{4})-(\d{1,2})-(\d{1,2})\b/g)) add(m, isoDate(+m[1], +m[2], +m[3]));
+  for (const m of t.matchAll(/\b(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})\b/g)) add(m, isoDate(+m[1], +m[2], +m[3]));
   for (const m of t.matchAll(/\b(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})\b/g)) add(m, +m[1] > 12 ? isoDate(fullYear(m[3]), +m[2], +m[1]) : isoDate(fullYear(m[3]), +m[1], +m[2]));   // "30.06.2031" has its day first
   for (const m of t.matchAll(/(^|[^\d/])(\d{1,2})\/(\d{4})\b/g)) add(m, isoDate(+m[3], +m[2]));
-  for (const m of t.matchAll(/\b(\d{1,2})[\s-]([a-z]{3,})\.?[\s-](\d{4}|\d{2})\b/gi)) {
+  for (const m of t.matchAll(/\b(\d{1,2})(?:st|nd|rd|th)?[\s-]+(?:of )?([a-z]{3,})(?:\.\s*|[\s,-]+)(\d{4}|\d{2})\b/gi)) {
     const month = monthOf(m[2]);
     if (month) { add(m, isoDate(fullYear(m[3]), month, +m[1])); days.push([m.index, m.index + m[0].length]); }
   }
-  for (const m of t.matchAll(/\b([a-z]{3,})\.?[\s-]+(?:(\d{1,2})(?:st|nd|rd|th)?,?\s+)?['’]?(\d{4}|\d{2})\b/gi)) {
+  for (const m of t.matchAll(/\b([a-z]{3,})(?:\.\s*|[\s,-]+)(?:(\d{1,2})(?:st|nd|rd|th)?(?:,\s*|[\s-]+))?['’]?(\d{4}|\d{2})\b/gi)) {
     const month = monthOf(m[1]);
     // "June 30" is a day with no year; "Jun-30" and "Jun '30" are a month and its year.
     if (!m[2] && m[3].length === 2 && +m[3] <= 31 && !/['’-]/.test(m[0])) continue;
@@ -178,13 +178,13 @@ const TOTAL = /\b(center|property|portfolio|complex|overall|grand) totals?$|^(gr
 // "Total Wine & More" is a tenant: words a total line would not use, in the names, over
 // figures that are not the rows above added up.
 const TOTAL_WORDS = /^(sum|subtotals?|totals?|grand|average|avg|vacant|occupied|leased|units?|spaces?|suites?|tenants?|center|centre|property|portfolio|complex|overall|project|scheduled|income|weighted|r?sf|nnn)$/;
-function isTotal(l, place, cols, above) {
+function isTotal(l, place, cols, above, sheet) {
   const { text } = l.cells[0];
   if (!TOTAL.test(text)) return false;
   const words = text.toLowerCase().replace(/[^a-z]+/g, ' ').trim().split(' ');
   if (/totals?$/i.test(text) || cols[place(l.cells[0])].kind !== 'name' || words.every((w) => TOTAL_WORDS.test(w) || HEADER_WORDS.has(w))) return true;
   const figures = l.cells.slice(1).map((c) => ({ k: place(c), n: readNumber(c.text) })).filter(({ k, n }) => n && ['sf', 'rent'].includes(cols[k].kind));
-  return !figures.length || figures.every(({ k, n }) => near(n.v, sum(above, (row) => (row.anchor && row.at.has(k) ? (readNumber(row.at.get(k)) || { v: 0 }).v : 0)), 0.002));
+  return (!figures.length && !sheet) || (figures.length > 0 && figures.every(({ k, n }) => near(n.v, sum(above, (row) => (row.anchor && row.at.has(k) ? (readNumber(row.at.get(k)) || { v: 0 }).v : 0)), 0.002)));
 }
 // Where the costs, the income or the notes begin. With figures beside it, only when the
 // words are a cost's own: a tenant may be called "Income Tax Services".
@@ -253,7 +253,7 @@ function rowsUnder(page, head, start, placing) {
   let score = 0, end = page.lines.length, closed = false;
   for (let i = start; i < page.lines.length; i += 1) {
     const l = page.lines[i], first = l.cells[0].text;
-    if (isTotal(l, place, cols, lines)) {
+    if (isTotal(l, place, cols, lines, page.grid)) {
       if (partOnly(page, i)) { total(l); continue; }
       closed = true; end = i;
       for (let j = i; j < Math.min(page.lines.length, i + 6); j += 1) if (TOTAL.test(page.lines[j].cells[0].text) || j <= i + (l.cells.length > 1 ? 0 : 2)) total(page.lines[j]);
@@ -290,7 +290,7 @@ function rowsUnder(page, head, start, placing) {
     // A line of rent alone, with dates of its own, is a later step of the lease above it;
     // so is one called "Year 2", and on a sheet one with nothing else at all.
     const unlet = [...at].some(([k, t]) => cols[k].kind === 'rent' && EMPTY.test(t)) && [...at.keys()].some((k) => cols[k].kind === 'unit')   // "Vacant" where the rent would be
-      || (page.grid && [...at].some(([k, t]) => cols[k].kind === 'name' && /^\s*(vacant|available)\s*$/i.test(t)));   // or a space with no size and no rent
+      || (page.grid && [...at].some(([k, t]) => cols[k].kind === 'name' && (/^\s*(vacant|available)\s*$/i.test(t) || (fits(cols[k], t) && [...at].some(([n, x]) => (cols[n].kind === 'unit' && !headerCell(x)) || (cols[n].kind === 'end' && readDate(x)))))));   // or a space or tenant with no size and no rent
     const bare = (kinds) => ![...at.keys()].some((k) => kinds.includes(cols[k].kind)), named = [...at].filter(([k]) => cols[k].kind === 'name').map(([, t]) => t).join(' ');
     const step = lines.length > 0 && figures > 0 && (/^(lease )?(years?|yrs?|months?|option)\.? *\d/i.test(named) ? bare(['sf', 'unit', 'status'])
       : bare(['sf', 'name', 'unit', 'status', 'end']) && cols.some((c) => c.kind === 'sf') && (page.grid || [...at.values()].some((t) => readDate(t))));
@@ -313,7 +313,7 @@ function readRows(page, head, start) {
     const kept = k === marks && all.length > 1 ? all.filter((t) => !/^[\d*†]{1,2}$/.test(t)) : all;
     return kept.join(' ').trim();
   };
-  return { ...best, rows: rows.map((r) => ({ ran: !page.grid, at: `${page.where} ${r.y}`, from: Math.min(...head.cols.map((c) => c.x0)), to: Math.max(...head.cols.map((c) => c.x1)), own: r.own, of: (k) => (k < 0 ? '' : text(r, k)) })) };
+  return { ...best, rows: rows.map((r) => ({ ran: !page.grid, sheet: page.grid, at: `${page.where} ${r.y}`, from: Math.min(...head.cols.map((c) => c.x0)), to: Math.max(...head.cols.map((c) => c.x1)), own: r.own, of: (k) => (k < 0 ? '' : text(r, k)) })) };
 }
 
 // A column's words, given to the rows they belong to. Lines set close together are
@@ -388,10 +388,10 @@ function tenantsFrom(rows, cols) {
     if (!empty && paysShare(type)) t.pays = 'share';
     // Whether its rent rests on the guess below about months and years.
     const loose = !own && (from ? from[0] === 'rent' && !spoken : x.psf !== null && !cols[at.psf].period);
-    return { tenant: t, empty, loose, exact: empty ? 0 : month, asking: empty ? Math.round(month * 100) / 100 : 0, said: { rent: !!from || (x.psf !== null && x.sf > 0), ...endOf(r.of(at.end)), options: says(r.of(at.options)) || /^none\W*$/i.test(r.of(at.options)), pays: leaseType(type) } };
-  }).filter((x) => x.empty || x.tenant.monthlyIncome > 0 || x.tenant.sf > 0);
+    return { tenant: t, empty, loose, unpriced: r.sheet && !!x.name && (!!x.unit || !!t.leaseExpires), exact: empty ? 0 : month, asking: empty ? Math.round(month * 100) / 100 : 0, said: { rent: !!from || (x.psf !== null && x.sf > 0), ...endOf(r.of(at.end)), options: says(r.of(at.options)) || /^none\W*$/i.test(r.of(at.options)), pays: leaseType(type) } };
+  }).filter((x) => x.empty || x.tenant.monthlyIncome > 0 || x.tenant.sf > 0 || x.unpriced);
   const byRent = byFeet ? undefined : at.mo >= 0 !== at.yr >= 0 ? at.mo >= 0 : at.mo < 0 && at.rent >= 0 ? !rentIsYearly : undefined;
-  return { list: tenants, at, monthly: byRent, byFeet, assumed: !spoken && (byFeet || paid[0]?.[0] === 'rent' || (at.mo < 0 && at.yr < 0)) && (at.rent >= 0 && !byFeet ? (rentIsYearly ? 'yr' : 'mo') : at.psf >= 0 && !cols[at.psf].period ? (psfIsYearly ? 'yr' : 'mo') : '') };
+  return { list: tenants, at, monthly: byRent, byFeet, assumed: !spoken && tenants.some((x) => x.loose) && (byFeet || paid[0]?.[0] === 'rent' || (at.mo < 0 && at.yr < 0)) && (at.rent >= 0 && !byFeet ? (rentIsYearly ? 'yr' : 'mo') : at.psf >= 0 && !cols[at.psf].period ? (psfIsYearly ? 'yr' : 'mo') : '') };
 }
 
 const pageWords = (page) => page.lines.slice(0, 6).flatMap((l) => l.cells.map((c) => squash(c.text))).join(' ');

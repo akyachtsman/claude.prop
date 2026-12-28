@@ -799,3 +799,23 @@ test('one address spelled two ways is one deal', () => {
   for (const [a, b] of [['12 Oak St', '12 Oak Street'], ['12 N. Oak Ave.', '12 North Oak Avenue']]) { assert.ok(dealAt([deal(a)], at(b)), a); assert.ok(dealAt([deal(b)], at(a)), b); }
   assert.equal(dealAt([deal('12 Oak St')], at('12 Oak Avenue')), null);
 });
+
+test('one date, however it is written', () => {
+  for (const t of ['12/31/2030', '12/31/30', '12-31-2030', '12.31.2030', '31.12.2030', '2030-12-31', '2030/12/31', 'Dec 31, 2030', 'Dec 31,2030', 'December 31 2030', 'Dec. 31, 2030', 'Dec-31-2030', 'Dec-31-30', '31-Dec-2030', '31-Dec-30', '31 December 2030',
+    '31st December, 2030', 'December 31st, 2030', 'Dec 2030', 'Dec-2030', 'Dec, 2030', 'Dec-30', "Dec '30", '12/2030', 'Expires 12/31/2030', '1/1/2026 - 12/31/2030', 'January 1, 2026 to December 31, 2030']) assert.equal(readDate(t), '2030-12-31', t);
+  assert.equal(readDate('1/31/99'), '1999-01-31');
+  assert.equal(readDate('Jun-15-2028'), '2028-06-15');
+});
+
+test('a tenant with neither size nor rent stays, whatever its name, and is named in a note', () => {
+  const read = table('Tenant,SF,Monthly Rent,Lease End\nAlpha,1000,2000,\nTotal Fitness,,,1/31/2030\nDelta,900,1500,\nEcho,950,1600,');
+  assert.deepEqual(read.tenants.map((t) => [t.tenant.name, t.tenant.monthlyIncome]), [['Alpha', 2000], ['Total Fitness', 0], ['Delta', 1500], ['Echo', 1600]]);
+  assert.ok(read.notes.some((n) => /gives no rent for Total Fitness/.test(n.text)));
+  assert.deepEqual(table('Tenant,SF,Monthly Rent\nAlpha,1000,2000\nTotal Fitness,,\nDelta,900,1500').tenants.map((t) => t.tenant.name), ['Alpha', 'Delta']);
+});
+
+test('rents that each say their own period leave nothing to ask', () => {
+  const read = table('Tenant,SF,Rent\nAlpha,1000,"$2,000/mo"\nBeta,900,"$1,500/mo"\nGamma,800,"$18,000/yr"');
+  assert.deepEqual(read.tenants.map((t) => t.tenant.monthlyIncome), [2000, 1500, 1500]);
+  assert.equal(read.assumed, '');
+});
