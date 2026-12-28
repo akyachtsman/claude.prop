@@ -4,9 +4,10 @@
 import { el, render } from '../dom.js';
 import * as fmt from '../format.js';
 import { card, tableWrap } from './fields.js';
+import { exitButton } from './dashboard-exit.js';
 
 /** { card, paint(m) }. */
-export function proformaCard() {
+export function proformaCard({ prop, onEdit }) {
   // Horizon is user-selectable (5 default, 10). drawProforma() rebuilds the
   // chart/table/stats into pfBody on each recompute and on slider change; the
   // slider itself stays mounted so it keeps focus/position across edits.
@@ -22,6 +23,7 @@ export function proformaCard() {
     if (lastM) drawProforma(lastM);
   });
   const box = card('Pro-Forma', 'col-6', [pfBody], { actions: [
+    exitButton({ prop, onEdit }),
     el('span', { class: 'pf-head__lbl', text: '5 yr' }), horizonSlider,
     el('span', { class: 'pf-head__lbl', text: '10 yr' }),
   ] });
