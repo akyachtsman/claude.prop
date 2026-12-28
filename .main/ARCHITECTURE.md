@@ -6,7 +6,7 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
   and Edit on the dashboard + static nav: Home, Analysis, Properties, Targets, Markets, then a ⋮ menu: Backup · Load backup · account) and
   `<main id="view">`; loads `styles/components.js` (`defer`) then `js/app.js`. JSON export/import is
   labelled **Backup** / **Load backup**, so "Restore" means only bringing an archived deal back
-  (`design.md` §2) and only "Import a listing" reads as an import.
+  (`design.md` §2) and only "Import" (a listing, a rent roll, an offering memorandum) reads as an import.
 - `js/app.js` — the hash router (`#/` Home, `#/analysis`, `#/properties`, `#/p/:id`, `#/compare`, `#/archive`, `#/owned`, `#/markets`, `#/targets`) + shared state.
   `markPlace()` marks the top bar's link for the place you are in (`aria-current`); a deal's page is Analysis; Compare, Archive and Owned mark Properties.
   `#/analysis` is replaced by the address of the deal looked at last (`lastDeal()`, kept on the device).
@@ -17,7 +17,7 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
   With no deals it shows `firstRun()` from `list.js`.
 - `js/views/list.js` — the Properties page: the house toolbar (`design.md` §16: a `type=search`
   box filtering cards by name or type as you type, Show, Sort by, Compare `#nav-compare`, Buying criteria, Archived (N)
-  `#nav-archive` (hidden at 0), Import a listing, then `+ Add property` `.toolbar-add` at the right)
+  `#nav-archive` (hidden at 0), Import, then `+ Add property` `.toolbar-add` at the right)
   over a `.grid` of house `.card`s (the title is the `.card-open` button stretched over the card;
   the archive-box icon top-right). The search survives a trip to Compare/Archive and back. The
   toolbar is not shown on the dashboard or the Compare/Archive drill-downs: those two return via their
@@ -112,10 +112,16 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
   (`evalMath` / `commitNumericInput`).
 - `js/media.js` — pure photo helpers (`safeImageUrl` / `parsePhotoUrls` / `normalizeMedia`);
   `prop.media.photos` is a `string[]` of validated http(s) image URLs.
-- `js/importparse.js` — pure import helpers: `classifyImportInput(text)` (url / html / empty /
-  unknown) and `parseLoopNetHtml(text)`. The Import box takes **either** a Crexi URL (→ the Edge
+- `js/importparse.js` — pure import helpers: `classifyImportInput(text)` (url / html / table /
+  empty / unknown) and `parseLoopNetHtml(text)`. The Import box takes **either** a Crexi URL (→ the Edge
   Function) **or** pasted LoopNet page source (→ parsed in-browser from the listing's JSON-LD,
   since LoopNet's Akamai wall blocks any server fetch). Unit-tested in `tests/importparse.test.mjs`.
+- `js/docread.js` — pure: a rent roll or offering memorandum → `{ info, tenants, expenses, stated, notes }` with where each was
+  found (`readDocument()`), and the ticked part onto a deal (`applyReading()`) (FR-57). It works on pages of lines and cells:
+  `js/doclines.js` (pure) makes them from a PDF's words or a sheet's rows, `js/xlsx.js` (pure) unzips a workbook, and
+  `js/docfile.js` picks by the file's own first bytes and gives the reason when it cannot. PDFs go through pdf.js 6.5.438
+  (`js/vendor/pdf.min.mjs`, `pdf.worker.min.mjs`, npm's `legacy/build` unchanged), loaded only when one is chosen.
+  Nothing is saved before `js/views/import-review.js`; `takeReading()` in `js/app.js` saves it.
 - `js/supabase.js` — the Supabase client (from `./vendor/supabase-js.js`), auth
   (`signIn` / `signUp` / `resetPassword` / `updatePassword`; the gate has sign-in, create-account
   and forgot modes plus a recovery form) and `importListing(url)`, which calls

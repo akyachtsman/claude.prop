@@ -323,7 +323,7 @@ function rentRolls(pages) {
     }
   }); });
   return found.map((f) => ({ ...f, ...tenantsFrom(f.rows, f.cols) })).filter((f) => f.list.some((x) => x.tenant.monthlyIncome > 0 || x.empty)
-    && f.list.filter((x) => LEASE_WORDS.test(x.tenant.name)).length < 3);
+    && f.list.filter((x) => LEASE_WORDS.test(x.tenant.name)).length < 2);
 }
 
 // A rent roll against its own total line, the best check there is: 'rent', 'size',

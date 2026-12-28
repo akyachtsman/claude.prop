@@ -13,6 +13,8 @@ test('classifyImportInput distinguishes url, html, empty', () => {
   assert.equal(classifyImportInput('<section class="x">'), 'html');
   assert.equal(classifyImportInput(''), 'empty');
   assert.equal(classifyImportInput('just some words'), 'unknown');
+  assert.equal(classifyImportInput('Tenant\tSF\tRent\nSample A\t1,000\t2,000'), 'table');
+  assert.equal(classifyImportInput('Rent is $1,000, or so.\nAsk for more, later.'), 'unknown');
 });
 
 test('parseLoopNetHtml extracts a property from pasted page source', () => {

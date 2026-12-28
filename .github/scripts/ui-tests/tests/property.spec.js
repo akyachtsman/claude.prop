@@ -2,6 +2,7 @@
 // Property Analytics dashboard (spec.md SC-1..SC-7). Client-side only: no backend,
 // so these run fully against the local server. Desktop viewport (laptop-first app).
 
+import { fileURLToPath } from 'node:url';
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'fs';
 import { installSignedIn, sampleProspects, CLOUD_KEY } from './_supabase-mock.js';
@@ -372,7 +373,7 @@ test('S42 Properties page — the house empty state, toolbar and search', async 
   const empty = page.locator('.empty-state');
   await expect(empty.locator('.empty-title')).toHaveText('No properties yet.');
   await expect(empty.locator('.btn-primary')).toHaveText('+ Add property');
-  await expect(empty.locator('button')).toHaveText(['+ Add property', 'Import a listing', 'Load sample deal']);
+  await expect(empty.locator('button')).toHaveText(['+ Add property', 'Import', 'Load sample deal']);
   await expect(page.locator('.toolbar')).toHaveCount(0);
 
   await page.click('button:has-text("Load sample deal")');
@@ -808,8 +809,8 @@ test('S31 import — one box takes a Crexi URL (server) or LoopNet page source (
   // every step still working (b47098d). 90s is about 3x the slow run.
   test.setTimeout(90_000);
   await loadSample(page);                 // boots the signed-in app
-  const box = 'textarea[aria-label="Listing URL or page source"]';
-  const openImport = async () => { await openList(page); await page.waitForSelector('.lcard'); await page.click('button:has-text("Import a listing")'); await expect(page.locator('.import-modal')).toBeVisible(); };
+  const box = 'textarea[aria-label="Listing URL, page source or table"]';
+  const openImport = async () => { await openList(page); await page.waitForSelector('.lcard'); await page.click('.toolbar button:text-is("Import")'); await expect(page.locator('.import-modal')).toBeVisible(); };
 
   // (a) unsupported input surfaces an error, no navigation
   await openImport();
@@ -1902,7 +1903,7 @@ test('DISMISS project overlays — gallery, photo viewer, Listing details, Impor
     await expect(page.locator('.desc-modal')).toHaveCount(0);
   }
 
-  // ── Import a listing (list view), the house dialog: Cancel, ×, Escape, backdrop
+  // ── Import (list view), the house dialog: Cancel, ×, Escape, backdrop
   await openList(page);
   await page.waitForSelector('.lcard');
   for (const dismiss of [
@@ -1911,7 +1912,7 @@ test('DISMISS project overlays — gallery, photo viewer, Listing details, Impor
     async () => page.keyboard.press('Escape'),
     async () => page.mouse.click(5, 5),
   ]) {
-    await page.click('button:has-text("Import a listing")');
+    await page.click('.toolbar button:text-is("Import")');
     await expect(page.locator('dialog.import-modal[open]')).toBeVisible();
     await dismiss();
     await expect(page.locator('.import-modal')).toHaveCount(0);
@@ -2158,7 +2159,7 @@ test('S57 Home — a new account lands on Home with the ways to start and a card
   await expect(page.locator('h1')).toHaveText('Home');
   await expect(page.locator('.topbar__nav a')).toHaveText(['Home', 'Analysis', 'Properties', 'Targets', 'Markets']);
   await expect(place(page)).toHaveText(['Home']);
-  await expect(page.locator('.empty-state button')).toHaveText(['+ Add property', 'Import a listing', 'Load sample deal']);
+  await expect(page.locator('.empty-state button')).toHaveText(['+ Add property', 'Import', 'Load sample deal']);
   await expect(page.locator('.home-card .card-title')).toHaveText(['Analysis', 'Properties', 'Targets', 'Markets', 'Compare', 'Buying criteria']);
   await expect(page.locator('#home-properties')).toContainText('No deals yet');
   await expect(page.locator('#home-targets')).toContainText('No new listings');
@@ -2775,5 +2776,68 @@ test('S68 Lease terms — a lease\'s own increase and its share of the expenses 
   await box.locator('.btn-primary').click();
   await expect(button).toHaveText('Leases');
   await expect.poll(values).toEqual(kpis);
+  expect(errors).toEqual([]);
+});
+
+test('S74 import \u2014 a rent roll or offering memorandum is read on the device, shown, and saved only when confirmed', async ({ page, baseURL }) => {
+  test.setTimeout(90_000);
+  const errors = [], away = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('request', (r) => { if (!r.url().startsWith(new URL(baseURL).origin) && !/supabase\.co|^(blob|data):/.test(r.url())) away.push(r.url()); });
+  await loadSample(page);
+  const review = page.locator('dialog.review-modal'), input = page.locator('.import-modal input[type=file]');
+  const open = async () => { await openList(page); await page.waitForSelector('.lcard'); await page.click('.toolbar button:text-is("Import")'); await expect(page.locator('.import-modal')).toBeVisible(); };
+  const fixture = (name) => fileURLToPath(new URL(`../../../../tests/fixtures/${name}`, import.meta.url));
+  const row = (text) => review.locator('tbody tr', { hasText: text });
+
+  // (a) what cannot be read says why, under the box, and leaves the box ready
+  await open();
+  await input.setInputFiles({ name: 'photo.jpg', mimeType: 'image/jpeg', buffer: Buffer.from([0xff, 0xd8, 0xff, 0, 0, 0]) });
+  await expect(page.locator('.import-modal .inline-msg.err')).toContainText('photo.jpg: This is not a PDF, an Excel workbook or a CSV file.');
+  await expect(page.locator('.import-upload button')).toHaveText('Choose file');
+
+  // (b) an invented offering memorandum: details, tenants, expenses, the seller's numbers
+  await input.setInputFiles(fixture('offering-memorandum.pdf'));
+  await expect(review).toBeVisible({ timeout: 20_000 });
+  await expect(review.getByLabel('Name', { exact: true })).toHaveValue('Juniper Corner Shops');
+  await expect(review.locator('h3')).toHaveText(['Tenants: 6, and 1 empty space', 'Expenses, a year', 'The seller\u2019s numbers', 'Details']);
+  await expect(review.locator('.review-notes li')).toHaveText([/rents read add up/, /expenses read add up/]);
+  await expect(row('Sample Dental')).toContainText('2,400$4,800Jun 30, 20302 x 5 years3.00%Pays its share');
+  await expect(row('Vacant (Unit 106)')).toContainText('1,300$0');
+  await expect(row('Asking price')).toContainText('$2,950,000');
+  await review.getByLabel('Take Pest control').uncheck();
+  await review.getByRole('button', { name: 'Cancel' }).click();
+  await expect(review).toHaveCount(0);
+  await expect(page.locator('.lcard')).toHaveCount(1);                 // looked at, nothing saved
+
+  // (c) taken into a new property, without the unticked line
+  await open();
+  await input.setInputFiles(fixture('offering-memorandum.pdf'));
+  await review.getByLabel('Take Pest control').uncheck({ timeout: 20_000 });
+  await review.getByRole('button', { name: 'Add property' }).click();
+  await page.waitForSelector('.kpi-strip');
+  await expect(page.locator('.income-table input[aria-label*="ame"]').first()).toHaveValue('Sample Dental');
+  await expect(page.locator('body')).not.toContainText('Pest control');
+
+  // (d) into a deal already here: its tenants are replaced, its details kept, one Undo takes it back
+  await open();
+  await input.setInputFiles(fixture('rent-roll.xlsx'));
+  await expect(review).toBeVisible();
+  await review.getByLabel('Put it in').selectOption({ label: '715 Plumas St \u2014 Commercial' });
+  await expect(review).toContainText('The ticked rows replace the');
+  await expect(review.getByLabel('Take Rentable SF')).not.toBeChecked();
+  await review.getByRole('button', { name: 'Update property' }).click();
+  await page.waitForSelector('.kpi-strip');
+  const first = page.locator('.income-table input[aria-label*="ame"]').first();
+  await expect(first).toHaveValue('Sample Dental');
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(first).not.toHaveValue('Sample Dental');
+
+  // (e) cells pasted out of a spreadsheet
+  await open();
+  await page.fill('.import-ta', 'Tenant\tSF\tMonthly Rent\nSample One\t1,000\t2,000\nSample Two\t900\t1,500');
+  await page.click('.import-modal .dialog-footer .btn-primary');
+  await expect(row('Sample Two')).toContainText('900$1,500');
+  expect(away).toEqual([]);
   expect(errors).toEqual([]);
 });

@@ -1,0 +1,158 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { gridPage, parseDelimited, piecesPage } from '../js/doclines.js';
+import { readWorkbook } from '../js/xlsx.js';
+import { applyReading, readDate, readDocument, readIncrease, readNumber, readSomething } from '../js/docread.js';
+import { newProperty } from '../js/property.js';
+
+// Every document here is invented. A line of a PDF: [y, [x, text], [x, text] …], 5 wide a letter.
+const pdf = (where, ...lines) => piecesPage(lines.flatMap(([y, ...cells]) => cells.map(([x, text]) => ({ x, y, w: text.length * 5, h: 10, angle: 0, text }))), where);
+const table = (text) => readDocument([gridPage(parseDelimited(text), 'sheet 1')]);
+const rows = (r) => r.tenants.map((x) => [x.tenant.name, x.tenant.sf, x.tenant.monthlyIncome]);
+const said = (r, re) => r.notes.find((n) => re.test(n.text));
+
+test('one value: numbers, dates, yearly increases', () => {
+  assert.equal(readNumber('$1,234.50').v, 1234.5);
+  assert.equal(readNumber('($500)').v, -500);
+  assert.equal(readNumber('$1.54M').v, 1540000);
+  assert.equal(readNumber('12 Main St'), null);
+  assert.equal(readDate('4/30/28'), '2028-04-30');
+  assert.equal(readDate('15-Nov-2024'), '2024-11-15');
+  assert.equal(readDate('Feb 2028'), '2028-02-29');           // a month with no day is its last
+  assert.equal(readDate('1/1/2023 - 12/31/2027'), '2027-12-31');
+  assert.equal(readDate('2/30/2028'), '');
+  assert.equal(readDate('month to month'), '');
+  assert.equal(readIncrease('3% annually'), 0.03);
+  assert.equal(readIncrease('2.5%'), 0.025);
+  assert.equal(readIncrease('10%'), undefined);               // a step at an option, not a yearly raise
+  assert.equal(readIncrease('10% every 5 years'), undefined);
+});
+
+test('a monthly rent is never taken for a yearly one, nor the other way round', () => {
+  const head = 'Suite,Tenant,SF,';
+  assert.deepEqual(rows(table(`${head}Monthly Rent\n1,Sample A,1000,2000\n2,Sample B,500,900`)), [['Sample A', 1000, 2000], ['Sample B', 500, 900]]);
+  assert.deepEqual(rows(table(`${head}Annual Rent\n1,Sample A,1000,24000\n2,Sample B,500,10800`)), [['Sample A', 1000, 2000], ['Sample B', 500, 900]]);
+  assert.deepEqual(rows(table(`${head}Rent / Yr.\n1,Sample A,1000,24000\n2,Sample B,500,10800`)), [['Sample A', 1000, 2000], ['Sample B', 500, 900]]);
+  const bare = table(`${head}Rent\n1,Sample A,1000,24000\n2,Sample B,500,10800`);
+  assert.deepEqual(rows(bare), [['Sample A', 1000, 2000], ['Sample B', 500, 900]]);
+  assert.equal(said(bare, /read as yearly/).ok, false);       // worked out from the size of it, and said so
+});
+
+test('the document\u2019s own total is the check, in the period of its rents', () => {
+  const roll = (total) => table(`Suite,Tenant,SF,Monthly Rent\n1,Sample A,1000,2000\n2,Sample B,500,900\nTotal,,1500,${total}`);
+  assert.equal(said(roll('2900'), /rents read/).ok, true);
+  assert.equal(said(roll('3400'), /rents read/).ok, false);
+  assert.equal(said(roll('34800'), /rents read/).ok, false);  // twelve times out is not a match
+});
+
+test('empty space comes in at $0, its asking rent left out', () => {
+  const r = table('Suite,Tenant,SF,Monthly Rent\n1,Sample A,1000,2000\n2,Vacant,500,900\n3,,700,');
+  assert.deepEqual(rows(r), [['Sample A', 1000, 2000], ['Vacant (Unit 2)', 500, 0], ['Vacant (Unit 3)', 700, 0]]);
+  assert.equal(r.tenants[1].asking, 900);
+  assert.ok(said(r, /Empty space comes in at \$0/));
+});
+
+test('part totals, rent steps and footnote marks are not tenants', () => {
+  const r = readDocument([pdf('page 3',
+    [80, [40, 'Suite'], [100, 'Tenant'], [220, 'SF'], [300, 'Lease End'], [380, 'From'], [460, 'Monthly Rent']],
+    [100, [40, '10'], [100, 'Sample A'], [220, '1,000'], [300, '5/31/2030'], [380, '6/1/2026'], [460, '$2,000.00']],
+    [120, [380, '6/1/2027'], [460, '$2,060.00']],
+    [140, [380, '6/1/2028'], [460, '$2,121.80']],
+    [160, [40, '20'], [100, 'Sample B'], [220, '500'], [300, '1/31/2029'], [380, '2/1/2026'], [460, '$900.00']],
+    [180, [100, 'North Side Total'], [220, '1,500'], [460, '$2,900.00']],
+    [200, [40, '30'], [100, 'Sample C'], [220, '700'], [300, '8/31/2028'], [380, '9/1/2025'], [460, '$1,100.00']],
+    [220, [40, 'Total'], [220, '2,200'], [460, '$4,000.00']])]);
+  assert.deepEqual(rows(r), [['Sample A', 1000, 2000], ['Sample B', 500, 900], ['Sample C', 700, 1100]]);
+  assert.equal(r.tenants[0].tenant.leaseExpires, '2030-05-31');
+  assert.equal(said(r, /rents read/).ok, true);
+});
+
+test('a roll that runs on to the next page, and one set as two tables side by side', () => {
+  const head = [80, [40, 'Unit'], [140, 'SF'], [240, 'Monthly Rent']];
+  const line = (n) => [80 + n * 20, [40, `10${n}`], [140, '600'], [240, `$1,${n}00`]];
+  const on = readDocument([pdf('page 1', head, line(1), line(2), line(3)), pdf('page 2', line(4), line(5))]);
+  assert.equal(on.tenants.length, 5);
+  const two = readDocument([pdf('page 1',
+    [80, [40, 'Suite'], [90, 'Tenant'], [190, 'SF'], [230, 'Annual Rent'], [330, 'Suite'], [380, 'Tenant'], [480, 'SF'], [520, 'Annual Rent']],
+    [100, [40, '1'], [90, 'Sample A'], [190, '1,000'], [230, '$24,000'], [330, '3'], [380, 'Sample C'], [480, '700'], [520, '$12,000']],
+    [120, [40, '2'], [90, 'Sample B'], [190, '500'], [230, '$10,800'], [330, '4'], [380, 'Sample D'], [480, '900'], [520, '$18,000']],
+    [140, [40, 'Total 3,100 SF'], [190, '$64,800']])]);
+  assert.deepEqual(rows(two), [['Sample A', 1000, 2000], ['Sample B', 500, 900], ['Sample C', 700, 1000], ['Sample D', 900, 1500]]);
+});
+
+test('expenses come from one column, after the income, and are checked against their total', () => {
+  const r = readDocument([pdf('page 9',
+    [60, [240, '2025 Actual'], [340, '2026 Budget']],
+    [80, [40, 'Base Rent'], [240, '$90,000'], [340, '$95,000']],
+    [100, [40, 'Insurance and CAM Reimb.'], [240, '$8,000'], [340, '$9,000']],
+    [120, [40, 'Total Revenue'], [240, '$98,000'], [340, '$104,000']],
+    [140, [40, 'Expenses']],
+    [160, [40, 'Pest control'], [240, '$700'], [340, '$900']],
+    [180, [40, 'Real Estate Taxes'], [240, '$12,000'], [340, '$13,000']],
+    [200, [40, 'Insurance'], [240, '$4,000'], [340, '$4,400']],
+    [220, [40, 'Parking lot sweeping'], [240, '$300'], [340, '$3,000']],
+    [240, [40, 'Total Expenses'], [240, '$17,000'], [340, '$21,300']],
+    [260, [40, 'Net Operating Income'], [240, '$81,000'], [340, '$82,700']])]);
+  assert.deepEqual(r.expenses.map((e) => [e.key, e.amount]), [['', 700], ['taxes', 12000], ['insurance', 4000], ['cleaning', 300]]);
+  assert.equal(said(r, /expenses read/).ok, true);
+});
+
+test('details: the address with its city, the price, and the income the price is made of', () => {
+  const r = readDocument([
+    pdf('page 1', [100, [100, 'SAMPLE CORNER']], [120, [100, '100 Example Ave, Fairview, TX 75069']]),
+    pdf('page 2', [80, [40, 'Price'], [200, '$2,000,000']], [100, [40, 'Cap Rate'], [200, '7.00%']], [120, [40, 'NOI'], [200, '$140,000']], [140, [40, 'Year Built'], [200, '1998']]),
+    pdf('page 3', [80, [40, 'NOI'], [200, '$60,000']], [100, [40, 'NOI'], [200, '$60,000']])]);
+  assert.equal(r.name, 'Sample Corner');
+  assert.deepEqual(r.info.find((i) => i.key === 'address'), { key: 'address', value: '100 Example Ave', also: { city: 'Fairview', state: 'TX', zip: '75069' }, where: 'page 1' });
+  assert.equal(r.info.find((i) => i.key === 'askingPrice').value, 2000000);
+  assert.equal(r.stated.noi, 140000);
+  const noZip = readDocument([pdf('page 1', [100, [40, '200 SAMPLE HIGHWAY'], [300, 'FAIRVIEW, GEORGIA']])]);
+  assert.deepEqual(noZip.info[0].also, { city: 'Fairview', state: 'GA', zip: '' });
+});
+
+test('one tenant, whose lease is a list of terms beside its rent by year', () => {
+  const r = readDocument([pdf('page 4',
+    [80, [40, 'Tenant'], [180, 'Sample Coffee LLC'], [340, 'Term'], [440, 'Monthly'], [520, 'Annually']],
+    [100, [40, 'Lease Type'], [180, 'Absolute NNN'], [340, 'Years 1 to 5'], [440, '$5,000'], [520, '$60,000']],
+    [120, [40, 'Lease Term'], [180, '15 Years'], [340, 'Years 6 to 10'], [440, '$5,500'], [520, '$66,000']],
+    [140, [40, 'Options'], [180, '(2) 5-Year'], [340, 'Years 11 to 15'], [440, '$6,050'], [520, '$72,600']],
+    [160, [40, 'Lease Expiration'], [180, '5/31/2040']])]);
+  assert.deepEqual(r.tenants.map((x) => x.tenant), [{ name: 'Sample Coffee LLC', sf: 0, monthlyIncome: 5000, leaseExpires: '2040-05-31', leaseOptions: '(2) 5-Year', pays: 'share' }]);
+});
+
+test('a page of comparables, or nothing at all, reads as nothing', () => {
+  assert.equal(readSomething(table('a,b\n1,2')), false);
+  const comps = readDocument([pdf('page 8', [40, [40, 'Rent Comparables']], [80, [40, 'Tenant'], [180, 'SF'], [260, 'Monthly Rent']], [100, [40, 'Elsewhere Co'], [180, '900'], [260, '$1,800']])]);
+  assert.equal(comps.tenants.length, 0);
+});
+
+test('an Excel workbook: its dates, blanks and total', async () => {
+  const sheets = await readWorkbook(new Uint8Array(fs.readFileSync(new URL('./fixtures/rent-roll.xlsx', import.meta.url))));
+  const r = readDocument(sheets.map((s) => gridPage(s.rows, `sheet ${s.name}`)));
+  assert.deepEqual(rows(r), [['Sample Dental', 2400, 4800], ['Test Kitchen Cafe', 1800, 3750], ['Vacant (Unit 103)', 1300, 0]]);
+  assert.equal(r.tenants[0].tenant.leaseExpires, '2030-06-30');
+  assert.equal(said(r, /rents read/).ok, true);
+  await assert.rejects(readWorkbook(new Uint8Array([0x50, 0x4b, 5, 6, ...Array(18).fill(0)])));
+});
+
+test('applyReading: only what was ticked, tenants as a whole, the rest untouched', () => {
+  const deal = newProperty({ id: 'x' });
+  deal.tenants[0] = { ...deal.tenants[0], name: 'Old', monthlyIncome: 1 };
+  deal.info.zip = '99999';
+  const kept = JSON.stringify(deal);
+  const tenant = { name: 'Sample A', sf: 10, monthlyIncome: 20, leaseExpires: '', leaseOptions: '' };
+  const next = applyReading(deal, {
+    info: [{ key: 'askingPrice', value: 500000 }, { key: 'address', value: '1 Example St', also: { city: 'Fairview', state: 'GA', zip: '' } }],
+    tenants: [{ tenant }], expenses: [{ key: 'taxes', label: 'Taxes', amount: 9000 }, { key: '', label: 'Pest control', amount: 700 }],
+  });
+  assert.equal(JSON.stringify(deal), kept);
+  assert.deepEqual(next.tenants, [tenant]);
+  assert.equal(next.info.zip, '99999');                       // no ZIP in the document: the deal's stays
+  assert.equal(next.offer.offerPrice, deal.offer.offerPrice); // the offer is the person's, on a deal already here
+  const tax = next.expenses.find((e) => e.key === 'taxes');
+  assert.deepEqual([tax.amount, tax.included, !!tax.useDefault], [9000, true, false]);
+  assert.deepEqual(next.expenses.filter((e) => e.custom && e.label === 'Pest control').map((e) => e.amount), [700]);
+  assert.equal(applyReading(deal, { info: [{ key: 'askingPrice', value: 500000 }] }, { offerToo: true }).offer.offerPrice, 500000);
+  assert.deepEqual(applyReading(deal, {}).tenants, deal.tenants);
+});
