@@ -2007,6 +2007,40 @@ test('S55 Targets — listings are scored, ranked by loan coverage, searchable a
   expect(errors).toEqual([]);
 });
 
+test('S55 Targets — the filters narrow every tab, say what they leave out, and are still set on the next visit', async ({ page }) => {
+  const errors = watchErrors(page);
+  await openTargets(page);
+  const cap = page.getByLabel('Lowest cap rate %'), price = page.getByLabel('Highest price $');
+  const count = page.locator('.targets-count'), clear = page.locator('.targets-clear');
+  await expect(clear).toBeHidden();
+  await expect(targetRow(page, 'Corner Shops')).toContainText(/\d+ weeks/);
+
+  await cap.fill('7');
+  expect(await targetNames(page)).toEqual(['Corner Shops']);
+  await expect(count).toHaveText('Showing 1 of 4. 2 left out for not stating a cap rate.');
+  await cap.fill('');
+  await price.fill('1,200,000');
+  await expect(page.locator('.targets-table tbody tr')).toHaveCount(2);
+  await page.getByLabel('City', { exact: true }).selectOption('Roseville');
+  expect(await targetNames(page)).toEqual(['300 Two Prices Rd']);
+  await page.locator('[role="tab"]', { hasText: 'Dismissed' }).click();
+  await expect(page.locator('.empty-state')).toContainText('No listings match your filters.');
+
+  // The next visit: a fresh load, straight to the page.
+  await page.goto('./#/targets', { waitUntil: 'load' });
+  await page.reload({ waitUntil: 'load' });
+  await expect(price).toHaveValue('1,200,000');
+  await expect(page.getByLabel('City', { exact: true })).toHaveValue('Roseville');
+  expect(await targetNames(page)).toEqual(['300 Two Prices Rd']);
+  await clear.click();
+  await expect(page.locator('.targets-table tbody tr')).toHaveCount(4);
+  await expect(clear).toBeHidden();
+  await expect(price).toHaveValue('');
+  await page.getByLabel('Type', { exact: true }).selectOption('Retail');
+  await expect(page.locator('.targets-table tbody tr')).toHaveCount(3);
+  expect(errors).toEqual([]);
+});
+
 test('S55 Targets — Keep, Dismiss and Restore move a listing, Add to my properties makes one deal, and all of it survives a reload', async ({ page }) => {
   const errors = watchErrors(page);
   const { rows, prospectRows } = await openTargets(page);

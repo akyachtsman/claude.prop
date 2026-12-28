@@ -118,6 +118,22 @@ export function dealFor(p, deals) {
   return null;
 }
 
+/** Does a listing pass the page's filters ({ minCap, maxPrice, type, city }, each
+ *  blank when off)? 'pass', 'fail', or 'unknown' when it only fails for stating no
+ *  cap rate or price. `type` is a deal Type, `city` as the listing writes it. */
+export function filterListing(p, { minCap = 0, maxPrice = 0, type = '', city = '' }) {
+  if ((type && dealType(p.property_type) !== type) || (city && p.city !== city)) return 'fail';
+  const price = Number(p.price), cap = Number(p.cap_rate);
+  if ((maxPrice > 0 && price > maxPrice) || (minCap > 0 && cap > 0 && cap < minCap)) return 'fail';
+  return (maxPrice > 0 && !(price > 0)) || (minCap > 0 && !(cap > 0)) ? 'unknown' : 'pass';
+}
+
+/** How long ago a listing was first seen, in whole weeks: "This week", "3 weeks". */
+export function weeksListed(p, now = new Date()) {
+  const weeks = Math.floor((Date.parse(now.toLocaleDateString('en-CA')) - Date.parse(p.first_seen)) / (7 * 864e5));
+  return Number.isNaN(weeks) ? '' : weeks < 1 ? 'This week' : `${weeks} ${weeks === 1 ? 'week' : 'weeks'}`;
+}
+
 /** What the search box matches. */
 export function prospectText(p) {
   return [p.name, p.address, p.city, p.zip, p.property_type, p.broker, p.note,
