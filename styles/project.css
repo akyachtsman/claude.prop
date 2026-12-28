@@ -875,6 +875,21 @@ body.is-readonly .topbar [data-writes] { opacity: 0.55; pointer-events: none; }
 .releasing-table th small { display: block; font-size: var(--font-xs); font-weight: 400; color: var(--color-text-secondary); white-space: nowrap; }
 .releasing-table .num { white-space: nowrap; }
 .criteria-modal h3, .escrow-modal h3, .log-modal h3, .rollover-modal h3, .comps-modal h3 { margin-bottom: 0; font-size: var(--font-base); }
+/* Loan quotes: a column for each, compact boxes for a mouse, full size for a finger. */
+.quotes-modal { width: max-content; min-width: min(620px, 94vw); max-width: min(980px, 94vw); }
+.quotes-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); }
+.quotes-top p { flex: 1 1 300px; margin: 0; }
+.quotes-modal .view-note { max-width: 100ch; }
+.quotes-modal .table-wrap { max-height: none; }   /* the dialog scrolls, not a box inside it */
+.quotes-table :is(th, td) { vertical-align: middle; }
+.quotes-table tbody th { min-width: 110px; }
+.quotes-table .dash-input { min-width: 112px; min-height: 28px; height: 28px; padding: 2px var(--space-2); font-size: var(--font-sm); text-align: right; }
+.quotes-table .quotes-head .dash-input { text-align: left; }
+.quotes-head { display: flex; align-items: center; gap: var(--space-1); }
+.quotes-table .quotes-first > * { border-top: 2px solid var(--color-border-hover); }
+.quotes-table .quotes-use { text-align: right; }
+.quotes-used { font-size: var(--font-sm); color: var(--color-text-secondary); }
+@media (pointer: coarse) { .quotes-table .dash-input { min-height: 44px; height: 44px; font-size: 16px; } }
 /* Escrow: a row for each date (the field, Done, how far off it is), then the papers. */
 .escrow-modal, .log-modal, .comps-modal, .cash-modal, .stabilized-modal, .letter-modal, .leases-modal { width: min(620px, 94vw); }
 .escrow-date { display: grid; grid-template-columns: minmax(0, 1.4fr) 76px minmax(0, 1fr); align-items: end; gap: var(--space-3); }
@@ -913,6 +928,53 @@ body.is-readonly .topbar [data-writes] { opacity: 0.55; pointer-events: none; }
 @media print {
   body.is-printing-letter > :not(.letter-print) { display: none !important; }
   .is-printing-letter .letter-print { display: block; margin: 0; white-space: pre-wrap; font: 11.5pt/1.45 Georgia, 'Times New Roman', serif; color: #000; }
+}
+/* A deal's report: what goes in, then a sheet of paper. */
+.report-controls, .report { max-width: 860px; margin-left: auto; margin-right: auto; }
+.report-controls .card { display: grid; gap: var(--space-3); justify-items: start; margin-bottom: var(--space-4); }
+.report-picks { display: flex; flex-wrap: wrap; gap: 0 var(--space-5); min-width: 0; margin: 0; padding: 0; border: 0; }
+.report-picks legend { padding: 0; font-weight: 600; }
+.report-pick { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; cursor: pointer; }
+.report-pick .checkbox { flex: none; margin: 0; }
+.report { padding: var(--space-8); background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-md); overflow-wrap: anywhere; }
+.report p { margin: 0; }
+.report-head { display: flex; justify-content: space-between; gap: var(--space-5); padding-bottom: var(--space-4); border-bottom: 2px solid var(--color-navy); }
+.report-head h1 { margin: 0 0 var(--space-1); font-size: var(--font-2xl); color: var(--color-navy); }
+.report-head .report-date { margin-top: var(--space-1); font-size: var(--font-sm); color: var(--color-text-secondary); }
+.report-photo { flex: none; width: 220px; max-width: 40%; height: 140px; object-fit: cover; border-radius: var(--radius-sm); }
+.report-section { margin-top: var(--space-6); }
+.report-section h2 { margin: 0 0 var(--space-2); font-size: var(--font-lg); color: var(--color-navy); }
+.report-facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-3) var(--space-4); margin: 0; }
+.report-facts dt { font-size: var(--font-xs); color: var(--color-text-secondary); }
+.report-facts dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.report-section--numbers dd { font-size: var(--font-xl); }
+.report-section > * + .table-wrap, .report-section .report-note { margin-top: var(--space-3); }
+.report .table-wrap { max-height: none; border: 0; border-radius: 0; }
+.report-table :is(th, td) { padding: var(--space-2); font-size: var(--font-sm); overflow-wrap: normal; }
+.report-table .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.report-table .report-total td { font-weight: 700; border-top: 1px solid var(--color-text-secondary); }
+.report-note { font-size: var(--font-sm); color: var(--color-text-secondary); white-space: pre-line; }
+.report .report-end { margin-top: var(--space-6); padding-top: var(--space-3); border-top: 1px solid var(--color-border); }
+@media (max-width: 599px) {
+  .report { padding: var(--space-4); }
+  .report-head { flex-direction: column; }
+  .report-photo { width: 100%; max-width: none; height: 180px; }
+  .report-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .report-table td:not(.num) { min-width: 96px; }
+}
+@media print {
+  body:has(.report) :is(.topbar, .offline-banner, .report-controls), body:has(.report) > :not(#view) { display: none !important; }
+  body:has(.report), body:has(.report) #view { margin: 0; padding: 0; max-width: none; background: none; }
+  .report { max-width: none; padding: 0; border: 0; color: #000; }
+  .report-head { flex-direction: row; }
+  .report-photo { width: 200px; height: 130px; }
+  .report-facts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .report .table-wrap { overflow: visible; }
+  .report-table th { position: static; }
+  .report-table td:not(.num) { min-width: 0; }
+  .report-section h2 { break-after: avoid; }
+  .report-table tr, .report-facts > div, .report-note { break-inside: avoid; }
+  .report-section--numbers, .report-section--rent, .report-section--years, .report-section--opinion { break-inside: avoid; }
 }
 .desc-grid--four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 @media (max-width: 599px) { .desc-grid--four { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

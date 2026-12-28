@@ -141,6 +141,13 @@ async function walkOverlays(page) {
   await expectFits(page, 'dialog.cash-modal[open]');
   await page.click('.cash-modal button:has-text("Cancel")');
   await expect(page.locator('.cash-modal')).toHaveCount(0);
+  await page.click('button[aria-label="Lender view"]');
+  await expectFits(page, 'dialog.lender-modal[open]');
+  await page.click('.lender-modal .btn-primary');
+  await page.click('.quotes-add');
+  await expectFits(page, 'dialog.quotes-modal[open]');
+  await page.click('.quotes-modal button:has-text("Cancel")');
+  await expect(page.locator('.quotes-modal')).toHaveCount(0);
   await page.click('button[aria-label="After tax"]');
   await expectFits(page, 'dialog.aftertax-modal[open]');
   await page.click('.aftertax-modal button:has-text("Cancel")');
