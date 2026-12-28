@@ -296,3 +296,31 @@ test('the kind of property is the subject\u2019s, not its comparables\u2019', ()
     page('page 2', `Sales Comparables\n${'Retail storefront\n'.repeat(6)}`)]);
   assert.equal(r.info.find((i) => i.key === 'propertyType').value, 'Office');
 });
+
+test('a total with no word for it is not a tenant', () => {
+  const r = table('Tenant,SF,Monthly Rent\nSample A,1000,2000\nSample B,500,900\n,1500,2900');
+  assert.deepEqual(rows(r), [['Sample A', 1000, 2000], ['Sample B', 500, 900]]);
+  assert.equal(said(r, /rents read/).ok, true);
+});
+
+test('expenses under a title that says monthly are made a year\u2019s', () => {
+  assert.deepEqual(table('Monthly Expenses\nReal Estate Taxes,1000\nInsurance,200\nTotal,1200').expenses.map((e) => e.amount), [12000, 2400]);
+});
+
+test('expenses: shares of the income are left out, and a period in the cells counts', () => {
+  assert.deepEqual(table('Expense,% of Income\nProperty Taxes,12\nInsurance,4\nTotal Expenses,16').expenses, []);
+  const r = table('Expense,Amount\nProperty Taxes,$1000/mo\nInsurance,$300/mo\nTotal Expenses,$1300/mo');
+  assert.deepEqual(r.expenses.map((e) => e.amount), [12000, 3600]);
+});
+
+test('a sheet\u2019s later rent steps are not tenants', () => {
+  const r = table('Suite,Tenant,SF,Lease End,From,Monthly Rent\n1,Sample A,1000,5/31/2030,6/1/2026,2000\n,,,,6/1/2027,2060\n2,Sample B,500,1/31/2029,2/1/2026,900');
+  assert.deepEqual(rows(r), [['Sample A', 1000, 2000], ['Sample B', 500, 900]]);
+  const called = table('Tenant,SF,Monthly Rent,Lease End\nSample A,1000,2000,5/31/2030\nYear 2,,2060,\n,,2120,\nSample B,500,900,1/31/2029');
+  assert.deepEqual(rows(called), [['Sample A', 1000, 2000], ['Sample B', 500, 900]]);
+});
+
+test('a period in the cell beats the heading\u2019s, for rents too', () => {
+  assert.deepEqual(rows(table('Tenant,SF,Monthly Rent\nSample A,1000,"$24,000/yr"\nSample B,500,$900')), [['Sample A', 1000, 2000], ['Sample B', 500, 900]]);
+  assert.equal(table('Expense,Quarterly\nProperty Taxes,3000\nInsurance,1000\nTotal,4000').expenses[0].amount, 12000);
+});
