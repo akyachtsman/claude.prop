@@ -8,6 +8,7 @@
 // placed four ways and the way whose cells fit best is kept.
 
 import { INSURANCE_RATE, applyEstimates, customExpense } from './property.js';
+import { integer } from './format.js';
 
 const squash = (s) => String(s).toLowerCase().replace(/[^a-z0-9#%$/]/g, '');
 const sum = (list, of) => list.reduce((s, x) => s + (of(x) || 0), 0);
@@ -42,7 +43,7 @@ export function readDate(text) {
   const t = String(text), found = [], days = [];
   const add = (m, iso) => { if (iso) found.push([m.index, iso]); };
   for (const m of t.matchAll(/\b(\d{4})-(\d{1,2})-(\d{1,2})\b/g)) add(m, isoDate(+m[1], +m[2], +m[3]));
-  for (const m of t.matchAll(/\b(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})\b/g)) add(m, isoDate(fullYear(m[3]), +m[1], +m[2]));
+  for (const m of t.matchAll(/\b(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})\b/g)) add(m, +m[1] > 12 ? isoDate(fullYear(m[3]), +m[2], +m[1]) : isoDate(fullYear(m[3]), +m[1], +m[2]));   // "30.06.2031" has its day first
   for (const m of t.matchAll(/(^|[^\d/])(\d{1,2})\/(\d{4})\b/g)) add(m, isoDate(+m[3], +m[2]));
   for (const m of t.matchAll(/\b(\d{1,2})[\s-]([a-z]{3,})\.?[\s-](\d{4}|\d{2})\b/gi)) {
     const month = monthOf(m[2]);
@@ -58,6 +59,9 @@ export function readDate(text) {
 const isNothing = (t) => /^(?:[-–—]+|n\/?a|none|tbd|nil)\.?$/i.test(t.trim());
 // A dash or "N/A" leaves a thing unsaid as much as an empty cell does.
 const says = (t) => !!t.trim() && !isNothing(t);
+// A lease the document says has no end. Any other words with no date in them are only not understood.
+const NO_END = /^\W*(mtm|m-t-m|m\/m|month(ly)?\b|year[- ]to[- ]year|hold(ing)?[- ]?over|(tenan(t|cy) )?at will)/i;
+const endOf = (t) => ({ end: NO_END.test(t), unclear: says(t) && !NO_END.test(t) && !readDate(t) });
 
 /** A yearly increase as a ratio, or undefined: "3%", "3% annually", not "10% every 5 years",
  *  nor a bare "10%", which is the size of a step at an option. */
@@ -209,9 +213,29 @@ function fits(col, text) {
   }
 }
 
+const FIGURES = ['sf', 'rent', 'psf'];
+// On a sheet, the columns of figures and dates that hold their own: a cell beside one, in a
+// column with no heading (a note, the year's rent), is not part of it. Where the figures
+// themselves stand beside their heading (it is over the "$"), the column is not among them.
+function keepers(page, cols, start, place) {
+  const own = new Map(), off = new Map(), both = new Set(), count = (m, k) => m.set(k, (m.get(k) || 0) + 1);
+  if (page.grid) for (const l of page.lines.slice(start)) {
+    const here = new Set();
+    for (const c of l.cells) {
+      const k = place(c), { kind, weak } = cols[k];
+      if (!(FIGURES.includes(kind) || (['end', 'start'].includes(kind) && !weak)) || !fits(cols[k], c.text) || isNothing(c.text)) continue;
+      if (here.has(k)) both.add(k);
+      here.add(k);
+      count(under(cols[k], c) ? own : off, k);
+    }
+  }
+  return new Set([...own.keys()].filter((k) => both.has(k) || own.get(k) >= (off.get(k) || 0)));
+}
+const under = (col, c) => Math.min(col.x1, c.x1) - Math.max(col.x0, c.x0) > 0;
+
 function rowsUnder(page, head, start, placing) {
   const place = PLACINGS[placing](head.cols), { cols } = head;
-  const lines = [], totals = [];
+  const lines = [], totals = [], kept = keepers(page, cols, start, place);
   // A total's bare figures belong to the column they stand in; one with words says itself what it is.
   const total = (l) => totals.push(l.cells.map((c) => ({ text: c.text, kind: readNumber(c.text) ? cols[place(c)].kind : '' })));
   let score = 0, end = page.lines.length, closed = false;
@@ -232,7 +256,12 @@ function rowsUnder(page, head, start, placing) {
     for (const c of l.cells) {
       const k = place(c);
       if (!page.grid && cols[k].kind === 'name' && k + 2 < cols.length && c.x1 > cols[k + 2].x0) continue;   // a sentence across the table
-      if (at.has(k)) { clash += 1; at.set(k, `${at.get(k)} ${c.text}`); } else at.set(k, c.text);
+      if (kept.has(k) && !under(cols[k], c)) continue;
+      if (!at.has(k)) { at.set(k, c.text); continue; }
+      // Words beside a figure do not spoil it; "/mo" is a part of it.
+      const had = at.get(k), both = `${had} ${c.text}`, figure = FIGURES.includes(cols[k].kind) && !fits(cols[k], both);
+      clash += 1;
+      at.set(k, figure && fits(cols[k], had) && !fits(cols[k], c.text) ? had : figure && !fits(cols[k], had) && fits(cols[k], c.text) ? c.text : both);
     }
     // A total with no word for it: no name, no unit, and every figure the rows above added up.
     const summed = [...at].filter(([k, t]) => ['sf', 'rent'].includes(cols[k].kind) && readNumber(t));
@@ -342,7 +371,7 @@ function tenantsFrom(rows, cols) {
     if (!empty && paysShare(r.of(at.pays))) t.pays = 'share';
     // Whether its rent rests on the guess below about months and years.
     const loose = !own && (from ? from[0] === 'rent' && !spoken : x.psf !== null && !cols[at.psf].period);
-    return { tenant: t, empty, loose, asking: empty ? Math.round(month * 100) / 100 : 0, said: { rent: !!from || (x.psf !== null && x.sf > 0), end: says(r.of(at.end)), options: says(r.of(at.options)) || /^none\W*$/i.test(r.of(at.options)), pays: leaseType(r.of(at.pays)) } };
+    return { tenant: t, empty, loose, asking: empty ? Math.round(month * 100) / 100 : 0, said: { rent: !!from || (x.psf !== null && x.sf > 0), ...endOf(r.of(at.end)), options: says(r.of(at.options)) || /^none\W*$/i.test(r.of(at.options)), pays: leaseType(r.of(at.pays)) } };
   }).filter((x) => x.empty || x.tenant.monthlyIncome > 0 || x.tenant.sf > 0);
   const byRent = byFeet ? undefined : at.mo >= 0 !== at.yr >= 0 ? at.mo >= 0 : at.mo < 0 && at.rent >= 0 ? !rentIsYearly : undefined;
   return { list: tenants, at, monthly: byRent, byFeet, assumed: !spoken && (byFeet || paid[0]?.[0] === 'rent' || (at.mo < 0 && at.yr < 0)) && (at.rent >= 0 && !byFeet ? (rentIsYearly ? 'yr' : 'mo') : at.psf >= 0 && !cols[at.psf].period ? (psfIsYearly ? 'yr' : 'mo') : '') };
@@ -783,7 +812,7 @@ function oneTenant(pages) {
   const increase = readIncrease(got.increase || '');
   if (increase !== undefined) t.increase = increase;
   if (paysShare(got.pays || '')) t.pays = 'share';
-  return { list: [{ tenant: t, empty: false, asking: 0, said: { rent: true, end: says(got.end || ''), options: says(got.options || '') || /^none\W*$/i.test(got.options || ''), pays: leaseType(got.pays || '') } }], where, assumed: '', totals: [], cols: [], rows: [] };
+  return { list: [{ tenant: t, empty: false, asking: 0, said: { rent: true, ...endOf(got.end || ''), options: says(got.options || '') || /^none\W*$/i.test(got.options || ''), pays: leaseType(got.pays || '') } }], where, assumed: '', totals: [], cols: [], rows: [] };
 }
 
 // ── the whole document ───────────────────────────────────────────────────
@@ -801,6 +830,7 @@ export const infoLabel = (key) => INFO[key];
  *  notes      sentences the person should read before saving; one with `as` holds only
  *             while the rents are taken by that period (see rentsBy)
  *  `now` tells the years of expenses that have passed from those to come. */
+const few = (names) => `${names.slice(0, 3).join(', ')}${names.length > 3 ? ` and ${names.length - 3} more` : ''}`;
 export function readDocument(pages, now = new Date()) {
   const top = facts(pages), at = place(pages), notes = [];
   const rolls = rentRolls(pages);
@@ -843,10 +873,12 @@ export function readDocument(pages, now = new Date()) {
   }
 
   const area = info.find((i) => i.key === 'rentableSF')?.value || 0, units = top.units ? top.units.v : 0, spent = expenses(pages, area, units, now, roll);
-  if (spent && spent.rated && spent.list.length) notes.push({ ok: false, text: `The document gives expenses by the ${spent.rated === 'SF' ? 'square foot' : 'unit'}. They are worked out on ${(spent.rated === 'SF' ? area : units).toLocaleString('en-US')} ${spent.rated}.` });
+  if (spent && spent.rated && spent.list.length) notes.push({ ok: false, text: `The document gives expenses by the ${spent.rated === 'SF' ? 'square foot' : 'unit'}. They are worked out on ${integer(spent.rated === 'SF' ? area : units)} ${spent.rated}.` });
   if (mix) notes.push({ ok: false, text: `The table on ${mix.where} lists kinds of unit, not each tenant, so no rents are read from it. A rent roll has them.` });
+  const unclear = tenants.filter((t) => t.said && t.said.unclear && !t.empty).map((t) => t.tenant.name);
+  if (unclear.length) notes.push({ ok: false, text: `The lease end given for ${few(unclear)} is not a date.` });
   const unpaid = tenants.filter((t) => t.said && !t.said.rent && !t.empty).map((t) => t.tenant.name);
-  if (unpaid.length) notes.push({ ok: false, text: `The document gives no rent for ${unpaid.slice(0, 3).join(', ')}${unpaid.length > 3 ? ` and ${unpaid.length - 3} more` : ''}.` });
+  if (unpaid.length) notes.push({ ok: false, text: `The document gives no rent for ${few(unpaid)}.` });
   if (spent && spent.blank.length && spent.list.length) notes.push({ ok: false, text: `The expenses are read from one column, which has no figure for ${spent.blank.join(', ')}.` });
   const costs = spent ? spent.list.map((e) => ({ key: e.key || '', label: e.key ? e.labels.join(', ') : e.label, amount: e.amount, where: spent.where })) : [];
   if (spent && spent.total) {

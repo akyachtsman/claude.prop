@@ -642,3 +642,30 @@ test('an upside-down page is turned upright, whichever way its angle is written'
     assert.deepEqual(page.lines.map((l) => l.cells.map((c) => c.text)), [['Tenant', 'SF']]);
   }
 });
+
+test('a lease end that cannot be read leaves the deal\u2019s own, and is said', () => {
+  const had = { name: 'Alpha', sf: 1000, monthlyIncome: 1500, leaseExpires: '2030-06-30', leaseOptions: '' };
+  const deal = { ...newProperty({ id: 'x' }), tenants: [had] };
+  const read = (end) => table(`Tenant,SF,Monthly Rent,Expires\nAlpha,1000,1500,${end}\nBeta,900,1500,12/31/2028`);
+  const kept = (end) => applyReading(deal, read(end)).tenants[0].leaseExpires;
+  for (const end of ['2030', 'Upon notice', 'see lease']) {
+    assert.equal(kept(end), '2030-06-30', end);
+    assert.ok(read(end).notes.some((n) => n.text === 'The lease end given for Alpha is not a date.'), end);
+  }
+  for (const end of ['MTM', 'Month-to-Month', 'Holdover', 'Tenancy at will', 'Year to Year']) assert.equal(kept(end), '', end);
+  assert.equal(kept('30.06.2031'), '2031-06-30');
+  assert.equal(kept('6/30/2031'), '2031-06-30');
+});
+
+test('a column with no heading beside the figures is not part of them', () => {
+  const rents = (text) => table(text).tenants.map((t) => [t.tenant.name, t.tenant.sf, t.tenant.monthlyIncome, t.tenant.leaseExpires]);
+  const plain = [['Alpha', 1000, 2000, ''], ['Beta', 900, 1500, '']];
+  assert.deepEqual(rents('Tenant,SF,Monthly Rent\nAlpha,1000,2000,new roof\nBeta,900,1500'), plain);
+  assert.deepEqual(rents('Tenant,SF,Monthly Rent,\nAlpha,1000,2000,"$24,000"\nBeta,900,1500,"$18,000"'), plain);
+  assert.deepEqual(rents('Tenant,SF,,Monthly Rent\nAlpha,1000,ground floor,2000\nBeta,900,,1500'), plain);
+  // No rent of its own: the year's beside it is not the month's.
+  assert.deepEqual(rents('Tenant,SF,Monthly Rent,\nAlpha,1000,2000,24000\nBeta,900,,18000').map((t) => t[2]), [2000, 0]);
+  assert.deepEqual(rents('Tenant,SF,Monthly Rent,Lease End,\nAlpha,1000,2000,1/31/2030,called 3/1/2026\nBeta,900,1500,1/31/2031,').map((t) => t[3]), ['2030-01-31', '2031-01-31']);
+  // The heading over the "$", the figures beside it.
+  assert.deepEqual(rents('Tenant,SF,Monthly Rent,,Lease End\nAlpha,1000,$,2000,\nBeta,900,$,1500,'), plain);
+});
