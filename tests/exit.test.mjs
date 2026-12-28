@@ -68,6 +68,10 @@ test('the sample cannot refinance its way out: the new loan is short of the old 
 test('collection loss counts against the new loan, as it does in DSCR', () => {
   const lossy = plain({ assumptions: { cashflowAppr: 0, capitalAppr: 0.02, collectionLoss: 0.1 } });
   near(refi(lossy, { ltv: 1, rate: 0.12 }).payment, 90000 / 1.25);
+  // A lease rising 10% a year: the loss is a tenth of that year's rent, not of today's.
+  lossy.tenants[0].increase = 0.1; lossy.loans = [];
+  const r = refi(lossy, { year: 10, ltv: 1, rate: 0.2 });
+  assert.equal(r.sizedBy, 'income'); near(r.payment, 100000 * 1.1 ** 9 * 0.9 / 1.25);
 });
 
 test('the deal\'s own numbers go over the usual ones, and nothing typed in is never NaN', () => {

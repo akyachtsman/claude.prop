@@ -64,9 +64,11 @@ export function refinance(p, m, terms = exitTerms(p)) {
   if (!(value > 0)) return { missing: terms.cap > 0 ? 'There is no income to price at a CAP. Clear it to use the growth rate.' : 'Add an offer price.' };
   const perDollar = 12 * loanPayment({ amount: 1, rate: terms.rate, termYears: terms.termYears, type: 'CONV' });
   if (!(perDollar > 0)) return { missing: 'Type how many years the new loan is paid off over.' };
-  // A lender counts income after collection loss, as DSCR does.
+  // A lender counts income after collection loss, as DSCR does. What the pro-forma's
+  // NOI has gained since today is rent and bills, so that year's loss is a share of those too.
   const need = criteria().minDscr > 0 ? criteria().minDscr : LENDER_DSCR;
-  const income = noi - (m.noi - m.noiLessCollection), byValue = value * terms.ltv, byIncome = Math.max(0, income / need / perDollar);
+  const billed = m.totalRent + m.billed + noi - m.noi;
+  const income = noi - Math.max(0, billed) * (Number(p.assumptions.collectionLoss) || 0), byValue = value * terms.ltv, byIncome = Math.max(0, income / need / perDollar);
   const loan = Math.min(byValue, byIncome), costs = loan * terms.costs, out = loan - costs - owed, payment = loan * perDollar;
   return {
     value, owed, loan, sizedBy: byIncome < byValue ? 'income' : 'value', need, costs, out,
