@@ -837,3 +837,43 @@ test('only the tax on the property is property tax', () => {
   assert.deepEqual(costs, [['taxes', 12000], ['Business License Tax', 300], ['insurance', 3000], ['Tax Return Fee', 500]]);
   for (const label of ['Taxes', 'RE Taxes', 'Property Tax', 'County Taxes', 'School Tax', 'Current Taxes', 'Taxes (2025)', 'Personal Property Tax', 'Reassessed Taxes']) assert.equal(table(`Item,Amount\n${label},12000\nInsurance,3000\nUtilities,900`).expenses[0].key, 'taxes', label);
 });
+
+test('a cost that says its own period is taken by it', () => {
+  const amounts = (text) => table(text).expenses.map((e) => e.amount);
+  assert.deepEqual(amounts('Item,Amount\nMonthly Property Taxes,1000\nInsurance per month,200\nUtilities (monthly),50\nQuarterly Landscaping,300\nHOA,400'), [12000, 2400, 600, 1200, 400]);
+  assert.deepEqual(amounts('Item,Annual\nMonthly Property Taxes,12000\nInsurance,2400\nUtilities,600'), [12000, 2400, 600]);
+});
+
+test('an empty space by any of its names is empty, with a rent hoped for or not', () => {
+  const read = (name, rent) => table(`Tenant,SF,Monthly Rent\nAlpha,1000,2000\n${name},800,${rent}\nBeta,900,1500`).tenants[1];
+  for (const name of ['Space Available', 'Suite Available', 'Retail Space Available', 'Suite 200 - Available', 'Unit 3 (Available)', 'Now Leasing', 'Space For Lease', 'For Rent', 'To Let', 'Available Space', 'Vacant', 'Unoccupied']) for (const rent of ['1500', '', '-']) assert.equal(read(name, rent).empty, true, `${name} ${rent}`);
+  for (const name of ['Available Light Photography', 'The Vacant Lot Cafe', 'Empty Nest Gifts', 'Leasing Solutions Inc', 'First Available Staffing']) assert.equal(read(name, 1500).empty, false, name);
+});
+
+test('a roll in groups is read to its end', () => {
+  const sizes = (text) => { const r = table(text); return [r.tenants.map((t) => t.tenant.sf), r.info.find((i) => i.key === 'rentableSF')?.value]; };
+  const a = 'Suite,Tenant,SF,Monthly Rent\n1,Alpha,1000,2000\n2,Beta,900,1500\n';
+  for (const [one, two] of [['Total Floor 1', 'Total Floor 2'], ['Total Building A', 'Total Building B'], ['Subtotal', 'Subtotal'], ['Total', 'Total'], ['Floor 1 Total', 'Floor 2 Total'], ['Sub-Total Floor 1', 'Sub-Total Floor 2'], ['Elm Street Total', 'Oak Street Total']]) assert.deepEqual(sizes(`${a}${one},,1900,3500\n3,Gamma,800,1400\n4,Delta,700,1300\n${two},,1500,2700\nTotal,,3400,6200`), [[1000, 900, 800, 700], 3400], one);
+  assert.deepEqual(sizes(`${a}Total Occupied,,1900,3500\n3,Vacant,700,\n4,Vacant,500,\nTotal,,3100,3500`), [[1000, 900, 700, 500], 3100]);
+  // What follows the roll's own total is not more of it.
+  assert.deepEqual(sizes(`${a}Total,,1900,3500\nTaxes,County,12000,1000\nInsurance,Acme,3000,250\nTotal Expenses,,15000,1250`)[0], [1000, 900]);
+});
+
+test('only a title makes a page one of other buildings\u2019 sales', () => {
+  const rows = '1/1/2030\nBeta,900,1500,1/1/2031';
+  for (const name of ['Valley Auto Sales Company', 'Current Company', 'Comparable Company']) assert.equal(table(`Tenant,SF,Monthly Rent,Lease End\n${name},1000,2000,${rows}`).tenants.length, 2, name);
+  assert.equal(table(`In-place rents are well below those of comparable centers\nTenant,SF,Monthly Rent,Lease End\nAlpha,1000,2000,${rows}`).tenants.length, 2);
+  for (const title of ['Sales Comparables', 'Rent Comps', 'COMPARABLE SALES', 'L E A S E  C O M P A R A B L E S', 'Market Survey']) assert.equal(table(`${title}\nTenant,SF,Monthly Rent,Lease End\nAlpha,1000,2000,${rows}`).tenants.length, 0, title);
+});
+
+test('taxes and insurance as one figure take the place of the deal\u2019s two', () => {
+  const read = table('Item,Amount\nTaxes & Insurance,15000\nRepairs,3000\nCapital Reserves,1000\nTotal Expenses,19000');
+  assert.deepEqual(read.expenses.map((e) => [e.key || e.label, e.amount]), [['Taxes & Insurance', 15000], ['maintenance', 3000], ['Capital Reserves', 1000]]);
+  const on = (p) => p.expenses.filter((e) => e.included && e.amount).map((e) => [e.label, e.amount]);
+  const once = applyReading(newProperty({ id: 'x' }), { ...read, info: [{ key: 'askingPrice', value: 2000000 }] }, { offerToo: true });
+  assert.deepEqual(on(once), [['Maintenance', 3000], ['Taxes & Insurance', 15000], ['Capital Reserves', 1000]]);
+  assert.deepEqual(on(applyReading(once, read)), on(once));
+  // A later document that gives them apart turns the one figure off.
+  const later = applyReading(once, table('Item,Amount\nTaxes,12000\nInsurance,4000\nRepairs,3000'));
+  assert.deepEqual(on(later), [['Insurance', 4000], ['Property taxes', 12000], ['Maintenance', 3000], ['Capital Reserves', 1000]]);
+});

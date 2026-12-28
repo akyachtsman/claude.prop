@@ -174,15 +174,15 @@ const PLACINGS = {
   right: (cols) => (c) => { const i = cols.findIndex((k) => mid(c) <= k.x1); return i < 0 ? cols.length - 1 : i; },
   centre: (cols) => (c) => { const d = cols.map((k) => Math.abs(mid(k) - mid(c))); return d.indexOf(Math.min(...d)); },
 };
-const TOTAL = /\b(center|property|portfolio|complex|overall|grand) totals?$|^(grand|sub)?totals?\b|^(total|gross|occupied|leased|average|avg)\b|^\d+ units?$/i;
+const TOTAL = /\b(center|property|portfolio|complex|overall|grand) totals?$|^(grand|sub[- ]?)?totals?\b|^(total|gross|occupied|leased|average|avg)\b|^\d+ units?$/i;
 // "Total Wine & More" is a tenant: words a total line would not use, in the names, over
 // figures that are not the rows above added up.
-const TOTAL_WORDS = /^(sum|subtotals?|totals?|grand|average|avg|vacant|occupied|leased|units?|spaces?|suites?|tenants?|center|centre|property|portfolio|complex|overall|project|scheduled|income|weighted|r?sf|nnn)$/;
+const TOTAL_WORDS = /^(sum|sub|subtotals?|totals?|grand|average|avg|vacant|occupied|leased|units?|spaces?|suites?|tenants?|center|centre|property|portfolio|complex|overall|project|scheduled|income|weighted|r?sf|nnn)$/;
+const inTotals = (text) => /totals?$/i.test(text) || text.toLowerCase().replace(/[^a-z]+/g, ' ').trim().split(' ').every((w) => TOTAL_WORDS.test(w) || HEADER_WORDS.has(w));
 function isTotal(l, place, cols, above, sheet) {
   const { text } = l.cells[0];
   if (!TOTAL.test(text)) return false;
-  const words = text.toLowerCase().replace(/[^a-z]+/g, ' ').trim().split(' ');
-  if (/totals?$/i.test(text) || cols[place(l.cells[0])].kind !== 'name' || words.every((w) => TOTAL_WORDS.test(w) || HEADER_WORDS.has(w))) return true;
+  if (cols[place(l.cells[0])].kind !== 'name' || inTotals(text)) return true;
   const figures = l.cells.slice(1).map((c) => ({ k: place(c), n: readNumber(c.text) })).filter(({ k, n }) => n && ['sf', 'rent'].includes(cols[k].kind));
   return (!figures.length && !sheet) || (figures.length > 0 && figures.every(({ k, n }) => near(n.v, sum(above, (row) => (row.anchor && row.at.has(k) ? (readNumber(row.at.get(k)) || { v: 0 }).v : 0)), 0.002)));
 }
@@ -194,22 +194,37 @@ const isSection = (l) => {
     : /^((total )?expenses?|(gross )?income|((real estate|property) )?tax(es)?|(property )?insurance|utilities|repairs( (&|and) maintenance)?|cam|(property )?management( fees?)?)\W*$/i.test(text));
 };
 // One group's total: it says so, or more rows and a grand total come after it.
-function partOnly(page, i) {
+function partOnly(page, i, cols, place) {
   if (/^sub/i.test(page.lines[i].cells[0].text)) return true;
   if (/grand/i.test(page.lines[i].cells[0].text)) return false;
   for (let j = i + 1, rows = 0; j < page.lines.length && !headerAt(page, j); j += 1) {
     const { cells } = page.lines[j];
-    if (/^grand total/i.test(cells[0].text)) return rows > 0;
-    if (cells.length > 2 && !TOTAL.test(cells[0].text)) rows += 1;
+    if (/^grand total/i.test(cells[0].text)) { if (rows > 0) return true; break; }
+    if (cells.length > 2 && !(TOTAL.test(cells[0].text) && inTotals(cells[0].text))) rows += 1;
   }
-  return false;
+  // Or by the figures: a later total is this one and the rows between, or those rows alone.
+  return cols.some(({ kind }, k) => {
+    if (!['sf', 'rent'].includes(kind)) return false;
+    const at = (l) => { const c = l.cells.find((x) => place(x) === k && readNumber(x.text)); return c ? readNumber(c.text).v : null; };
+    const first = at(page.lines[i]);
+    if (!first) return false;
+    for (let j = i + 1, group = 0, all = first, rows = 0; j < page.lines.length && !headerAt(page, j) && !isSection(page.lines[j]); j += 1) {
+      const l = page.lines[j], v = at(l);
+      if (TOTAL.test(l.cells[0].text) && rows && v && (near(v, all, 0.002) || near(v, group, 0.002))) return true;
+      if (TOTAL.test(l.cells[0].text) && inTotals(l.cells[0].text)) { if (rows) return false; continue; }
+      if (l.cells.some((c) => cols[place(c)].kind === 'name') && l.cells.some((c) => ['sf', 'rent'].includes(cols[place(c)].kind) && readNumber(c.text)?.v > 0)) rows += 1;
+      group += v || 0; all += v || 0;
+    }
+    return false;
+  });
 }
-const SUBTOTAL = /[a-z] totals?\W*$/i;   // one part's total, with more rows after it
+const SUBTOTAL = /\w[)\]]? totals?\W*$/i;   // one part's total, with more rows after it
 const EMPTY = /^\s*(vacant|available|vacancy)\b|\bvacant\b|^\s*to be leased/i;
 // A tenant's name may hold the word ("The Vacant Lot Cafe"): with rent paid, and words an empty
 // space would not have, it is one. "Vacant - north end" and "formerly Acme" are still empty.
-const NO_ONE = /\b(vacant|vacancy|available|to be leased|spaces?|suites?|ste|units?|bays?|floors?|leas(e|es|ing)|for|now|immediately|currently|office|retail|warehouse|industrial|medical|restaurant|shell|spec|end ?cap|inline|market|asking|pro ?forma|rents?|projected|the|is|and|at|as of|sf)\b|\b(former|prev|was)[\s\S]*|[^a-z\s]+/gi;
-const emptyName = (t, rent) => EMPTY.test(t) && !(rent > 0 && !/\b(vacant|vacancy|available|leased)\s*[-–—:(,/]/i.test(t) && /[a-z]{2}/i.test(t.replace(NO_ONE, ' ')));
+const NO_ONE = /\b(vacant|vacancy|available|to be leased|to let|unoccupied|unleased|empty|spaces?|suites?|ste|units?|bays?|floors?|leas(e|es|ing)|for|now|immediately|currently|office|retail|warehouse|industrial|medical|restaurant|shell|spec|end ?cap|inline|market|asking|pro ?forma|rents?|projected|the|is|and|at|as of|sf)\b|\b(former|prev|was)[\s\S]*|[^a-z\s]+/gi;
+const FREE = /\b(available|leasing|for (lease|rent)|to let|unoccupied|unleased|empty)\b/i;
+const emptyName = (t, rent) => (!EMPTY.test(t) ? FREE.test(t) && !/[a-z]{2}/i.test(t.replace(NO_ONE, ' ')) : !(rent > 0 && !/\b(vacant|vacancy|available|leased)\s*[-–—:(,/]/i.test(t) && /[a-z]{2}/i.test(t.replace(NO_ONE, ' '))));
 const isDateish = (t) => !!readDate(t) || isNothing(t) || /^(mtm|m-t-m|month[- ]to[- ]month|vacant)/i.test(t);
 
 function fits(col, text) {
@@ -254,7 +269,7 @@ function rowsUnder(page, head, start, placing) {
   for (let i = start; i < page.lines.length; i += 1) {
     const l = page.lines[i], first = l.cells[0].text;
     if (isTotal(l, place, cols, lines, page.grid)) {
-      if (partOnly(page, i)) { total(l); continue; }
+      if (partOnly(page, i, cols, place)) { total(l); continue; }
       closed = true; end = i;
       for (let j = i; j < Math.min(page.lines.length, i + 6); j += 1) if (TOTAL.test(page.lines[j].cells[0].text) || j <= i + (l.cells.length > 1 ? 0 : 2)) total(page.lines[j]);
       break;
@@ -398,7 +413,9 @@ function tenantsFrom(rows, cols) {
 }
 
 const pageWords = (page) => page.lines.slice(0, 6).flatMap((l) => l.cells.map((c) => squash(c.text))).join(' ');
-const isComps = (page) => /comparable|comps\b|salescomp|rentcomp|marketsurvey/.test(pageWords(page));
+// A page of other buildings' sales or rents says so in a title, not in a sentence or a tenant's name.
+const isComps = (page) => page.lines.slice(0, 6).some((l) => l.cells.some((c) => c.text.split(/\s+/).filter((w) => w.length > 1).length <= 7
+  && /comparables|comps($|[^a-z]|map|summary|table|overview|analysis|continued)|comparable($|\W|sale|sold|rent|lease|propert|transaction|listing|building|center|multifamily|apartment|retail|office|industrial)|(sales?|rent(al)?|lease)comp(s|arison|$)|marketsurvey/.test(squash(c.text))));
 
 // A rent roll set as two tables side by side, as the pages it would be one above the
 // other: its header says every label twice.
@@ -635,7 +652,7 @@ function typeOf(pages) {
 
 // ── expenses ─────────────────────────────────────────────────────────────
 // Nor is what a tax is worked out from: its year, rate, parcel or the value taxed.
-const NOT_EXPENSE = /^(property|realestate|re)?tax(year|able|id|parcel|rate|map|lot|block|code|basis|account|number|assess(ed|ment$))|value|millage|total|netoperating|^noi|vacan|debt|income|revenue|effective|cashflow|reimb|(^|[^n]|[^o]n|[^n]on)recover|perunit|caprate|^net|gross|principal|mortgage|loan|price|capital/;
+const NOT_EXPENSE = /^(property|realestate|re)?tax(year|able|id|parcel|rate|map|lot|block|code|basis|account|number|assess(ed|ment$))|value|millage|total|netoperating|^noi|vacan|debt|income|revenue|effective|cashflow|reimb|(^|[^n]|[^o]n|[^n]on)recover|perunit|caprate|^net|gross|principal|mortgage|loan|price|capital(?!reserve|repl)/;
 const LINES = [
   // First what another row's words would catch: "Waste Management", "Payroll Taxes".
   [null, /(payroll|sales|income|franchise|employment|license|excise|business|receipts|occupancy|hotel|lodging|^use)(and)?tax|tax(return|prep|service|consult|appeal|advis|filing)|pest/], ['utilities', /waste|trash|garbage|refuse/],
@@ -646,6 +663,8 @@ const LINES = [
 const inFull = (text) => text.replace(/\b(r\s*(&|and|\/)\s*m|m\s*&\s*r)\b/i, 'repairs').replace(/\bg\s*&\s*a\b/i, 'administrative');   // "R&M", "G&A"
 // "Per Mo", "Mthly", "Yr" in full.
 const spelled = (text) => String(text).replace(/\bmo(s?)\b/gi, 'month$1').replace(/\bmn?th?ly\b/gi, 'monthly').replace(/\bmn?th(s?)\b/gi, 'month$1').replace(/\byrs?\b/gi, 'year').replace(/\bqtr(ly)?\b/gi, 'quarter$1');
+// "Taxes & Insurance" as one figure: a line of its own, in place of the deal's two.
+const bothIn = (label) => /tax/i.test(label) && /insur|\bins\b/i.test(label);
 const lineKey = (said) => { const text = inFull(said), k = squash(text.replace(/\(.*$/, '')) || squash(text); return NOT_EXPENSE.test(k) || k.length > 45 ? null : (LINES.find(([, re]) => re.test(k)) || [null])[0]; };
 
 // Words about the building that may stand straight below its costs: not "Permits" or "Land Lease".
@@ -775,7 +794,8 @@ function expenses(pages, size, units, now, roll) {
     const bySF = v.v < 100 && /psf|persf|\/sf|persq|\/sq/.test(head(v));
     const byUnit = !bySF && /perunit|\/unit|perapartment|perdoor/.test(head(v)), times = bySF ? size : byUnit ? units : 1;
     if (bySF || byUnit) rated = bySF ? 'SF' : 'units';
-    const h = head(v), year = v.year || (titled && !/month|annual|year/.test(h) ? 12 : yearOf(h));
+    const h = head(v), own = /month|quarter|annual|year/.test(h) ? '' : (/\b(month|quarter|year)(ly)?\b|\bannual/i.exec(spelled(r.text || r.c.text))?.[0] || '').toLowerCase();   // "Monthly Insurance"
+    const year = v.year || (own ? (/^month/.test(own) ? 12 : /^quarter/.test(own) ? 4 : 1) : titled && !/month|annual|year/.test(h) ? 12 : yearOf(h));
     const amount = Math.round(v.v * year * times) * (v.sign === -usually ? -1 : 1);
     return amount || v.v === 0 ? amount : null;   // a figure under half a dollar is a rate, not a cost
   };
@@ -792,7 +812,7 @@ function expenses(pages, size, units, now, roll) {
     const amount = pick(r);
     if (amount === null && r.key && other(r.values[0]) && !blank.includes(label)) blank.push(label);
     if (amount === null || (!amount && !r.key)) continue;   // a $0 matters only on a row the deal has
-    read.push({ key: r.key, amount, label });
+    read.push({ key: bothIn(label) ? null : r.key, amount, label });
   }
   const total = best.closed ? pick(best.closed) : null, out = [];
   for (const { key, amount, label } of withoutParts(read, total)) {
@@ -946,7 +966,8 @@ export function readDocument(pages, now = new Date()) {
   const unpaid = tenants.filter((t) => t.said && !t.said.rent && !t.empty).map((t) => t.tenant.name);
   if (unpaid.length) notes.push({ ok: false, text: `The document gives no rent for ${few(unpaid)}.` });
   if (spent && spent.blank.length && spent.list.length) notes.push({ ok: false, text: `The expenses are read from one column, which has no figure for ${spent.blank.join(', ')}.` });
-  const costs = spent ? spent.list.map((e) => ({ key: e.key || '', label: e.key ? e.labels.join(', ') : e.label, amount: e.amount, where: spent.where })) : [];
+  const costs = spent ? spent.list.map((e) => ({ key: e.key || '', label: e.key ? e.labels.join(', ') : e.label, amount: e.amount, where: spent.where, ...(bothIn(e.label) ? { covers: ['taxes', 'insurance'] } : {}) })) : [];
+  for (const e of costs) if (e.covers) notes.push({ ok: true, text: `\u201c${e.label}\u201d is one figure in the document. It comes in as a line of its own, in place of the deal\u2019s separate two.` });
   if (spent && spent.total) {
     if (near(sum(costs, (e) => e.amount), spent.total, 0.01)) notes.push({ ok: true, text: 'The expenses read add up to the document\u2019s own total.' });
     else notes.push({ ok: false, text: 'The expenses read do not add up to the document\u2019s own total. Check them below.' });
@@ -1028,6 +1049,7 @@ export function applyReading(deal, { info = [], tenants = [], expenses: costs = 
   // A roll of all the building's units says how many are rented.
   if (tenants.length > 1 && next.info.units === tenants.length) next.info.unitsRented = tenants.filter((x) => !x.empty).length;
   costs.forEach((c, i) => {
+    for (const e of next.expenses) if (c.covers ? c.covers.includes(e.key) : ['taxes', 'insurance'].includes(c.key) && e.custom && bothIn(e.label)) e.included = false;
     const had = costRow(next, c);
     if (had) { had.amount = c.amount; had.included = true; if (had.useDefault) had.useDefault = false; }
     else next.expenses.push({ ...customExpense(`custom-doc-${Date.now().toString(36)}-${i}`), label: c.label, amount: c.amount });

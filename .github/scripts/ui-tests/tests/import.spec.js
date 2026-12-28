@@ -108,6 +108,14 @@ test('S74 import \u2014 a rent roll or offering memorandum is read on the device
   await review.getByLabel('Its rents are').selectOption('yr');
   await expect(row('Sample Two')).toContainText('10,000$5,000');
   await expect(review.locator('.review-notes')).toBeHidden();   // what it said was of the other period
+
+  // (g) a roll of all a building's units says how many are rented, before anything is saved
+  await review.getByRole('button', { name: 'Cancel' }).click();
+  await open();
+  await page.fill('.import-ta', 'Total Units\t3\n\nUnit\tSF\tMonthly Rent\n1\t600\t1,500\n2\t600\t1,500\n3\t600\t0');
+  await page.click('.import-modal .dialog-footer .btn-primary');
+  await expect(review.locator('h3').first()).toHaveText('Tenants: 2, and 1 empty space');
+  await expect(review).toContainText('Units rented becomes 2 of 3.');
   expect(away).toEqual([]);
   expect(errors).toEqual([]);
 });
