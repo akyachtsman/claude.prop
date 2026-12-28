@@ -61,7 +61,7 @@ export function newProperty({ id, name = 'New property', info = {}, offer = {}, 
     },
     offer: { offerPrice: 0, fees: 0, improvements: 0, ...offer },
     loans: [{ ...DEFAULTS.loan, type: 'CONV' }, emptyLoan2()],
-    tenants: Array.from({ length: 4 }, () => ({ name: '', sf: 0, monthlyIncome: 0, leaseExpires: '', leaseOptions: '' })),
+    tenants: Array.from({ length: USUAL_TENANTS }, newTenant),
     expenses: [
       { key: 'insurance', label: 'Insurance', amount: 0, included: true, useDefault: true },
       { key: 'taxes', label: 'Property taxes', amount: 0, included: true, useDefault: true },
@@ -143,6 +143,14 @@ export function nextSteps(p) {
 export const nextStep = (p) => nextSteps(p)[0] || { text: '', date: '' };
 /** Whether a next step's date (YYYY-MM-DD) is before today, on this device's clock. */
 export const isLate = (date, now = new Date()) => !!date && date < now.toLocaleDateString('en-CA');
+
+/** A deal starts with this many blank tenant rows and can hold any number. */
+export const USUAL_TENANTS = 4;
+/** One blank tenant row. */
+export function newTenant() {
+  return { name: '', sf: 0, monthlyIncome: 0, leaseExpires: '', leaseOptions: '' };
+}
+export const isBlankTenant = (t) => !t.name && !(t.sf > 0) && !(t.monthlyIncome > 0) && !t.leaseExpires && !t.leaseOptions;
 
 /** An expense line of the person's own, off the fixed list; `custom` rows can be
  *  renamed and removed. */

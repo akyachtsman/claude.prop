@@ -2777,3 +2777,74 @@ test('S68 Lease terms — a lease\'s own increase and its share of the expenses 
   await expect.poll(values).toEqual(kpis);
   expect(errors).toEqual([]);
 });
+
+// A deal with `n` rent-paying tenants, $1,000 a month and 500 SF each.
+const withTenants = (n) => ({ ...sampleProperty(), id: 'a', name: 'Alpha',
+  tenants: Array.from({ length: n }, (_, i) => ({ name: `Suite ${i + 1}`, sf: 500, monthlyIncome: 1000, leaseExpires: '2030-01-31', leaseOptions: '' })) });
+
+test('S72 More than four tenants — add, count in the rent, remove, undo; four rows look as they always did', async ({ page }) => {
+  const errors = watchErrors(page);
+  await loadSample(page);
+  const names = page.locator('input[aria-label="Tenant name"]'), remove = page.locator('.tenant-row .row-remove');
+  const total = page.locator('.rent-totals--gross');
+  await expect(names).toHaveCount(4);
+  await expect(remove).toHaveCount(0);
+  await expect(page.locator('.income-table th').first()).toHaveText('Tenant');
+
+  await page.click('button:has-text("+ Add tenant")');
+  await expect(names).toHaveCount(5);
+  await expect(names.nth(4)).toBeFocused();
+  await names.nth(4).fill('Bakery'); await names.nth(4).press('Enter');
+  await page.locator('input[aria-label="SF"]').nth(4).fill('1000');
+  await page.locator('input[aria-label="Rent/mo"]').nth(4).fill('1000');
+  await page.locator('input[aria-label="Rent/mo"]').nth(4).press('Enter');
+  await expect(total).toContainText('$8,500');
+  await expect(total).toContainText('12,562');
+  await expect(page.locator('.income-table th').first()).toHaveText('5 tenants');
+  await expect.poll(async () => (await kpis(page))['NOI']).toBe('$78,627');   // $12,000 a year more
+
+  await page.reload({ waitUntil: 'load' });
+  await expect(names.nth(4)).toHaveValue('Bakery');
+  await expect(page.locator('button', { hasText: '+ Add tenant' })).toBeHidden();   // reading: nothing that only edits
+  await expect(remove.first()).toBeHidden();
+  await page.click('.topbar__edit');
+  await page.click('button[aria-label="Remove smoke shop"]');            // any row, not only the last
+  await expect(names).toHaveCount(4);
+  await expect(names.first()).toHaveValue('perfection');
+  await expect(names.nth(3)).toHaveValue('Bakery');
+  await expect(page.locator('.add-tenant')).toBeFocused();
+  await expect(total).toContainText('$6,000');
+  await page.click('button[aria-label="Undo last change"]');
+  await expect(names).toHaveCount(5);
+  await expect(names.first()).toHaveValue('smoke shop');
+  await expect(total).toContainText('$8,500');
+  expect(errors).toEqual([]);
+});
+
+test('S72 A long tenant list scrolls inside its card — one screen, totals and the row being typed in stay in view', async ({ page }) => {
+  await installSignedIn(page, { seed: [withTenants(20)] });
+  await page.goto('./#/analysis', { waitUntil: 'load' });
+  await expect(page.locator('.tenant-row')).toHaveCount(20);
+  // Where a row is between the headings and the totals, both of which stay put.
+  const seen = (i) => page.evaluate((n) => {
+    const r = (s) => document.querySelector(s).getBoundingClientRect();
+    const row = document.querySelectorAll('.tenant-row')[n].getBoundingClientRect(), card = r('.dash-card:has(.income-table)');
+    const head = r('.income-table thead'), foot = r('.income-table tfoot');
+    return { onePage: document.documentElement.scrollHeight <= innerHeight, totals: foot.bottom <= card.bottom, head: head.top >= card.top,
+      row: row.top >= head.bottom - 1 && row.bottom <= foot.top + 1 };
+  }, i);
+  for (const edit of [false, true]) {
+    if (edit) await page.click('.topbar__edit');
+    expect(await seen(0)).toEqual({ onePage: true, totals: true, head: true, row: true });
+    expect((await seen(19)).row).toBe(false);
+  }
+  await expect(page.locator('.rent-totals--gross')).toContainText('$20,000');
+  await page.locator('input[aria-label="Lease options"]').nth(19).focus();
+  await expect.poll(() => seen(19)).toEqual({ onePage: true, totals: true, head: true, row: true });
+  await page.click('button:has-text("+ Add tenant")');
+  await expect(page.locator('input[aria-label="Tenant name"]').nth(20)).toBeFocused();
+  await expect.poll(() => seen(20)).toEqual({ onePage: true, totals: true, head: true, row: true });
+  await page.click('button[aria-label="Remove Suite 12"]');
+  await expect(page.locator('button[aria-label="Remove Suite 13"]')).toBeFocused();
+  await expect.poll(async () => (await seen(11)).row).toBe(true);
+});

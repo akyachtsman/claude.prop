@@ -26,7 +26,7 @@ multi-property comparison — the two things this product leads on.
 
 ## Primary user
 A real-estate investor underwriting small income properties (single-family
-through small multifamily / mixed-use, up to 4 tenants), working on a laptop
+through small multifamily / mixed-use), working on a laptop
 and iPad. Secondary: anyone they share a deal readout with (lender, partner) —
 read-only, later phase.
 
@@ -66,8 +66,10 @@ read-only, later phase.
   - **FR-4b** Loan 2 computes from its **own** amount/rate/term (the workbook's
     loan-2 formula bug is corrected — owner-approved; see `workbook-model.md`
     Fidelity note 1).
-- **FR-5 Income — up to 4 tenants:** per tenant — name, SF, monthly income,
-  lease expires, lease options. Rent/SF is derived. Totals: annual total rent,
+- **FR-5 Income — any number of tenants** (up to 4 until 2026-12-28, on the owner's word)**:** per
+  tenant — name, SF, monthly income, lease expires, lease options. A deal starts with 4 rows and
+  looks as it did until a fifth is added; past 4, each row can be removed, and on a laptop the rows
+  scroll inside the card with the headings and totals in view (FR-24). Rent/SF is derived. Totals: annual total rent,
   SF-weighted avg rent/SF, total tenant SF, rent less collection loss.
 - **FR-6 Expenses — 9 categories:** insurance, property taxes, CAM, HOA,
   utilities, management, maintenance, landscaping, cleaning. Each has an amount
@@ -324,7 +326,7 @@ Every figure is typed in by the person; nothing is fetched (NG-2 stands).
 - **NG-4** No sensitivity sliders / scenario A-B / "profit if sold in year N"
   in v1 (deferred per research.md §5; would deviate from exact-workbook math).
 - **NG-5** No authentication / multi-user in v1.
-- **NG-6** No more than 4 tenants or 2 loans (matches the workbook).
+- **NG-6** No more than 2 loans (matches the workbook).
 
 ## Open questions
 - **[NEEDS CLARIFICATION: workbook quirks]** Two workbook behaviors are

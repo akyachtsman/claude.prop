@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { newProperty, sameListing, updateFromListing, normalizeLoans, emptyLoan2, applyEstimates, ESTIMATES, STAGES, stageOf, nextStep, isLate, isActive, isArchived } from '../js/property.js';
+import { newProperty, newTenant, isBlankTenant, USUAL_TENANTS, sameListing, updateFromListing, normalizeLoans, emptyLoan2, applyEstimates, ESTIMATES, STAGES, stageOf, nextStep, isLate, isActive, isArchived } from '../js/property.js';
 import { compute, offerForTarget } from '../js/model.js';
 import { KPIS } from '../js/kpis.js';
 import { sampleProperty, demoProperties } from '../js/sample.js';
@@ -13,7 +13,9 @@ test('newProperty builds a full, empty record', () => {
   assert.equal(p.info.propertyType, 'Commercial');
   assert.equal(p.loans.length, 2);
   assert.deepEqual(p.loans[1], emptyLoan2());
-  assert.equal(p.tenants.length, 4);
+  assert.deepEqual(p.tenants, Array.from({ length: USUAL_TENANTS }, newTenant));
+  assert.ok(p.tenants.every(isBlankTenant));
+  assert.equal(isBlankTenant({ ...newTenant(), leaseOptions: '1 x 5' }), false);
   assert.deepEqual(p.expenses.map((e) => e.key),
     ['insurance', 'taxes', 'cam', 'hoa', 'utilities', 'management', 'maintenance', 'landscaping', 'cleaning', 'misc']);
   assert.equal(stageOf(p), STAGES[0]);
