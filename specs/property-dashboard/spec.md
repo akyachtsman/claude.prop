@@ -351,7 +351,7 @@ Every figure is typed in by the person; nothing is fetched (NG-2 stands).
 ## Non-goals (v1)
 - **NG-1** No backend / multi-device sync in v1 (local-first; Supabase is a
   planned later phase per the owner decision — data.md governs it then).
-- **NG-2** (except FR-29, owner 2026-12-25, and a document the person holds, FR-57) No listing/MLS/comps/rent-estimate data import (paid APIs; out of
+- **NG-2** (except FR-29, owner 2026-12-25) No listing/MLS/comps/rent-estimate data import (paid APIs; out of
   static-tier scope).
 - **NG-3** (except FR-56, owner 2026-12-28) No shareable public report link in v1
   (later differentiator).

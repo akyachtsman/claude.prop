@@ -21,9 +21,11 @@ export function gridPage(rows, where) {
 /** CSV or a table copied out of a spreadsheet (tabs) → rows of strings. */
 export function parseDelimited(text) {
   const s = String(text || '').replace(/^\ufeff/, '');
-  const first = s.split(/\r?\n/).slice(0, 10).join('\n');
-  const count = (d) => first.split(d).length;
-  const sep = ['\t', ',', ';'].reduce((a, b) => (count(b) > count(a) ? b : a));
+  // Commas stand inside cells too ("Alpha, Inc.", "1,000"), so tabs win where lines have
+  // them, and else what stands on the most lines.
+  const first = s.split(/\r?\n/).filter((l) => l.trim()).slice(0, 10);
+  const on = (d) => first.filter((l) => l.includes(d)).length, count = (d) => first.join('').split(d).length;
+  const sep = on('\t') >= Math.min(2, first.length || 1) ? '\t' : on(';') > on(',') || (on(';') === on(',') && count(';') > count(',')) ? ';' : ',';
   const rows = [];
   let row = [], cell = '', quoted = false;
   for (let i = 0; i < s.length; i += 1) {

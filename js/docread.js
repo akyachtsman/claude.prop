@@ -574,7 +574,9 @@ function expenses(pages) {
   const usual = columns.filter((c) => c.n * 2 >= Math.max(...columns.map((x) => x.n))).sort((a, b) => b.s / b.n - a.s / a.n)[0];
   const pick = (r) => {
     const v = r.values.find((x) => (best.page.grid ? x.x0 === usual.x0 : Math.min(x.x1, usual.x1) - Math.max(x.x0, usual.x0) > 0)) || (best.closed && best.closed.values.length > 1 ? null : r.values[0]);
-    return v ? Math.round(v.v * (/month/.test(head(v)) && !/annual|year/.test(head(v)) ? 12 : 1)) : 0;
+    if (!v) return null;
+    const amount = Math.round(v.v * (/month/.test(head(v)) && !/annual|year/.test(head(v)) ? 12 : 1));
+    return amount > 0 || v.v === 0 ? amount : null;   // a figure under half a dollar is a rate, not a cost
   };
   const out = [];
   for (const r of best.inside) {
@@ -582,7 +584,7 @@ function expenses(pages) {
     const label = (r.text || r.c.text).replace(/^[*•\s]+|[*:\s]+$/g, '').replace(/^estimated\s+/i, '').slice(0, 40);
     if (!r.key && NOT_EXPENSE.test(squash(label))) continue;
     const amount = pick(r);
-    if (!(amount > 0)) continue;
+    if (amount === null || (!amount && !r.key)) continue;   // a $0 matters only on a row the deal has
     const had = r.key && out.find((x) => x.key === r.key);
     if (had) { had.amount += amount; had.labels.push(label); } else out.push({ key: r.key, amount, labels: [label], label });
   }
@@ -591,6 +593,7 @@ function expenses(pages) {
 
 // ── one tenant, no table ─────────────────────────────────────────────────
 // A single-tenant offering lists its lease as labels, and its rent by lease years.
+const RENT_LABEL = /annualrent|monthlyrent|^monthly$/;
 function oneTenant(pages) {
   const at = { name: /^(tenant(trade)?names?|tenant|lessee)$/, end: /^(lease|rent)?expir(ation|es)?(date)?$|^leaseexpirationdate$|^leaseend(date)?$/, pays: /^(leasetype|leasestructure)$/, options: /^(renewal)?options?(periods?|terms?)?$/, increase: /^(rent(al)?)?(increases?|escalations?)$/ };
   const got = {}; let rent = null, where = '';
@@ -603,9 +606,21 @@ function oneTenant(pages) {
         for (const [k, re] of Object.entries(at)) if (!got[k] && inline && re.test(squash(inline[1]))) { got[k] = inline[2]; where = where || page.where; }
         for (const [k, re] of Object.entries(at)) if (!got[k] && next && !headerCell(next.text) && re.test(squash(c.text))) { got[k] = next.text; where = where || page.where; }
       });
-      if (!rent && l.cells.some((c) => /annualrent|monthlyrent|^monthly$/.test(squash(c.text)))) {
+      const labels = l.cells.filter((c) => RENT_LABEL.test(squash(c.text)));
+      // The rent beside its label, or after it in the same words.
+      l.cells.forEach((c, ci) => {
+        const inline = /^([^:|]{4,40}?)\s*[:|]\s*(.+)$/.exec(c.text), label = squash(inline ? inline[1] : c.text);
+        if (rent || !RENT_LABEL.test(label)) return;
+        const n = inline ? readNumber(inline[2]) : l.cells[ci + 1] && readNumber(l.cells[ci + 1].text);
+        if (n && n.v > 200 && (n.dollar || page.grid)) { rent = /annual/.test(label) ? n.v / 12 : n.v; where = page.where; }
+      });
+      if (!rent && labels.length) {
+        // Or in the lines below it, under it, or under the nearest of a row of headings.
+        const its = (c) => labels.some((k) => Math.min(k.x1, c.x1) - Math.max(k.x0, c.x0) > 0)
+          || (l.cells.length > 2 && labels.includes(l.cells.reduce((a, b) => (Math.abs(mid(b) - mid(c)) < Math.abs(mid(a) - mid(c)) ? b : a))));
         for (const below of page.lines.slice(li + 1, li + 4)) {
-          const paid = below.cells.map((c) => readNumber(c.text)).filter((n) => n && n.dollar && n.v > 200).map((n) => n.v).sort((a, b) => b - a);
+          if (lineKey(below.cells[0].text)) break;
+          const paid = below.cells.filter(its).map((c) => readNumber(c.text)).filter((n) => n && n.dollar && n.v > 200).map((n) => n.v).sort((a, b) => b - a);
           if (!paid.length) continue;
           const yearly = paid.length > 1 ? near(paid[0], paid[1] * 12, 0.02) : l.cells.some((c) => /annualrent/.test(squash(c.text)));
           rent = yearly ? paid[0] / 12 : paid[0]; where = page.where;

@@ -177,3 +177,23 @@ test('applyReading: only what was ticked, tenants as a whole, the rest untouched
   assert.equal(fresh.expenses.find((e) => e.key === 'taxes').amount, 12000);
   assert.equal(fresh.expenses.find((e) => e.key === 'insurance').amount, 4000);
 });
+
+test('a pasted table keeps its columns when names and figures hold commas', () => {
+  const want = [['Alpha, Inc.', 1000, 2000], ['Beta, LLC', 2000, 3000]];
+  assert.deepEqual(rows(table('Tenant\tSF\tMonthly Rent\nAlpha, Inc.\t1,000\t2,000\nBeta, LLC\t2,000\t3,000')), want);
+  assert.deepEqual(rows(table('Tenant;SF;Monthly Rent\nAlpha, Inc.;1,000;2,000\nBeta, LLC;2,000;3,000')), want);
+});
+
+test('a cost the document puts at $0 is shown, and can replace the estimate', () => {
+  const r = table('Expense,Annual Amount\nProperty Taxes,0\nInsurance,4000\nMaintenance,1000\nTotal Expenses,5000');
+  assert.deepEqual(r.expenses.map((e) => [e.key, e.amount]), [['taxes', 0], ['insurance', 4000], ['maintenance', 1000]]);
+  const deal = applyReading(newProperty({ id: 'z', offer: { offerPrice: 1000000 } }), { expenses: r.expenses });
+  assert.equal(deal.expenses.find((e) => e.key === 'taxes').amount, 0);
+});
+
+test('one tenant set out as labels: its rent is beside its label, never a cost below it', () => {
+  const lease = (...lines) => rows(table(['Tenant,Sample Coffee LLC', 'Lease Type,NNN', ...lines, 'Property Taxes,$12000'].join('\n')));
+  assert.deepEqual(lease('Monthly Rent,$5000'), [['Sample Coffee LLC', 0, 5000]]);
+  assert.deepEqual(lease('Annual Rent,60000'), [['Sample Coffee LLC', 0, 5000]]);
+  assert.deepEqual(lease('Monthly Rent,'), []);
+});

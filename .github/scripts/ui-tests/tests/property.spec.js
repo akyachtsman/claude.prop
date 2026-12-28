@@ -2779,6 +2779,7 @@ test('S68 Lease terms — a lease\'s own increase and its share of the expenses 
 });
 
 test('S71 Loan quotes — lenders beside Loan 1 from Lender view, kept with the deal, and one made Loan 1', async ({ page }) => {
+  test.setTimeout(90_000);   // 22s on CI's iphone, over 30s on a slow one: see S31's budget
   const errors = watchErrors(page);
   const { rows } = await installSignedIn(page, { seed: [{ ...sampleProperty(), id: 'a', name: 'Alpha' }] });
   const lender = page.locator('button[aria-label="Lender view"]'), box = page.locator('.quotes-modal');
