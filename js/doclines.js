@@ -28,12 +28,15 @@ export function parseDelimited(text) {
   const sep = on('\t') >= Math.min(2, first.length || 1) ? '\t' : on(';') > on(',') || (on(';') === on(',') && count(';') > count(',')) ? ';' : ',';
   const rows = [];
   let row = [], cell = '', quoted = false;
+  // A quote opens a cell only where another closes it; alone it is a mark like any other.
+  const closed = new RegExp(`"(?:[^"]|"")*"(?=[ ]*(?:${sep}|\\r|\\n|$))`, 'y');
+  const opens = (i) => { closed.lastIndex = i; return closed.test(s); };
   for (let i = 0; i < s.length; i += 1) {
     const ch = s[i];
     if (quoted) {
       if (ch !== '"') cell += ch;
       else if (s[i + 1] === '"') { cell += '"'; i += 1; } else quoted = false;
-    } else if (ch === '"' && !cell.trim()) { quoted = true; cell = ''; }
+    } else if (ch === '"' && !cell.trim() && opens(i)) { quoted = true; cell = ''; }
     else if (ch === sep) { row.push(cell); cell = ''; }
     else if (ch === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; }
     else if (ch !== '\r') cell += ch;

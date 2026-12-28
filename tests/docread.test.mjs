@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { gridPage, parseDelimited, piecesPage } from '../js/doclines.js';
+import { readFile } from '../js/docfile.js';
 import { readWorkbook, shownAs } from '../js/xlsx.js';
 import { applyReading, costRow, dealAt, keepTerms, readDate, readDocument, readIncrease, readNumber, readSomething } from '../js/docread.js';
 import { newProperty } from '../js/property.js';
@@ -499,4 +500,15 @@ test('hidden rows and columns of a workbook are not read, empty ones hold their 
   }));
   assert.deepEqual(sheets[0].rows, [['Tenant', 'SF', '', 'Monthly Rent'], ['Sample A', '1000', '', '2000'], [], [], ['Sample B', '900', '', '1500']]);
   assert.deepEqual(readDocument([gridPage(sheets[0].rows, 'sheet Roll')]).tenants.map((t) => t.tenant.name), ['Sample A', 'Sample B']);
+});
+
+test('a comma before cents, a quote with no other, and a file in UTF-16', async () => {
+  const rents = (r) => r.tenants.map((t) => t.tenant.monthlyIncome);
+  assert.deepEqual(rents(table('Tenant;SF;Monthly Rent\nAcme;1000;2000,50\nBeta;900;1500,00')), [2000.5, 1500]);
+  assert.deepEqual(['1,234,567.5', '$1,234', '12345', '1,23,4', '.5'].map((t) => readNumber(t)?.v ?? null), [1234567.5, 1234, 12345, null, 0.5]);
+  const text = 'Tenant\tSF\tMonthly Rent\n"Big Sample\t1000\t2000\n"Alpha, ""A"" Inc."\t900\t1500\nBeta\t800\t1400';
+  assert.deepEqual(rents(table(text)), [2000, 1500, 1400]);
+  assert.equal(table(text).tenants[1].tenant.name, 'Alpha, "A" Inc.');
+  const pages = await readFile(new Blob([new Uint8Array([0xff, 0xfe]), Uint16Array.from([...text].map((c) => c.charCodeAt(0)))]));
+  assert.deepEqual(rents(readDocument(pages)), [2000, 1500, 1400]);
 });

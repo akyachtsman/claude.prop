@@ -71,6 +71,9 @@ export async function readFile(file, onPage) {
     const pages = sheets.map((s) => gridPage(s.rows, `sheet ${s.name}`)).filter((p) => p.lines.length);
     return pages.length ? pages : refuse('This workbook has nothing in it to read.');
   }
+  // Excel's "Unicode Text" is UTF-16, and says so in its first two bytes.
+  const wide = starts(0xff, 0xfe) ? 'utf-16le' : starts(0xfe, 0xff) ? 'utf-16be' : '';
+  if (wide) return textPages(new TextDecoder(wide).decode(bytes), 'the file');
   if (bytes.subarray(0, 4096).some((b) => b === 0)) refuse('This is not a PDF, an Excel workbook or a CSV file.');
   return textPages(new TextDecoder().decode(bytes), 'the file');
 }

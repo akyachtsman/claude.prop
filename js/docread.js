@@ -17,10 +17,10 @@ const near = (a, b, share) => Math.abs(a - b) <= share * Math.max(Math.abs(a), M
 /** "$1,234.50", "($500)", "$1.54M", "5,800 SF" → { v, dollar, rough }, or null. */
 export function readNumber(text) {
   const t = String(text).replace(/[±*~]|\+\/-|approx\.?|approximately/gi, '').trim().replace(/^(usd?|us)\s*(?=\$?\s*\d)/i, '');
-  const m = /^(\()?-?\s*(\$)?\s*(\d[\d,]*(?:\.\d+)?|\.\d+)\s*(k|m|mm|million)?\)?\s*(?:(?:\/|per )?\s*(?:mo|month|yr|year|annum|annually)\.?)?$/i.exec(t);
+  const m = /^(\()?-?\s*(\$)?\s*(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?|\d+,\d{2}|\.\d+)\s*(k|m|mm|million)?\)?\s*(?:(?:\/|per )?\s*(?:mo|month|yr|year|annum|annually)\.?)?$/i.exec(t);
   if (!m) return null;
   const by = !m[4] ? 1 : /^k$/i.test(m[4]) ? 1e3 : 1e6;
-  const v = Number(m[3].replace(/,/g, '')) * by;
+  const v = Number(/^\d+,\d{2}$/.test(m[3]) ? m[3].replace(',', '.') : m[3].replace(/,/g, '')) * by;   // "2000,50" is cents after a comma
   return Number.isFinite(v) ? { v: m[1] || t.startsWith('-') ? -v : v, dollar: !!m[2], rough: by > 1 } : null;
 }
 /** How many of a figure's own period make a year, "$1,000/mo": 12, 1, or 0 when it does not say. */

@@ -34,7 +34,7 @@ export function reviewReading({ reading, fileName, deals, blank, into: chosen, w
   const save = primaryButton('Add property');
   const body = el('div', { class: 'review-parts' }), sums = el('div', { role: 'status' });
 
-  let ticks = was ? was.ticks : null;   // for the first showing only: another target has ticks of its own
+  let ticks = (was && was.ticks) || null;   // for the first showing only: another target has ticks of its own
   let rows = { info: [], tenants: [], expenses: [] };   // [{ box, item }], rebuilt with the target
   const taken = () => Object.fromEntries(Object.entries(rows).map(([k, list]) => [k, list.filter((r) => r.box.checked).map((r) => r.item)]));
 
