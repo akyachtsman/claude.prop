@@ -4,11 +4,12 @@
 // time the page opens; nothing is kept on the device. js/prospects.js holds the
 // scoring and the deal a prospect becomes; app.js does the writes.
 
-import { el, render, scrollWrap } from '../dom.js';
+import { el, render, scrollWrap, field } from '../dom.js';
 import * as fmt from '../format.js';
+import { commitNumericInput } from '../mathinput.js';
 import { criteria } from '../criteria.js';
 import { againstAsking } from '../most.js';
-import { STATUSES, coverage, mostForListing, pricePerSf, otherPrices, prospectText, sourceName } from '../prospects.js';
+import { STATUSES, coverage, mostForListing, pricePerSf, otherPrices, prospectText, sourceName, dealType, filterListing, weeksListed } from '../prospects.js';
 import { safeImageUrl as safeUrl } from '../media.js';
 import { sortHeader, bindSort } from './compare.js';
 
@@ -37,6 +38,12 @@ const EMPTY = {
 
 // These outlast the page, so Back returns to the same tab, search and order (§11).
 let query = '', tab = 'new', sortKey = 0, sortDir = 'desc';
+// The filters outlast the visit too: kept on this device.
+const FILTERS_KEY = 'propanalytics.targetFilters';
+const NO_FILTERS = { minCap: 0, maxPrice: 0, type: '', city: '' };
+let filters = { ...NO_FILTERS };
+try { filters = { ...filters, ...JSON.parse(localStorage.getItem(FILTERS_KEY) || '{}') }; } catch (e) { /* none */ }
+const filtering = () => !!(filters.minCap || filters.maxPrice || filters.type || filters.city);
 
 export function renderTargets(container, ctx) {
   const host = el('div');
@@ -82,10 +89,55 @@ export function renderTargets(container, ctx) {
     const search = el('input', { class: 'input', type: 'search', placeholder: 'Search targets…', 'aria-label': 'Search targets', value: query });
     search.addEventListener('input', () => { query = search.value; draw(); });
 
+    // Lowest cap rate, highest price, type and city, over every tab.
+    const setFilter = (change) => {
+      filters = { ...filters, ...change };
+      try { localStorage.setItem(FILTERS_KEY, JSON.stringify(filters)); } catch (e) { /* this visit only */ }
+      draw();
+    };
+    const numberFilter = (key, placeholder, toValue, shown) => {
+      const input = el('input', { class: 'input', type: 'text', inputmode: 'decimal', autocomplete: 'off', placeholder, value: filters[key] ? shown(filters[key]) : '' });
+      input.addEventListener('input', () => setFilter({ [key]: Math.max(0, toValue(commitNumericInput(input.value).value)) || 0 }));
+      input.addEventListener('blur', () => { input.value = filters[key] ? shown(filters[key]) : ''; });
+      return input;
+    };
+    const choice = (key, all, values) => {
+      // A choice kept from before stays listed, even with nothing left in it.
+      const options = [...new Set([...values.filter(Boolean), ...(filters[key] ? [filters[key]] : [])])].sort((a, b) => a.localeCompare(b));
+      const select = el('select', { class: 'input' }, [['', all], ...options.map((v) => [v, v])].map(([value, text]) => el('option', { value, selected: value === filters[key] ? true : null, text })));
+      select.addEventListener('change', () => setFilter({ [key]: select.value }));
+      return select;
+    };
+    const boxes = [
+      ['Lowest cap rate %', numberFilter('minCap', 'e.g. 7', (v) => v / 100, fmt.percentInput)],
+      ['Highest price $', numberFilter('maxPrice', 'e.g. 1,500,000', (v) => v, fmt.numberField)],
+      ['Type', choice('type', 'All types', list.map((p) => dealType(p.property_type)))],
+      ['City', choice('city', 'All cities', list.map((p) => p.city))],
+    ];
+    const clearAll = () => {
+      search.value = ''; query = '';
+      boxes.forEach(([, box]) => { box.value = ''; });
+      setFilter(NO_FILTERS);
+      search.focus();
+    };
+    const clearBtn = el('button', { class: 'btn targets-clear', type: 'button', text: 'Clear filters', onclick: clearAll });
+    const count = el('p', { class: 'view-note targets-count', role: 'status' });
+    // On a phone the filters wait behind this button (project.css), so the listings
+    // start on its first screen. Open already when one is set.
+    const fold = el('button', { class: 'btn targets-fold', type: 'button', 'aria-expanded': String(filtering()), 'aria-controls': 'targets-filters', text: 'Filters' });
+    fold.addEventListener('click', () => fold.setAttribute('aria-expanded', String(fold.getAttribute('aria-expanded') !== 'true')));
+
     const { loan: { ltv, rate, termYears }, minDscr } = criteria();
     render(host, [
       el('div', { class: 'toolbar list-toolbar' }, [el('label', { class: 'search' }, [window.House.icon('search'), search]), tabs]),
-      el('p', { class: 'view-note', text: `Loan coverage is the advertised cap rate against a loan of ${fmt.percent(ltv)} at ${fmt.percent2(rate)} over ${termYears} years${minDscr > 0 ? `; ${fmt.ratio(minDscr)} or more is green` : ''}. Most to pay is the highest price at which the seller's income still meets your minimum CAP and DSCR on that loan. Change both in Buying criteria. Prices and cap rates are the sellers' own numbers, not checked.` }),
+      fold,
+      el('div', { class: 'targets-filters', id: 'targets-filters' }, [...boxes.map(([label, box]) => field(label, box)), clearBtn]),
+      count,
+      // Folded, so a phone shows the listings on its first screen.
+      el('details', { class: 'view-note targets-how' }, [
+        el('summary', { text: "The sellers' own numbers, not checked. How they are scored" }),
+        el('p', { text: `Loan coverage is the advertised cap rate against a loan of ${fmt.percent(ltv)} at ${fmt.percent2(rate)} over ${termYears} years${minDscr > 0 ? `; ${fmt.ratio(minDscr)} or more is green` : ''}. Most to pay is the highest price at which the seller's income still meets your minimum CAP and DSCR on that loan. Change both in Buying criteria.` }),
+      ]),
       ...Object.values(panel),
     ]);
     window.House.segmented(tabs);
@@ -97,11 +149,16 @@ export function renderTargets(container, ctx) {
         if (status !== tab) render(panel[status], []);
       }
       const all = inTab(tab), q = query.trim().toLowerCase();
-      const shown = q ? all.filter((r) => r.text.includes(q)) : all;
+      const found = q ? all.filter((r) => r.text.includes(q)) : all;
+      const shown = found.filter((r) => filterListing(r.p, filters) === 'pass');
+      const unstated = found.filter((r) => filterListing(r.p, filters) === 'unknown').length;
+      clearBtn.hidden = !filtering();
+      count.textContent = !filtering() || !all.length ? '' : `Showing ${shown.length} of ${all.length}.${
+        unstated ? ` ${unstated} left out for not stating ${[filters.minCap && 'a cap rate', filters.maxPrice && 'a price'].filter(Boolean).join(' or ')}.` : ''}`;
       if (!shown.length) {
         window.House.empty(panel[tab], !all.length ? { title: EMPTY[tab][0], text: EMPTY[tab][1] } : {
-          title: 'No listings match your search.',
-          action: { label: 'Clear search', onClick: () => { search.value = ''; query = ''; draw(); search.focus(); } },
+          title: filtering() ? 'No listings match your filters.' : 'No listings match your search.',
+          action: { label: filtering() ? 'Clear filters' : 'Clear search', onClick: clearAll },
         });
         return null;
       }
@@ -199,6 +256,7 @@ function cell(r, [label, , text, isNum]) {
     text(r),
     // A site that asks a different price says so under the row's own.
     label === 'Most to pay' ? el('span', { class: 'targets-sub', text: againstAsking(r.most, num(r.p.price)) }) : null,
+    label === 'First seen' ? el('span', { class: 'targets-sub', text: weeksListed(r.p) }) : null,
     ...(label === 'Price' ? otherPrices(r.p).map((l) => el('span', { class: 'targets-sub', text: `${sourceName(l.source)}: ${fmt.money(Number(l.price))}` })) : []),
   ]);
 }

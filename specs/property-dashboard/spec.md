@@ -212,6 +212,12 @@ Every figure is typed in by the person; nothing is fetched (NG-2 stands).
   those a property is shown against its plan, which is the deal's own page. Until then the
   plan is what is added up, and it says so. A loan that has paid itself off costs nothing more.
 
+### Targets filters (added 2026-12-28)
+- **FR-43** Targets can be narrowed by lowest cap rate, highest price, type and city, in
+  every tab, and stays so on that device until cleared. A listing that does not state the
+  number asked about is left out and counted. Each listing says how many weeks ago it was
+  first seen.
+
 ### Methodology & content
 - **FR-22** A methodology panel explains WACC, IRR, NPV, the NPV=0 break-even,
   and the discounting factor — carried **verbatim from the workbook notes**

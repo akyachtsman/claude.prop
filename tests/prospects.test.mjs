@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { prospectKey, coverage, pricePerSf, otherPrices, dealType, prospectDeal, dealFor, prospectText } from '../js/prospects.js';
+import { prospectKey, coverage, pricePerSf, otherPrices, dealType, prospectDeal, dealFor, prospectText, filterListing, weeksListed } from '../js/prospects.js';
 import { setCriteria } from '../js/criteria.js';
 import { mergeListings, loadSql } from '../.github/scripts/prospects-sql.mjs';
 
@@ -136,4 +136,24 @@ test('loadSql: listing text cannot leave its quotes, and a status is never writt
   assert.ok(!/\b(status|property_id|first_seen)\s*=/.test(update));
   // Price and cap rate follow the first site that states one, whatever order a batch lists them in.
   assert.ok(!/excluded\.(price|cap_rate|links->)/.test(update));
+});
+
+test('filterListing: each filter alone, and a listing that states no number is unknown, not a match', () => {
+  const p = { price: 1000000, cap_rate: 0.07, property_type: 'Storefront', city: 'Lincoln' };
+  assert.equal(filterListing(p, {}), 'pass');
+  assert.equal(filterListing(p, { minCap: 0.07, maxPrice: 1000000, type: 'Retail', city: 'Lincoln' }), 'pass');
+  for (const f of [{ minCap: 0.071 }, { maxPrice: 999999 }, { type: 'Office' }, { city: 'Roseville' }]) assert.equal(filterListing(p, f), 'fail');
+  // Every tenth of a percent typed in finds a listing at exactly that rate (7.2 / 100 is a hair over 0.072).
+  for (let t = 1; t <= 200; t++) assert.equal(filterListing({ ...p, cap_rate: Number((t / 1000).toFixed(3)) }, { minCap: t / 10 / 100 }), 'pass', `${t / 10}%`);
+  const bare = { ...p, price: null, cap_rate: null };
+  assert.equal(filterListing(bare, { minCap: 0.05 }), 'unknown');
+  assert.equal(filterListing(bare, { maxPrice: 5 }), 'unknown');
+  assert.equal(filterListing(bare, { maxPrice: 5, city: 'Roseville' }), 'fail');
+  assert.equal(filterListing({ ...p, cap_rate: null }, { minCap: 0.05, maxPrice: 5 }), 'fail');   // too dear whatever its cap rate
+  assert.equal(filterListing(bare, { type: 'Retail' }), 'pass');
+});
+
+test('weeksListed: whole weeks since first seen', () => {
+  const now = new Date(2026, 11, 28, 9);
+  assert.deepEqual(['2026-12-28', '2026-12-22', '2026-12-21', '2026-12-01', null].map((first_seen) => weeksListed({ first_seen }, now)), ['This week', 'This week', '1 week', '3 weeks', '']);
 });
