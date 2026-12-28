@@ -880,6 +880,7 @@ body.is-readonly .topbar [data-writes] { opacity: 0.55; pointer-events: none; }
 .quotes-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); }
 .quotes-top p { flex: 1 1 300px; margin: 0; }
 .quotes-modal .view-note { max-width: 100ch; }
+.quotes-modal .table-wrap { max-height: none; }   /* the dialog scrolls, not a box inside it */
 .quotes-table :is(th, td) { vertical-align: middle; }
 .quotes-table tbody th { min-width: 110px; }
 .quotes-table .dash-input { min-width: 112px; min-height: 28px; height: 28px; padding: 2px var(--space-2); font-size: var(--font-sm); text-align: right; }
