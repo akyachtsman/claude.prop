@@ -31,6 +31,18 @@
 - Map pictures load from `tile.openstreetmap.org`, which sees the area viewed and the site's address, once
   something is on the map. Its credit stays visible (their tile policy).
 
+## Report links (`#/shared/<token>`, FR-56; the user's decision card, 2026-12-28)
+- `public.shared_reports` (migration `0007_shared_reports`) holds the report as text, never the deal: only the ticked
+  parts leave the browser. `token` is its secret column; only the owner's own rows are readable, and `anon` has no
+  grant on the table, so links cannot be listed or guessed at.
+- `read_shared_report(uuid)` is the one way in: `SECURITY DEFINER`, one exact unexpired token, callable by `anon` and
+  `authenticated` on purpose (advisor lints 0028 and 0029 name it: accepted). A visitor's guesses are not rate-limited;
+  122 random bits are the protection.
+- The browser may set only `deal_id` and `report`: the token and the 30 days are the database's. Switching off, or
+  deleting the deal, deletes the row. Someone who saved or printed the page keeps their copy.
+- What comes back is rebuilt by `readReport()` (text only, a photo only at a web address) before it is drawn, since
+  any account can write any row of its own.
+
 ## Supabase Defaults (`data.md`; project `yucnxlimmrgzbqtdizle`, Postgres 17.6)
 1. **Default grants.** Migration `0004_revoke_default_table_privileges` revokes `TRUNCATE`,
    `REFERENCES`, `TRIGGER` and `MAINTAIN` from `anon` / `authenticated` on every `public` table

@@ -4,7 +4,7 @@
 
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'fs';
-import { installSignedIn, sampleProspects, CLOUD_KEY, TEST_UID } from './_supabase-mock.js';
+import { installSignedIn, installShares, sampleProspects, CLOUD_KEY, TEST_UID } from './_supabase-mock.js';
 import { sampleProperty } from '../../../../js/sample.js';
 
 // Laptop-first functional tests: force a desktop, fine-pointer context so the
@@ -2902,4 +2902,59 @@ test('S73 Deal report — a page from the deal to print, holding only what is ti
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
   expect(errors).toEqual([]);
+});
+
+test('S73 Report link — made from the report, opened by someone with no account, and dead once switched off', async ({ page, browser }) => {
+  const errors = watchErrors(page);
+  const { shares } = await installSignedIn(page, { seed: [{ ...sampleProperty(), id: 'a', name: 'Alpha' }] });
+  const box = page.locator('.share-modal'), open = page.locator('button:text-is("Share a link")');
+  await page.goto('./#/report/a', { waitUntil: 'load' });
+  await page.locator('.report-controls').getByLabel('Tenant names').uncheck();
+  await open.click();
+  await expect(box).toContainText('No links yet.');
+  await expect(box).not.toContainText('Your own view is ticked');
+  await box.locator('.btn-primary').click();
+  const field = box.locator('.share-row .input');
+  await expect(field).toHaveValue(/#\/shared\/[0-9a-f-]{36}$/);
+  await expect(box).toContainText(/works until/);
+  const address = await field.inputValue();
+  // What left is the page, not the deal: no names, no verdict, nothing unticked.
+  expect(JSON.stringify([...shares.values()][0].report)).not.toMatch(/smoke shop|criteria|marketId|assumptions/);
+  await box.locator('button:has-text("Done")').click();
+  await expect(box).toHaveCount(0);
+
+  // A visitor: another browser, no session.
+  const visit = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const guest = await visit.newPage(), guestErrors = watchErrors(guest);
+  await installShares(guest, shares);
+  await guest.goto(address, { waitUntil: 'load' });
+  await expect(guest.locator('.report h1')).toHaveText('Alpha');
+  await expect(guest.locator('.report')).toContainText('Tenant 1');
+  await expect(guest.locator('.authgate')).toHaveCount(0);
+  for (const part of ['.topbar__nav', '.topbar__menu', '.report-pick']) await expect(guest.locator(part).filter({ visible: true })).toHaveCount(0);
+  expect(await guest.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  await guest.click('.topbar__brand');                             // the rest of the app stays behind the sign-in
+  await expect(guest.locator('.authgate__title')).toBeVisible();
+
+  // The person's own view is named before it goes; the first link is still listed, and switches off.
+  await page.locator('.report-controls').getByLabel('Deal checks').check();
+  await open.click();
+  await expect(box).toContainText('Your own view is ticked, so it will be in the link: Deal checks.');
+  await box.locator('button:has-text("Switch off")').click();
+  await expect(box).toContainText('No links yet.');
+  await guest.goto(address, { waitUntil: 'load' });
+  await expect(guest.locator('#view')).toContainText('This link no longer works.');
+  await guest.goto(address.replace(/shared\/.*/, 'shared/nonsense'));
+  await expect(guest.locator('#view')).toContainText('This link no longer works.');
+
+  // Nothing pretends: a switch-off that failed says the link still works.
+  await box.locator('.btn-primary').click();
+  await expect(field).toHaveCount(1);
+  await page.route('**/rest/v1/shared_reports**', (r) => r.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"down"}' }));
+  await box.locator('button:has-text("Switch off")').click();
+  await expect(page.locator('.toast.err')).toContainText('the link still works');
+  await expect(field).toHaveCount(1);
+  await visit.close();
+  expect(guestErrors).toEqual([]);
+  expect(errors.filter((e) => !/500/.test(e))).toEqual([]);
 });
