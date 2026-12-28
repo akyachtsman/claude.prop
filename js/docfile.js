@@ -64,7 +64,7 @@ export async function readFile(file, onPage) {
   const head = new TextDecoder('latin1').decode(bytes.subarray(0, 1024));
   if (head.includes('%PDF-')) return pdfPages(bytes, onPage);
   if (starts(0xd0, 0xcf, 0x11, 0xe0)) refuse('This is an older Office file. In Excel, choose Save As and pick .xlsx, then choose that.');
-  if (starts(0x50, 0x4b)) {
+  if (starts(0x50, 0x4b, 0x03, 0x04)) {
     let sheets;
     try { sheets = await readWorkbook(bytes); }
     catch (e) {
@@ -78,7 +78,10 @@ export async function readFile(file, onPage) {
   const wide = starts(0xff, 0xfe) ? 'utf-16le' : starts(0xfe, 0xff) ? 'utf-16be' : '';
   if (wide) return textPages(new TextDecoder(wide).decode(bytes), 'the file');
   if (bytes.subarray(0, 4096).some((b) => b === 0)) refuse('This is not a PDF, an Excel workbook or a CSV file.');
-  return textPages(new TextDecoder().decode(bytes), 'the file');
+  // Excel's plain CSV is in Windows' own letters, not UTF-8.
+  let text;
+  try { text = new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { text = new TextDecoder('windows-1252').decode(bytes); }
+  return textPages(text, 'the file');
 }
 
 /** The pages of a table pasted out of a spreadsheet, or of a CSV file's text. */

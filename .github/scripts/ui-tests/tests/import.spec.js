@@ -83,8 +83,7 @@ test('S74 import \u2014 a rent roll or offering memorandum is read on the device
   await expect(page.getByText('That property was changed meanwhile.')).toBeVisible();
   await expect(review).toHaveCount(1);
   await expect(review.getByLabel('Put it in')).toHaveValue(id);
-  await expect(review.getByLabel('Take Rentable SF')).toBeChecked();   // the person's own ticks are still there
-  await review.getByLabel('Take Rentable SF').uncheck();
+  await expect(review.getByLabel('Take Rentable SF')).not.toBeChecked();   // a detail the deal has by now starts unticked again
   await review.getByRole('button', { name: 'Update property' }).click();
   await page.waitForSelector('.kpi-strip');
   const first = page.locator('.income-table input[aria-label*="ame"]').first();

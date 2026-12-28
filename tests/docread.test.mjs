@@ -593,3 +593,19 @@ test('waste is not management, and payroll tax is not property tax', () => {
   assert.deepEqual(r.expenses.map((e) => [e.key, e.amount]), [['taxes', 10000], ['', 1000], ['utilities', 2400], ['management', 6000]]);
   assert.equal(said(r, /expenses read/).ok, true);
 });
+
+test('a dash or N/A leaves the deal\u2019s lease terms, None under options does not', () => {
+  const had = { name: 'Alpha', sf: 1000, monthlyIncome: 1500, leaseExpires: '2031-01-31', leaseOptions: '2 x 5 years', pays: 'share', billCap: 5 };
+  const deal = { ...newProperty({ id: 'x' }), tenants: [had] };
+  const row = (end, options, pays) => applyReading(deal, table(`Tenant,SF,Monthly Rent,Lease End,Options,Recovery\nAlpha,1000,1500,${end},${options},${pays}\nBeta,900,1500,12/31/2028,1 x 5,NNN`)).tenants[0];
+  for (const nothing of ['-', 'N/A', 'n/a', 'TBD', '']) assert.deepEqual(row(nothing, nothing, nothing), had, nothing);
+  assert.equal(row('-', 'None', '-').leaseOptions, '');
+  assert.equal(row('MTM', '-', 'Gross').leaseExpires, '');
+  assert.equal('pays' in row('-', '-', 'Gross'), false);
+});
+
+test('a CSV in Windows letters, and one that starts with PK', async () => {
+  const names = async (text) => readDocument(await readFile(new Blob([Uint8Array.from([...text].map((c) => c.charCodeAt(0)))]))).tenants.map((t) => t.tenant.name);
+  assert.deepEqual(await names('Tenant,SF,Monthly Rent\nCaf\u00e9 R\u00edo,1000,2000\nBeta,900,1500'), ['Caf\u00e9 R\u00edo', 'Beta']);
+  assert.deepEqual(await names('PKG Tenant,SF,Monthly Rent\nAlpha,1000,2000\nBeta,900,1500'), ['Alpha', 'Beta']);
+});

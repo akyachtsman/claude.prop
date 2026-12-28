@@ -672,7 +672,7 @@ async function takeReading(reading, fileName, into, was) {
   // Changed in another tab while the review was open: what it was held against is gone.
   if (held.updatedAt !== choice.deal.updatedAt) {
     toast('That property was changed meanwhile. Look over the figures again.', { error: true });
-    takeReading(reading, fileName, id, choice);
+    takeReading(reading, fileName, id, { ...choice, ticks: { ...choice.ticks, info: null } });   // its details may be filled in now
     return;
   }
   const before = deepCopy(held);

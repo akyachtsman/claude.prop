@@ -55,6 +55,8 @@ export function readDate(text) {
   return found.sort((a, b) => a[0] - b[0]).pop()?.[1] || '';
 }
 const isNothing = (t) => /^(?:[-–—]+|n\/?a|none|tbd|nil)\.?$/i.test(t.trim());
+// A dash or "N/A" leaves a thing unsaid as much as an empty cell does.
+const says = (t) => !!t.trim() && !isNothing(t);
 
 /** A yearly increase as a ratio, or undefined: "3%", "3% annually", not "10% every 5 years",
  *  nor a bare "10%", which is the size of a step at an option. */
@@ -69,7 +71,7 @@ export function readIncrease(text) {
 const readOptions = (text) => (isNothing(text) ? '' : text.split(/\s+(?=Option 1\b)/i)[0].slice(0, 120));
 // Whether the tenant pays its share of taxes, insurance and upkeep.
 // Whether the words name a lease type at all: a "Type" column may say "Office" or "2BR".
-const leaseType = (t) => /\bn{1,3}\b|\bnet\b|triple|gross|absolute|modified|full service|\b(mg|fsg?|ig)\b/i.test(t);
+const leaseType = (t) => !isNothing(t) && /\bn{1,3}\b|\bnet\b|triple|gross|absolute|modified|full service|\b(mg|fsg?|ig)\b/i.test(t);
 const paysShare = (t) => !/\b(non|not)\b[\s-]*(a |an )?(n{1,3}\b|net\b|triple)/i.test(t) && /\bn{2,3}\b|triple|\bnet\b/i.test(t) && !/gross/i.test(t);
 
 // ── the rent roll ────────────────────────────────────────────────────────
@@ -339,7 +341,7 @@ function tenantsFrom(rows, cols) {
     if (!empty && paysShare(r.of(at.pays))) t.pays = 'share';
     // Whether its rent rests on the guess below about months and years.
     const loose = !own && (from ? from[0] === 'rent' && !spoken : x.psf !== null && !cols[at.psf].period);
-    return { tenant: t, empty, loose, asking: empty ? Math.round(month * 100) / 100 : 0, said: { rent: !!from || (x.psf !== null && x.sf > 0), end: !!r.of(at.end), options: !!r.of(at.options), pays: leaseType(r.of(at.pays)) } };
+    return { tenant: t, empty, loose, asking: empty ? Math.round(month * 100) / 100 : 0, said: { rent: !!from || (x.psf !== null && x.sf > 0), end: says(r.of(at.end)), options: says(r.of(at.options)) || /^none\W*$/i.test(r.of(at.options)), pays: leaseType(r.of(at.pays)) } };
   }).filter((x) => x.empty || x.tenant.monthlyIncome > 0 || x.tenant.sf > 0);
   const byRent = byFeet ? undefined : at.mo >= 0 !== at.yr >= 0 ? at.mo >= 0 : at.mo < 0 && at.rent >= 0 ? !rentIsYearly : undefined;
   return { list: tenants, at, monthly: byRent, byFeet, assumed: !spoken && (byFeet || paid[0]?.[0] === 'rent' || (at.mo < 0 && at.yr < 0)) && (at.rent >= 0 && !byFeet ? (rentIsYearly ? 'yr' : 'mo') : at.psf >= 0 && !cols[at.psf].period ? (psfIsYearly ? 'yr' : 'mo') : '') };
@@ -776,7 +778,7 @@ function oneTenant(pages) {
   const increase = readIncrease(got.increase || '');
   if (increase !== undefined) t.increase = increase;
   if (paysShare(got.pays || '')) t.pays = 'share';
-  return { list: [{ tenant: t, empty: false, asking: 0, said: { rent: true, end: !!got.end, options: !!got.options, pays: leaseType(got.pays || '') } }], where, assumed: '', totals: [], cols: [], rows: [] };
+  return { list: [{ tenant: t, empty: false, asking: 0, said: { rent: true, end: says(got.end || ''), options: says(got.options || '') || /^none\W*$/i.test(got.options || ''), pays: leaseType(got.pays || '') } }], where, assumed: '', totals: [], cols: [], rows: [] };
 }
 
 // ── the whole document ───────────────────────────────────────────────────
