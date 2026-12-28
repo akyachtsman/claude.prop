@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { gridPage, parseDelimited, piecesPage } from '../js/doclines.js';
 import { readFile } from '../js/docfile.js';
 import { readWorkbook, shownAs } from '../js/xlsx.js';
-import { applyReading, costRow, dealAt, keepTerms, readDate, rentsBy, readDocument, readIncrease, readNumber, readSomething } from '../js/docread.js';
+import { applyReading, costRow, coveredBy, dealAt, keepTerms, readDate, rentsBy, readDocument, readIncrease, readNumber, readSomething } from '../js/docread.js';
 import { newProperty } from '../js/property.js';
 
 // Every document here is invented. A line of a PDF: [y, [x, text], [x, text] …], 5 wide a letter.
@@ -467,7 +467,7 @@ test('the deal at the address read, and no other', () => {
 test('a new street does not keep the old ZIP, the same street does', () => {
   const deal = { ...newProperty({ id: 'x' }) };
   Object.assign(deal.info, { address: '1 Old Rd', city: 'Oldtown', state: 'CA', zip: '90000' });
-  const zip = (value) => applyReading(deal, { info: [{ key: 'address', value, also: { city: 'Newtown', state: 'CA', zip: '' } }] }).info.zip;
+  const zip = (value) => applyReading(deal, { info: [{ key: 'address', value, also: { city: 'Oldtown', state: 'CA', zip: '' } }] }).info.zip;
   assert.equal(zip('9 New St'), '');
   assert.equal(zip('1 Old Rd'), '90000');
 });
@@ -877,3 +877,43 @@ test('taxes and insurance as one figure take the place of the deal\u2019s two', 
   const later = applyReading(once, table('Item,Amount\nTaxes,12000\nInsurance,4000\nRepairs,3000'));
   assert.deepEqual(on(later), [['Insurance', 4000], ['Property taxes', 12000], ['Maintenance', 3000], ['Capital Reserves', 1000]]);
 });
+
+test('lines that only happen to add up stay, and parts left out are named', () => {
+  const read = (rows) => { const r = table(`Operating Expenses,Amount\n${rows}`); return [r.expenses.map((e) => e.amount), r.notes.filter((n) => /Left out/.test(n.text)).map((n) => n.text)]; };
+  assert.deepEqual(read('Property Taxes,12000\nElectric,5000\nWater,3000\nSewer,2000\nInsurance,4000'), [[12000, 10000, 4000], []]);
+  assert.deepEqual(read('Property Taxes,12000\nUtilities,5000\nWater,3000\nSewer,2000\nInsurance,4000'), [[12000, 5000, 4000], ['Left out as parts of another line, which they add up to: Water, Sewer.']]);
+});
+
+test('a column for each month adds up to a year', () => {
+  const names = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const read = (heads, extra = '', add = () => '') => table([`Expenses,${heads.join()}${extra}`, ...[['Property Taxes', 1000], ['Insurance', 300], ['Utilities', 100]].map(([l, v]) => `${l},${heads.map(() => v).join()}${add(v)}`)].join('\n'));
+  const amounts = (r) => r.expenses.map((e) => e.amount);
+  assert.deepEqual(amounts(read(names.map((m) => `${m} 2026`))), [12000, 3600, 1200]);
+  assert.deepEqual(amounts(read(names)), [12000, 3600, 1200]);
+  assert.deepEqual(amounts(read(names.map((m, i) => `${i + 1}/2026`))), [12000, 3600, 1200]);
+  assert.deepEqual(amounts(read(names, ',Total', (v) => `,${v * 12}`)), [12000, 3600, 1200]);
+  const six = read(names.slice(0, 6));
+  assert.deepEqual(amounts(six), [12000, 3600, 1200]);
+  assert.ok(six.notes.some((n) => !n.ok && /for 6 months/.test(n.text)));
+  assert.ok(read(['Dec 2025']).notes.some((n) => !n.ok && /single month/.test(n.text)));
+  assert.deepEqual(amounts(read(['2025'])), [1000, 300, 100]);
+});
+
+test('one of taxes and insurance alone does not undo the deal\u2019s figure for both', () => {
+  const both = applyReading(newProperty({ id: 'x' }), { expenses: [{ key: '', label: 'Taxes & Insurance', amount: 15000, covers: ['taxes', 'insurance'] }] });
+  const one = [{ key: 'insurance', label: 'Insurance', amount: 3000 }], next = applyReading(both, { expenses: one });
+  assert.deepEqual(next.expenses.filter((e) => e.included && e.amount).map((e) => [e.label, e.amount]), [['Taxes & Insurance', 15000]]);
+  assert.equal(next.expenses.find((e) => e.key === 'insurance').amount, 3000);
+  assert.deepEqual(coveredBy(both, one), one);
+  assert.deepEqual(coveredBy(newProperty({ id: 'y' }), one), []);
+});
+
+test('month to month since a date, a new city, and figures the European way', () => {
+  assert.deepEqual(table('Tenant,SF,Monthly Rent,Lease End\nAlpha,1000,2000,MTM since 1/1/2020\nBeta,900,1500,1/31/2030').tenants.map((t) => t.tenant.leaseExpires), ['', '2030-01-31']);
+  const base = newProperty({ id: 'x' }), deal = { ...base, info: { ...base.info, address: '100 Main St', city: 'Reno', state: 'NV', zip: '89501' } };
+  const zip = (city) => applyReading(deal, { info: [{ key: 'address', value: '100 Main St', also: { city, state: 'NV', zip: '' } }] }).info.zip;
+  assert.equal(zip('Sparks'), '');
+  assert.equal(zip('Reno'), '89501');
+  assert.deepEqual(table('Tenant;SF;Monthly Rent\nAlpha;1.000;2.000,50\nBeta;900;1.500,00').tenants.map((t) => [t.tenant.sf, t.tenant.monthlyIncome]), [[1000, 2000.5], [900, 1500]]);
+});
+

@@ -42,6 +42,8 @@ export function parseDelimited(text) {
     else cell += ch;
   }
   if (cell || row.length) { row.push(cell); rows.push(row); }
+  // "1.500,00" is how much of Europe writes 1,500.00, with semicolons between the cells.
+  if (sep === ';' && rows.some((r) => r.some((c) => /\d\.\d{3},\d{2}\b/.test(c)))) return rows.map((r) => r.map((c) => (/^\D*\d{1,3}(\.\d{3})*(,\d+)?\D*$/.test(c) ? c.replace(/\./g, '').replace(',', '.') : c)));
   return rows;
 }
 

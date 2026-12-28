@@ -395,7 +395,7 @@ function tenantsFrom(rows, cols) {
     const t = {
       name: empty ? (where ? `Vacant (${where})` : 'Vacant') : x.name && !isNothing(x.name) ? x.name : where || 'Tenant',
       sf: Math.round(x.sf), monthlyIncome: empty ? 0 : Math.round(month * 100) / 100,
-      leaseExpires: empty ? '' : readDate(r.of(at.end)),
+      leaseExpires: empty || NO_END.test(r.of(at.end)) ? '' : readDate(r.of(at.end)),   // "MTM since 1/1/2020"
       leaseOptions: empty ? '' : readOptions(r.of(at.options)),
     };
     // "7%" under "Annual Increase" is a yearly one, though a bare 7% might be a step.
@@ -788,7 +788,12 @@ function expenses(pages, size, units, now, roll) {
   const usual = columns.filter((c) => c.n * 2 >= Math.max(...columns.map((x) => x.n))).sort((a, b) => b.s / b.n - a.s / a.n)[0];
   // A line with nothing in the column read has a figure only where it is no other column's.
   const other = (v) => columns.some((c) => c !== usual && c.n * 2 >= usual.n && (best.page.grid ? c.x0 === v.x0 : Math.min(c.x1, v.x1) - Math.max(c.x0, v.x0) > 0)) && head(v) !== '';
+  // Each month in a column of its own, and no total beside them: a year is all of them, twelve at most.
+  const ofMonth = (v) => head(v).split(' ').some((h) => /^\d{1,2}\/20\d\d$/.test(h) || (/^([a-z]{3,9}?)(actuals?)?('?(20)?\d\d)?$/.test(h) && monthOf(/^[a-z]+/.exec(h.replace(/actuals?/, ''))?.[0] || '-') > 0));
+  const months = usual && ofMonth(usual) ? columns.filter(ofMonth).sort((a, b) => a.x0 - b.x0).slice(-12) : [];
+  const inColumn = (x, c) => (best.page.grid ? x.x0 === c.x0 : Math.min(x.x1, c.x1) - Math.max(x.x0, c.x0) > 0);
   const pick = (r) => {
+    if (months.length > 1) { const all = r.values.filter((x) => months.some((c) => inColumn(x, c))); return all.length ? Math.round(sum(all, (x) => x.v * (x.sign === -usually ? -1 : 1)) * 12 / months.length) : null; }
     const v = r.values.find((x) => (best.page.grid ? x.x0 === usual.x0 : Math.min(x.x1, usual.x1) - Math.max(x.x0, usual.x0) > 0)) || ((best.closed && best.closed.values.length > 1) || other(r.values[0]) ? null : r.values[0]);
     if (!v || (v.v <= 100 && /%|percent/.test(head(v)))) return null;   // a share of the income is not a cost
     const bySF = v.v < 100 && /psf|persf|\/sf|persq|\/sq/.test(head(v));
@@ -815,11 +820,12 @@ function expenses(pages, size, units, now, roll) {
     read.push({ key: bothIn(label) ? null : r.key, amount, label });
   }
   const total = best.closed ? pick(best.closed) : null, out = [];
-  for (const { key, amount, label } of withoutParts(read, total)) {
+  const kept = withoutParts(read, total), parts = read.filter((x) => !kept.includes(x)).map((x) => x.label);
+  for (const { key, amount, label } of kept) {
     const had = out.find((x) => (key ? x.key === key : !x.key && squash(x.label) === squash(label)));
     if (had) { had.amount += amount; had.labels.push(label); } else out.push({ key, amount, labels: [label], label });
   }
-  return { list: out, where: best.page.where, total, rated, blank };
+  return { list: out, where: best.page.where, total, rated, blank, parts, months: months.length };
 }
 
 // "Utilities 5,000", then "Water 2,000" and "Electric 3,000": the parts of a line are left
@@ -839,7 +845,8 @@ function withoutParts(lines, total) {
     });
     return lines.filter((_, i) => !parts.has(i));
   };
-  const same = drop((a, b) => a.key && a.key === b.key);
+  const general = (l) => /^(total )?(utilities|repairs?|maintenance|repairs? (and|&) maintenance|r ?& ?m|(property |real estate )?taxes|insurance|landscaping|cleaning|janitorial|cam|common area maintenance|misc(ellaneous)?|management)( expenses?| costs?)?$/i.test(l.label);
+  const same = drop((a, b) => a.key && a.key === b.key && general(a) && !general(b));
   return (total && [lines, same, drop(() => true)].find((list) => near(sum(list, (x) => x.amount), total, 0.002))) || same;
 }
 
@@ -893,7 +900,7 @@ function oneTenant(pages, now) {
     });
   }
   if (!rent || !(got.name || got.end || got.pays)) return null;
-  const t = { name: (got.name || 'Tenant').slice(0, 60), sf: 0, monthlyIncome: Math.round(rent * 100) / 100, leaseExpires: readDate(got.end || ''), leaseOptions: readOptions(got.options || '') };
+  const t = { name: (got.name || 'Tenant').slice(0, 60), sf: 0, monthlyIncome: Math.round(rent * 100) / 100, leaseExpires: NO_END.test(got.end || '') ? '' : readDate(got.end || ''), leaseOptions: readOptions(got.options || '') };
   const increase = readIncrease(got.increase || '');
   if (increase !== undefined) t.increase = increase;
   if (paysShare(got.pays || '')) t.pays = 'share';
@@ -965,6 +972,8 @@ export function readDocument(pages, now = new Date()) {
   if (unclear.length) notes.push({ ok: false, text: `The lease end given for ${few(unclear)} is not a date.` });
   const unpaid = tenants.filter((t) => t.said && !t.said.rent && !t.empty).map((t) => t.tenant.name);
   if (unpaid.length) notes.push({ ok: false, text: `The document gives no rent for ${few(unpaid)}.` });
+  if (spent && spent.parts.length) notes.push({ ok: false, text: `Left out as parts of another line, which they add up to: ${few(spent.parts)}.` });
+  if (spent && spent.months && spent.list.length) notes.push(spent.months === 12 ? { ok: true, text: 'The expenses are twelve months added up.' } : { ok: false, text: spent.months > 1 ? `The document gives expenses for ${spent.months} months. A year is worked out from them.` : 'The expenses stand under a single month\u2019s name, and are taken as a year\u2019s. Check that they are.' });
   if (spent && spent.blank.length && spent.list.length) notes.push({ ok: false, text: `The expenses are read from one column, which has no figure for ${spent.blank.join(', ')}.` });
   const costs = spent ? spent.list.map((e) => ({ key: e.key || '', label: e.key ? e.labels.join(', ') : e.label, amount: e.amount, where: spent.where, ...(bothIn(e.label) ? { covers: ['taxes', 'insurance'] } : {}) })) : [];
   for (const e of costs) if (e.covers) notes.push({ ok: true, text: `\u201c${e.label}\u201d is one figure in the document. It comes in as a line of its own, in place of the deal\u2019s separate two.` });
@@ -1031,6 +1040,12 @@ export function keepTerms(deal, tenants) {
   });
 }
 
+const PAIR = ['taxes', 'insurance'];
+/** Of `costs`, the one the deal already counts in a single figure for taxes and insurance:
+ *  it is stored, and not counted again. */
+export const coveredBy = (deal, costs) => (deal && deal.expenses.some((e) => e.custom && e.included && bothIn(e.label)) && !costs.some((c) => c.covers)
+  && !PAIR.every((k) => costs.some((c) => c.key === k)) ? costs.filter((c) => PAIR.includes(c.key)) : []);
+
 /** `deal` with what was taken from the document: { info, tenants, expenses } hold only
  *  the ticked rows. Ticked tenants replace the deal's, but for keepTerms(); each ticked expense replaces
  *  its row's amount, counts in NOI and turns "use default" off; the rest stays, but for
@@ -1040,7 +1055,7 @@ export function applyReading(deal, { info = [], tenants = [], expenses: costs = 
   const next = JSON.parse(JSON.stringify(deal));
   for (const { key, value, also } of info) {
     // The city, state and ZIP go with the street: a new street does not keep the old one's.
-    const same = key === 'address' && (!deal.info.address || streetOf(deal.info.address) === streetOf(value));
+    const same = key === 'address' && (!deal.info.address || (streetOf(deal.info.address) === streetOf(value) && ['city', 'state'].every((k) => !deal.info[k] || !also?.[k] || squash(deal.info[k]) === squash(also[k]))));
     Object.assign(next.info, { [key]: value }, Object.fromEntries(Object.entries(also || {}).filter(([, v]) => v || !same)));
   }
   const price = info.find((i) => i.key === 'askingPrice');
@@ -1048,10 +1063,12 @@ export function applyReading(deal, { info = [], tenants = [], expenses: costs = 
   if (tenants.length) next.tenants = keepTerms(deal, tenants).map((x) => ({ ...x.tenant }));
   // A roll of all the building's units says how many are rented.
   if (tenants.length > 1 && next.info.units === tenants.length) next.info.unitsRented = tenants.filter((x) => !x.empty).length;
+  // The deal's one figure for taxes and insurance gives way to both, not to one of them.
+  const apart = PAIR.every((k) => costs.some((c) => c.key === k)), held = coveredBy(deal, costs);
   costs.forEach((c, i) => {
-    for (const e of next.expenses) if (c.covers ? c.covers.includes(e.key) : ['taxes', 'insurance'].includes(c.key) && e.custom && bothIn(e.label)) e.included = false;
+    for (const e of next.expenses) if (c.covers ? c.covers.includes(e.key) : apart && e.custom && bothIn(e.label)) e.included = false;
     const had = costRow(next, c);
-    if (had) { had.amount = c.amount; had.included = true; if (had.useDefault) had.useDefault = false; }
+    if (had) { had.amount = c.amount; had.included = !held.includes(c); if (had.useDefault) had.useDefault = false; }
     else next.expenses.push({ ...customExpense(`custom-doc-${Date.now().toString(36)}-${i}`), label: c.label, amount: c.amount });
   });
   return applyEstimates(next);

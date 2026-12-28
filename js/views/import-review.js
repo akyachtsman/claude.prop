@@ -6,7 +6,7 @@
 import { el, render, houseDialog, scrollWrap, field, cancelButton, primaryButton, toast, noFileDrop } from '../dom.js';
 import * as fmt from '../format.js';
 import { compute } from '../model.js';
-import { applyReading, costRow, dealAt, infoLabel, keepTerms, rentsBy } from '../docread.js';
+import { applyReading, costRow, coveredBy, dealAt, infoLabel, keepTerms, rentsBy } from '../docread.js';
 import { leaseSummary } from '../leases.js';
 
 const MONEY = new Set(['askingPrice']), COUNT = new Set(['rentableSF', 'units']);
@@ -85,7 +85,7 @@ export function reviewReading({ reading, fileName, deals, blank, into: chosen, w
     const costNow = (e) => { const had = costRow(deal, e); return had ? fmt.money(had.amount) : '—'; };
     render(body, [
       part('tenants', `Tenants: ${tenants.length - empties}${empties ? `, and ${empties} empty ${empties === 1 ? 'space' : 'spaces'}` : ''}`,
-        `Found on ${(tenants[0] || {}).where}.${held ? ` The ticked rows replace the ${held === 1 ? 'tenant' : `${held} tenants`} on the deal now.${tenants.some((t) => t.kept) ? ' Lease terms the document does not give stay as they are.' : ''}` : ''}`, tenants,
+        `Found ${/^(page|sheet)/.test((tenants[0] || {}).where) ? 'on' : 'in'} ${(tenants[0] || {}).where}.${held ? ` The ticked rows replace the ${held === 1 ? 'tenant' : `${held} tenants`} on the deal now.${tenants.some((t) => t.kept) ? ' Lease terms the document does not give stay as they are.' : ''}` : ''}`, tenants,
         [['Tenant'], ['SF', true], ['Rent / mo', true], ...(anyEnd ? [['Lease ends']] : []), ...(anyOptions ? [['Options']] : []), ...(anyUp ? [['Yearly increase', true]] : []), ...(anyPays ? [['Shared expenses']] : [])],
         ({ tenant: t, empty: vacant }) => [t.name, show('rentableSF', t.sf), vacant ? '$0' : fmt.moneyCents(t.monthlyIncome).replace(/\.00$/, ''),
           ...(anyEnd ? [fmt.shortDate(t.leaseExpires)] : []), ...(anyOptions ? [t.leaseOptions || '—'] : []),
@@ -106,7 +106,8 @@ export function reviewReading({ reading, fileName, deals, blank, into: chosen, w
     const after = applyReading(deal || blank(), all, { offerToo: !deal }), m = compute(after);
     const lines = [['NOI, a year', stated.noi, m.noi, fmt.money], ['CAP', stated.cap, m.cap, fmt.percent2], ['Space rented', stated.occupancy, leaseSummary(after, m).occupancy, fmt.percent]].filter(([, said]) => said !== null);
     const rented = after.info.unitsRented, before = deal ? deal.info.unitsRented : null;
-    render(sums, [rented !== null && rented !== undefined && rented !== before ? el('p', { class: 'view-note', text: `Units rented becomes ${fmt.integer(rented)} of ${fmt.integer(after.info.units)}.` }) : null, ...(lines.length ? [
+    const twice = coveredBy(deal, all.expenses);
+    render(sums, [...twice.map((c) => el('p', { class: 'view-note', text: `${c.label} is stored but not counted: the deal has one figure for taxes and insurance together.` })), rented !== null && rented !== undefined && rented !== before ? el('p', { class: 'view-note', text: `Units rented becomes ${fmt.integer(rented)} of ${fmt.integer(after.info.units)}.` }) : null, ...(lines.length ? [
       el('h3', { text: 'The seller\u2019s numbers' }),
       scrollWrap('table-wrap', el('table', { class: 'table review-table' }, [
         el('thead', {}, el('tr', {}, ['', 'The document says', 'This deal works out to'].map((h, i) => el('th', { scope: 'col', class: i ? 'num' : null, text: h })))),
