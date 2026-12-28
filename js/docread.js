@@ -47,7 +47,7 @@ function isoDate(y, m, d) {
 function datesIn(text) {
   const t = String(text), found = [], days = [];
   const add = (m, iso) => { if (iso) found.push([m.index, iso]); };
-  for (const m of t.matchAll(/\b(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})\b/g)) add(m, isoDate(+m[1], +m[2], +m[3]));
+  for (const m of t.matchAll(/\b(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?![\d/.-])/g)) add(m, isoDate(+m[1], +m[2], +m[3]));
   for (const m of t.matchAll(/\b(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})\b/g)) add(m, +m[1] > 12 ? isoDate(fullYear(m[3]), +m[2], +m[1]) : isoDate(fullYear(m[3]), +m[1], +m[2]));   // "30.06.2031" has its day first
   for (const m of t.matchAll(/(^|[^\d/])(\d{1,2})\/(\d{4})\b/g)) add(m, isoDate(+m[3], +m[2]));
   for (const m of t.matchAll(/\b(\d{1,2})(?:st|nd|rd|th)?[\s-]+(?:of )?([a-z]{3,})(?:\.\s*|[\s,-]+)(\d{4}|\d{2})\b/gi)) {
@@ -120,6 +120,8 @@ function kindOf(label) {
   if (k === 'total') return { kind: 'rent', period: '', rank: -1 };   // an apartment rent roll's rent and charges
   if (/sqft|squaref|footage|sf|gla|nra|area|^size$|unitsize/.test(k)) return { kind: 'sf' };
   if (/tenant|lessee|occupant|resident|^leasee(name)?$|^name$|^(company|business|customer|dba)(name)?$|^(trade|lease)name$/.test(k) && !/total/.test(k)) return { kind: 'name' };
+  if (/^(first|given)(name)?$/.test(k)) return { kind: 'first' };
+  if (/^(last|family)(name)?$|^surname$/.test(k)) return { kind: 'last' };
   if (/^bd|^br$|bed/.test(k)) return { kind: 'beds' };
   return { kind: '' };
 }
@@ -158,7 +160,7 @@ function headerAt(page, i) {
   // Without a list of units, "Total" is the rent and charges together, and not the rent.
   if (!(has('sf') && has('unit'))) for (const c of cols) if (c.rank === -1) Object.assign(c, { kind: '', rank: undefined });
   if (isMix(cols.map((c) => squash(c.label)), has)) return null;
-  const ok = cols.length >= 3 && (has('name') || has('unit')) && (has('rent') || has('psf')) && (has('sf') || has('end') || has('beds') || has('name') || has('pays') || page.grid);
+  const ok = cols.length >= 3 && (has('name') || has('unit') || has('last')) && (has('rent') || has('psf')) && (has('sf') || has('end') || has('beds') || has('name') || has('pays') || page.grid);
   return ok ? { from, to, cols } : null;
 }
 
@@ -179,9 +181,14 @@ const TOTAL = /\b(center|property|portfolio|complex|overall|grand) totals?$|^(gr
 // figures that are not the rows above added up.
 const TOTAL_WORDS = /^(sum|sub|subtotals?|totals?|grand|average|avg|vacant|occupied|leased|units?|spaces?|suites?|tenants?|center|centre|property|portfolio|complex|overall|project|scheduled|income|weighted|r?sf|nnn)$/;
 const inTotals = (text) => /totals?$/i.test(text) || text.toLowerCase().replace(/[^a-z]+/g, ' ').trim().split(' ').every((w) => TOTAL_WORDS.test(w) || HEADER_WORDS.has(w));
+// "Gross" or "Occupied" in a first column of lease types or statuses, with a tenant beside it.
+const hasTenant = (l, place, cols) => !/total/i.test(l.cells[0].text) && l.cells.slice(1).some((c) => {
+  const { kind } = cols[place(c)];
+  return /[a-z\d]/i.test(c.text) && (kind === 'name' ? /[a-z]{2}/i.test(c.text) : kind === 'unit' && cols[place(l.cells[0])].kind !== 'name' && place(c) !== place(l.cells[0]));
+});
 function isTotal(l, place, cols, above, sheet) {
   const { text } = l.cells[0];
-  if (!TOTAL.test(text)) return false;
+  if (!TOTAL.test(text) || hasTenant(l, place, cols)) return false;
   if (cols[place(l.cells[0])].kind !== 'name' || inTotals(text)) return true;
   const figures = l.cells.slice(1).map((c) => ({ k: place(c), n: readNumber(c.text) })).filter(({ k, n }) => n && ['sf', 'rent'].includes(cols[k].kind));
   return (!figures.length && !sheet) || (figures.length > 0 && figures.every(({ k, n }) => near(n.v, sum(above, (row) => (row.anchor && row.at.has(k) ? (readNumber(row.at.get(k)) || { v: 0 }).v : 0)), 0.002)));
@@ -200,7 +207,7 @@ function partOnly(page, i, cols, place) {
   for (let j = i + 1, rows = 0; j < page.lines.length && !headerAt(page, j); j += 1) {
     const { cells } = page.lines[j];
     if (/^grand total/i.test(cells[0].text)) { if (rows > 0) return true; break; }
-    if (cells.length > 2 && !(TOTAL.test(cells[0].text) && inTotals(cells[0].text))) rows += 1;
+    if (cells.length > 2 && !(TOTAL.test(cells[0].text) && inTotals(cells[0].text) && !hasTenant(page.lines[j], place, cols))) rows += 1;
   }
   // Or by the figures: a later total is this one and the rows between, or those rows alone.
   return cols.some(({ kind }, k) => {
@@ -210,8 +217,9 @@ function partOnly(page, i, cols, place) {
     if (!first) return false;
     for (let j = i + 1, group = 0, all = first, rows = 0; j < page.lines.length && !headerAt(page, j) && !isSection(page.lines[j]); j += 1) {
       const l = page.lines[j], v = at(l);
-      if (TOTAL.test(l.cells[0].text) && rows && v && (near(v, all, 0.002) || near(v, group, 0.002))) return true;
-      if (TOTAL.test(l.cells[0].text) && inTotals(l.cells[0].text)) { if (rows) return false; continue; }
+      const sums = TOTAL.test(l.cells[0].text) && !hasTenant(l, place, cols);
+      if (sums && rows && v && (near(v, all, 0.002) || near(v, group, 0.002))) return true;
+      if (sums && inTotals(l.cells[0].text)) { if (rows) return false; continue; }
       if (l.cells.some((c) => cols[place(c)].kind === 'name') && l.cells.some((c) => ['sf', 'rent'].includes(cols[place(c)].kind) && readNumber(c.text)?.v > 0)) rows += 1;
       group += v || 0; all += v || 0;
     }
@@ -234,7 +242,7 @@ function fits(col, text) {
     case 'psf': { const r = readNumber(byFoot(text)); return !!r && r.v >= 0 && r.v < 1000; }
     case 'rent': return isNothing(text) || (!!n && n.v >= 0);
     case 'end': case 'start': return isDateish(text) || (col.weak && /\d/.test(text));
-    case 'name': return /[a-z]/i.test(text) && !n;
+    case 'name': case 'first': case 'last': return /[a-z]/i.test(text) && !n;
     case 'unit': return text.length <= 12;
     default: return null;
   }
@@ -368,7 +376,7 @@ function tenantsFrom(rows, cols) {
   };
   const num = (r, k) => { const n = k < 0 ? null : readNumber((k === at.sf ? bareSize : bareRent)(r.own.get(k) ?? '')); return n ? n.v : null; };
   const read = rows.map((r) => {
-    let name = r.of(at.name), unit = r.of(at.unit);
+    let name = r.of(at.name) || [col('first'), col('last')].map((k) => r.of(k)).filter(Boolean).join(' '), unit = r.of(at.unit);
     const lead = r.ran && /^(\d{1,4}[a-z]?)\s+(?=\D)(?!(hours?|hrs?|cents?|days?|eleven|dollars?)\b)/i.exec(name);   // a PDF may run the two columns together
     if (at.unit >= 0 && !unit && lead) { unit = lead[1]; name = name.slice(lead[0].length); }
     return { r, name, unit, sf: num(r, at.sf) || 0, mo: num(r, at.mo), yr: num(r, at.yr), rent: num(r, at.rent), psf: at.psf < 0 ? null : readNumber(byFoot(r.own.get(at.psf) ?? ''))?.v ?? null };
@@ -1014,7 +1022,7 @@ export function dealAt(deals, reading) {
 }
 
 /** The deal's own row for the document's expense `c`, if it has one. */
-export const costRow = (deal, c) => (c.key && deal.expenses.find((e) => e.key === c.key)) || deal.expenses.find((e) => e.custom && squash(e.label) === squash(c.label));
+export const costRow = (deal, c) => (c.key && deal.expenses.find((e) => e.key === c.key)) || deal.expenses.find((e) => e.custom && (squash(e.label) === squash(c.label) || (c.covers && bothIn(e.label))));
 
 /** The tenants read, with what the document leaves unsaid about a lease (its rent, end, options,
  *  increase, share of the expenses) as the deal has it for the tenant of the same name.

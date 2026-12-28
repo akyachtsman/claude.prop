@@ -82,7 +82,7 @@ export function reviewReading({ reading, fileName, deals, blank, into: chosen, w
     const empties = tenants.filter((t) => t.empty).length;
     const anyUp = tenants.some((t) => t.tenant.increase !== undefined), anyPays = tenants.some((t) => t.tenant.pays) || (tenants.length > 0 && !!deal && deal.tenants.some((t) => t.pays)), anyOptions = tenants.some((t) => t.tenant.leaseOptions), anyEnd = tenants.some((t) => t.tenant.leaseExpires);
     const held = deal ? deal.tenants.filter((t) => t.name || t.monthlyIncome > 0).length : 0;
-    const costNow = (e) => { const had = costRow(deal, e); return had ? fmt.money(had.amount) : '—'; };
+    const costNow = (e) => { const had = costRow(deal, e); return had ? `${fmt.money(had.amount)}${had.amount && !had.included ? ', not counted' : ''}` : '—'; };
     render(body, [
       part('tenants', `Tenants: ${tenants.length - empties}${empties ? `, and ${empties} empty ${empties === 1 ? 'space' : 'spaces'}` : ''}`,
         `Found ${/^(page|sheet)/.test((tenants[0] || {}).where) ? 'on' : 'in'} ${(tenants[0] || {}).where}.${held ? ` The ticked rows replace the ${held === 1 ? 'tenant' : `${held} tenants`} on the deal now.${tenants.some((t) => t.kept) ? ' Lease terms the document does not give stay as they are.' : ''}` : ''}`, tenants,

@@ -917,3 +917,29 @@ test('month to month since a date, a new city, and figures the European way', ()
   assert.deepEqual(table('Tenant;SF;Monthly Rent\nAlpha;1.000;2.000,50\nBeta;900;1.500,00').tenants.map((t) => [t.tenant.sf, t.tenant.monthlyIncome]), [[1000, 2000.5], [900, 1500]]);
 });
 
+test('a lease type or a status in the first column ends nothing', () => {
+  const names = (text) => table(text).tenants.map((t) => t.tenant.name);
+  assert.deepEqual(names('Lease Type,Tenant,SF,Monthly Rent\nNNN,Alpha,1000,2000\nNNN,Delta,900,1500\nGross,Beta,800,1400\nNNN,Gamma,700,1300\nTotal,,3400,6200'), ['Alpha', 'Delta', 'Beta', 'Gamma']);
+  assert.deepEqual(names('Status,Unit,Tenant,SF,Monthly Rent\nOccupied,1,Alpha,1000,2000\nOccupied,2,Beta,900,1500\nOccupied,3,Gamma,800,1400'), ['Alpha', 'Beta', 'Gamma']);
+  assert.deepEqual(names('Status,Tenant,SF,Monthly Rent\nCurrent,Alpha,1000,2000\nCurrent,Beta,900,1500\nLeased,Gamma,800,1400'), ['Alpha', 'Beta', 'Gamma']);
+  assert.deepEqual(names('Status,Unit,SF,Monthly Rent\nOccupied,1,1000,2000\nOccupied,2,900,1500\nVacant,3,800,\nOccupied,4,700,1300\nTotal,,3400,4800'), ['Unit 1', 'Unit 2', 'Vacant (Unit 3)', 'Unit 4']);
+});
+
+test('first and last names, and a date the way a workbook may store it', () => {
+  assert.deepEqual(table('Unit,First Name,Last Name,Rent,SF\n1,John,Smith,1500,600\n2,Jane,Roe,1450,600').tenants.map((t) => t.tenant.name), ['John Smith', 'Jane Roe']);
+  assert.equal(readDate('2030-06-30T00:00:00'), '2030-06-30');
+});
+
+test('one figure for taxes and insurance replaces another spelled otherwise', () => {
+  const combined = (label, amount) => ({ expenses: [{ key: '', label, amount, covers: ['taxes', 'insurance'] }] });
+  const next = applyReading(applyReading(newProperty({ id: 'x' }), combined('Taxes and insurance', 20000)), combined('Taxes & Insurance', 21000));
+  assert.deepEqual(next.expenses.filter((e) => e.included && e.amount).map((e) => e.amount), [21000]);
+});
+
+test('a broken workbook is given up on quickly', () => {
+  const started = performance.now();
+  assert.deepEqual(shownAs('<cellXfs>'.repeat(200000)), []);
+  assert.deepEqual(shownAs('<numFmt '.repeat(200000)), []);
+  assert.ok(performance.now() - started < 2000);
+  assert.deepEqual(shownAs('<numFmts><numFmt numFmtId="164" formatCode="[>100]0.0%"/></numFmts><cellXfs><xf numFmtId="164"/><xf numFmtId="14"/></cellXfs>'), ['percent', 'date']);
+});

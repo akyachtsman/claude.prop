@@ -57,13 +57,34 @@ const plain = (s) => s.replace(/&(#x?[0-9a-f]+|\w+);/gi, (all, e) => {
   return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '';
 });
 const attr = (tag, name) => { const m = new RegExp(`\\s(?:\\w+:)?${name}="([^"]*)"`).exec(tag); return m ? plain(m[1]) : ''; };
-const all = (xml, name) => [...xml.matchAll(new RegExp(`<(?:\\w+:)?${name}(\\s[^>]*?)?(?:/>|>([\\s\\S]*?)</(?:\\w+:)?${name}>)`, 'g'))].map((m) => ({ tag: m[1] || '', body: m[2] || '' }));
-const words = (xml) => all(xml.replace(/<(?:\w+:)?rPh[\s\S]*?<\/(?:\w+:)?rPh>/g, ''), 't').map((t) => plain(t.body)).join('');
+// Every `name` element of `xml`, one after another. One pass: the first that is never closed ends it.
+function all(xml, name) {
+  const open = new RegExp(`<(?:\\w+:)?${name}(\\s(?:[^<>"]|"[^"<]*")*?)?(/?)>`, 'g'), close = new RegExp(`</(?:\\w+:)?${name}>`, 'g'), found = [];
+  for (let m = open.exec(xml); m; m = open.exec(xml)) {
+    const from = open.lastIndex;
+    let end = from, to = from;
+    if (!m[2]) {
+      close.lastIndex = from;
+      const c = close.exec(xml);
+      if (!c) break;
+      end = c.index; to = close.lastIndex;
+    }
+    found.push({ tag: m[1] || '', body: xml.slice(from, end), at: m.index, to });
+    open.lastIndex = to;
+  }
+  return found;
+}
+// Text without its reading aids for Japanese.
+function words(xml) {
+  let kept = '', from = 0;
+  for (const p of all(xml, 'rPh')) { kept += xml.slice(from, p.at); from = p.to; }
+  return all(kept + xml.slice(from), 't').map((t) => plain(t.body)).join('');
+}
 
 // Which cell styles show a date, a percentage or dollars: Excel stores them all as bare numbers.
 export function shownAs(styles) {
   const custom = new Map(all(styles, 'numFmt').map((f) => [attr(f.tag, 'numFmtId'), attr(f.tag, 'formatCode')]));
-  const xfs = (/<(?:\w+:)?cellXfs[\s\S]*?<\/(?:\w+:)?cellXfs>/.exec(styles) || [''])[0];
+  const xfs = all(styles, 'cellXfs')[0]?.body || '';
   return [...xfs.matchAll(/<(?:\w+:)?xf(?=[\s/>])([^>]*)/g)].map((m) => {
     const id = attr(m[1], 'numFmtId'), n = Number(id);
     const own = custom.get(id) || '', code = own.replace(/"[^"]*"|\[[^\]]*\]|\\./g, '');
