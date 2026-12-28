@@ -660,8 +660,10 @@ function expenses(pages, size, units, now, roll) {
     });
   }
   const usual = columns.filter((c) => c.n * 2 >= Math.max(...columns.map((x) => x.n))).sort((a, b) => b.s / b.n - a.s / a.n)[0];
+  // A line with nothing in the column read has a figure only where it is no other column's.
+  const other = (v) => columns.some((c) => c !== usual && c.n * 2 >= usual.n && (best.page.grid ? c.x0 === v.x0 : Math.min(c.x1, v.x1) - Math.max(c.x0, v.x0) > 0)) && head(v) !== '';
   const pick = (r) => {
-    const v = r.values.find((x) => (best.page.grid ? x.x0 === usual.x0 : Math.min(x.x1, usual.x1) - Math.max(x.x0, usual.x0) > 0)) || (best.closed && best.closed.values.length > 1 ? null : r.values[0]);
+    const v = r.values.find((x) => (best.page.grid ? x.x0 === usual.x0 : Math.min(x.x1, usual.x1) - Math.max(x.x0, usual.x0) > 0)) || ((best.closed && best.closed.values.length > 1) || other(r.values[0]) ? null : r.values[0]);
     if (!v || (v.v <= 100 && /%|percent/.test(head(v)))) return null;   // a share of the income is not a cost
     const bySF = v.v < 100 && /psf|persf|\/sf|persq|\/sq/.test(head(v));
     const byUnit = !bySF && /perunit|\/unit|perapartment|perdoor/.test(head(v)), times = bySF ? size : byUnit ? units : 1;
@@ -675,22 +677,23 @@ function expenses(pages, size, units, now, roll) {
   // Costs may all be written as negatives; one of the other sign is a refund.
   const usually = best.inside.flatMap((r) => r.values).reduce((s, v) => s + v.sign, 0) < 0 ? -1 : 1;
   let rated = '';
-  const out = [];
+  const out = [], blank = [];
   for (const r of best.inside) {
     if (!r.values.length || r.total) continue;
     const label = (r.text || r.c.text).replace(/^[*•\s]+|[*:\s]+$/g, '').replace(/^estimated\s+/i, '').slice(0, 40);
     if (!r.key && NOT_EXPENSE.test(squash(label))) continue;
     const amount = pick(r);
+    if (amount === null && r.key && other(r.values[0]) && !blank.includes(label)) blank.push(label);
     if (amount === null || (!amount && !r.key)) continue;   // a $0 matters only on a row the deal has
     const had = out.find((x) => (r.key ? x.key === r.key : !x.key && squash(x.label) === squash(label)));
     if (had) { had.amount += amount; had.labels.push(label); } else out.push({ key: r.key, amount, labels: [label], label });
   }
-  return { list: out, where: best.page.where, total: best.closed ? pick(best.closed) : null, rated };
+  return { list: out, where: best.page.where, total: best.closed ? pick(best.closed) : null, rated, blank };
 }
 
 // ── one tenant, no table ─────────────────────────────────────────────────
 // A single-tenant offering lists its lease as labels, and its rent by lease years.
-const RENT_LABEL = /annualrent|monthlyrent|^monthly$/;
+const RENT_LABEL = /(annual|yearly|monthly)(base|minimum|contract|net)*rent|^((base|minimum|contract|net)*rent)(annual|annually|yearly|monthly|peryear|permonth)$|^monthly$/, YEARLY = /annual|year/;
 function oneTenant(pages) {
   const at = { name: /^(tenant(trade)?names?|tenant|lessee)$/, end: /^(lease|rent)?expir(ation|es)?(date)?$|^leaseexpirationdate$|^leaseend(date)?$/, pays: /^(leasetype|leasestructure)$/, options: /^(renewal)?options?(periods?|terms?)?$/, increase: /^(rent(al)?)?(increases?|escalations?)$/ };
   const got = {}; let rent = null, where = '';
@@ -709,7 +712,7 @@ function oneTenant(pages) {
         const inline = /^([^:|]{4,40}?)\s*[:|]\s*(.+)$/.exec(c.text), label = squash(inline ? inline[1] : c.text);
         if (rent || !RENT_LABEL.test(label)) return;
         const n = inline ? readNumber(inline[2]) : l.cells[ci + 1] && readNumber(l.cells[ci + 1].text);
-        if (n && n.v > 200 && (n.dollar || page.grid)) { rent = /annual/.test(label) ? n.v / 12 : n.v; where = page.where; }
+        if (n && n.v > 200 && (n.dollar || page.grid)) { rent = YEARLY.test(label) ? n.v / 12 : n.v; where = page.where; }
       });
       if (!rent && labels.length) {
         // Or in the lines below it, under it, or under the nearest of a row of headings.
@@ -719,7 +722,7 @@ function oneTenant(pages) {
           if (lineKey(below.cells[0].text)) break;
           const paid = below.cells.filter(its).map((c) => readNumber(c.text)).filter((n) => n && n.dollar && n.v > 200).map((n) => n.v).sort((a, b) => b - a);
           if (!paid.length) continue;
-          const yearly = paid.length > 1 ? near(paid[0], paid[1] * 12, 0.02) : l.cells.some((c) => /annualrent/.test(squash(c.text)));
+          const yearly = paid.length > 1 ? near(paid[0], paid[1] * 12, 0.02) : labels.some((c) => YEARLY.test(squash(c.text)));
           rent = yearly ? paid[0] / 12 : paid[0]; where = page.where;
           break;
         }
@@ -790,6 +793,7 @@ export function readDocument(pages, now = new Date()) {
 
   const area = info.find((i) => i.key === 'rentableSF')?.value || 0, units = top.units ? top.units.v : 0, spent = expenses(pages, area, units, now, roll);
   if (spent && spent.rated && spent.list.length) notes.push({ ok: false, text: `The document gives expenses by the ${spent.rated === 'SF' ? 'square foot' : 'unit'}. They are worked out on ${(spent.rated === 'SF' ? area : units).toLocaleString('en-US')} ${spent.rated}.` });
+  if (spent && spent.blank.length && spent.list.length) notes.push({ ok: false, text: `The expenses are read from one column, which has no figure for ${spent.blank.join(', ')}.` });
   const costs = spent ? spent.list.map((e) => ({ key: e.key || '', label: e.key ? e.labels.join(', ') : e.label, amount: e.amount, where: spent.where })) : [];
   if (spent && spent.total) {
     if (near(sum(costs, (e) => e.amount), spent.total, 0.01)) notes.push({ ok: true, text: 'The expenses read add up to the document\u2019s own total.' });

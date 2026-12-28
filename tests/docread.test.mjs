@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { gridPage, parseDelimited, piecesPage } from '../js/doclines.js';
-import { readWorkbook } from '../js/xlsx.js';
+import { readWorkbook, shownAs } from '../js/xlsx.js';
 import { applyReading, readDate, readDocument, readIncrease, readNumber, readSomething } from '../js/docread.js';
 import { newProperty } from '../js/property.js';
 
@@ -372,4 +372,21 @@ test('a base rent by the square foot goes before a gross rent in dollars', () =>
   assert.deepEqual(rent('Tenant,SF,Annual Base Rent / SF,Monthly Gross Rent,Lease Type', 'Sample A,1000,24,2500,NNN', 'Sample B,2000,,3000,NNN'), [2000, 3000]);
   // Not before a rent that is not called gross.
   assert.deepEqual(rent('Tenant,SF,Annual Base Rent / SF,Monthly Rent,Lease Type', 'Sample A,1000,24.13,2011,NNN'), [2011]);
+});
+
+test('a cost with nothing in the year read is left out, and said to be', () => {
+  const r = table('Expense,2024 Actual,2025 Actual\nProperty Taxes,12000,15000\nInsurance,4000,6000\nRepairs,5000,');
+  assert.deepEqual(r.expenses.map((e) => e.amount), [15000, 6000]);
+  assert.match(said(r, /no figure for/).text, /Repairs/);
+});
+
+test('one tenant\u2019s base rent, by the year or the month', () => {
+  for (const line of ['Annual Base Rent,$60000', 'Monthly Base Rent,$5000', 'Base Rent (Annual),$60000']) {
+    const r = table(`Tenant,Sample Coffee LLC\nLease Type,NNN\nBuilding Size,1000\n${line}`);
+    assert.equal(r.tenants[0].tenant.monthlyIncome, 5000, line);
+  }
+});
+
+test('a cell style with nothing in it still counts', () => {
+  assert.deepEqual(shownAs('<styleSheet><cellXfs count="3"><xf/><xf numFmtId="14"/><xf numFmtId="9"><alignment/></xf></cellXfs></styleSheet>'), ['', 'date', 'percent']);
 });

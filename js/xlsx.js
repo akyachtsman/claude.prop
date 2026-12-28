@@ -57,10 +57,10 @@ const all = (xml, name) => [...xml.matchAll(new RegExp(`<(?:\\w+:)?${name}(\\s[^
 const words = (xml) => all(xml.replace(/<(?:\w+:)?rPh[\s\S]*?<\/(?:\w+:)?rPh>/g, ''), 't').map((t) => plain(t.body)).join('');
 
 // Which cell styles show a date or a percentage: Excel stores both as bare numbers.
-function shownAs(styles) {
+export function shownAs(styles) {
   const custom = new Map(all(styles, 'numFmt').map((f) => [attr(f.tag, 'numFmtId'), attr(f.tag, 'formatCode')]));
   const xfs = (/<(?:\w+:)?cellXfs[\s\S]*?<\/(?:\w+:)?cellXfs>/.exec(styles) || [''])[0];
-  return [...xfs.matchAll(/<(?:\w+:)?xf(\s[^>]*)/g)].map((m) => {
+  return [...xfs.matchAll(/<(?:\w+:)?xf(?=[\s/>])([^>]*)/g)].map((m) => {
     const id = attr(m[1], 'numFmtId'), n = Number(id);
     const code = (custom.get(id) || '').replace(/"[^"]*"|\[[^\]]*\]|\\./g, '');
     if ((n >= 14 && n <= 17) || n === 22 || /[dy]/i.test(code)) return 'date';
