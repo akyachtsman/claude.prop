@@ -4,7 +4,7 @@
 // stable interface; views are untouched.
 
 import { signIn, signUp, resetPassword, updatePassword, signOut, getSession, onAuthChange } from './supabase.js';
-import { cloudOps, prospectOps } from './cloud.js';
+import { cloudOps, prospectOps, shareOps } from './cloud.js';
 import * as store from './store.js';
 import { el, clear, toast, houseDialog, field, cancelButton, primaryButton } from './dom.js';
 import { sampleProperty, demoProperties } from './sample.js';
@@ -79,6 +79,8 @@ const signedInOnly = (run) => async (...args) => {
   catch (e) { if (e && e.isAuth) onAuthLost(); throw e; }
 };
 export const prospects = { fetchAll: signedInOnly(prospectOps.fetchAll), countNew: signedInOnly(prospectOps.countNew), update: signedInOnly(prospectOps.update) };
+// Making and ending a report's link needs the account; reading one does not.
+export const shares = { list: signedInOnly(shareOps.list), create: signedInOnly(shareOps.create), remove: signedInOnly(shareOps.remove), read: shareOps.read };
 
 // store calls this when a write-through hits a 401 (session expired mid-edit).
 function onAuthLost() {

@@ -26,7 +26,7 @@ multi-property comparison — the two things this product leads on.
 
 ## Primary user
 A real-estate investor underwriting small income properties (single-family
-through small multifamily / mixed-use, up to 4 tenants), working on a laptop
+through small multifamily / mixed-use), working on a laptop
 and iPad. Secondary: anyone they share a deal readout with (lender, partner) —
 read-only, later phase.
 
@@ -66,8 +66,10 @@ read-only, later phase.
   - **FR-4b** Loan 2 computes from its **own** amount/rate/term (the workbook's
     loan-2 formula bug is corrected — owner-approved; see `workbook-model.md`
     Fidelity note 1).
-- **FR-5 Income — up to 4 tenants:** per tenant — name, SF, monthly income,
-  lease expires, lease options. Rent/SF is derived. Totals: annual total rent,
+- **FR-5 Income — any number of tenants** (up to 4 until 2026-12-28, on the owner's word)**:** per
+  tenant — name, SF, monthly income, lease expires, lease options. A deal starts with 4 rows and
+  looks as it did until a fifth is added; past 4, each row can be removed, and on a laptop the rows
+  scroll inside the card with the headings and totals in view (FR-24). Rent/SF is derived. Totals: annual total rent,
   SF-weighted avg rent/SF, total tenant SF, rent less collection loss.
 - **FR-6 Expenses — 9 categories:** insurance, property taxes, CAM, HOA,
   utilities, management, maintenance, landscaping, cleaning. Each has an amount
@@ -300,6 +302,16 @@ Every figure is typed in by the person; nothing is fetched (NG-2 stands).
   app until a button that says what is sent, and to whom, is pressed; each is sent once. An
   address not found, or a deal with none, is listed under the map.
 
+### Sell or refinance (added 2026-12-28)
+- **FR-53** Sell or refinance shows, for any year from 1 to 10, what a sale leaves: the price, less
+  the cost of selling (6% to start) and what the loans still owe, with the profit and IRR over
+  every year held, and which year's IRR is highest. It shows the same for a new loan then: its
+  size, the smaller of a share of the value and what the income carries at the criteria's DSCR
+  (1.25 with none), the cash taken out or paid in after the old loans and its costs (2% to
+  start), and the cash flow and DSCR after. The price follows the deal's own growth rate, or a
+  CAP typed in on that year's pro-forma NOI. Before tax, without early-payoff fees. No KPI,
+  return or verdict changes: the headline IRR stays the workbook's.
+
 ### Loan quotes (added 2026-12-28)
 - **FR-54** From Lender view, up to four lenders' quotes are typed beside the deal's own Loan 1
   (loan to value, rate, amortization, maturity, type, points, lender fees), and each shows the
@@ -315,7 +327,8 @@ Every figure is typed in by the person; nothing is fetched (NG-2 stands).
   flow, and the next 5 years, all the deal's own figures. The person ticks what goes in; tenant names can
   be left out. Their own view (the verdict, the most to pay, the deal checks) starts unticked every time.
   Expenses the deal does not count are named, with their amounts. It prints on its own, or saves as a PDF
-  from the browser. Nothing is stored or sent.
+  from the browser. Share a link stores that page as it is and gives an address anyone can open without signing in,
+  for 30 days or until it is switched off; later changes to the deal do not show, and nothing else of the account does.
 
 ### Methodology & content
 - **FR-22** A methodology panel explains WACC, IRR, NPV, the NPV=0 break-even,
@@ -353,12 +366,11 @@ Every figure is typed in by the person; nothing is fetched (NG-2 stands).
   planned later phase per the owner decision — data.md governs it then).
 - **NG-2** (except FR-29, owner 2026-12-25) No listing/MLS/comps/rent-estimate data import (paid APIs; out of
   static-tier scope).
-- **NG-3** (except FR-56, owner 2026-12-28) No shareable public report link in v1
-  (later differentiator).
-- **NG-4** (except FR-54, owner 2026-12-28) No sensitivity sliders / scenario A-B / "profit if sold in year N"
+- **NG-3** Lifted by FR-56 (owner 2026-12-28): a shareable report link and a printed report.
+- **NG-4** (except FR-53 and FR-54, owner 2026-12-28) No sensitivity sliders / scenario A-B / "profit if sold in year N"
   in v1 (deferred per research.md §5; would deviate from exact-workbook math).
 - **NG-5** No authentication / multi-user in v1.
-- **NG-6** No more than 4 tenants or 2 loans (matches the workbook).
+- **NG-6** No more than 2 loans (matches the workbook).
 
 ## Open questions
 - **[NEEDS CLARIFICATION: workbook quirks]** Two workbook behaviors are

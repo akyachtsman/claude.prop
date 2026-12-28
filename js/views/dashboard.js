@@ -21,7 +21,7 @@ import * as fmt from '../format.js';
 import { compute, offerForTarget } from '../model.js';
 import { mostToPay, againstAsking } from '../most.js';
 import { isItemised } from '../cash.js';
-import { ESTIMATES, INSURANCE_RATE, STAGES, stageOf, customExpense } from '../property.js';
+import { ESTIMATES, INSURANCE_RATE, STAGES, stageOf, customExpense, newTenant, isBlankTenant, USUAL_TENANTS } from '../property.js';
 import { NOTES } from '../notes.js';
 import { normalizeMedia } from '../media.js';
 
@@ -195,8 +195,7 @@ export function renderDashboard(container, ctx) {
     const locked = ctx.isLocked();
     container.classList.toggle('is-locked', locked);
     // A tenant row with nothing in it is hidden while reading.
-    prop.tenants.forEach((t, i) => incomeRows[i].classList.toggle('tenant-row--unused',
-      !t.name && !(t.sf > 0) && !(t.monthlyIncome > 0) && !t.leaseExpires && !t.leaseOptions));
+    prop.tenants.forEach((t, i) => incomeRows[i].classList.toggle('tenant-row--unused', isBlankTenant(t)));
     container.querySelectorAll('input, select, textarea').forEach((node) => {
       if (node.classList.contains('pf-slider')) return;   // view-only horizon toggle, not deal data
       if (node.tagName === 'SELECT' || node.type === 'checkbox' || node.type === 'range') node.disabled = locked;
@@ -336,13 +335,31 @@ export function renderDashboard(container, ctx) {
   const rentPerSFNodes = [];
   // On a phone each tenant is a small card, its cells named by data-label.
   const cell = (label, cls, kids) => el('td', { class: cls || null, 'data-label': label }, kids);
+  // Past the usual four rows each row can be removed, and on a laptop the rows
+  // scroll inside the card with the totals in view (.income-table--long).
+  const longList = prop.tenants.length > USUAL_TENANTS;
+  const addTenantBtn = el('button', { class: 'photos-btn edit-only add-tenant', type: 'button', 'data-writes': '', text: '+ Add tenant' });
+  addTenantBtn.addEventListener('click', () => {
+    prop.tenants.push(newTenant());
+    redraw();
+    focusAt('.tenant-row [aria-label="Tenant name"]', prop.tenants.length - 1);
+  });
+  function removeTenant(t) {
+    return removeButton(`Remove ${t.name || 'this tenant'}`, () => {
+      const at = prop.tenants.indexOf(t);
+      prop.tenants.splice(at, 1);
+      redraw();
+      // The next row's ×, so a phone opens no keyboard; back at four rows there is none.
+      if (!focusAt('.tenant-row .row-remove', Math.min(at, prop.tenants.length - 1))) focusAt('.add-tenant', 0);
+    });
+  }
   const incomeRows = prop.tenants.map((t, i) => {
     const rps = cell('Rent / SF', 'num', []);
     rentPerSFNodes.push(rps);
     const name = fieldText(t.name, (v) => { t.name = v; name.title = v; onEdit(); }, 'Tenant name');
     name.title = t.name || '';   // a name longer than its column, on hover
     return el('tr', { class: 'tenant-row' }, [
-      cell('Tenant', '', [name]),
+      cell('Tenant', '', [longList ? el('div', { class: 'tenant-name' }, [name, removeTenant(t)]) : name]),
       cell('SF', 'num', [fieldCount(t.sf, (v) => { t.sf = v; onEdit(); }, 'SF')]),
       cell('Rent / mo', 'num', [fieldMoney(t.monthlyIncome, (v) => { t.monthlyIncome = v; onEdit(); }, 'Rent/mo')]),
       rps,
@@ -350,6 +367,8 @@ export function renderDashboard(container, ctx) {
       cell('Lease options', '', [fieldText(t.leaseOptions, (v) => { t.leaseOptions = v; onEdit(); }, 'Lease options')]),
     ]);
   });
+  // A long list says how many there are, since some are scrolled out of view.
+  out.tenantCount = el('span', { text: 'Tenant' });
   out.totalSFCell = el('td', { class: 'num' });        // SF column
   out.totalMoRentCell = el('td', { class: 'num' });    // Rent/mo column
   out.avgRentCell = el('td', { class: 'num' });         // Rent/SF column
@@ -360,11 +379,11 @@ export function renderDashboard(container, ctx) {
   out.rentLessCell = el('td', { class: 'num income-yr', colspan: '2' });    // $85,500 / yr — effective (feeds NOI)
   out.collLossChip = el('span', { class: 'rt-chip rt-chip--loss' });        // the collection-loss rate, e.g. "5%"
   const incomeCard = card('Income', 'col-5', [
-    tableWrap(el('table', { class: 'data-table data-table--dense income-table' }, [
-      el('thead', {}, el('tr', {}, ['Tenant', 'SF', 'Rent / mo', 'Rent / SF', 'Lease expires', 'Options']
-        .map((h, i) => el('th', { scope: 'col', class: i >= 1 && i <= 3 ? 'num' : '' , text: h })))),
-      el('tbody', {}, [
-        ...incomeRows,
+    tableWrap(el('table', { class: 'data-table data-table--dense income-table' + (longList ? ' income-table--long' : '') }, [
+      el('thead', {}, el('tr', {}, [out.tenantCount, 'SF', 'Rent / mo', 'Rent / SF', 'Lease expires', 'Options']
+        .map((h, i) => el('th', { scope: 'col', class: i >= 1 && i <= 3 ? 'num' : '' }, [h])))),
+      el('tbody', {}, incomeRows),
+      el('tfoot', {}, [
         // Totals footer: three tiers of one shaded band, separated by visible
         // rules — gross rent (kept as-is), the collection-loss deduction, then
         // the effective rent that feeds NOI (emphasized). See .rent-totals.
@@ -373,7 +392,12 @@ export function renderDashboard(container, ctx) {
         el('tr', { class: 'rent-totals rent-totals--eff' }, [el('td', { colspan: '4' }, [el('span', { class: 'rt-label--eff', text: 'Effective rent' }), el('span', { class: 'rt-chip rt-chip--noi', text: 'feeds NOI' })]), out.rentLessCell]),
       ]),
     ])),
-  ], { actions: [leasesButton({ prop, onEdit }).button, stabilizedButton({ prop, onEdit }), rolloverButton({ prop, onEdit })] });
+  ], { actions: [addTenantBtn, leasesButton({ prop, onEdit }).button, stabilizedButton({ prop, onEdit }), rolloverButton({ prop, onEdit })] });
+
+  // Safari leaves the field Tab reaches behind the totals: bring its row out.
+  if (longList) incomeCard.addEventListener('focusin', (e) => {
+    if (e.target.closest('.tenant-row')) e.target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  });
 
   // Expenses --------------------------------------------------------------
   out.shareNote = el('p', { class: 'fineprint' });
@@ -384,21 +408,29 @@ export function renderDashboard(container, ctx) {
     input.classList.add('expense-name');
     return input;
   }
-  function removeExpense(e) {
-    const label = `Remove ${e.label}`;
-    const btn = el('button', { class: 'expense-remove', type: 'button', 'data-writes': '', 'aria-label': label, title: label }, [window.House.icon('x')]);
-    btn.addEventListener('click', () => { prop.expenses.splice(prop.expenses.indexOf(e), 1); redraw(); });
-    return btn;
-  }
+  const removeExpense = (e) => removeButton(`Remove ${e.label}`, () => { prop.expenses.splice(prop.expenses.indexOf(e), 1); redraw(); });
   const addExpenseBtn = el('button', { class: 'photos-btn edit-only', type: 'button', 'data-writes': '', text: '+ Add expense' });
   addExpenseBtn.addEventListener('click', () => {
     prop.expenses.push(customExpense('custom-' + Date.now().toString(36)));
     redraw();
-    const names = document.querySelectorAll('.expense-name');
-    if (names.length) { names[names.length - 1].focus(); names[names.length - 1].select(); }
+    focusAt('.expense-name', document.querySelectorAll('.expense-name').length - 1);
   });
   // A row came or went: save it, then draw the page again.
-  function redraw() { ctx.onCommit(); ctx.redraw(); }
+  function redraw() { ctx.onCommit(); clearTimeout(timer); ctx.redraw(); }   // an edit just before must not repaint the old page
+  // The × on a row that can be taken away.
+  function removeButton(label, onRemove) {
+    const btn = el('button', { class: 'row-remove', type: 'button', 'data-writes': '', 'aria-label': label, title: label }, [window.House.icon('x')]);
+    btn.addEventListener('click', onRemove);
+    return btn;
+  }
+  // The page was drawn again: put the focus on the i-th match, a field's text selected.
+  function focusAt(selector, i) {
+    const node = document.querySelectorAll(selector)[i];
+    if (!node) return false;
+    node.focus();
+    if (node.select) node.select();
+    return true;
+  }
   const expRows = prop.expenses.map((e, i) => {
     let syncDefault = null;   // assigned below for tax/insurance; refreshes the toggle + formula text
     const chk = el('input', { type: 'checkbox', id: 'exp-' + e.key, checked: e.included ? true : null, 'aria-label': e.label + ' include in NOI' });
@@ -499,7 +531,7 @@ export function renderDashboard(container, ctx) {
   ], { actions: [lenderButton({ prop, onEdit, redraw: ctx.redraw })] });
 
   // Pro-forma -------------------------------------------------------------
-  const proforma = proformaCard();
+  const proforma = proformaCard({ prop, onEdit });
 
   // Assumptions + methodology --------------------------------------------
   const assumeDefs = [
@@ -538,6 +570,10 @@ export function renderDashboard(container, ctx) {
   function paintDerived(m) {
     // income
     prop.tenants.forEach((t, i) => { setText(rentPerSFNodes[i], fmt.moneyCents(m.tenantRentPerSF[i])); });
+    if (longList) {
+      const n = prop.tenants.filter((t) => !isBlankTenant(t)).length;
+      out.tenantCount.textContent = `${fmt.integer(n)} ${n === 1 ? 'tenant' : 'tenants'}`;
+    }
     setText(out.totalSFCell, fmt.integer(m.totalTenantSF));
     setText(out.totalMoRentCell, fmt.money(m.totalMonthlyRent));
     setText(out.avgRentCell, fmt.moneyCents(m.avgRentPerSF));

@@ -4,7 +4,7 @@
 
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'fs';
-import { installSignedIn, sampleProspects, CLOUD_KEY, TEST_UID } from './_supabase-mock.js';
+import { installSignedIn, installShares, sampleProspects, CLOUD_KEY, TEST_UID } from './_supabase-mock.js';
 import { sampleProperty } from '../../../../js/sample.js';
 
 // Laptop-first functional tests: force a desktop, fine-pointer context so the
@@ -466,6 +466,85 @@ test('S11 one-screen — dashboard fits 1440×900 with no vertical scroll', asyn
   for (const label of ['Ceiling', 'Lease expires', 'Total yearly mortgage', 'WACC']) {
     expect(text).toContain(label);
   }
+});
+
+// A deal with `n` rent-paying tenants, $1,000 a month and 500 SF each.
+const withTenants = (n) => ({ ...sampleProperty(), id: 'a', name: 'Alpha',
+  tenants: Array.from({ length: n }, (_, i) => ({ name: `Suite ${i + 1}`, sf: 500, monthlyIncome: 1000, leaseExpires: '2030-01-31', leaseOptions: '' })) });
+
+test('S72 More than four tenants — add, count in the rent, remove, undo; four rows look as they always did', async ({ page }) => {
+  const errors = watchErrors(page);
+  await loadSample(page);
+  const names = page.locator('input[aria-label="Tenant name"]'), remove = page.locator('.tenant-row .row-remove');
+  const total = page.locator('.rent-totals--gross');
+  await expect(names).toHaveCount(4);
+  await expect(remove).toHaveCount(0);
+  await expect(page.locator('.income-table th').first()).toHaveText('Tenant');
+
+  await page.click('button:has-text("+ Add tenant")');
+  await expect(names).toHaveCount(5);
+  await expect(names.nth(4)).toBeFocused();
+  await names.nth(4).fill('Bakery'); await names.nth(4).press('Enter');
+  await page.locator('input[aria-label="SF"]').nth(4).fill('1000');
+  await page.locator('input[aria-label="Rent/mo"]').nth(4).fill('1000');
+  await page.locator('input[aria-label="Rent/mo"]').nth(4).press('Enter');
+  await expect(total).toContainText('$8,500');
+  await expect(total).toContainText('12,562');
+  await expect(page.locator('.income-table th').first()).toHaveText('5 tenants');
+  await expect.poll(async () => (await kpis(page))['NOI']).toBe('$78,627');   // $12,000 a year more
+
+  await page.reload({ waitUntil: 'load' });
+  await expect(names.nth(4)).toHaveValue('Bakery');
+  await expect(page.locator('button', { hasText: '+ Add tenant' })).toBeHidden();   // reading: nothing that only edits
+  await expect(remove.first()).toBeHidden();
+  await page.click('.topbar__edit');
+  await page.click('button[aria-label="Remove smoke shop"]');            // any row, not only the last
+  await expect(names).toHaveCount(4);
+  await expect(names.first()).toHaveValue('perfection');
+  await expect(names.nth(3)).toHaveValue('Bakery');
+  await expect(page.locator('.add-tenant')).toBeFocused();
+  await expect(total).toContainText('$6,000');
+  await page.click('button[aria-label="Undo last change"]');
+  await expect(names).toHaveCount(5);
+  await expect(names.first()).toHaveValue('smoke shop');
+  await expect(total).toContainText('$8,500');
+  expect(errors).toEqual([]);
+});
+
+test('S72 A long tenant list scrolls inside its card — one screen, totals and the row being typed in stay in view', async ({ page }) => {
+  const errors = watchErrors(page);
+  await installSignedIn(page, { seed: [withTenants(20)] });
+  await page.goto('./#/analysis', { waitUntil: 'load' });
+  await expect(page.locator('.tenant-row')).toHaveCount(20);
+  // Where a row is between the headings and the totals, both of which stay put.
+  const seen = (i) => page.evaluate((n) => {
+    const r = (s) => document.querySelector(s).getBoundingClientRect();
+    const row = document.querySelectorAll('.tenant-row')[n].getBoundingClientRect(), card = r('.dash-card:has(.income-table)');
+    const head = r('.income-table thead'), foot = r('.income-table tfoot');
+    return { onePage: document.documentElement.scrollHeight <= innerHeight, totals: foot.bottom <= card.bottom, head: head.top >= card.top,
+      row: row.top >= head.bottom - 1 && row.bottom <= foot.top + 1 };
+  }, i);
+  for (const edit of [false, true]) {
+    if (edit) await page.click('.topbar__edit');
+    expect(await seen(0)).toEqual({ onePage: true, totals: true, head: true, row: true });
+    expect((await seen(19)).row).toBe(false);
+  }
+  await expect(page.locator('.rent-totals--gross')).toContainText('$20,000');
+  await page.locator('input[aria-label="Lease options"]').nth(19).focus();
+  await expect.poll(() => seen(19)).toEqual({ onePage: true, totals: true, head: true, row: true });
+  await page.click('button:has-text("+ Add tenant")');
+  await expect(page.locator('input[aria-label="Tenant name"]').nth(20)).toBeFocused();
+  await expect.poll(() => seen(20)).toEqual({ onePage: true, totals: true, head: true, row: true });
+  // Straight from a field to the button: the edit's delayed repaint belongs to a page already drawn again.
+  await page.locator('input[aria-label="Rent/mo"]').nth(20).fill('1000');
+  await page.click('button:has-text("+ Add tenant")');
+  await expect(page.locator('.rent-totals--gross')).toContainText('$21,000');
+  await page.locator('input[aria-label="Tenant name"]').nth(21).fill('Suite 22');
+  await page.click('button[aria-label="Remove Suite 12"]');
+  await page.waitForTimeout(300);   // past the repaint's delay
+  expect(errors).toEqual([]);
+  await expect(page.locator('button[aria-label="Remove Suite 13"]')).toBeFocused();
+  await expect.poll(async () => (await seen(11)).row).toBe(true);
 });
 
 test('S37 KPI values fit their tiles — a huge deal shrinks or wraps a value, never overlaps the next tile', async ({ page }) => {
@@ -2778,6 +2857,49 @@ test('S68 Lease terms — a lease\'s own increase and its share of the expenses 
   expect(errors).toEqual([]);
 });
 
+test('S70 Sell or refinance — any year of the hold, outside every KPI', async ({ page }) => {
+  const errors = watchErrors(page);
+  await installSignedIn(page, { seed: [{ ...sampleProperty(), id: 'a', name: 'Alpha' }] });
+  const button = page.locator('button[aria-label="Sell or refinance"]'), box = page.locator('.exit-modal');
+  await page.goto('./#/analysis', { waitUntil: 'load' });
+  const values = () => page.locator('.kpi__value').allTextContents();
+  await expect(page.locator('.kpi__value')).toHaveCount(15);
+  const kpis = await values();
+  await button.click();
+  const sell = box.locator('#exit-panel-sell'), refi = box.locator('#exit-panel-refi');
+  await expect(sell).toContainText('You keep $497,059 from the sale. The IRR is still rising in year 10.');
+  await expect(sell.locator('tbody tr')).toHaveCount(10);
+  await expect(sell.locator('.exit-chosen')).toHaveText('Year 5$1,435,305$497,059$100,8464.94%');
+  await box.getByLabel('At the end of').selectOption('3');
+  await expect(sell.locator('.exit-chosen')).toContainText('Year 3$1,379,570');
+  await box.getByLabel('Priced at CAP').fill('5');
+  await expect(sell.locator('.exit-chosen')).toContainText('$1,323,092');
+
+  await box.getByRole('tab', { name: 'Refinance' }).click();
+  await expect(sell).toBeHidden();
+  await expect(refi).toContainText('The new loan falls short: you would pay in');
+  await expect(refi).toContainText('The most the income carries at 1.25 DSCR.');
+  await box.getByLabel('Interest rate').fill('2');
+  await box.getByLabel('Amortization').fill('40');
+  await expect(refi).toContainText('You take out');
+  await box.locator('.btn-primary').click();
+  await expect(box).toHaveCount(0);
+  expect(await values()).toEqual(kpis);
+
+  await page.evaluate(() => localStorage.clear());
+  await page.goto('./', { waitUntil: 'load' });
+  await page.click('#home-analysis');
+  await button.click();
+  await expect(box.getByLabel('At the end of')).toHaveValue('3');
+  await expect(box.getByLabel('Priced at CAP')).toHaveValue('5');
+  await box.getByLabel('At the end of').selectOption('8');
+  await box.locator('button:has-text("Cancel")').click();
+  await expect(box).toHaveCount(0);
+  await button.click();
+  await expect(box.getByLabel('At the end of')).toHaveValue('3');
+  expect(errors).toEqual([]);
+});
+
 test('S71 Loan quotes — lenders beside Loan 1 from Lender view, kept with the deal, and one made Loan 1', async ({ page }) => {
   test.setTimeout(90_000);   // 22s on CI's iphone, over 30s on a slow one: see S31's budget
   const errors = watchErrors(page);
@@ -2903,4 +3025,59 @@ test('S73 Deal report — a page from the deal to print, holding only what is ti
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
   expect(errors).toEqual([]);
+});
+
+test('S73 Report link — made from the report, opened by someone with no account, and dead once switched off', async ({ page, browser }) => {
+  const errors = watchErrors(page);
+  const { shares } = await installSignedIn(page, { seed: [{ ...sampleProperty(), id: 'a', name: 'Alpha' }] });
+  const box = page.locator('.share-modal'), open = page.locator('button:text-is("Share a link")');
+  await page.goto('./#/report/a', { waitUntil: 'load' });
+  await page.locator('.report-controls').getByLabel('Tenant names').uncheck();
+  await open.click();
+  await expect(box).toContainText('No links yet.');
+  await expect(box).not.toContainText('Your own view is ticked');
+  await box.locator('.btn-primary').click();
+  const field = box.locator('.share-row .input');
+  await expect(field).toHaveValue(/#\/shared\/[0-9a-f-]{36}$/);
+  await expect(box).toContainText(/works until/);
+  const address = await field.inputValue();
+  // What left is the page, not the deal: no names, no verdict, nothing unticked.
+  expect(JSON.stringify([...shares.values()][0].report)).not.toMatch(/smoke shop|criteria|marketId|assumptions/);
+  await box.locator('button:has-text("Done")').click();
+  await expect(box).toHaveCount(0);
+
+  // A visitor: another browser, no session.
+  const visit = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const guest = await visit.newPage(), guestErrors = watchErrors(guest);
+  await installShares(guest, shares);
+  await guest.goto(address, { waitUntil: 'load' });
+  await expect(guest.locator('.report h1')).toHaveText('Alpha');
+  await expect(guest.locator('.report')).toContainText('Tenant 1');
+  await expect(guest.locator('.authgate')).toHaveCount(0);
+  for (const part of ['.topbar__nav', '.topbar__menu', '.report-pick']) await expect(guest.locator(part).filter({ visible: true })).toHaveCount(0);
+  expect(await guest.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  await guest.click('.topbar__brand');                             // the rest of the app stays behind the sign-in
+  await expect(guest.locator('.authgate__title')).toBeVisible();
+
+  // The person's own view is named before it goes; the first link is still listed, and switches off.
+  await page.locator('.report-controls').getByLabel('Deal checks').check();
+  await open.click();
+  await expect(box).toContainText('Your own view is ticked, so it will be in the link: Deal checks.');
+  await box.locator('button:has-text("Switch off")').click();
+  await expect(box).toContainText('No links yet.');
+  await guest.goto(address, { waitUntil: 'load' });
+  await expect(guest.locator('#view')).toContainText('This link no longer works.');
+  await guest.goto(address.replace(/shared\/.*/, 'shared/nonsense'));
+  await expect(guest.locator('#view')).toContainText('This link no longer works.');
+
+  // Nothing pretends: a switch-off that failed says the link still works.
+  await box.locator('.btn-primary').click();
+  await expect(field).toHaveCount(1);
+  await page.route('**/rest/v1/shared_reports**', (r) => r.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"down"}' }));
+  await box.locator('button:has-text("Switch off")').click();
+  await expect(page.locator('.toast.err')).toContainText('the link still works');
+  await expect(field).toHaveCount(1);
+  await visit.close();
+  expect(guestErrors).toEqual([]);
+  expect(errors.filter((e) => !/500/.test(e))).toEqual([]);
 });

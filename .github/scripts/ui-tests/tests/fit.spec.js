@@ -154,6 +154,12 @@ async function walkOverlays(page) {
   await expectFits(page, 'dialog.stabilized-modal[open]');
   await page.click('.stabilized-modal button:has-text("Cancel")');
   await expect(page.locator('.stabilized-modal')).toHaveCount(0);
+  await page.click('button[aria-label="Sell or refinance"]');
+  await expectFits(page, 'dialog.exit-modal[open]');
+  await page.click('#exit-tab-refi');
+  await expectFits(page, 'dialog.exit-modal[open]');
+  await page.click('.exit-modal button:has-text("Cancel")');
+  await expect(page.locator('.exit-modal')).toHaveCount(0);
 
   // ── The Markets page and its three dialogs
   await page.goto('./#/markets', { waitUntil: 'load' });
@@ -243,6 +249,22 @@ test('S41 overlays fit — the "Move your local deals in?" prompt fits the scree
   await expect(page.locator('dialog.dialog')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+// The report's own overlay, with several links in it so the list has to scroll.
+for (const short of [false, true]) {
+  test(`S41 overlays fit — the report's Share a link dialog${short ? ' on a short screen' : ''}`, async ({ page }) => {
+    test.setTimeout(60_000);
+    const errors = watchErrors(page);
+    if (short) await shortScreen(page);
+    const { shares } = await installSignedIn(page, { seed: [{ ...sampleProperty(), id: 'a' }] });
+    for (const token of ['one', 'two', 'three']) shares.set(token, { token, deal_id: 'a', created_at: '2026-12-01T12:00:00Z', expires_at: '2026-12-31T12:00:00Z' });
+    await page.goto('./#/report/a', { waitUntil: 'load' });
+    await page.locator('button:text-is("Share a link")').click();
+    await expect(page.locator('.share-links li')).toHaveCount(3);
+    await expectFits(page, '.share-modal');
+    expect(errors).toEqual([]);
+  });
+}
 
 // The dashboard's top bar: every control is on screen and is what a tap at its
 // centre lands on. A sideways-scroll check cannot see this case: between 961 and
@@ -390,5 +412,25 @@ test('S55 Targets fits — the page never scrolls sideways and each row\'s butto
   if (await page.locator('.targets-fold').isVisible()) await page.click('.targets-fold');
   await expectNoSideways(page, 'Targets (filters open)');
   expect(await pinnedProblems(page, ['#targets-filters input', '#targets-filters select'])).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test('S72 A long tenant list fits — the page never scrolls sideways and each remove button is on screen and tappable', async ({ page, renderWitness }) => {
+  renderWitness();
+  const errors = watchErrors(page), deal = sampleProperty();
+  deal.tenants = Array.from({ length: 12 }, (_, i) => ({ ...deal.tenants[0], name: `A tenant with a long name ${i + 1}` }));
+  await installSignedIn(page, { seed: [deal] });
+  await page.goto('./#/analysis', { waitUntil: 'load' });
+  await page.waitForSelector('.tenant-row');
+  await expectNoSideways(page, 'the dashboard, reading');
+  await page.click('.topbar__edit');
+  await expectNoSideways(page, 'the dashboard, editing');
+  for (const at of [0, 11]) {
+    const button = page.locator('.tenant-row .row-remove').nth(at);
+    await button.scrollIntoViewIfNeeded();
+    await button.click({ trial: true });   // on screen, and nothing over it
+  }
+  await page.click('.add-tenant');
+  await expect(page.locator('.tenant-row')).toHaveCount(13);
   expect(errors).toEqual([]);
 });

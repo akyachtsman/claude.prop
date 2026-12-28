@@ -7,7 +7,7 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
   `<main id="view">`; loads `styles/components.js` (`defer`) then `js/app.js`. JSON export/import is
   labelled **Backup** / **Load backup**, so "Restore" means only bringing an archived deal back
   (`design.md` §2) and only "Import" (a listing, a rent roll, an offering memorandum) reads as an import.
-- `js/app.js` — the hash router (`#/` Home, `#/analysis`, `#/properties`, `#/p/:id`, `#/report/:id`, `#/compare`, `#/archive`, `#/owned`, `#/markets`, `#/targets`) + shared state.
+- `js/app.js` — the hash router (`#/` Home, `#/analysis`, `#/properties`, `#/p/:id`, `#/report/:id`, `#/shared/:token`, `#/compare`, `#/archive`, `#/owned`, `#/markets`, `#/targets`) + shared state.
   `markPlace()` marks the top bar's link for the place you are in (`aria-current`); a deal's page is Analysis; Compare, Archive and Owned mark Properties.
   `#/analysis` is replaced by the address of the deal looked at last (`lastDeal()`, kept on the device).
   `router()` gives `#view` the house `page` class on `HOUSE_ROUTES` and the sign-in wall, and
@@ -73,7 +73,9 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
 - `js/report.js` — pure: `buildReport()`, the deal as formatted text for someone else (FR-56), holding only the ticked
   parts, so nothing left out is on the page; `PARTS` lists them, `own` ones starting off. A new part is one entry there.
   The page is `js/views/report.js` (`#/report/<id>`), from the Progress card; its ticks live in `app.js` `reportPicks`
-  while it is open, and printing hides everything but `.report`.
+  while it is open, and printing hides everything but `.report`. `js/views/report-sheet.js` draws the sheet, also for a
+  link: `js/views/share.js` is the Share a link dialog and the visitor's page (`#/shared/<token>`), which `router()` shows
+  before the sign-in wall. Links go through `shareOps` in `js/cloud.js`; what comes back passes `readReport()`.
 - `js/letter.js` — pure: `letterText()`, a letter of intent in plain text from the deal and `prop.letter` (absent until
   saved; its `text` holds hand-edited words, '' otherwise) (FR-50). The dialog is `js/views/dashboard-letter.js`, from the
   Progress card; printing shows only `.letter-print`.
@@ -82,6 +84,9 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
   `js/views/dashboard-stabilized.js`, from the Income card.
 - `js/aftertax.js` — pure: `afterTax()`, each year of the hold after income tax (FR-48), from `proforma.operating`; the
   typed terms are `prop.tax`, absent until saved. The dialog is `js/views/dashboard-aftertax.js`, from the Assumptions card.
+- `js/exit.js` — pure: `sale()` at the end of each year 1 to 10, and `refinance()` in the chosen one (FR-53), from
+  `proforma.operating` and `remainingBalance()`; the typed terms are `prop.exit`, only what differs from `usualExit()`.
+  The dialog is `js/views/dashboard-exit.js`, from the Pro-Forma card.
 - `js/cash.js` — pure: the fees line by line (`offer.feeLines`, absent until filled in; `offer.fees` is the "Other" line),
   `feesTotal()` for `compute()`, `cashNeeded()` and `cashFit()` against the criteria's `cashToInvest` (FR-47). The dialog
   is `js/views/dashboard-cash.js`, from the deal strip.

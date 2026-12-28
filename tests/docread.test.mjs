@@ -261,3 +261,38 @@ test('a second building\u2019s rent roll is spoken of, however short', () => {
   const part = (name, sf) => `Building ${name}\nTenant,SF,Monthly Rent\nSample ${name},${sf},2000\nTotal,${sf},2000`;
   assert.equal(said(table(`${part('A', 1000)}\n${part('B', 500)}`), /2 rent rolls were found/).ok, false);
 });
+
+test('two sheets are two buildings, and said so', () => {
+  const sheet = (street, name) => gridPage(parseDelimited(`${street}\nTenant,SF,Monthly Rent\n${name},1000,2000`), `sheet ${name}`);
+  const r = readDocument([sheet('"10 Juniper St, Reno, NV 89501"', 'Sample A'), sheet('"20 Juniper St, Reno, NV 89501"', 'Sample B')]);
+  assert.deepEqual(rows(r), [['Sample A', 1000, 2000]]);
+  assert.equal(said(r, /2 rent rolls were found/).ok, false);
+});
+
+test('bare years: the last one that has passed', () => {
+  const page = gridPage(parseDelimited('Expenses,2024,2025,2026,2027\nTaxes,12000,15000,16000,17000\nInsurance,4000,6000,6100,6200\nTotal Expenses,16000,21000,22100,23200'), 'sheet 1');
+  const taxes = (now) => readDocument([page], new Date(now)).expenses[0].amount;
+  assert.equal(taxes('2026-06-01T12:00:00Z'), 15000);
+  assert.equal(taxes('2027-06-01T12:00:00Z'), 16000);
+});
+
+test('base rent by the year comes before gross rent by the month', () => {
+  assert.deepEqual(rows(table('Tenant,SF,Annual Base Rent,Monthly Gross Rent,Lease Type\nSample A,1000,24000,2500,NNN')), [['Sample A', 1000, 2000]]);
+});
+
+test('costs straight under a roll with no total are not tenants, and a tenant may be named like one', () => {
+  const roll = 'Tenant,SF,Monthly Rent\nIncome Tax Services,1000,2000\nSample Insurance Agency,500,900\n', want = [['Income Tax Services', 1000, 2000], ['Sample Insurance Agency', 500, 900]];
+  const costs = 'Property Taxes,4000\nInsurance,2000\nTotal Expenses,6000';
+  for (const head of ['Expense,Annual Amount\n', '']) {
+    const r = table(roll + head + costs);
+    assert.deepEqual(rows(r), want);
+    assert.deepEqual(r.expenses.map((e) => e.amount), [4000, 2000]);
+  }
+});
+
+test('the kind of property is the subject\u2019s, not its comparables\u2019', () => {
+  const page = (where, text) => gridPage(parseDelimited(text), where);
+  const r = readDocument([page('page 1', 'Office building\nAn office building downtown\nThe office building has 10,000 SF'),
+    page('page 2', `Sales Comparables\n${'Retail storefront\n'.repeat(6)}`)]);
+  assert.equal(r.info.find((i) => i.key === 'propertyType').value, 'Office');
+});

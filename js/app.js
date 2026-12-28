@@ -13,6 +13,7 @@ import { renderCompare } from './views/compare.js';
 import { renderArchive } from './views/archive.js';
 import { renderOwned } from './views/owned.js';
 import { renderReport } from './views/report.js';
+import { renderShared } from './views/share.js';
 import { startingPicks } from './report.js';
 import { renderMarkets } from './views/markets.js';
 import { renderTargets } from './views/targets.js';
@@ -70,6 +71,7 @@ function parseHash() {
     const ids = new URLSearchParams(q).get('ids');
     return { route: 'compare', ids: ids ? ids.split(',') : null };
   }
+  if (h.startsWith('shared/')) return { route: 'shared', token: h.slice(7) };
   if (h.startsWith('report/')) return { route: 'report', id: decodeURIComponent(h.slice(7)) };
   if (h.startsWith('archive')) return { route: 'archive' };
   if (h.startsWith('owned')) return { route: 'owned' };
@@ -101,6 +103,12 @@ function markPlace(route) {
 
 // `opts.refresh`: the same page again with fresh data, not a new entry.
 function router(opts = {}) {
+  // A report someone was sent: the one page that opens without signing in. It shows
+  // what the link holds and nothing of this device or account.
+  const shared = parseHash();
+  document.body.classList.toggle('is-shared', shared.route === 'shared');
+  if (shared.route === 'shared') return showShared(shared.token);
+  sharedToken = null;
   // Auth gate: without a cloud session, show only the sign-in screen — the app
   // and all data stay hidden until sign-in. If the account layer failed to load
   // (auth infra unreachable), fall through to the local app so the tool still
@@ -322,6 +330,22 @@ function showMap() {
   });
 }
 
+// The page behind a report's link (#/shared/<token>). Redrawn only for another link:
+// a sign-in or a refresh in the background has nothing to change on it.
+let sharedToken = null;
+function showShared(token) {
+  document.body.classList.remove('is-gated');
+  reportPicks = null;
+  if (sharedToken === token) return;
+  sharedToken = token;
+  view.className = 'page';
+  clear(center);
+  renderShared(view, {
+    load: () => (/^[0-9a-f-]{36}$/i.test(token) ? account ? account.shares.read(token) : Promise.reject(new Error('offline')) : Promise.resolve(null)),
+    isCurrent: () => sharedToken === token,
+  });
+}
+
 // A deal's report (#/report/<id>). What is ticked lasts while the page is open, a
 // refresh from another device included, and starts over the next time.
 let reportPicks = null;
@@ -332,7 +356,7 @@ function showReport(id) {
   const property = deepCopy(saved);
   normalizeLoans(property);
   rememberDeal(id);
-  renderReport(view, { property, picks: reportPicks.picks, back: () => openProperty(id) });
+  renderReport(view, { property, picks: reportPicks.picks, back: () => openProperty(id), shares: signedIn() ? account.shares : null });
 }
 
 function showCompare(ids) {
@@ -758,7 +782,7 @@ function seedDemos() {
 // ── boot ──────────────────────────────────────────────────────────────
 document.getElementById('btn-export').addEventListener('click', exportData);
 document.getElementById('btn-import').addEventListener('click', importData);
-if (!store.probe()) toast("Saving is off: the browser is in private mode or storage is full. Make a backup to keep your data.", { error: true });
+if (!store.probe() && parseHash().route !== 'shared') toast("Saving is off: the browser is in private mode or storage is full. Make a backup to keep your data.", { error: true });
 
 // Resolve auth before the first render (boot ordering): exchange any magic-link
 // ?code, swap to the cloud backend, run the initial fetch + first-sign-in
