@@ -124,7 +124,7 @@ export function dealFor(p, deals) {
 export function filterListing(p, { minCap = 0, maxPrice = 0, type = '', city = '' }) {
   if ((type && dealType(p.property_type) !== type) || (city && p.city !== city)) return 'fail';
   const price = Number(p.price), cap = Number(p.cap_rate);
-  if ((maxPrice > 0 && price > maxPrice) || (minCap > 0 && cap > 0 && cap < minCap)) return 'fail';
+  if ((maxPrice > 0 && price > maxPrice) || (minCap > 0 && cap > 0 && cap < minCap - 1e-9)) return 'fail';   // 7.2 / 100 is a hair over 0.072
   return (maxPrice > 0 && !(price > 0)) || (minCap > 0 && !(cap > 0)) ? 'unknown' : 'pass';
 }
 

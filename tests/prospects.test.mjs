@@ -143,6 +143,8 @@ test('filterListing: each filter alone, and a listing that states no number is u
   assert.equal(filterListing(p, {}), 'pass');
   assert.equal(filterListing(p, { minCap: 0.07, maxPrice: 1000000, type: 'Retail', city: 'Lincoln' }), 'pass');
   for (const f of [{ minCap: 0.071 }, { maxPrice: 999999 }, { type: 'Office' }, { city: 'Roseville' }]) assert.equal(filterListing(p, f), 'fail');
+  // Every tenth of a percent typed in finds a listing at exactly that rate (7.2 / 100 is a hair over 0.072).
+  for (let t = 1; t <= 200; t++) assert.equal(filterListing({ ...p, cap_rate: Number((t / 1000).toFixed(3)) }, { minCap: t / 10 / 100 }), 'pass', `${t / 10}%`);
   const bare = { ...p, price: null, cap_rate: null };
   assert.equal(filterListing(bare, { minCap: 0.05 }), 'unknown');
   assert.equal(filterListing(bare, { maxPrice: 5 }), 'unknown');
