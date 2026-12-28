@@ -19,7 +19,7 @@ Read by `ui-tester` and the Playwright kit at runtime.
 Authoritative list of coverage beyond the generic suite (S1–S4 plus NAV, CTRL, ENTRY and DISMISS);
 the ui-tester adds one scenario per row, numbered from S5, and stops and asks if this table is
 missing. Implemented in `.github/scripts/ui-tests/tests/property.spec.js` (desktop, fine-pointer
-context), `auth.spec.js` (S23–S28, the S40 account prompt) and `fit.spec.js` (S41, S55) and `map.spec.js` (S69, whose browser setting keeps the address finder's frame inside the stub) and `import.spec.js` (S74); the generic
+context), `auth.spec.js` (S23–S28, the S40 account prompt) and `fit.spec.js` (S41, S55) and `map.spec.js` (S69, whose browser setting keeps the address finder's frame inside the stub); the generic
 `app.spec.js` covers the mobile viewports.
 - ⚠️ `property.spec.js` and `auth.spec.js` each set `test.use({ viewport: 1440×900 })` at FILE
   scope, which replaces the width in EVERY project. So both push `{ type: 'viewport-override' }`
