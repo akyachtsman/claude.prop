@@ -294,6 +294,14 @@ Every figure is typed in by the person; nothing is fetched (NG-2 stands).
   lender points and lender fees in Cash to close, as one undo step. Every other fee and Loan 2
   stay. The page itself gains nothing.
 
+### Deal report (added 2026-12-28)
+- **FR-56** Report, on a deal's page, opens a page made to be handed to a partner or lender: the headline
+  numbers, the property, the purchase and loans, the rent roll, a year's income and expenses down to cash
+  flow, and the next 5 years, all the deal's own figures. The person ticks what goes in; tenant names can
+  be left out. Their own view (the verdict, the most to pay, the deal checks) starts unticked every time.
+  Expenses the deal does not count are named, with their amounts. It prints on its own, or saves as a PDF
+  from the browser. Nothing is stored or sent.
+
 ### Methodology & content
 - **FR-22** A methodology panel explains WACC, IRR, NPV, the NPV=0 break-even,
   and the discounting factor — carried **verbatim from the workbook notes**
@@ -330,7 +338,7 @@ Every figure is typed in by the person; nothing is fetched (NG-2 stands).
   planned later phase per the owner decision — data.md governs it then).
 - **NG-2** (except FR-29, owner 2026-12-25) No listing/MLS/comps/rent-estimate data import (paid APIs; out of
   static-tier scope).
-- **NG-3** No shareable public report link or lender-grade PDF export in v1
+- **NG-3** (except FR-56, owner 2026-12-28) No shareable public report link in v1
   (later differentiator).
 - **NG-4** (except FR-54, owner 2026-12-28) No sensitivity sliders / scenario A-B / "profit if sold in year N"
   in v1 (deferred per research.md §5; would deviate from exact-workbook math).

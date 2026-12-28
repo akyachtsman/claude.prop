@@ -4,7 +4,7 @@
 
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'fs';
-import { installSignedIn, sampleProspects, CLOUD_KEY } from './_supabase-mock.js';
+import { installSignedIn, sampleProspects, CLOUD_KEY, TEST_UID } from './_supabase-mock.js';
 import { sampleProperty } from '../../../../js/sample.js';
 
 // Laptop-first functional tests: force a desktop, fine-pointer context so the
@@ -466,6 +466,77 @@ test('S11 one-screen — dashboard fits 1440×900 with no vertical scroll', asyn
   for (const label of ['Ceiling', 'Lease expires', 'Total yearly mortgage', 'WACC']) {
     expect(text).toContain(label);
   }
+});
+
+// A deal with `n` rent-paying tenants, $1,000 a month and 500 SF each.
+const withTenants = (n) => ({ ...sampleProperty(), id: 'a', name: 'Alpha',
+  tenants: Array.from({ length: n }, (_, i) => ({ name: `Suite ${i + 1}`, sf: 500, monthlyIncome: 1000, leaseExpires: '2030-01-31', leaseOptions: '' })) });
+
+test('S72 More than four tenants — add, count in the rent, remove, undo; four rows look as they always did', async ({ page }) => {
+  const errors = watchErrors(page);
+  await loadSample(page);
+  const names = page.locator('input[aria-label="Tenant name"]'), remove = page.locator('.tenant-row .row-remove');
+  const total = page.locator('.rent-totals--gross');
+  await expect(names).toHaveCount(4);
+  await expect(remove).toHaveCount(0);
+  await expect(page.locator('.income-table th').first()).toHaveText('Tenant');
+
+  await page.click('button:has-text("+ Add tenant")');
+  await expect(names).toHaveCount(5);
+  await expect(names.nth(4)).toBeFocused();
+  await names.nth(4).fill('Bakery'); await names.nth(4).press('Enter');
+  await page.locator('input[aria-label="SF"]').nth(4).fill('1000');
+  await page.locator('input[aria-label="Rent/mo"]').nth(4).fill('1000');
+  await page.locator('input[aria-label="Rent/mo"]').nth(4).press('Enter');
+  await expect(total).toContainText('$8,500');
+  await expect(total).toContainText('12,562');
+  await expect(page.locator('.income-table th').first()).toHaveText('5 tenants');
+  await expect.poll(async () => (await kpis(page))['NOI']).toBe('$78,627');   // $12,000 a year more
+
+  await page.reload({ waitUntil: 'load' });
+  await expect(names.nth(4)).toHaveValue('Bakery');
+  await expect(page.locator('button', { hasText: '+ Add tenant' })).toBeHidden();   // reading: nothing that only edits
+  await expect(remove.first()).toBeHidden();
+  await page.click('.topbar__edit');
+  await page.click('button[aria-label="Remove smoke shop"]');            // any row, not only the last
+  await expect(names).toHaveCount(4);
+  await expect(names.first()).toHaveValue('perfection');
+  await expect(names.nth(3)).toHaveValue('Bakery');
+  await expect(page.locator('.add-tenant')).toBeFocused();
+  await expect(total).toContainText('$6,000');
+  await page.click('button[aria-label="Undo last change"]');
+  await expect(names).toHaveCount(5);
+  await expect(names.first()).toHaveValue('smoke shop');
+  await expect(total).toContainText('$8,500');
+  expect(errors).toEqual([]);
+});
+
+test('S72 A long tenant list scrolls inside its card — one screen, totals and the row being typed in stay in view', async ({ page }) => {
+  await installSignedIn(page, { seed: [withTenants(20)] });
+  await page.goto('./#/analysis', { waitUntil: 'load' });
+  await expect(page.locator('.tenant-row')).toHaveCount(20);
+  // Where a row is between the headings and the totals, both of which stay put.
+  const seen = (i) => page.evaluate((n) => {
+    const r = (s) => document.querySelector(s).getBoundingClientRect();
+    const row = document.querySelectorAll('.tenant-row')[n].getBoundingClientRect(), card = r('.dash-card:has(.income-table)');
+    const head = r('.income-table thead'), foot = r('.income-table tfoot');
+    return { onePage: document.documentElement.scrollHeight <= innerHeight, totals: foot.bottom <= card.bottom, head: head.top >= card.top,
+      row: row.top >= head.bottom - 1 && row.bottom <= foot.top + 1 };
+  }, i);
+  for (const edit of [false, true]) {
+    if (edit) await page.click('.topbar__edit');
+    expect(await seen(0)).toEqual({ onePage: true, totals: true, head: true, row: true });
+    expect((await seen(19)).row).toBe(false);
+  }
+  await expect(page.locator('.rent-totals--gross')).toContainText('$20,000');
+  await page.locator('input[aria-label="Lease options"]').nth(19).focus();
+  await expect.poll(() => seen(19)).toEqual({ onePage: true, totals: true, head: true, row: true });
+  await page.click('button:has-text("+ Add tenant")');
+  await expect(page.locator('input[aria-label="Tenant name"]').nth(20)).toBeFocused();
+  await expect.poll(() => seen(20)).toEqual({ onePage: true, totals: true, head: true, row: true });
+  await page.click('button[aria-label="Remove Suite 12"]');
+  await expect(page.locator('button[aria-label="Remove Suite 13"]')).toBeFocused();
+  await expect.poll(async () => (await seen(11)).row).toBe(true);
 });
 
 test('S37 KPI values fit their tiles — a huge deal shrinks or wraps a value, never overlaps the next tile', async ({ page }) => {
@@ -2832,73 +2903,74 @@ test('S71 Loan quotes — lenders beside Loan 1 from Lender view, kept with the 
   expect(errors).toEqual([]);
 });
 
-// A deal with `n` rent-paying tenants, $1,000 a month and 500 SF each.
-const withTenants = (n) => ({ ...sampleProperty(), id: 'a', name: 'Alpha',
-  tenants: Array.from({ length: n }, (_, i) => ({ name: `Suite ${i + 1}`, sf: 500, monthlyIncome: 1000, leaseExpires: '2030-01-31', leaseOptions: '' })) });
-
-test('S72 More than four tenants — add, count in the rent, remove, undo; four rows look as they always did', async ({ page }) => {
+test('S73 Deal report — a page from the deal to print, holding only what is ticked', async ({ page }) => {
   const errors = watchErrors(page);
-  await loadSample(page);
-  const names = page.locator('input[aria-label="Tenant name"]'), remove = page.locator('.tenant-row .row-remove');
-  const total = page.locator('.rent-totals--gross');
-  await expect(names).toHaveCount(4);
-  await expect(remove).toHaveCount(0);
-  await expect(page.locator('.income-table th').first()).toHaveText('Tenant');
-
-  await page.click('button:has-text("+ Add tenant")');
-  await expect(names).toHaveCount(5);
-  await expect(names.nth(4)).toBeFocused();
-  await names.nth(4).fill('Bakery'); await names.nth(4).press('Enter');
-  await page.locator('input[aria-label="SF"]').nth(4).fill('1000');
-  await page.locator('input[aria-label="Rent/mo"]').nth(4).fill('1000');
-  await page.locator('input[aria-label="Rent/mo"]').nth(4).press('Enter');
-  await expect(total).toContainText('$8,500');
-  await expect(total).toContainText('12,562');
-  await expect(page.locator('.income-table th').first()).toHaveText('5 tenants');
-  await expect.poll(async () => (await kpis(page))['NOI']).toBe('$78,627');   // $12,000 a year more
-
-  await page.reload({ waitUntil: 'load' });
-  await expect(names.nth(4)).toHaveValue('Bakery');
-  await expect(page.locator('button', { hasText: '+ Add tenant' })).toBeHidden();   // reading: nothing that only edits
-  await expect(remove.first()).toBeHidden();
-  await page.click('.topbar__edit');
-  await page.click('button[aria-label="Remove smoke shop"]');            // any row, not only the last
-  await expect(names).toHaveCount(4);
-  await expect(names.first()).toHaveValue('perfection');
-  await expect(names.nth(3)).toHaveValue('Bakery');
-  await expect(page.locator('.add-tenant')).toBeFocused();
-  await expect(total).toContainText('$6,000');
-  await page.click('button[aria-label="Undo last change"]');
-  await expect(names).toHaveCount(5);
-  await expect(names.first()).toHaveValue('smoke shop');
-  await expect(total).toContainText('$8,500');
-  expect(errors).toEqual([]);
-});
-
-test('S72 A long tenant list scrolls inside its card — one screen, totals and the row being typed in stay in view', async ({ page }) => {
-  await installSignedIn(page, { seed: [withTenants(20)] });
+  const deal = { ...sampleProperty(), id: 'a', name: 'Alpha', media: { photos: ['https://photos.test/gone.jpg'] } };
+  await page.route('https://photos.test/**', (r) => r.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 3"><rect width="4" height="3"/></svg>' }));
+  await installSignedIn(page, { seed: [deal] });
   await page.goto('./#/analysis', { waitUntil: 'load' });
-  await expect(page.locator('.tenant-row')).toHaveCount(20);
-  // Where a row is between the headings and the totals, both of which stay put.
-  const seen = (i) => page.evaluate((n) => {
-    const r = (s) => document.querySelector(s).getBoundingClientRect();
-    const row = document.querySelectorAll('.tenant-row')[n].getBoundingClientRect(), card = r('.dash-card:has(.income-table)');
-    const head = r('.income-table thead'), foot = r('.income-table tfoot');
-    return { onePage: document.documentElement.scrollHeight <= innerHeight, totals: foot.bottom <= card.bottom, head: head.top >= card.top,
-      row: row.top >= head.bottom - 1 && row.bottom <= foot.top + 1 };
-  }, i);
-  for (const edit of [false, true]) {
-    if (edit) await page.click('.topbar__edit');
-    expect(await seen(0)).toEqual({ onePage: true, totals: true, head: true, row: true });
-    expect((await seen(19)).row).toBe(false);
-  }
-  await expect(page.locator('.rent-totals--gross')).toContainText('$20,000');
-  await page.locator('input[aria-label="Lease options"]').nth(19).focus();
-  await expect.poll(() => seen(19)).toEqual({ onePage: true, totals: true, head: true, row: true });
-  await page.click('button:has-text("+ Add tenant")');
-  await expect(page.locator('input[aria-label="Tenant name"]').nth(20)).toBeFocused();
-  await expect.poll(() => seen(20)).toEqual({ onePage: true, totals: true, head: true, row: true });
-  await page.click('button[aria-label="Remove Suite 12"]');
-  await expect(page.locator('button[aria-label="Remove Suite 13"]')).toBeFocused();
-  await expect.poll(async () => (await seen(11)).row).toBe(true);
+  const sheet = page.locator('.report'), open = page.locator('button:text-is("Report")');
+  const pick = (label) => page.locator('.report-controls').getByLabel(label, { exact: true });
+
+  // Leaving the field for the button commits the edit, and the report has it.
+  await page.click('button:has-text("Edit")');
+  await page.fill('input[aria-label="Offer price"]', '1200000');
+  await open.click();
+  await expect(page).toHaveURL(/#\/report\/a$/);
+  await expect(sheet.locator('h1')).toHaveText('Alpha');
+  await expect(sheet.locator('.report-section--purchase')).toContainText('$1,200,000');
+  await expect(sheet.locator('.report-photo')).toBeVisible();
+  await expect(page.locator('#nav-analysis')).toHaveAttribute('aria-current', 'page');
+  await expect(sheet).toContainText('smoke shop');
+  await expect(sheet).not.toContainText(/criteria|Deal checks/);
+
+  // Ticks add and take away, and a redraw from outside (another device) keeps them.
+  await pick('Tenant names').uncheck();
+  await pick('Photo').uncheck();
+  await pick('Deal checks').check();
+  await page.evaluate(() => window.dispatchEvent(new HashChangeEvent('hashchange')));
+  await expect(sheet).not.toContainText('smoke shop');
+  await expect(sheet).toContainText('Tenant 1');
+  await expect(sheet.locator('.report-photo')).toHaveCount(0);
+  await expect(sheet.locator('h2', { hasText: 'Deal checks' })).toBeVisible();
+  await expect(pick('Tenant names')).not.toBeChecked();
+
+  // On paper there is the report and nothing else, and the file takes the deal's name.
+  await page.evaluate(() => { window.print = () => { window.printed = document.title; }; });
+  await page.click('button:has-text("Print or save as PDF")');
+  expect(await page.evaluate(() => window.printed)).toBe('Alpha - Deal report');
+  await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+  await expect(page).toHaveTitle('Property Analytics');
+  await page.emulateMedia({ media: 'print' });
+  await expect(sheet).toBeVisible();
+  await expect(page.locator('.topbar')).toBeHidden();
+  await expect(page.locator('.report-controls')).toBeHidden();
+  await page.emulateMedia({ media: null });
+
+  // Back is the deal, and the next report starts over: names in, my own view out.
+  await page.click('.view-back');
+  await expect(page).toHaveURL(/#\/p\/a$/);
+  await open.click();
+  await expect(pick('Tenant names')).toBeChecked();
+  await expect(pick('Deal checks')).not.toBeChecked();
+  await expect(sheet).toContainText('smoke shop');
+
+  // Signing out ends it too: whoever signs in next, on the same page, starts over.
+  await page.route('**/auth/v1/token**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
+    access_token: 'a', refresh_token: 'b', token_type: 'bearer', expires_in: 31536000, expires_at: Math.floor(Date.now() / 1000) + 31536000,
+    user: { id: TEST_UID, email: 'tester@example.com', aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {} },
+  }) }));
+  await pick('Deal checks').check();
+  await menu(page, '#topbar-account button:has-text("Sign out")');
+  await expect(page.locator('body.is-gated')).toHaveCount(1);
+  await page.locator('.authgate').getByLabel('Email').fill('tester@example.com');
+  await page.locator('.authgate').getByLabel('Password').fill('correct horse battery');
+  await page.locator('.authgate .btn-primary').click();
+  await expect(sheet).toBeVisible();
+  await expect(pick('Deal checks')).not.toBeChecked();
+
+  // A phone reads it without the page sliding sideways.
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  expect(errors).toEqual([]);
 });
