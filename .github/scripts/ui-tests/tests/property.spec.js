@@ -2330,5 +2330,23 @@ test('S60 The cost of re-leasing — by year against the cash flow, on the usual
   await openDeal();
   await open.click();
   await expect(box.getByLabel('Months empty')).toHaveValue('12');
+
+  // Back to the usual numbers while the deal's own happen to equal them: from then
+  // on it follows them all the same.
+  const usual = async (months) => {
+    await page.click('#nav-home');
+    await page.click('#home-criteria');
+    await page.locator('.criteria-modal').getByLabel('Months empty').fill(months);
+    await page.click('.criteria-modal .btn-primary');
+    await openDeal();
+    await open.click();
+  };
+  await box.getByLabel('Months empty').fill('8');
+  await box.locator('.btn-primary').click();
+  await usual('8');
+  await box.locator('button:has-text("Use my usual numbers")').click();
+  await box.locator('.btn-primary').click();
+  await usual('3');
+  await expect(box.getByLabel('Months empty')).toHaveValue('3');
   expect(errors).toEqual([]);
 });

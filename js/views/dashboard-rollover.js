@@ -96,11 +96,12 @@ export function rolloverButton({ prop, onEdit }) {
     viewOnlyOffline(d);
     usual.addEventListener('click', () => { inputs.forEach((i) => i.show(criteria().releasing[i.key])); paint(); d.setDirty(true); });
     save.addEventListener('click', () => {
-      const next = terms(), was = releasingTerms(prop), same = (a) => inputs.every((i) => a[i.key] === next[i.key]);
+      const next = terms(), same = (a) => inputs.every((i) => a[i.key] === next[i.key]);
+      const usualNow = same(criteria().releasing);
       d.close();
-      if (same(was)) return;
+      if (usualNow ? !prop.releasing : same(releasingTerms(prop))) return;   // nothing changed
       // The usual numbers are not copied onto the deal: it follows them.
-      if (same(criteria().releasing)) delete prop.releasing; else prop.releasing = next;
+      if (usualNow) delete prop.releasing; else prop.releasing = next;
       if (onEdit()) toast('Re-leasing numbers saved.');   // a refused save says so itself
     });
   });
