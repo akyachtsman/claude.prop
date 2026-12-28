@@ -14,6 +14,7 @@ import { renderArchive } from './views/archive.js';
 import { renderOwned } from './views/owned.js';
 import { renderMarkets } from './views/markets.js';
 import { renderTargets } from './views/targets.js';
+import { renderMap } from './views/map.js';
 import { verdictPill } from './views/verdict-pill.js';
 import { openCriteria } from './views/criteria-form.js';
 import { classifyImportInput, parseLoopNetHtml } from './importparse.js';
@@ -67,6 +68,7 @@ function parseHash() {
   if (h.startsWith('archive')) return { route: 'archive' };
   if (h.startsWith('owned')) return { route: 'owned' };
   if (h.startsWith('markets')) return { route: 'markets' };
+  if (h.startsWith('map')) return { route: 'map' };
   if (h.startsWith('targets')) return { route: 'targets' };
   if (h.startsWith('properties')) return { route: 'list' };
   if (h.startsWith('analysis')) return { route: 'analysis' };
@@ -75,10 +77,10 @@ function parseHash() {
 
 function navigate(hash) { location.hash = hash; }
 
-const HOUSE_ROUTES = new Set(['home', 'analysis', 'list', 'compare', 'archive', 'owned', 'markets', 'targets']);
+const HOUSE_ROUTES = new Set(['home', 'analysis', 'list', 'compare', 'archive', 'owned', 'markets', 'targets', 'map']);
 
 // The top bar's links are the app's five places. The one you are in is marked;
-// a deal's page is Analysis, and Compare, Archive and Owned are inside Properties.
+// a deal's page is Analysis, and Compare, Archive, Owned and Map are inside Properties.
 const PLACES = { home: 'nav-home', analysis: 'nav-analysis', dashboard: 'nav-analysis', list: 'nav-properties', targets: 'nav-targets', markets: 'nav-markets' };
 function markPlace(route) {
   const here = PLACES[route] || PLACES.list;
@@ -121,6 +123,7 @@ function router(opts = {}) {
   if (r.route === 'owned') return showOwned();
   if (r.route === 'markets') return showMarkets();
   if (r.route === 'targets') return showTargets();
+  if (r.route === 'map') return showMap();
   if (r.route === 'list') return showList();
   if (r.route === 'analysis') return showAnalysis();
   return showHome();
@@ -165,6 +168,7 @@ function showList() {
     goCompare: () => navigate('#/compare'),
     goArchive: () => navigate('#/archive'),
     goOwned: () => navigate('#/owned'),
+    goMap: () => navigate('#/map'),
     ownedCount: () => ownedDeals().length,
     openCriteria: (opener) => openCriteria({ opener, save: saveCriteria }),
     archivedCount: () => archivedDeals().length,
@@ -288,8 +292,23 @@ function showTargets() {
       return update(p, { status: 'added', property_id: deal.id });
     },
     hasDeal: (id) => !!id && !!store.get(id),
+    goMap: () => navigate('#/map'),
     open: openProperty,
     say: (text) => toast(text),
+  });
+}
+
+// The map (#/map). Where each address is was looked up once and is kept in the
+// settings, so no address is ever sent twice.
+function showMap() {
+  renderMap(view, {
+    signedIn: signedIn(),
+    online: store.isOnline,
+    deals: activeDeals,
+    loadListings: () => account.prospects.fetchAll(),
+    places: () => (store.settings() || {}).places,
+    savePlaces: (found) => store.saveSettings({ places: { ...(store.settings() || {}).places, ...found } }),
+    open: openProperty,
   });
 }
 

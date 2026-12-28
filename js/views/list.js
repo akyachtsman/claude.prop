@@ -195,6 +195,7 @@ export function renderList(container, ctx) {
       el('label', { class: 'search' }, [window.House.icon('search'), search]),
       showSel, sortSel,
       el('button', { class: 'btn', type: 'button', id: 'nav-compare', onclick: () => ctx.goCompare(), text: 'Compare' }),
+      el('button', { class: 'btn', type: 'button', id: 'nav-map', onclick: () => ctx.goMap(), text: 'Map' }),
       el('button', { class: 'btn', type: 'button', id: 'btn-criteria', 'data-writes': '', onclick: (e) => ctx.openCriteria(e.currentTarget), text: 'Buying criteria' }),
       ctx.ownedCount() ? el('button', { class: 'btn', type: 'button', id: 'nav-owned', onclick: () => ctx.goOwned(), text: `Owned (${ctx.ownedCount()})` }) : null,
       archivedButton(ctx),

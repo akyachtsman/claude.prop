@@ -48,7 +48,8 @@ const filtering = () => !!(filters.minCap || filters.maxPrice || filters.type ||
 
 export function renderTargets(container, ctx) {
   const host = el('div');
-  render(container, [el('h1', { text: 'Targets' }), host]);
+  const mapButton = ctx.signedIn ? el('button', { class: 'btn', type: 'button', id: 'targets-map', onclick: () => ctx.goMap(), text: 'Map' }) : null;
+  render(container, [el('div', { class: 'targets-head' }, [el('h1', { text: 'Targets' }), mapButton]), host]);
   if (!ctx.signedIn) {
     window.House.empty(host, { title: 'Sign in to see your targets.', text: 'They are kept in your account, not on this device.' });
     return;

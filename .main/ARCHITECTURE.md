@@ -63,6 +63,10 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
   Properties toolbar (`#nav-owned`, hidden at 0).
 - `js/log.js` — pure: a deal's dated notes and document links (`prop.log`, absent until saved), read through `logOf()`
   (FR-46). The dialog is `js/views/dashboard-log.js`, from the Progress card.
+- `js/views/map.js` — the map (`#/map`), from Properties (`#nav-map`) and Targets (`#targets-map`): Leaflet 1.9.4
+  (`js/vendor/leaflet.js`, `.css`, unchanged from npm, loaded only by this page) over OpenStreetMap. What goes on it is
+  `js/places.js` (pure); where an address is, `js/geocode.js`, only on the button ([SECURITY.md](SECURITY.md)). Kept in the
+  settings as `places`: `{ [address]: [lat, lng] | null }` (FR-52).
 - `js/lease-terms.js` — pure, imports nothing: a tenant's `increase`, `pays` and `billCap` (absent until typed in), read by
   `compute()` as `billedBack()` and `ownGrowth()` (FR-51). The dialog is `js/views/dashboard-leases.js`, from the Income
   card. A cap bends the line `js/most.js` solves, so it searches those deals.

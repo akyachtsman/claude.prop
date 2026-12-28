@@ -19,7 +19,7 @@ Read by `ui-tester` and the Playwright kit at runtime.
 Authoritative list of coverage beyond the generic suite (S1–S4 plus NAV, CTRL, ENTRY and DISMISS);
 the ui-tester adds one scenario per row, numbered from S5, and stops and asks if this table is
 missing. Implemented in `.github/scripts/ui-tests/tests/property.spec.js` (desktop, fine-pointer
-context), `auth.spec.js` (S23–S28, the S40 account prompt) and `fit.spec.js` (S41, S55); the generic
+context), `auth.spec.js` (S23–S28, the S40 account prompt) and `fit.spec.js` (S41, S55) and `map.spec.js` (S69, whose browser setting keeps the address finder's frame inside the stub); the generic
 `app.spec.js` covers the mobile viewports.
 - ⚠️ `property.spec.js` and `auth.spec.js` each set `test.use({ viewport: 1440×900 })` at FILE
   scope, which replaces the width in EVERY project. So both push `{ type: 'viewport-override' }`
@@ -93,6 +93,7 @@ context), `auth.spec.js` (S23–S28, the S40 account prompt) and `fit.spec.js` (
 | S66 | Once full | **Once full** on the Income card: today beside the building full at market rent, the NOI on everything put in, and its worth at the market CAP (`js/stabilized.js`). The numbers follow the linked market; only what is typed differently is kept, as `prop.stabilized`. Arithmetic in `tests/stabilized.test.mjs`; `fit.spec.js` checks the dialog | A KPI that moves, a rent above the market lowered, empty space counted twice, a figure shown while an SF or unit count is missing, or a deal that stops following its market after a Save that changed nothing |
 | S67 | Letter of intent | **Letter** on the Progress card at Screening and Offer made: a letter from the deal's price, address and the numbers in the dialog (`js/letter.js`, kept as `prop.letter`). Editing the words stops them following the numbers until **Write it again**; Print puts only the letter on paper, Copy only its text. Wording in `tests/letter.test.mjs`; `fit.spec.js` checks the dialog | Words typed by hand overwritten by a number, a letter that reads as binding, the app itself on the printed page, more than one page, or a letter offered once the deal is under contract |
 | S68 | Lease terms | **Leases** on the Income card: per tenant a yearly increase and whether it pays its share of the expenses, with a cap (`js/lease-terms.js`, kept on the tenant), and the deal with and without them. They change NOI, CAP, DSCR and the 5 and 10 year figures; the Expenses card says what tenants pay back. Arithmetic in `tests/lease-terms.test.mjs`; `fit.spec.js` checks the dialog | Any figure that moves on a deal with none typed (S5), a blank increase read as 0% or a 0% as blank, an expense left out of NOI billed anyway, or a most-you-can-pay that misses the criteria under a cap |
+| S69 | Map | `#/map`: before the button nothing is requested from another site; pressing it looks up each address once and keeps it, so a second visit asks for none. Pins by verdict (deals) and loan coverage (listings), what was not found listed below. The address finder and the map pictures are stubbed. What goes on it in `tests/places.test.mjs`; both scenarios are in `map.spec.js` | A request to another site before the button, a name or price in one, an address sent twice, a dismissed listing on the map, or a pin told apart by colour alone |
 
 ## Signed-in boot and auth stubs
 - Because of the login gate, **all UI scenarios run signed-in**: `property.spec.js` and the
@@ -116,6 +117,6 @@ context), `auth.spec.js` (S23–S28, the S40 account prompt) and `fit.spec.js` (
 ## Unit tests
 - `tests/*.test.mjs` (Node, browser-free) cover the store layer (backend swap, offline
   choke-point, first-sign-in upload/dedup), reconcile, math input, media, import parsing, the
-  record shape, the deal checks, the market rules, the buying criteria, leases, the lender view, CSV, the most you can pay, the calendar file, the deal log, cash to close, the after-tax years, the deal once full, the letter of intent, the lease terms and the prospects (key, score, load statement). Command: [PROJECT.md](PROJECT.md) → *Required Commands*; a blocking step in
+  record shape, the deal checks, the market rules, the buying criteria, leases, the lender view, CSV, the most you can pay, the calendar file, the deal log, cash to close, the after-tax years, the deal once full, the letter of intent, the lease terms, what goes on the map and the prospects (key, score, load statement). Command: [PROJECT.md](PROJECT.md) → *Required Commands*; a blocking step in
   `qa.yml`.
 - RLS and the password-reset round-trip are verified outside CI ([SECURITY.md](SECURITY.md)).
