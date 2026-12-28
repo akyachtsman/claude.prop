@@ -118,6 +118,11 @@ async function walkOverlays(page) {
   await expectFits(page, 'dialog.escrow-modal[open]');
   await page.click('.escrow-modal button:has-text("Cancel")');
   await expect(page.locator('.escrow-modal')).toHaveCount(0);
+  await page.click('button[aria-label^="Deal log"]');
+  await page.locator('.log-modal').getByLabel('What', { exact: true }).selectOption('Offer');
+  await expectFits(page, 'dialog.log-modal[open]');
+  await page.click('.log-modal button:has-text("Cancel")');
+  await expect(page.locator('.log-modal')).toHaveCount(0);
 
   // ── The Markets page and its three dialogs
   await page.goto('./#/markets', { waitUntil: 'load' });

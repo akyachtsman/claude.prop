@@ -226,6 +226,11 @@ Every figure is typed in by the person; nothing is fetched (NG-2 stands).
   reminded six months ahead. Adding a newer file moves an entry, never doubles it. Nothing is
   sent anywhere.
 
+### Deal log (added 2026-12-28)
+- **FR-46** A deal keeps dated notes (note, call, site visit, offer, counter; the last two with
+  a price), newest first, and named links to its documents. Links are web addresses typed in;
+  no file is uploaded.
+
 ### Methodology & content
 - **FR-22** A methodology panel explains WACC, IRR, NPV, the NPV=0 break-even,
   and the discounting factor — carried **verbatim from the workbook notes**

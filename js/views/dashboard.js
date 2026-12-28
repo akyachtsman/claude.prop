@@ -8,6 +8,7 @@ import { checksCard } from './dashboard-checks.js';
 import { lenderButton } from './dashboard-dialogs.js';
 import { rolloverButton } from './dashboard-rollover.js';
 import { escrowButton } from './dashboard-escrow.js';
+import { logButton } from './dashboard-log.js';
 import { kpiStrip } from './kpi-strip.js';
 import { proformaCard } from './proforma.js';
 import { card, tableWrap, labeledField, fieldNum, fieldMoney, fieldCount, fieldText, fieldPercent, fieldDate, fieldSelect } from './fields.js';
@@ -308,7 +309,7 @@ export function renderDashboard(container, ctx) {
     labeledField('Stage', fieldSelect(stageOf(prop), STAGES, setTrack('stage'), 'Stage')),
     labeledField('Next step', fieldText(tracked.next, setTrack('next'), 'Next step')),
     labeledField('By', fieldDate(tracked.nextDate, setTrack('nextDate'), 'Next step by')),
-  ])], { actions: [escrow.button] });
+  ])], { actions: [escrow.button, logButton({ prop, onEdit }).button] });
   const infoCard = card('Property Info', 'col-3', [
     ...infoGroups.map(([title, defs]) => fieldGroup(title, defs.map(([label, key, kind]) => labeledField(label, infoField[kind](label, key))))),
   ], { actions: [listingBtn, photosBtn] });
