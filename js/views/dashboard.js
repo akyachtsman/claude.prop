@@ -7,6 +7,7 @@ import { mediaButtons } from './dashboard-media.js';
 import { checksCard } from './dashboard-checks.js';
 import { lenderButton } from './dashboard-dialogs.js';
 import { rolloverButton } from './dashboard-rollover.js';
+import { stabilizedButton } from './dashboard-stabilized.js';
 import { escrowButton } from './dashboard-escrow.js';
 import { afterTaxButton } from './dashboard-aftertax.js';
 import { cashButton } from './dashboard-cash.js';
@@ -368,7 +369,7 @@ export function renderDashboard(container, ctx) {
         el('tr', { class: 'rent-totals rent-totals--eff' }, [el('td', { colspan: '4' }, [el('span', { class: 'rt-label--eff', text: 'Effective rent' }), el('span', { class: 'rt-chip rt-chip--noi', text: 'feeds NOI' })]), out.rentLessCell]),
       ]),
     ])),
-  ], { actions: [rolloverButton({ prop, onEdit })] });
+  ], { actions: [stabilizedButton({ prop, onEdit }), rolloverButton({ prop, onEdit })] });
 
   // Expenses --------------------------------------------------------------
   const expPctNodes = [];

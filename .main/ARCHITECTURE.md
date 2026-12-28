@@ -63,6 +63,9 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
   Properties toolbar (`#nav-owned`, hidden at 0).
 - `js/log.js` — pure: a deal's dated notes and document links (`prop.log`, absent until saved), read through `logOf()`
   (FR-46). The dialog is `js/views/dashboard-log.js`, from the Progress card.
+- `js/stabilized.js` — pure: `stabilized()`, the deal full at market rent beside today (FR-49), on `usualTerms()` from the
+  linked market with the deal's own (`prop.stabilized`, only what differs) over them. The dialog is
+  `js/views/dashboard-stabilized.js`, from the Income card.
 - `js/aftertax.js` — pure: `afterTax()`, each year of the hold after income tax (FR-48), from `proforma.operating`; the
   typed terms are `prop.tax`, absent until saved. The dialog is `js/views/dashboard-aftertax.js`, from the Assumptions card.
 - `js/cash.js` — pure: the fees line by line (`offer.feeLines`, absent until filled in; `offer.fees` is the "Other" line),

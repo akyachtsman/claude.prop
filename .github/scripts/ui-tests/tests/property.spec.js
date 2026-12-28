@@ -2647,3 +2647,42 @@ test('S65 After tax — five years after income tax, on the deal\'s own numbers,
   await expect(box.getByLabel('Land')).toHaveValue('20');
   expect(errors).toEqual([]);
 });
+
+test('S66 Once full — today beside the building full at market rent, from the linked market or the deal\'s own numbers', async ({ page }) => {
+  const errors = watchErrors(page);
+  const market = { id: 'k', name: 'Yuba City retail', type: 'Retail', rent: 1.25, vacancy: 0.05, capRate: 0.07 };
+  const { rows } = await installSignedIn(page, { seed: [
+    { ...sampleProperty(), id: 'a', name: 'Alpha', marketId: 'k' }, { ...sampleProperty(), id: 'b', name: 'Beta' },
+    { id: 'app-settings', schemaVersion: 1, name: 'Settings', values: { market: { markets: [market] } } },
+  ] });
+  const button = page.locator('button[aria-label="Once full"]'), box = page.locator('.stabilized-modal');
+  await page.goto('./#/p/b', { waitUntil: 'load' });
+  await button.click();
+  await expect(box).toContainText('Type the market rent, or choose a market in Details.');
+  await box.locator('button:has-text("Cancel")').click();
+  await expect(box).toHaveCount(0);
+
+  await page.goto('./#/p/a', { waitUntil: 'load' });
+  await expect(page.locator('.kpi__value')).toHaveCount(15);
+  const values = () => page.locator('.kpi__value').allTextContents();
+  const kpis = await values();
+  await button.click();
+  await expect(box).toContainText('Starts from Yuba City retail.');
+  await expect(box.locator('.aftertax-answer')).toContainText('$83,430 more rent a year: $43,245 from raising rents and $40,185 from 2,679 SF now empty.');
+  await expect(box.locator('.stabilized-table tbody tr')).toHaveText(['Rent a year$90,000$173,430', 'Held empty—-$8,672', 'Expenses-$23,373-$23,373', 'NOI$66,627$141,386', 'DSCR0.841.90', 'Cash on cash-2.18%18.87%']);
+  await box.getByLabel('More to spend').fill('40,000');
+  await expect(box).toContainText('$141,386 of NOI on $1,340,000.');
+  await box.locator('.btn-primary').click();
+  await expect(box).toHaveCount(0);
+  expect(await values()).toEqual(kpis);
+  // Only what differs from the market is kept.
+  await expect.poll(() => rows.get('a').data.stabilized).toEqual({ spend: 40000 });
+
+  await page.evaluate(() => localStorage.clear());
+  await page.goto('./', { waitUntil: 'load' });
+  await page.goto('./#/p/a', { waitUntil: 'load' });
+  await button.click();
+  await expect(box.getByLabel('More to spend')).toHaveValue('40,000');
+  await expect(box.getByLabel('Market rent')).toHaveValue('1.25');
+  expect(errors).toEqual([]);
+});
