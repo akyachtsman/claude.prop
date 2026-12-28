@@ -756,3 +756,46 @@ test('rows after an empty one, and empty space with no size or rent, are read', 
   const read = table('Tenant,Rent,Lease End\nAlpha,4000,1/31/2030\nVacant,,\n\nGas & Go,4869,1/28/2032\nClean Water Co,3225,MTM\nTax Pros,4748,5/28/2032');
   assert.deepEqual(read.tenants.map((t) => [t.tenant.name, t.tenant.monthlyIncome]), [['Alpha', 4000], ['Vacant', 0], ['Gas & Go', 4869], ['Clean Water Co', 3225], ['Tax Pros', 4748]]);
 });
+
+test('one tenant whose rent steps up pays the rent of today\u2019s period', () => {
+  const read = (rows, day = '2026-12-28') => readDocument([gridPage(parseDelimited(`Tenant,Acme\nLease Expiration,12/31/2033\n\nRent Period,Annual Rent,Monthly Rent\n${rows}`), 'x')], new Date(day));
+  const steps = '1/1/2019 - 12/31/2023,"$100,000","$8,333"\n1/1/2024 - 12/31/2028,"$110,000","$9,167"\n1/1/2029 - 12/31/2033,"$121,000","$10,083"';
+  const rent = (...a) => read(...a).tenants[0].tenant.monthlyIncome;
+  assert.equal(rent(steps), 9166.67);
+  assert.equal(rent(steps, '2018-05-01'), 8333.33);
+  assert.equal(rent(steps, '2031-05-01'), 10083.33);
+  assert.equal(rent(steps, '2035-05-01'), 10083.33);
+  assert.equal(rent('1/1/2019,"$100,000","$8,333"\n1/1/2024,"$110,000","$9,167"\n1/1/2029,"$121,000","$10,083"'), 9166.67);   // each from its date
+  assert.equal(rent('Through 12/31/2023,"$100,000","$8,333"\nThrough 12/31/2028,"$110,000","$9,167"\nThrough 12/31/2033,"$121,000","$10,083"'), 9166.67);
+  assert.ok(read(steps).notes.some((n) => n.ok && /for today/.test(n.text)));
+  const years = read('Year 1,"$100,000","$8,333"\nYear 2,"$110,000","$9,167"');
+  assert.equal(years.tenants[0].tenant.monthlyIncome, 8333.33);
+  assert.ok(years.notes.some((n) => !n.ok && /The first one is used/.test(n.text)));
+});
+
+test('a hoped-for or average rent is not the one tenant\u2019s', () => {
+  const rent = (text) => table(text).tenants.map((t) => t.tenant.monthlyIncome);
+  for (const label of ['Pro Forma Annual Rent', 'Projected Annual Rent', 'Market Annual Rent']) assert.deepEqual(rent(`Tenant,Sample Pharmacy\n${label},"$200,000"\nAnnual Rent,"$120,000"\nLease Expiration,12/31/2031`), [10000], label);
+  assert.deepEqual(rent('Lease Type,Gross\nAverage Monthly Rent,"$1,500"\nUnits,24'), []);
+  assert.deepEqual(rent('Lease Type,Gross\nMonthly Rent,"$1,500"\nUnits,24'), []);
+});
+
+test('sizes and rents with more words after them, and months in short', () => {
+  const rows = (text) => table(text).tenants.map((t) => [t.tenant.sf, t.tenant.monthlyIncome, t.tenant.pays]);
+  for (const sf of ['RSF', 'NRSF', 'USF', 'GSF', 'SF', 'sq. ft.']) assert.deepEqual(rows(`Tenant,Size,Monthly Rent\nAlpha,"1,000 ${sf}",2000\nBeta,900 ${sf},1500`), [[1000, 2000, undefined], [900, 1500, undefined]], sf);
+  assert.deepEqual(rows('Tenant,SF,Monthly Rent\nAlpha,1000,"$2,000 NNN"\nBeta,900,"$1,500 Gross"'), [[1000, 2000, 'share'], [900, 1500, undefined]]);
+  assert.deepEqual(rows('Tenant,SF,Rent/SF\nAlpha,1000,$24.00/SF NNN\nBeta,900,$20.00 NNN'), [[1000, 2000, 'share'], [900, 1500, 'share']]);
+  for (const head of ['Per Mo', 'Cost/Mo.', 'Mthly', 'Monthly', 'Per Month']) assert.deepEqual(table(`Expense,${head}\nProperty Taxes,1000\nInsurance,250\nTotal,1250`).expenses.map((e) => e.amount), [12000, 3000], head);
+});
+
+test('a tenant is not taken for the start of the costs, and a list of units alone is read', () => {
+  for (const name of ['Notations Music', 'Gross Income Tax Services']) assert.deepEqual(table(`Tenant,SF,Monthly Rent\nAcme,1000,2000\n${name},900,1500\nBeta,800,1200\nTotal,2700,4700`).tenants.map((t) => t.tenant.name), ['Acme', name, 'Beta']);
+  assert.deepEqual(table('Unit #,Unit Type,Current Rent,Pro Forma Rent\n1,2BR/1BA,1400,1700\n2,1BR/1BA,1200,1500\n3,2BR/1BA,1450,1700').tenants.map((t) => [t.tenant.name, t.tenant.monthlyIncome]), [['Unit 1', 1400], ['Unit 2', 1200], ['Unit 3', 1450]]);
+});
+
+test('one address spelled two ways is one deal', () => {
+  const deal = (address) => ({ ...newProperty({ id: 'x' }), info: { ...newProperty({ id: 'x' }).info, address, city: 'Yuba City', state: 'CA', zip: '95991' } });
+  const at = (value) => ({ info: [{ key: 'address', value, also: { city: 'Yuba City', state: 'CA', zip: '95991' } }] });
+  for (const [a, b] of [['12 Oak St', '12 Oak Street'], ['12 N. Oak Ave.', '12 North Oak Avenue']]) { assert.ok(dealAt([deal(a)], at(b)), a); assert.ok(dealAt([deal(b)], at(a)), b); }
+  assert.equal(dealAt([deal('12 Oak St')], at('12 Oak Avenue')), null);
+});
