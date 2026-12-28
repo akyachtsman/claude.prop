@@ -104,8 +104,10 @@ test('S74 import \u2014 a rent roll or offering memorandum is read on the device
   await page.fill('.import-ta', 'Tenant\tSF\tRent\nSample One\t20,000\t120,000\nSample Two\t10,000\t60,000');
   await page.click('.import-modal .dialog-footer .btn-primary');
   await expect(row('Sample Two')).toContainText('10,000$60,000');
+  await expect(review.locator('.review-notes')).toContainText('They are read as monthly');
   await review.getByLabel('Its rents are').selectOption('yr');
   await expect(row('Sample Two')).toContainText('10,000$5,000');
+  await expect(review.locator('.review-notes')).toBeHidden();   // what it said was of the other period
   expect(away).toEqual([]);
   expect(errors).toEqual([]);
 });

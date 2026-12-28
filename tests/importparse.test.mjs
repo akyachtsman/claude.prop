@@ -57,3 +57,7 @@ test('parseLoopNetHtml errors clearly when no listing data is present', () => {
   assert.equal(res.ok, false);
   assert.match(res.error, /full page source/i);
 });
+
+test('a pasted list of costs written as negatives is a table', () => {
+  assert.equal(classifyImportInput('Expense,Annual\nTaxes,-12000\nInsurance,-$3000\nUtilities,$-1000'), 'table');
+});

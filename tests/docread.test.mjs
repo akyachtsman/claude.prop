@@ -609,3 +609,36 @@ test('a CSV in Windows letters, and one that starts with PK', async () => {
   assert.deepEqual(await names('Tenant,SF,Monthly Rent\nCaf\u00e9 R\u00edo,1000,2000\nBeta,900,1500'), ['Caf\u00e9 R\u00edo', 'Beta']);
   assert.deepEqual(await names('PKG Tenant,SF,Monthly Rent\nAlpha,1000,2000\nBeta,900,1500'), ['Alpha', 'Beta']);
 });
+
+test('what a tax is worked out from is not a cost, and costs by those names still are', () => {
+  const costs = (rows) => table(`Item,Amount\n${rows}\nInsurance,3000\nUtilities,2000\nRepairs,1000`).expenses.map((e) => [e.key, e.amount]);
+  const rest = [['insurance', 3000], ['utilities', 2000], ['maintenance', 1000]];
+  for (const row of ['Tax Year,2025', 'Taxable Value,2500000', 'Tax ID,123456789', 'Assessed Value,900000', 'Property Tax Rate,12', 'Tax Assessment,900000']) assert.deepEqual(costs(row), rest, row);
+  assert.deepEqual(costs('Tax Year,2025\nReal Estate Taxes,12000'), [['taxes', 12000], ...rest]);
+  for (const row of ['Taxes & Assessments,12000', 'Property Tax,12000', 'RE Taxes (tax year 2025),12000']) assert.deepEqual(costs(row), [['taxes', 12000], ...rest], row);
+});
+
+test('a month is a month by its whole word', () => {
+  for (const t of ['Marina 2030', 'Market 2025', 'Mayor 2030', 'Decor 25']) assert.equal(readDate(t), '', t);
+  assert.equal(readDate('Sept. 2030'), '2030-09-30');
+  assert.equal(readDate('March 5, 2030'), '2030-03-05');
+  assert.equal(readDate('01-Jan-2025'), '2025-01-01');
+});
+
+test('a parking fee among the charges is not the property\u2019s parking', () => {
+  const read = table('Unit,Resident,SF,Charge,Amount,Lease End\n1,John,600,rent,1400,3/31/2027\n,,,parking,50,\n2,Jane,600,rent,1500,4/30/2027');
+  assert.equal(read.info.some((i) => i.key === 'parking'), false);
+});
+
+test('a note that holds for one period only says which', () => {
+  const read = table('Tenant,SF,Rent,Lease End\nAlpha,1000,2000,1/31/2030\nBeta,2000,4000,1/31/2031\nTotal,3000,6000,');
+  assert.equal(read.assumed, 'mo');
+  assert.deepEqual(read.notes.filter((n) => n.as === 'mo').map((n) => n.ok).sort(), [false, true]);
+});
+
+test('an upside-down page is turned upright, whichever way its angle is written', () => {
+  for (const angle of [180, -180]) {
+    const page = piecesPage([{ x: 200, y: 100, w: 40, h: 10, angle, text: 'Tenant' }, { x: 100, y: 100, w: 20, h: 10, angle, text: 'SF' }], 'page 1');
+    assert.deepEqual(page.lines.map((l) => l.cells.map((c) => c.text)), [['Tenant', 'SF']]);
+  }
+});

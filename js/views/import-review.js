@@ -35,7 +35,7 @@ export function reviewReading({ reading, fileName, deals, blank, into: chosen, w
   by.value = (was && was.by) || reading.assumed || 'mo';
   const target = () => deals.find((d) => d.id === into.value) || null;
   const save = primaryButton('Add property');
-  const body = el('div', { class: 'review-parts' }), sums = el('div', { role: 'status' });
+  const body = el('div', { class: 'review-parts' }), sums = el('div', { role: 'status' }), remarks = el('ul', { class: 'review-notes' });
 
   // The ticks to show again: a detail's go by what the deal has, so another target starts those anew.
   let ticks = (was && was.ticks) || {};
@@ -72,6 +72,9 @@ export function reviewReading({ reading, fileName, deals, blank, into: chosen, w
   function paint() {
     const deal = target(), read = rentsBy(reading, by.value), tenants = deal ? keepTerms(deal, read) : read;
     nameField.hidden = !!deal;
+    const holds = notes.filter((n) => !n.as || n.as === by.value);
+    remarks.hidden = !holds.length;
+    render(remarks, holds.map((n) => el('li', { class: n.ok ? null : 'review-notes__look' }, [el('span', { 'aria-hidden': 'true', text: n.ok ? '\u2713' : '!' }), el('span', { text: n.text })])));
     save.textContent = deal ? 'Update property' : 'Add property';
     const now = (v) => (deal ? [v()] : []), nowHead = deal ? [['On the deal now', true]] : [];
     // A detail the deal already has stays unless it is ticked: it may have been worked on.
@@ -117,7 +120,7 @@ export function reviewReading({ reading, fileName, deals, blank, into: chosen, w
     body: [
       el('p', { text: `From ${fileName || 'the table you pasted'}. Untick anything that is wrong or not wanted. Nothing is saved yet.` }),
       el('div', { class: 'desc-grid' }, [field('Put it in', into), nameField, reading.assumed ? field('Its rents are', by) : null]),
-      notes.length ? el('ul', { class: 'review-notes' }, notes.map((n) => el('li', { class: n.ok ? null : 'review-notes__look' }, [el('span', { 'aria-hidden': 'true', text: n.ok ? '\u2713' : '!' }), el('span', { text: n.text })]))) : null,
+      remarks,
       body,
     ],
     footer: [cancelButton(), save],

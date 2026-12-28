@@ -60,7 +60,7 @@ function splitValues(it) {
  *  with y growing downwards; text set at another angle than most (a label up the
  *  side) is left out, and a page set sideways is turned upright. */
 export function piecesPage(pieces, where) {
-  const all = pieces.map((p) => ({ ...p, text: tidy(p.text) })).filter((p) => p.text && p.h > 0);
+  const all = pieces.map((p) => ({ ...p, text: tidy(p.text), angle: p.angle === -180 ? 180 : p.angle })).filter((p) => p.text && p.h > 0);
   const turns = new Map();
   for (const p of all) turns.set(p.angle, (turns.get(p.angle) || 0) + p.text.length);
   const main = [...turns.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || 0;

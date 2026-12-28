@@ -29,7 +29,8 @@ const timesAYear = (text) => (/\d[km]?\s*(\/|per )?\s*mo(nth)?\.?$/i.test(text) 
 const byFoot = (text) => String(text).replace(/\s*(\/|per )?\s*(r?sf|psf|sq\.?\s*ft\.?|square foot)(?![a-z])\.?/i, '');
 const readPercent = (text) => { const m = /^±?\s*(\d{1,3}(?:\.\d+)?)\s*%/.exec(String(text).trim()); return m ? Number(m[1]) / 100 : null; };
 
-const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+const monthOf = (word) => MONTHS.findIndex((m) => m.startsWith(word.toLowerCase())) + 1;   // "Sept", not "Market"
 const fullYear = (y) => (y.length === 4 ? Number(y) : 2000 + Number(y));
 function isoDate(y, m, d) {
   const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
@@ -43,12 +44,12 @@ export function readDate(text) {
   for (const m of t.matchAll(/\b(\d{4})-(\d{1,2})-(\d{1,2})\b/g)) add(m, isoDate(+m[1], +m[2], +m[3]));
   for (const m of t.matchAll(/\b(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})\b/g)) add(m, isoDate(fullYear(m[3]), +m[1], +m[2]));
   for (const m of t.matchAll(/(^|[^\d/])(\d{1,2})\/(\d{4})\b/g)) add(m, isoDate(+m[3], +m[2]));
-  for (const m of t.matchAll(/\b(\d{1,2})[\s-]([a-z]{3})[a-z]*\.?[\s-](\d{4}|\d{2})\b/gi)) {
-    const month = MONTHS.indexOf(m[2].toLowerCase()) + 1;
+  for (const m of t.matchAll(/\b(\d{1,2})[\s-]([a-z]{3,})\.?[\s-](\d{4}|\d{2})\b/gi)) {
+    const month = monthOf(m[2]);
     if (month) { add(m, isoDate(fullYear(m[3]), month, +m[1])); days.push([m.index, m.index + m[0].length]); }
   }
-  for (const m of t.matchAll(/\b([a-z]{3})[a-z]*\.?[\s-]+(?:(\d{1,2})(?:st|nd|rd|th)?,?\s+)?'?(\d{4}|\d{2})\b/gi)) {
-    const month = MONTHS.indexOf(m[1].toLowerCase()) + 1;
+  for (const m of t.matchAll(/\b([a-z]{3,})\.?[\s-]+(?:(\d{1,2})(?:st|nd|rd|th)?,?\s+)?'?(\d{4}|\d{2})\b/gi)) {
+    const month = monthOf(m[1]);
     // "Jan-2025" within "01-Jan-2025" is not a date of its own.
     if (month && !days.some(([from, to]) => m.index >= from && m.index < to)) add(m, isoDate(fullYear(m[3]), month, m[2] ? +m[2] : 0));
   }
@@ -474,6 +475,8 @@ function facts(pages) {
   };
   for (const page of pages) {
     if (isComps(page)) continue;
+    // In a list of each tenant's charges, "parking 50" is a fee.
+    const charges = page.lines.some((l) => l.cells.length >= 3 && l.cells.some((c) => /^charges?(code|type|description)?$/.test(squash(c.text))));
     const table = new Set();   // a rent roll's own header says nothing about the building
     page.lines.forEach((l, li) => { const h = headerAt(page, li); if (h) for (let j = h.from; j <= h.to; j += 1) table.add(j); });
     page.lines.forEach((l, li) => table.has(li) || l.cells.forEach((c, ci) => {
@@ -481,6 +484,7 @@ function facts(pages) {
       const flipped = /^(\$?[\d.,]+[%mk]?)\s+(cap rate|noi|occupied|occupancy|leased)$/i.exec(c.text);
       const label = squash(c.text);
       for (const f of FACTS) {
+        if (charges && f.key === 'parking') continue;
         if (inline && f.label.test(squash(inline[1]))) vote(f, f.read(inline[2].split(/\s[|]\s/)[0].trim()), 4, page.where, inline[2]);
         else if (flipped && f.label.test(squash(flipped[2]))) vote(f, f.read(flipped[1]), 4, page.where, flipped[1]);
         else if (f.label.test(label)) {
@@ -581,7 +585,8 @@ function typeOf(pages) {
 }
 
 // ── expenses ─────────────────────────────────────────────────────────────
-const NOT_EXPENSE = /total|netoperating|^noi|vacan|debt|income|revenue|effective|cashflow|reimb|(^|[^n]|[^o]n|[^n]on)recover|perunit|caprate|^net|gross|principal|mortgage|loan|price|capital/;
+// Nor is what a tax is worked out from: its year, rate, parcel or the value taxed.
+const NOT_EXPENSE = /^(property|realestate|re)?tax(year|able|id|parcel|rate|map|lot|block|code|basis|account|number|assess(ed|ment$))|value|millage|total|netoperating|^noi|vacan|debt|income|revenue|effective|cashflow|reimb|(^|[^n]|[^o]n|[^n]on)recover|perunit|caprate|^net|gross|principal|mortgage|loan|price|capital/;
 const LINES = [
   // First what another row's words would catch: "Waste Management", "Payroll Taxes".
   [null, /(payroll|sales|income|franchise|employment)(and)?tax/], ['utilities', /waste|trash|garbage|refuse/],
@@ -793,7 +798,8 @@ export const infoLabel = (key) => INFO[key];
  *             the rent wanted for an empty space, which is brought in at $0
  *  expenses   [{ key, label, amount, where }]; key '' is a line the app has no row for
  *  stated     { noi, cap, occupancy }, the seller's own, null when not given
- *  notes      sentences the person should read before saving
+ *  notes      sentences the person should read before saving; one with `as` holds only
+ *             while the rents are taken by that period (see rentsBy)
  *  `now` tells the years of expenses that have passed from those to come. */
 export function readDocument(pages, now = new Date()) {
   const top = facts(pages), at = place(pages), notes = [];
@@ -823,12 +829,12 @@ export function readDocument(pages, now = new Date()) {
 
   if (roll) {
     const asked = sum(tenants, (x) => x.asking), total = checked(roll);
-    if (total === 'rent') notes.push({ ok: true, text: 'The rents read add up to the document\u2019s own total.' });
+    if (total === 'rent') notes.push({ ok: true, as: roll.assumed, text: 'The rents read add up to the document\u2019s own total.' });
     else if (total === 'size') notes.push({ ok: true, text: 'The spaces read add up to the document\u2019s own total size.' });
     else if (total === 'no') notes.push({ ok: false, text: 'The rents read do not add up to the document\u2019s own total. Check each tenant below.' });
     if (top.units && roll.list.length > 4 && roll.list.every((x) => /^(Vacant \()?Unit /.test(x.tenant.name)) && top.units.v > roll.list.length * 1.1) notes.push({ ok: false, text: `The document speaks of ${top.units.v} units, and ${roll.list.length} were read.` });
     if (tenants.some((x) => x.tenant.name === 'Tenant')) notes.push({ ok: false, text: 'A tenant\u2019s name could not be read. Look for \u201cTenant\u201d below.' });
-    if (roll.assumed) notes.push({ ok: false, text: `The rent roll does not say whether its rents are by the month or the year. They are read as ${roll.assumed === 'yr' ? 'yearly' : 'monthly'}. Change that above if it is wrong.` });
+    if (roll.assumed) notes.push({ ok: false, as: roll.assumed, text: `The rent roll does not say whether its rents are by the month or the year. They are read as ${roll.assumed === 'yr' ? 'yearly' : 'monthly'}. Change that above if it is wrong.` });
     if (asked > 0) notes.push({ ok: true, text: `Empty space comes in at $0. The rent the seller hopes for on it is left out.` });
     // The same roll printed twice is nothing to warn about.
     const names = new Set(tenants.map((x) => squash(x.tenant.name)));
