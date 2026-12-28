@@ -6,12 +6,14 @@
 import * as fmt from './format.js';
 
 /** A minimum of 0 (or blank) is not checked. `loan` is Loan 1 of a new deal and
- *  `assumptions` its assumptions. The Target CAP/DSCR controls are not here:
+ *  `assumptions` its assumptions; `releasing` is what a lease ending costs, on
+ *  any deal without its own numbers (js/releasing.js). The Target CAP/DSCR controls are not here:
  *  they move the offer, they are not a bar. */
 export const DEFAULTS = {
   minCap: 0.08, minDscr: 1.25, minCashOnCash: 0, minIrr: 0,
   loan: { ltv: 0.7, rate: 0.065, termYears: 25, maturityYears: 0 },
   assumptions: { minOppCostEquity: 0.15, taxRate: 0.28, collectionLoss: 0.05, cashflowAppr: 0.02, capitalAppr: 0.02 },
+  releasing: { monthsEmpty: 6, improvementsPerSF: 20, commission: 0.06, leaseYears: 5 },
 };
 
 // Saved values over the defaults, taking only known keys that hold a number.

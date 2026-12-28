@@ -25,7 +25,7 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
   the generic `app.spec.js` NAV invariant, which skips here).
 - `js/views/{home,dashboard,list,compare,archive,markets,targets}.js` — the views. The dashboard's parts: `fields.js` (every
   field and card), `kpi-strip.js`, `proforma.js`, `dashboard-media.js`, `dashboard-checks.js`,
-  `dashboard-dialogs.js` (lease rollover, lender view). `verdict-pill.js`, `criteria-form.js` and
+  `dashboard-rollover.js` (lease rollover and re-leasing) and `dashboard-dialogs.js` (lender view, and what the dialogs share). `verdict-pill.js`, `criteria-form.js` and
   `rule-list.js` (pass-or-fail rules, for a deal and for a market) serve several.
 - `js/views/archive.js` — archived deals (`prop.archived === true`) as rows in the exact Compare
   "Table" layout (reuses `METRICS`, `bestWorst`, `metricCells`, `prospect`, `metricsCache` and the
@@ -54,6 +54,9 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
 - `js/escrow.js` — pure: the deposit, dates and papers of a deal under contract (`prop.escrow`, absent until saved), read
   through `escrowOf()`. Its open dates join the typed step in `nextSteps()` (`js/property.js`). The dialog is
   `js/views/dashboard-escrow.js`, opened from the Progress card.
+- `js/releasing.js` — pure: `releasingCost()`, what the leases ending in the 5-year hold cost to re-let, by year, against
+  `proforma.operating` (FR-41). Its numbers are `criteria().releasing` or the deal's own `prop.releasing`. The dialog is
+  `js/views/dashboard-rollover.js`, from the Income card.
 - `js/most.js` — pure: `mostToPay()`, the highest offer that still clears every minimum of the buying criteria, and
   which one sets it (FR-39); `atOffer()`, the deal at another price. `offerForTarget()` moves the offer to one target;
   this never changes the deal. A listing's own version is `mostForListing()` in `js/prospects.js`.
