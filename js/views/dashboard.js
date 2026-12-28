@@ -393,6 +393,11 @@ export function renderDashboard(container, ctx) {
     ])),
   ], { actions: [addTenantBtn, leasesButton({ prop, onEdit }).button, stabilizedButton({ prop, onEdit }), rolloverButton({ prop, onEdit })] });
 
+  // Safari leaves the field Tab reaches behind the totals: bring its row out.
+  if (longList) incomeCard.addEventListener('focusin', (e) => {
+    if (e.target.closest('.tenant-row')) e.target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  });
+
   // Expenses --------------------------------------------------------------
   out.shareNote = el('p', { class: 'fineprint' });
   const expPctNodes = [];
