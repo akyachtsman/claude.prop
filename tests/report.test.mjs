@@ -25,7 +25,8 @@ test('the report carries the deal\'s own figures, dated', () => {
 
 test('the income statement adds up to NOI and to cash flow, and says what it leaves out', () => {
   const credit = { key: 'c', label: 'Solar credit', amount: -1200, included: true, custom: true };
-  for (const p of [deal(), deal((d) => { d.tenants[1].pays = 'share'; }), deal((d) => { d.expenses.push(credit); })]) {
+  for (const p of [deal(), deal((d) => { d.tenants[1].pays = 'share'; }), deal((d) => { d.expenses.push(credit); }),
+    deal((d) => { d.expenses.find((e) => e.key === 'taxes').amount = -15000; d.tenants[0].pays = 'share'; })]) {
     const m = compute(p), rows = cells(make(p), 'income'), dollars = (t) => Number(t.replace(/[$,]/g, ''));
     const at = rows.findIndex(([label]) => label.startsWith('Net operating'));
     const sum = rows.slice(0, at).reduce((s, [, v]) => s + dollars(v), 0);
@@ -33,6 +34,11 @@ test('the income statement adds up to NOI and to cash flow, and says what it lea
     assert.ok(Math.abs(dollars(rows[at][1]) + dollars(rows[at + 1][1]) - dollars(rows[at + 2][1])) <= 1);
   }
   assert.match(section(make(deal()), 'income').notes[0], /^Not counted above: Management \$4,500, Misc \$12,000\.$/);
+});
+
+test('a row that is only an amount still counts in the rent roll, as it does in the total', () => {
+  const r = make(deal((p) => { p.tenants[3] = { name: '', sf: 0, monthlyIncome: -200, leaseExpires: '', leaseOptions: '' }; }));
+  assert.deepEqual(cells(r, 'rent').map((c) => c.at(-2)), ['$2,500', '$2,500', '$2,500', '-$200', '$7,300']);
 });
 
 test('my own view of the deal is out until it is ticked, and leaves no trace', () => {

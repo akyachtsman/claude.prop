@@ -43,7 +43,7 @@ function property({ info }) {
 }
 
 function purchase(p, m) {
-  const loans = m.loans.map((l, i) => ({ ...l, name: `Loan ${i + 1}` })).filter((l) => l.amount > 0);
+  const loans = m.loans.map((l, i) => ({ ...l, name: `Loan ${i + 1}` })).filter((l) => l.amount);
   const { ltv, debtYield } = lenderView(p, m, 0);
   const asking = Number(p.info.askingPrice);
   return {
@@ -63,7 +63,7 @@ function purchase(p, m) {
 }
 
 function rentRoll(p, m, picks) {
-  const rows = (p.tenants || []).map((t, i) => ({ t, i })).filter(({ t }) => String(t.name || '').trim() || Number(t.sf) > 0 || Number(t.monthlyIncome) > 0);
+  const rows = (p.tenants || []).map((t, i) => ({ t, i })).filter(({ t }) => String(t.name || '').trim() || Number(t.sf) || Number(t.monthlyIncome));
   if (!rows.length) return null;
   const terms = hasLeaseTerms(p), options = rows.some(({ t }) => known(t.leaseOptions));
   const growth = fmt.percentInput(p.assumptions.cashflowAppr);
@@ -82,8 +82,10 @@ function rentRoll(p, m, picks) {
   };
 }
 
+// Any amount compute() counts has its line, below 0 (a credit) included, so the lines
+// always add up to the totals.
 function income(p, m) {
-  const costs = (p.expenses || []).filter((e) => Number(e.amount));   // a credit is below 0
+  const costs = (p.expenses || []).filter((e) => Number(e.amount));
   const left = costs.filter((e) => !e.included);
   const minus = (v) => fmt.money(-v);
   return {
@@ -91,10 +93,10 @@ function income(p, m) {
       heads: ['A year today', 'Amount'], words: 1,
       rows: [
         line('Rent', fmt.money(m.totalRent)),
-        ...(m.billed > 0 ? [line('Expenses tenants pay back', fmt.money(m.billed))] : []),
+        ...(m.billed ? [line('Expenses tenants pay back', fmt.money(m.billed))] : []),
         ...costs.filter((e) => e.included).map((e) => line(e.label, minus(Number(e.amount)))),
         total('Net operating income (NOI)', fmt.money(m.noi)),
-        ...(m.annualDebt > 0 ? [line('Loan payments', minus(m.annualDebt)), total('Cash flow after loan payments', fmt.money(m.noiDebtService))] : []),
+        ...(m.annualDebt ? [line('Loan payments', minus(m.annualDebt)), total('Cash flow after loan payments', fmt.money(m.noiDebtService))] : []),
       ],
     },
     notes: [
