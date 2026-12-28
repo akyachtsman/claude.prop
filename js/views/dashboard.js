@@ -527,7 +527,7 @@ export function renderDashboard(container, ctx) {
     el('dl', { class: 'facts facts--1col' }, [
       el('div', {}, [el('dt', { text: 'Total yearly mortgage' }), out.totalMortgageCell]),
     ]),
-  ], { actions: [lenderButton(prop)] });
+  ], { actions: [lenderButton({ prop, onEdit, redraw: ctx.redraw })] });
 
   // Pro-forma -------------------------------------------------------------
   const proforma = proformaCard();

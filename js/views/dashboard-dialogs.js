@@ -3,11 +3,12 @@
 // so the dashboard itself stays on one screen (S11). Each works out its own numbers
 // when opened: the press may be what commits an edit, before the page repaints.
 
-import { el, houseDialog } from '../dom.js';
+import { el, houseDialog, primaryButton } from '../dom.js';
 import * as fmt from '../format.js';
 import { compute } from '../model.js';
 import { lenderView } from '../lender.js';
 import { criteria } from '../criteria.js';
+import { openQuotes, quotesLabel } from './dashboard-quotes.js';
 
 export const yearsText = (v) => (v === null ? '—' : `${v.toFixed(1)} yr`);
 
@@ -20,12 +21,13 @@ export function cardButton(text, label, open) {
   return btn;
 }
 
-/** The Offer & Debt Service card's button. */
-export function lenderButton(prop) {
+/** The Offer & Debt Service card's button; its dialog leads on to the loan quotes. */
+export function lenderButton({ prop, onEdit, redraw }) {
   return cardButton('Lender view', 'Lender view', (opener) => {
     const v = lenderView(prop, compute(prop), criteria().minDscr);
     const room = v.room === null ? '' : v.room >= 0 ? `${fmt.money(v.room)} more than Loan 1 today.` : `${fmt.money(-v.room)} less than Loan 1 today.`;
-    houseDialog({
+    const quotes = primaryButton(quotesLabel(prop));
+    const d = houseDialog({
       title: 'Lender view', className: 'lender-modal', opener,
       body: [facts([
         ['Debt yield', fmt.percent2(v.debtYield), 'NOI ÷ total loans. Many commercial lenders look for 8% to 10%.'],
@@ -36,6 +38,8 @@ export function lenderButton(prop) {
           ? v.due.map((d) => [`Loan ${d.loan} balance when due`, fmt.money(d.balance), `Due in ${d.years} years, before it is paid off.`])
           : [['Balance when due', '—', 'No loan comes due before it is paid off. Enter a maturity to see it.']]),
       ])],
+      footer: [quotes],
     });
+    quotes.addEventListener('click', async () => { d.close(); await d.done; openQuotes({ prop, onEdit, redraw, opener }); });
   });
 }
