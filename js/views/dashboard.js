@@ -498,7 +498,7 @@ export function renderDashboard(container, ctx) {
   ], { actions: [lenderButton(prop)] });
 
   // Pro-forma -------------------------------------------------------------
-  const proforma = proformaCard();
+  const proforma = proformaCard({ prop, onEdit });
 
   // Assumptions + methodology --------------------------------------------
   const assumeDefs = [

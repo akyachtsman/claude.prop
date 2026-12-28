@@ -2777,3 +2777,46 @@ test('S68 Lease terms — a lease\'s own increase and its share of the expenses 
   await expect.poll(values).toEqual(kpis);
   expect(errors).toEqual([]);
 });
+
+test('S70 Sell or refinance — any year of the hold, outside every KPI', async ({ page }) => {
+  const errors = watchErrors(page);
+  await installSignedIn(page, { seed: [{ ...sampleProperty(), id: 'a', name: 'Alpha' }] });
+  const button = page.locator('button[aria-label="Sell or refinance"]'), box = page.locator('.exit-modal');
+  await page.goto('./#/analysis', { waitUntil: 'load' });
+  const values = () => page.locator('.kpi__value').allTextContents();
+  await expect(page.locator('.kpi__value')).toHaveCount(15);
+  const kpis = await values();
+  await button.click();
+  const sell = box.locator('#exit-panel-sell'), refi = box.locator('#exit-panel-refi');
+  await expect(sell).toContainText('You keep $497,059 from the sale. The IRR is still rising in year 10.');
+  await expect(sell.locator('tbody tr')).toHaveCount(10);
+  await expect(sell.locator('.exit-chosen')).toHaveText('Year 5$1,435,305$497,059$100,8464.94%');
+  await box.getByLabel('At the end of').selectOption('3');
+  await expect(sell.locator('.exit-chosen')).toContainText('Year 3$1,379,570');
+  await box.getByLabel('Priced at CAP').fill('5');
+  await expect(sell.locator('.exit-chosen')).toContainText('$1,323,092');
+
+  await box.getByRole('tab', { name: 'Refinance' }).click();
+  await expect(sell).toBeHidden();
+  await expect(refi).toContainText('The new loan falls short: you would pay in');
+  await expect(refi).toContainText('The most the income carries at 1.25 DSCR.');
+  await box.getByLabel('Interest rate').fill('2');
+  await box.getByLabel('Amortization').fill('40');
+  await expect(refi).toContainText('You take out');
+  await box.locator('.btn-primary').click();
+  await expect(box).toHaveCount(0);
+  expect(await values()).toEqual(kpis);
+
+  await page.evaluate(() => localStorage.clear());
+  await page.goto('./', { waitUntil: 'load' });
+  await page.click('#home-analysis');
+  await button.click();
+  await expect(box.getByLabel('At the end of')).toHaveValue('3');
+  await expect(box.getByLabel('Priced at CAP')).toHaveValue('5');
+  await box.getByLabel('At the end of').selectOption('8');
+  await box.locator('button:has-text("Cancel")').click();
+  await expect(box).toHaveCount(0);
+  await button.click();
+  await expect(box.getByLabel('At the end of')).toHaveValue('3');
+  expect(errors).toEqual([]);
+});

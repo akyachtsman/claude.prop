@@ -283,6 +283,16 @@ Every figure is typed in by the person; nothing is fetched (NG-2 stands).
   app until a button that says what is sent, and to whom, is pressed; each is sent once. An
   address not found, or a deal with none, is listed under the map.
 
+### Sell or refinance (added 2026-12-28)
+- **FR-53** Sell or refinance shows, for any year from 1 to 10, what a sale leaves: the price, less
+  the cost of selling (6% to start) and what the loans still owe, with the profit and IRR over
+  every year held, and which year's IRR is highest. It shows the same for a new loan then: its
+  size, the smaller of a share of the value and what the income carries at the criteria's DSCR
+  (1.25 with none), the cash taken out or paid in after the old loans and its costs (2% to
+  start), and the cash flow and DSCR after. The price follows the deal's own growth rate, or a
+  CAP typed in on that year's pro-forma NOI. Before tax, without early-payoff fees. No KPI,
+  return or verdict changes: the headline IRR stays the workbook's.
+
 ### Methodology & content
 - **FR-22** A methodology panel explains WACC, IRR, NPV, the NPV=0 break-even,
   and the discounting factor — carried **verbatim from the workbook notes**
@@ -321,7 +331,7 @@ Every figure is typed in by the person; nothing is fetched (NG-2 stands).
   static-tier scope).
 - **NG-3** No shareable public report link or lender-grade PDF export in v1
   (later differentiator).
-- **NG-4** No sensitivity sliders / scenario A-B / "profit if sold in year N"
+- **NG-4** No sensitivity sliders / scenario A-B / "profit if sold in year N" (the last: except FR-53, owner 2026-12-28)
   in v1 (deferred per research.md §5; would deviate from exact-workbook math).
 - **NG-5** No authentication / multi-user in v1.
 - **NG-6** No more than 4 tenants or 2 loans (matches the workbook).
