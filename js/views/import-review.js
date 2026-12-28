@@ -105,14 +105,15 @@ export function reviewReading({ reading, fileName, deals, blank, into: chosen, w
     save.disabled = !(all.info.length + all.tenants.length + all.expenses.length);
     const after = applyReading(deal || blank(), all, { offerToo: !deal }), m = compute(after);
     const lines = [['NOI, a year', stated.noi, m.noi, fmt.money], ['CAP', stated.cap, m.cap, fmt.percent2], ['Space rented', stated.occupancy, leaseSummary(after, m).occupancy, fmt.percent]].filter(([, said]) => said !== null);
-    render(sums, lines.length ? [
+    const rented = after.info.unitsRented, before = deal ? deal.info.unitsRented : null;
+    render(sums, [rented !== null && rented !== undefined && rented !== before ? el('p', { class: 'view-note', text: `Units rented becomes ${fmt.integer(rented)} of ${fmt.integer(after.info.units)}.` }) : null, ...(lines.length ? [
       el('h3', { text: 'The seller\u2019s numbers' }),
       scrollWrap('table-wrap', el('table', { class: 'table review-table' }, [
         el('thead', {}, el('tr', {}, ['', 'The document says', 'This deal works out to'].map((h, i) => el('th', { scope: 'col', class: i ? 'num' : null, text: h })))),
         el('tbody', {}, lines.map(([label, said, ours, f]) => el('tr', {}, [el('th', { scope: 'row', text: label }), el('td', { class: 'num', text: f(said) }), el('td', { class: 'num', text: f(ours) })]))),
       ])),
       el('p', { class: 'view-note', text: 'A seller often counts rent on empty space, or leaves costs out. These are for comparing: nothing here changes a figure.' }),
-    ] : []);
+    ] : [])]);
   }
 
   const d = houseDialog({

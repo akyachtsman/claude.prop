@@ -340,11 +340,14 @@ function gather(lines, rows, k) {
   }
 }
 
+// Of two columns of names ("Resident" may hold the manager's own codes), the one with names in it.
+const isName = (t) => /[a-z]{2}/i.test(t) && !/^[a-z]{0,3}[-_]?\d{3,}$/i.test(t.trim());
 function tenantsFrom(rows, cols) {
+  const nameAt = cols.map((c, i) => ({ i, n: c.kind === 'name' ? rows.filter((r) => isName(r.of(i))).length : -1 })).reduce((a, b) => (b.n > a.n ? b : a), { i: -1, n: -1 }).i;
   const col = (kind, more = () => true) => cols.findIndex((c) => c.kind === kind && more(c));
   const best = (period) => cols.map((c, i) => ({ c, i })).filter(({ c }) => c.kind === 'rent' && c.period === period).sort((a, b) => b.c.rank - a.c.rank)[0]?.i ?? -1;
   const at = {
-    name: col('name'), unit: col('unit'), sf: col('sf'), beds: col('beds'), pays: col('pays'), options: col('options'), status: col('status'),
+    name: nameAt, unit: col('unit'), sf: col('sf'), beds: col('beds'), pays: col('pays'), options: col('options'), status: col('status'),
     end: col('end', (c) => !c.weak) >= 0 ? col('end', (c) => !c.weak) : col('end'), increase: col('increase', (c) => !/date/i.test(c.label)),
     mo: best('mo'), yr: best('yr'), rent: best(''), psf: cols.map((c, i) => ({ c, i })).filter(({ c }) => c.kind === 'psf').sort((a, b) => b.c.rank - a.c.rank || (b.c.period === 'yr') - (a.c.period === 'yr'))[0]?.i ?? -1,
   };
@@ -369,7 +372,7 @@ function tenantsFrom(rows, cols) {
   const tenants = read.map((x) => {
     const { r } = x;
     const empty = emptyName(x.name, Math.max(x.mo || 0, x.yr || 0, x.rent || 0, x.psf || 0)) || EMPTY.test(r.of(at.status)) || (!x.name && EMPTY.test(r.of(at.end))) || ['mo', 'yr', 'rent'].some((k) => at[k] >= 0 && EMPTY.test(r.own.get(at[k]) ?? ''))
-      || (at.name >= 0 && at.unit >= 0 && !x.name && x.sf > 0 && ![x.mo, x.yr, x.rent, x.psf].some((v) => v > 0));   // no name and no rent
+      || (at.unit >= 0 && !x.name && x.sf > 0 && ![x.mo, x.yr, x.rent, x.psf].some((v) => v > 0));   // no name and no rent
     const from = byFeet && x.psf !== null && x.sf ? null : paid.find(([k]) => x[k] !== null);
     const own = timesAYear(byFoot(r.own.get(from ? at[from[0]] : at.psf) ?? ''));
     const month = from ? x[from[0]] / (own ? 12 / own : from[1]) : (x.psf !== null && x.sf ? (x.psf * x.sf) / (own ? 12 / own : psfIsYearly ? 12 : 1) : 0);
@@ -635,7 +638,7 @@ function typeOf(pages) {
 const NOT_EXPENSE = /^(property|realestate|re)?tax(year|able|id|parcel|rate|map|lot|block|code|basis|account|number|assess(ed|ment$))|value|millage|total|netoperating|^noi|vacan|debt|income|revenue|effective|cashflow|reimb|(^|[^n]|[^o]n|[^n]on)recover|perunit|caprate|^net|gross|principal|mortgage|loan|price|capital/;
 const LINES = [
   // First what another row's words would catch: "Waste Management", "Payroll Taxes".
-  [null, /(payroll|sales|income|franchise|employment)(and)?tax|pest/], ['utilities', /waste|trash|garbage|refuse/],
+  [null, /(payroll|sales|income|franchise|employment|license|excise|business|receipts|occupancy|hotel|lodging|^use)(and)?tax|tax(return|prep|service|consult|appeal|advis|filing)|pest/], ['utilities', /waste|trash|garbage|refuse/],
   ['management', /manage|mgmt|^pmfee/], ['insurance', /insur|^ins(exp\w*)?$/], ['taxes', /tax|^ret$/], ['landscaping', /landscap|^garden(er|ing)|^grounds|^lawn/],
   ['cleaning', /janitor|cleaning|sweeping|washing/], ['cam', /^cam(?!era|pus|paign)|commonarea/], ['hoa', /^hoa|association/],
   ['maintenance', /maint|repair|waterproof/], ['utilities', /utilit|electric|water|sewer|^gas|power/], ['misc', /misc|^other(expenses?)?$|admin|generalexp/],
@@ -1022,6 +1025,8 @@ export function applyReading(deal, { info = [], tenants = [], expenses: costs = 
   const price = info.find((i) => i.key === 'askingPrice');
   if (price && offerToo) next.offer.offerPrice = price.value;
   if (tenants.length) next.tenants = keepTerms(deal, tenants).map((x) => ({ ...x.tenant }));
+  // A roll of all the building's units says how many are rented.
+  if (tenants.length > 1 && next.info.units === tenants.length) next.info.unitsRented = tenants.filter((x) => !x.empty).length;
   costs.forEach((c, i) => {
     const had = costRow(next, c);
     if (had) { had.amount = c.amount; had.included = true; if (had.useDefault) had.useDefault = false; }

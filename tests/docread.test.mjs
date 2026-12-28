@@ -819,3 +819,21 @@ test('rents that each say their own period leave nothing to ask', () => {
   assert.deepEqual(read.tenants.map((t) => t.tenant.monthlyIncome), [2000, 1500, 1500]);
   assert.equal(read.assumed, '');
 });
+
+test('an apartment roll: names not codes, empty units, and how many are rented', () => {
+  const names = (text) => table(text).tenants.map((t) => t.tenant.name);
+  const rows = ['101\t750\tt0001234\tJohn Doe\t1400\t12/31/2026', '102\t750\tt0001235\tJane Roe\t1450\t11/30/2026'].join('\n');
+  assert.deepEqual(names(`Unit\tSq Ft\tResident\tName\tActual Rent\tLease Expiration\n${rows}`), ['John Doe', 'Jane Roe']);
+  assert.deepEqual(names('Unit,Resident,SF,Rent\n101,John Doe,750,1400\n102,Jane Roe,750,1450'), ['John Doe', 'Jane Roe']);
+  const read = table('Unit,SF,Rent\n1,600,1500\n2,600,1500\n3,600,0');
+  assert.deepEqual(read.tenants.map((t) => t.empty), [false, false, true]);
+  const base = newProperty({ id: 'x' }), deal = (units) => ({ ...base, info: { ...base.info, units, unitsRented: units } });
+  assert.equal(applyReading(deal(3), read).info.unitsRented, 2);
+  assert.equal(applyReading(deal(10), read).info.unitsRented, 10);   // not all of them: nothing is known
+});
+
+test('only the tax on the property is property tax', () => {
+  const costs = table('Item,Amount\nReal Estate Taxes,12000\nBusiness License Tax,300\nInsurance,3000\nTax Return Fee,500\nTotal Expenses,15800').expenses.map((e) => [e.key || e.label, e.amount]);
+  assert.deepEqual(costs, [['taxes', 12000], ['Business License Tax', 300], ['insurance', 3000], ['Tax Return Fee', 500]]);
+  for (const label of ['Taxes', 'RE Taxes', 'Property Tax', 'County Taxes', 'School Tax', 'Current Taxes', 'Taxes (2025)', 'Personal Property Tax', 'Reassessed Taxes']) assert.equal(table(`Item,Amount\n${label},12000\nInsurance,3000\nUtilities,900`).expenses[0].key, 'taxes', label);
+});

@@ -173,7 +173,7 @@ function showHome() {
 }
 
 // The Properties page carries its own toolbar (search, Compare, Archived (N),
-// Import a listing, + Add property: design.md §16). Compare and Archive return by
+// Import, + Add property: design.md §16). Compare and Archive return by
 // their own "← Properties", which keeps back-navigation strictly unwindable.
 function showList() {
   renderList(view, {
@@ -617,6 +617,7 @@ function openImport() {
       if (pages.of > pages.length) reading.notes.push({ ok: false, text: `Only the first ${pages.length} of its ${pages.of} pages were read.` });
       if (!readSomething(reading)) throw new Unreadable('No tenants, expenses or property details were found in it. A rent roll needs a row of headings such as Tenant, SF and Rent.');
     } catch (e) {
+      if (!(e instanceof Unreadable)) console.warn(e);
       busy(false); chooseBtn.textContent = 'Choose file';
       window.House.message(box, `${name && `${name}: `}${e instanceof Unreadable ? e.message : 'This could not be read. Try saving it again, or as Excel.'}`);
       return;
@@ -661,7 +662,7 @@ async function takeReading(reading, fileName, into, was) {
   if (!choice) return;
   if (!choice.deal) {
     const p = saveNew({ ...applyReading(blank(), choice.taken, { offerToo: true }), name: choice.name || 'New property' });
-    if (p) { toast('Property added.'); openProperty(p.id); } else takeReading(reading, fileName, '', choice);   // not saved: what was read is not lost
+    if (p) { if (store.isStorageOK()) toast('Property added.'); else warnStorage(); openProperty(p.id); } else takeReading(reading, fileName, '', choice);   // not saved: what was read is not lost
     return;
   }
   const id = choice.deal.id, held = store.get(id);
@@ -686,7 +687,7 @@ async function takeReading(reading, fileName, into, was) {
   redoStack = [];
   historyId = id;
   committedState = deepCopy(saved);
-  toast('Property updated.');
+  if (store.isStorageOK()) toast('Property updated.'); else warnStorage();
   if (location.hash === '#/p/' + encodeURIComponent(id)) showDashboard(id, { refresh: true }); else openProperty(id);
 }
 
