@@ -38,6 +38,9 @@ test('a monthly rent is never taken for a yearly one, nor the other way round', 
   const bare = table(`${head}Rent\n1,Sample A,1000,24000\n2,Sample B,500,10800`);
   assert.deepEqual(rows(bare), [['Sample A', 1000, 2000], ['Sample B', 500, 900]]);
   assert.equal(said(bare, /read as yearly/).ok, false);       // worked out from the size of it, and said so
+  const told = table('Tenant,SF,Rent\nSample A,1000,"$4,800/yr"\nSample B,500,"$2,400/yr"');
+  assert.deepEqual(rows(told), [['Sample A', 1000, 400], ['Sample B', 500, 200]]);
+  assert.equal(said(told, /read as/), undefined);
 });
 
 test('the document\u2019s own total is the check, in the period of its rents', () => {
@@ -222,4 +225,39 @@ test('expenses: twelve months are a year, and the last lines count without a tot
     [['taxes', 12000], ['insurance', 4000], ['Pest Control', 700]]);
   assert.deepEqual(amounts('Expenses,2024 Actual,2025 Actual,2026 Pro Forma\nReal Estate Taxes,11000,12000,13000\nInsurance,2000,2400,2600\nTotal Expenses,13000,14400,15600'),
     [['taxes', 12000], ['insurance', 2400]]);   // the last year that happened
+});
+
+test('a subtotal, or a group\u2019s total before the grand total, does not end the roll', () => {
+  const head = 'Tenant,SF,Monthly Rent\nSample A,1000,2000\n', want = [['Sample A', 1000, 2000], ['Sample B', 500, 900]];
+  for (const part of ['Subtotal', 'Total']) {
+    const r = table(`${head}${part},1000,2000\nSample B,500,900\n${part},500,900\nGrand Total,1500,2900`);
+    assert.deepEqual(rows(r), want);
+    assert.equal(said(r, /rents read/).ok, true);
+  }
+});
+
+test('costs given only by the square foot are worked out on the building, or left out', () => {
+  const costs = 'Expense,Annual $/SF\nProperty Taxes,1.20\nInsurance,0.80\nTotal Expenses,2.00';
+  const r = table(`Building Size,10000\n${costs}`);
+  assert.deepEqual(r.expenses.map((e) => [e.key, e.amount]), [['taxes', 12000], ['insurance', 8000]]);
+  assert.ok(said(r, /by the square foot\. They are worked out on 10,000 SF/));
+  assert.deepEqual(table(costs).expenses, []);
+  const each = table('Units,10\nExpense,Per Unit\nProperty Taxes,1200\nInsurance,240\nTotal Expenses,1440');
+  assert.deepEqual(each.expenses.map((e) => [e.key, e.amount]), [['taxes', 12000], ['insurance', 2400]]);
+});
+
+test('the building\u2019s stated size stands when only the rented spaces are listed', () => {
+  const r = table('Building Size,10000\nOccupancy,40%\n\nTenant,SF,Monthly Rent\nSample A,4000,8000');
+  assert.equal(r.info.find((i) => i.key === 'rentableSF').value, 10000);
+});
+
+test('a yearly increase can be said by its heading', () => {
+  const up = (head) => table(`Tenant,SF,Monthly Rent,${head}\nSample A,1000,2000,7%`).tenants[0].tenant.increase;
+  assert.equal(up('Annual Increase'), 0.07);
+  assert.equal(up('Increase'), undefined);
+});
+
+test('a second building\u2019s rent roll is spoken of, however short', () => {
+  const part = (name, sf) => `Building ${name}\nTenant,SF,Monthly Rent\nSample ${name},${sf},2000\nTotal,${sf},2000`;
+  assert.equal(said(table(`${part('A', 1000)}\n${part('B', 500)}`), /2 rent rolls were found/).ok, false);
 });

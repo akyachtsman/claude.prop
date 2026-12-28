@@ -47,10 +47,12 @@ async function pdfPages(data, onPage) {
   const letters = pages.reduce((s, p) => s + p.lines.reduce((a, l) => a + l.cells.reduce((b, c) => b + c.text.length, 0), 0), 0);
   // A scan has no words in it, or only a stamp on each page.
   if (letters < 40 * Math.min(pages.length, 5)) refuse('This PDF is pictures of pages, with no words to read. Ask the broker for the Excel file, or for a PDF saved from it.');
+  pages.of = doc.numPages;
   return pages;
 }
 
-/** The pages of `file`. `onPage(n, count)` is called as a PDF is read. Throws
+/** The pages of `file`, with `of` the count of a PDF's own when only the first ones
+ *  were read. `onPage(n, count)` is called as a PDF is read. Throws
  *  Unreadable with a sentence to show when there is nothing to read in it. */
 export async function readFile(file, onPage) {
   if (file.size > MOST_MB * 1024 * 1024) refuse(`This file is over ${MOST_MB} MB. Choose a smaller copy.`);

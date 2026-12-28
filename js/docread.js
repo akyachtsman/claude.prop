@@ -155,6 +155,17 @@ function isTotal(l, place, cols, above) {
   const figures = l.cells.slice(1).map((c) => ({ k: place(c), n: readNumber(c.text) })).filter(({ k, n }) => n && ['sf', 'rent'].includes(cols[k].kind));
   return !figures.length || figures.some(({ k, n }) => near(n.v, sum(above, (row) => (row.anchor && row.at.has(k) ? (readNumber(row.at.get(k)) || { v: 0 }).v : 0)), 0.01));
 }
+// One group's total: it says so, or more rows and a grand total come after it.
+function partOnly(page, i) {
+  if (/^sub/i.test(page.lines[i].cells[0].text)) return true;
+  if (/grand/i.test(page.lines[i].cells[0].text)) return false;
+  for (let j = i + 1, rows = 0; j < page.lines.length && !headerAt(page, j); j += 1) {
+    const { cells } = page.lines[j];
+    if (/^grand total/i.test(cells[0].text)) return rows > 0;
+    if (cells.length > 2 && !TOTAL.test(cells[0].text)) rows += 1;
+  }
+  return false;
+}
 const SUBTOTAL = /[a-z] totals?\W*$/i;   // one part's total, with more rows after it
 const EMPTY = /^\s*(vacant|available|vacancy)\b|\bvacant\b|^\s*to be leased/i;
 const isDateish = (t) => !!readDate(t) || isNothing(t) || /^(mtm|m-t-m|month[- ]to[- ]month|vacant)/i.test(t);
@@ -181,6 +192,7 @@ function rowsUnder(page, head, start, placing) {
   for (let i = start; i < page.lines.length; i += 1) {
     const l = page.lines[i], first = l.cells[0].text;
     if (isTotal(l, place, cols, lines)) {
+      if (partOnly(page, i)) { total(l); continue; }
       closed = true; end = i;
       for (let j = i; j < Math.min(page.lines.length, i + 6); j += 1) if (TOTAL.test(page.lines[j].cells[0].text) || j <= i + (l.cells.length > 1 ? 0 : 2)) total(page.lines[j]);
       break;
@@ -264,7 +276,10 @@ function tenantsFrom(rows, cols) {
   });
   // Rent with no "month" or "year" in its header: over $6 a square foot is a year's.
   const byYear = (list) => { const s = list.filter((x) => x.v > 0).sort((a, b) => a.v - b.v); return s.length > 0 && s[Math.floor(s.length / 2)].v > 6; };
-  const rentIsYearly = byYear(read.filter((x) => x.sf > 0 && x.rent > 0).map((x) => ({ v: x.rent / x.sf })));
+  // Or the figures say it themselves: "$24,000/yr".
+  const words = rows.map((r) => String(r.own.get(at.rent) ?? '')).join(' '), saidYear = /(\/|per )\s*(yr|year|ann)|annually/i.test(words), saidMonth = /(\/|per )\s*mo|monthly/i.test(words);
+  const spoken = at.rent >= 0 && saidYear !== saidMonth;
+  const rentIsYearly = spoken ? saidYear : byYear(read.filter((x) => x.sf > 0 && x.rent > 0).map((x) => ({ v: x.rent / x.sf })));
   const psfIsYearly = at.psf >= 0 && (cols[at.psf].period ? cols[at.psf].period === 'yr' : byYear(read.map((x) => ({ v: x.psf || 0 }))));
   const tenants = read.map((x) => {
     const { r } = x;
@@ -278,13 +293,15 @@ function tenantsFrom(rows, cols) {
       leaseExpires: empty ? '' : readDate(r.of(at.end)),
       leaseOptions: empty ? '' : readOptions(r.of(at.options)),
     };
-    const increase = empty ? undefined : readIncrease(r.of(at.increase));
+    // "7%" under "Annual Increase" is a yearly one, though a bare 7% might be a step.
+    const each = at.increase >= 0 && /ann|year|yr/i.test(cols[at.increase].label) ? ' a year' : '';
+    const increase = empty ? undefined : readIncrease(r.of(at.increase) + each);
     if (increase !== undefined) t.increase = increase;
     if (!empty && paysShare(r.of(at.pays))) t.pays = 'share';
     return { tenant: t, empty, asking: empty ? Math.round(month * 100) / 100 : 0 };
   }).filter((x) => x.empty || x.tenant.monthlyIncome > 0 || x.tenant.sf > 0);
   const byRent = at.mo >= 0 !== at.yr >= 0 ? at.mo >= 0 : at.mo < 0 && at.rent >= 0 ? !rentIsYearly : undefined;
-  return { list: tenants, at, monthly: byRent, assumed: at.mo < 0 && at.yr < 0 && (at.rent >= 0 ? (rentIsYearly ? 'yr' : 'mo') : at.psf >= 0 && !cols[at.psf].period ? (psfIsYearly ? 'yr' : 'mo') : '') };
+  return { list: tenants, at, monthly: byRent, assumed: !spoken && at.mo < 0 && at.yr < 0 && (at.rent >= 0 ? (rentIsYearly ? 'yr' : 'mo') : at.psf >= 0 && !cols[at.psf].period ? (psfIsYearly ? 'yr' : 'mo') : '') };
 }
 
 const pageWords = (page) => page.lines.slice(0, 6).flatMap((l) => l.cells.map((c) => squash(c.text))).join(' ');
@@ -518,7 +535,9 @@ const LINES = [
 ];
 const lineKey = (text) => { const k = squash(text.replace(/\(.*$/, '')) || squash(text); return NOT_EXPENSE.test(k) || k.length > 45 ? null : (LINES.find(([, re]) => re.test(k)) || [null])[0]; };
 
-function expenses(pages) {
+// `size` and `units` are the building's, for a table that gives its costs only by the
+// square foot or by the unit.
+function expenses(pages, size, units) {
   const blocks = [];
   pages.forEach((page, p) => {
     if (isComps(page)) return;
@@ -596,9 +615,13 @@ function expenses(pages) {
   const pick = (r) => {
     const v = r.values.find((x) => (best.page.grid ? x.x0 === usual.x0 : Math.min(x.x1, usual.x1) - Math.max(x.x0, usual.x0) > 0)) || (best.closed && best.closed.values.length > 1 ? null : r.values[0]);
     if (!v) return null;
-    const amount = Math.round(v.v * yearOf(head(v)));
+    const bySF = v.v < 100 && /psf|persf|\/sf|persq|\/sq/.test(head(v));
+    const byUnit = !bySF && /perunit|\/unit|perapartment|perdoor/.test(head(v)), times = bySF ? size : byUnit ? units : 1;
+    if (bySF || byUnit) rated = bySF ? 'SF' : 'units';
+    const amount = Math.round(v.v * yearOf(head(v)) * times);
     return amount > 0 || v.v === 0 ? amount : null;   // a figure under half a dollar is a rate, not a cost
   };
+  let rated = '';
   const out = [];
   for (const r of best.inside) {
     if (!r.values.length || r.total) continue;
@@ -609,7 +632,7 @@ function expenses(pages) {
     const had = r.key && out.find((x) => x.key === r.key);
     if (had) { had.amount += amount; had.labels.push(label); } else out.push({ key: r.key, amount, labels: [label], label });
   }
-  return { list: out, where: best.page.where, total: best.closed ? pick(best.closed) : null };
+  return { list: out, where: best.page.where, total: best.closed ? pick(best.closed) : null, rated };
 }
 
 // ── one tenant, no table ─────────────────────────────────────────────────
@@ -685,8 +708,10 @@ export function readDocument(pages) {
   if (at) info.push({ key: 'address', value: at.street, also: { city: at.city, state: at.state, zip: at.zip }, where: at.where });
   add('propertyType', typeOf(pages), 'the wording');
   if (top.price) add('askingPrice', top.price.v, top.price.where);
-  // The rent roll's own total is the better size when the two disagree wildly.
-  if (top.rentableSF && !(size > 0 && !near(size, top.rentableSF.v, 0.5))) add('rentableSF', Math.round(top.rentableSF.v), top.rentableSF.where);
+  // The rent roll's own total is the better size when the two disagree wildly, but for a
+  // smaller one that may be the rented spaces alone.
+  const wild = top.rentableSF && size > 0 && !near(size, top.rentableSF.v, 0.5);
+  if (top.rentableSF && !(wild && (size > top.rentableSF.v || tenants.some((x) => x.empty)))) add('rentableSF', Math.round(top.rentableSF.v), top.rentableSF.where);
   else if (size > 0) add('rentableSF', size, `${roll.where}, added up`);
   if (top.units) add('units', top.units.v, top.units.where);
   if (top.yearBuilt) add('yearBuilt', top.yearBuilt.v, top.yearBuilt.where);
@@ -704,10 +729,11 @@ export function readDocument(pages) {
     if (roll.assumed) notes.push({ ok: false, text: `The rent roll does not say whether its rents are by the month or the year. They are read as ${roll.assumed === 'yr' ? 'yearly' : 'monthly'}.` });
     if (asked > 0) notes.push({ ok: true, text: `Empty space comes in at $0. The rent the seller hopes for on it is left out.` });
     // The same roll printed twice is nothing to warn about.
-    if (rolls.some((r) => r.list.length > 1 && !near(sum(r.list, (x) => x.tenant.sf), size, 0.01))) notes.push({ ok: false, text: `${rolls.length} rent rolls were found. The one on ${roll.where} is used. If the document covers more than one property, check the details below too.` });
+    if (rolls.some((r) => r !== roll && !near(sum(r.list, (x) => x.tenant.sf), size, 0.01))) notes.push({ ok: false, text: `${rolls.length} rent rolls were found. The one on ${roll.where} is used. If the document covers more than one property, check the details below too.` });
   }
 
-  const spent = expenses(pages);
+  const area = info.find((i) => i.key === 'rentableSF')?.value || 0, units = top.units ? top.units.v : 0, spent = expenses(pages, area, units);
+  if (spent && spent.rated && spent.list.length) notes.push({ ok: false, text: `The document gives expenses by the ${spent.rated === 'SF' ? 'square foot' : 'unit'}. They are worked out on ${(spent.rated === 'SF' ? area : units).toLocaleString('en-US')} ${spent.rated}.` });
   const costs = spent ? spent.list.map((e) => ({ key: e.key || '', label: e.key ? e.labels.join(', ') : e.label, amount: e.amount, where: spent.where })) : [];
   if (spent && spent.total) {
     if (near(sum(costs, (e) => e.amount), spent.total, 0.01)) notes.push({ ok: true, text: 'The expenses read add up to the document\u2019s own total.' });

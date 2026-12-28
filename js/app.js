@@ -587,7 +587,9 @@ function openImport() {
   async function fromPages(box, name, getPages) {
     let reading;
     try {
-      reading = readDocument(await getPages());
+      const pages = await getPages();
+      reading = readDocument(pages);
+      if (pages.of > pages.length) reading.notes.push({ ok: false, text: `Only the first ${pages.length} of its ${pages.of} pages were read.` });
       if (!readSomething(reading)) throw new Unreadable('No tenants, expenses or property details were found in it. A rent roll needs a row of headings such as Tenant, SF and Rent.');
     } catch (e) {
       busy(false); chooseBtn.textContent = 'Choose file';
