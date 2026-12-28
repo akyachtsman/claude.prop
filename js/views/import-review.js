@@ -3,10 +3,10 @@
 // read, each with a tick, beside what the deal holds now, for a new property or one
 // already here. Nothing is stored until the button; the caller saves.
 
-import { el, render, houseDialog, scrollWrap, field, cancelButton, primaryButton, toast } from '../dom.js';
+import { el, render, houseDialog, scrollWrap, field, cancelButton, primaryButton, toast, noFileDrop } from '../dom.js';
 import * as fmt from '../format.js';
 import { compute } from '../model.js';
-import { applyReading, costRow, dealAt, infoLabel, keepTerms } from '../docread.js';
+import { applyReading, costRow, dealAt, infoLabel, keepTerms, rentsBy } from '../docread.js';
 import { leaseSummary } from '../leases.js';
 
 const MONEY = new Set(['askingPrice']), COUNT = new Set(['rentableSF', 'units']);
@@ -30,6 +30,9 @@ export function reviewReading({ reading, fileName, deals, blank, into: chosen, w
   name.value = reading.name || fileName.replace(/\.\w{2,5}$/, '').replace(/[_-]+/g, ' ').replace(/\b(om|offering memorandum|rent roll|final|copy|v\d)\b|\(\d\)/gi, ' ').replace(/\s+/g, ' ').trim();
   if (was) name.value = was.name;
   const nameField = field('Name', name);
+  // Only where the document does not say: whether its rents are a month's or a year's.
+  const by = el('select', { class: 'input' }, [el('option', { value: 'mo', text: 'By the month' }), el('option', { value: 'yr', text: 'By the year' })]);
+  by.value = (was && was.by) || reading.assumed || 'mo';
   const target = () => deals.find((d) => d.id === into.value) || null;
   const save = primaryButton('Add property');
   const body = el('div', { class: 'review-parts' }), sums = el('div', { role: 'status' });
@@ -67,7 +70,7 @@ export function reviewReading({ reading, fileName, deals, blank, into: chosen, w
   };
 
   function paint() {
-    const deal = target(), tenants = deal ? keepTerms(deal, reading.tenants) : reading.tenants;
+    const deal = target(), read = rentsBy(reading, by.value), tenants = deal ? keepTerms(deal, read) : read;
     nameField.hidden = !!deal;
     save.textContent = deal ? 'Update property' : 'Add property';
     const now = (v) => (deal ? [v()] : []), nowHead = deal ? [['On the deal now', true]] : [];
@@ -113,19 +116,21 @@ export function reviewReading({ reading, fileName, deals, blank, into: chosen, w
     title: 'What was read', className: 'review-modal',
     body: [
       el('p', { text: `From ${fileName || 'the table you pasted'}. Untick anything that is wrong or not wanted. Nothing is saved yet.` }),
-      el('div', { class: 'desc-grid' }, [field('Put it in', into), nameField]),
+      el('div', { class: 'desc-grid' }, [field('Put it in', into), nameField, reading.assumed ? field('Its rents are', by) : null]),
       notes.length ? el('ul', { class: 'review-notes' }, notes.map((n) => el('li', { class: n.ok ? null : 'review-notes__look' }, [el('span', { 'aria-hidden': 'true', text: n.ok ? '\u2713' : '!' }), el('span', { text: n.text })]))) : null,
       body,
     ],
     footer: [cancelButton(), save],
   });
   into.addEventListener('change', () => { ticks = { ...ticked(), info: null }; paint(); });
+  by.addEventListener('change', () => { ticks = ticked(); paint(); });
   paint();
+  noFileDrop(d.box);
   d.setDirty(true);   // reading it took a moment: Escape and the backdrop do not throw it away
   save.addEventListener('click', () => {
     // Offline nothing can be saved: the review stays as it is until the connection is back.
     if (document.body.classList.contains('is-readonly')) { toast('You\u2019re offline. Reconnect, then press it again.', { error: true }); return; }
-    d.close({ deal: target(), name: name.value.trim(), taken: taken(), ticks: ticked() });
+    d.close({ deal: target(), name: name.value.trim(), taken: taken(), ticks: ticked(), by: by.value });
   });
   return d.done.then((v) => (v && v.taken ? v : null));
 }

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { gridPage, parseDelimited, piecesPage } from '../js/doclines.js';
 import { readFile } from '../js/docfile.js';
 import { readWorkbook, shownAs } from '../js/xlsx.js';
-import { applyReading, costRow, dealAt, keepTerms, readDate, readDocument, readIncrease, readNumber, readSomething } from '../js/docread.js';
+import { applyReading, costRow, dealAt, keepTerms, readDate, rentsBy, readDocument, readIncrease, readNumber, readSomething } from '../js/docread.js';
 import { newProperty } from '../js/property.js';
 
 // Every document here is invented. A line of a PDF: [y, [x, text], [x, text] …], 5 wide a letter.
@@ -569,4 +569,27 @@ test('the short names costs go by', () => {
     const r = table(`Operating Expenses,Annual\nReal Estate Taxes,12000\n${label},5000\nTotal Expenses,17000`);
     assert.deepEqual(r.expenses.map((e) => e.key), ['taxes', key], label);
   }
+});
+
+test('a table of unit types is not a rent roll', () => {
+  for (const [head, a, b] of [['Units,Unit Type,Avg SF,Current Rent', '10,1BR/1BA,600,$1500', '6,2BR/1BA,900,$1900'], ['Unit Type,Units,SF,Monthly Rent', '1BR/1BA,10,600,$1500', '2BR/1BA,6,900,$1900'], ['Units,Bed/Bath,SF,Rent', '10,1/1,600,$1500', '6,2/1,900,$1900']]) {
+    const r = table(`${head}\n${a}\n${b}`);
+    assert.deepEqual([r.tenants, /kinds of unit/.test((said(r, /kinds of unit/) || {}).text)], [[], true], head);
+  }
+  assert.equal(table('Unit,Type,SF,Monthly Rent\n101,1BR/1BA,600,1500\n102,2BR/1BA,900,1900').tenants.length, 2);
+});
+
+test('rents with no period can be taken either way', () => {
+  const r = table('Tenant,SF,Rent\nA Co,20000,100000\nB Co,10000,50000');
+  assert.equal(r.assumed, 'mo');
+  assert.deepEqual(rentsBy(r, 'yr').map((t) => t.tenant.monthlyIncome), [8333.33, 4166.67]);
+  assert.deepEqual(rentsBy(r, 'mo'), r.tenants);
+  const sure = table('Tenant,SF,Monthly Rent\nA Co,20000,8000\nB Co,10000,5000');
+  assert.deepEqual([sure.assumed, rentsBy(sure, 'yr')], ['', sure.tenants]);
+});
+
+test('waste is not management, and payroll tax is not property tax', () => {
+  const r = table('Operating Expenses,Annual\nProperty Taxes,10000\nPayroll Taxes,1000\nTrash / Waste Management,2400\nManagement,6000\nTotal Annual Operating Expenses,19400');
+  assert.deepEqual(r.expenses.map((e) => [e.key, e.amount]), [['taxes', 10000], ['', 1000], ['utilities', 2400], ['management', 6000]]);
+  assert.equal(said(r, /expenses read/).ok, true);
 });

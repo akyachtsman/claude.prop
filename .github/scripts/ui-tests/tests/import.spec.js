@@ -97,6 +97,16 @@ test('S74 import \u2014 a rent roll or offering memorandum is read on the device
   await page.fill('.import-ta', 'Tenant\tSF\tMonthly Rent\nSample One\t1,000\t2,000\nSample Two\t900\t1,500');
   await page.click('.import-modal .dialog-footer .btn-primary');
   await expect(row('Sample Two')).toContainText('900$1,500');
+  await expect(review.getByLabel('Its rents are')).toHaveCount(0);
+
+  // (f) rents that do not say whose period they are: read one way, and changed by the person
+  await review.getByRole('button', { name: 'Cancel' }).click();
+  await open();
+  await page.fill('.import-ta', 'Tenant\tSF\tRent\nSample One\t20,000\t120,000\nSample Two\t10,000\t60,000');
+  await page.click('.import-modal .dialog-footer .btn-primary');
+  await expect(row('Sample Two')).toContainText('10,000$60,000');
+  await review.getByLabel('Its rents are').selectOption('yr');
+  await expect(row('Sample Two')).toContainText('10,000$5,000');
   expect(away).toEqual([]);
   expect(errors).toEqual([]);
 });

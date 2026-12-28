@@ -108,6 +108,10 @@ function kindOf(label) {
   return { kind: '' };
 }
 
+// "10 units, 1BR/1BA, 600 SF, $1,500": a table of the kinds of unit, one line for many tenants.
+const isMix = (labels, has) => !has('name') && !has('end') && !has('start') && !has('status')
+  && labels.some((k) => /^(#|no|numberof|total|unit)?(of)?(units|count)#?$|^(qty|quantity)$|^(avg|average)(unit)?(sf|sqft|size|rent|squarefeet)/.test(k));
+
 // The header around line `i`: its lines, and one column for each stack of words.
 function headerAt(page, i) {
   const { lines } = page, line = lines[i];
@@ -134,6 +138,7 @@ function headerAt(page, i) {
   for (const col of cols) { col.label = col.parts.sort((a, b) => a[0] - b[0]).map((p) => p[1]).join(' '); Object.assign(col, kindOf(col.label)); }
   const has = (k) => cols.some((c) => c.kind === k);
   if (cols.some((c) => c.rank === -1) && !(has('sf') && has('unit'))) return null;
+  if (isMix(cols.map((c) => squash(c.label)), has)) return null;
   const ok = cols.length >= 3 && (has('name') || has('unit')) && (has('rent') || has('psf')) && (has('sf') || has('end') || has('beds') || has('name') || has('pays'));
   return ok ? { from, to, cols } : null;
 }
@@ -332,7 +337,9 @@ function tenantsFrom(rows, cols) {
     const increase = empty ? undefined : readIncrease(r.of(at.increase) + each);
     if (increase !== undefined) t.increase = increase;
     if (!empty && paysShare(r.of(at.pays))) t.pays = 'share';
-    return { tenant: t, empty, asking: empty ? Math.round(month * 100) / 100 : 0, said: { rent: !!from || (x.psf !== null && x.sf > 0), end: !!r.of(at.end), options: !!r.of(at.options), pays: leaseType(r.of(at.pays)) } };
+    // Whether its rent rests on the guess below about months and years.
+    const loose = !own && (from ? from[0] === 'rent' && !spoken : x.psf !== null && !cols[at.psf].period);
+    return { tenant: t, empty, loose, asking: empty ? Math.round(month * 100) / 100 : 0, said: { rent: !!from || (x.psf !== null && x.sf > 0), end: !!r.of(at.end), options: !!r.of(at.options), pays: leaseType(r.of(at.pays)) } };
   }).filter((x) => x.empty || x.tenant.monthlyIncome > 0 || x.tenant.sf > 0);
   const byRent = byFeet ? undefined : at.mo >= 0 !== at.yr >= 0 ? at.mo >= 0 : at.mo < 0 && at.rent >= 0 ? !rentIsYearly : undefined;
   return { list: tenants, at, monthly: byRent, byFeet, assumed: !spoken && (byFeet || paid[0]?.[0] === 'rent' || (at.mo < 0 && at.yr < 0)) && (at.rent >= 0 && !byFeet ? (rentIsYearly ? 'yr' : 'mo') : at.psf >= 0 && !cols[at.psf].period ? (psfIsYearly ? 'yr' : 'mo') : '') };
@@ -574,9 +581,11 @@ function typeOf(pages) {
 // ── expenses ─────────────────────────────────────────────────────────────
 const NOT_EXPENSE = /total|netoperating|^noi|vacan|debt|income|revenue|effective|cashflow|reimb|(^|[^n]|[^o]n|[^n]on)recover|perunit|caprate|^net|gross|principal|mortgage|loan|price|capital/;
 const LINES = [
+  // First what another row's words would catch: "Waste Management", "Payroll Taxes".
+  [null, /(payroll|sales|income|franchise|employment)(and)?tax/], ['utilities', /waste|trash|garbage|refuse/],
   ['management', /manage|mgmt|^pmfee/], ['insurance', /insur|^ins(exp\w*)?$/], ['taxes', /tax|^ret$/], ['landscaping', /landscap|^garden(er|ing)|^grounds|^lawn/],
   ['cleaning', /janitor|cleaning|sweeping/], ['cam', /^cam|commonarea/], ['hoa', /^hoa|association/],
-  ['utilities', /utilit|electric|water|sewer|trash|garbage|refuse|^waste|^gas|power/], ['maintenance', /maint|repair/], ['misc', /misc|^other(expenses?)?$|admin|generalexp/],
+  ['utilities', /utilit|electric|water|sewer|^gas|power/], ['maintenance', /maint|repair/], ['misc', /misc|^other(expenses?)?$|admin|generalexp/],
 ];
 const inFull = (text) => text.replace(/\b(r\s*(&|and|\/)\s*m|m\s*&\s*r)\b/i, 'repairs').replace(/\bg\s*&\s*a\b/i, 'administrative');   // "R&M", "G&A"
 const lineKey = (said) => { const text = inFull(said), k = squash(text.replace(/\(.*$/, '')) || squash(text); return NOT_EXPENSE.test(k) || k.length > 45 ? null : (LINES.find(([, re]) => re.test(k)) || [null])[0]; };
@@ -596,7 +605,7 @@ function expenses(pages, size, units, now, roll) {
         const n = readNumber(x.text);
         if (n) values.push({ v: Math.abs(n.v), sign: Math.sign(n.v), x0: x.x0, x1: x.x1, year: timesAYear(x.text) }); else if (/[a-z]{2}/i.test(x.text)) break;
       }
-      rows.push({ li, l, c, key: lineKey(c.text), total: /^total(operating|annual)?(expenses?)?$/.test(squash(c.text)), income: /^(total|effective|gross|net)\w*(income|revenue)/.test(squash(c.text)), values });
+      rows.push({ li, l, c, key: lineKey(c.text), total: /^total((operating|annual)*|(operating|annual|yearly|property|building|estimated)*(expenses?|costs?|opex))$/.test(squash(c.text)), income: /^(total|effective|gross|net)\w*(income|revenue)/.test(squash(c.text)), values });
     }));
     // Labels in one column start, or end, at the same place.
     const aligned = (a, b) => Math.abs(a.c.x0 - b.c.x0) < 14 || (!page.grid && Math.abs(a.c.x1 - b.c.x1) < 5);
@@ -791,6 +800,7 @@ export function readDocument(pages, now = new Date()) {
   const worth = (r) => r.list.length + (['rent', 'size'].includes(checked(r)) ? 0.5 : 0);
   const roll = (real.length ? real : rolls).reduce((a, b) => (!a || worth(b) > worth(a) ? b : a), null) || oneTenant(pages);
   const tenants = roll ? roll.list.map((x) => ({ ...x, where: roll.where })) : [];
+  const mix = !roll && pages.find((p) => !isComps(p) && p.lines.some((l) => l.cells.length >= 3 && isMix(l.cells.map((c) => squash(c.text)), (k) => l.cells.some((c) => kindOf(c.text).kind === k)) && l.cells.some((c) => ['rent', 'psf'].includes(kindOf(c.text).kind))));
   const size = sum(tenants, (x) => x.tenant.sf);
 
   const info = [];
@@ -816,7 +826,7 @@ export function readDocument(pages, now = new Date()) {
     else if (total === 'no') notes.push({ ok: false, text: 'The rents read do not add up to the document\u2019s own total. Check each tenant below.' });
     if (top.units && roll.list.length > 4 && roll.list.every((x) => /^(Vacant \()?Unit /.test(x.tenant.name)) && top.units.v > roll.list.length * 1.1) notes.push({ ok: false, text: `The document speaks of ${top.units.v} units, and ${roll.list.length} were read.` });
     if (tenants.some((x) => x.tenant.name === 'Tenant')) notes.push({ ok: false, text: 'A tenant\u2019s name could not be read. Look for \u201cTenant\u201d below.' });
-    if (roll.assumed) notes.push({ ok: false, text: `The rent roll does not say whether its rents are by the month or the year. They are read as ${roll.assumed === 'yr' ? 'yearly' : 'monthly'}.` });
+    if (roll.assumed) notes.push({ ok: false, text: `The rent roll does not say whether its rents are by the month or the year. They are read as ${roll.assumed === 'yr' ? 'yearly' : 'monthly'}. Change that above if it is wrong.` });
     if (asked > 0) notes.push({ ok: true, text: `Empty space comes in at $0. The rent the seller hopes for on it is left out.` });
     // The same roll printed twice is nothing to warn about.
     const names = new Set(tenants.map((x) => squash(x.tenant.name)));
@@ -826,6 +836,7 @@ export function readDocument(pages, now = new Date()) {
 
   const area = info.find((i) => i.key === 'rentableSF')?.value || 0, units = top.units ? top.units.v : 0, spent = expenses(pages, area, units, now, roll);
   if (spent && spent.rated && spent.list.length) notes.push({ ok: false, text: `The document gives expenses by the ${spent.rated === 'SF' ? 'square foot' : 'unit'}. They are worked out on ${(spent.rated === 'SF' ? area : units).toLocaleString('en-US')} ${spent.rated}.` });
+  if (mix) notes.push({ ok: false, text: `The table on ${mix.where} lists kinds of unit, not each tenant, so no rents are read from it. A rent roll has them.` });
   const unpaid = tenants.filter((t) => t.said && !t.said.rent && !t.empty).map((t) => t.tenant.name);
   if (unpaid.length) notes.push({ ok: false, text: `The document gives no rent for ${unpaid.slice(0, 3).join(', ')}${unpaid.length > 3 ? ` and ${unpaid.length - 3} more` : ''}.` });
   if (spent && spent.blank.length && spent.list.length) notes.push({ ok: false, text: `The expenses are read from one column, which has no figure for ${spent.blank.join(', ')}.` });
@@ -835,10 +846,15 @@ export function readDocument(pages, now = new Date()) {
     else notes.push({ ok: false, text: 'The expenses read do not add up to the document\u2019s own total. Check them below.' });
   }
   return {
-    name: at ? at.title || at.street : '', info, tenants, expenses: costs, notes,
+    name: at ? at.title || at.street : '', info, tenants, expenses: costs, notes, assumed: (roll && roll.assumed) || '',
     stated: { noi: top.noi ? top.noi.v : null, cap: top.cap ? top.cap.v : null, occupancy: top.occupancy ? top.occupancy.v : null },
   };
 }
+
+/** The tenants read, with the rents the document gives no period for taken as by the
+ *  `period` ('mo' or 'yr') instead of the one `reading.assumed`. */
+export const rentsBy = (reading, period) => (!reading.assumed || period === reading.assumed ? reading.tenants
+  : reading.tenants.map((x) => (x.loose ? { ...x, tenant: { ...x.tenant, monthlyIncome: Math.round(x.tenant.monthlyIncome * (period === 'yr' ? 1 / 12 : 12) * 100) / 100 } } : x)));
 
 /** Whether anything worth showing was read. */
 export const readSomething = (r) => r.tenants.length > 0 || r.expenses.length > 0 || r.info.some((i) => i.key !== 'propertyType');

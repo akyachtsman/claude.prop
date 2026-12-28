@@ -1,7 +1,7 @@
 // app.js — hash router + shared state. Wires views to store + model, owns the
 // topbar center slot (the dashboard's switcher and verdict), first-run, export/import.
 
-import { el, clear, render, toast, houseDialog, field, cancelButton, primaryButton, download } from './dom.js';
+import { el, clear, render, toast, houseDialog, field, cancelButton, primaryButton, download, noFileDrop } from './dom.js';
 import * as store from './store.js';
 import { setMarketData, marketOf } from './markets.js';
 import { setCriteria, criteria, applyDefaults, verdict } from './criteria.js';
@@ -634,10 +634,7 @@ function openImport() {
   upload.addEventListener('dragover', over(true));
   upload.addEventListener('dragleave', over(null));
   upload.addEventListener('drop', (e) => { over(false)(e); fromFile(e.dataTransfer.files[0]); });
-  // A file let go beside the box must not open in place of the app.
-  const noFile = (e) => { if ([...e.dataTransfer.types].includes('Files')) e.preventDefault(); };
-  d.box.addEventListener('dragover', noFile);
-  d.box.addEventListener('drop', noFile);
+  noFileDrop(d.box);
 
   async function doImport() {
     const raw = input.value.trim();

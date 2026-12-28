@@ -138,6 +138,13 @@ export function viewOnlyOffline(d) {
   d.box.querySelectorAll('input, select, textarea, .btn-primary, .gallery__del, .gallery__add .btn, .log-remove, .log-add .btn, .quotes-add, .quotes-table .btn').forEach((n) => { n.disabled = true; });
 }
 
+/** A file let go over `box` does not open in place of the app; dragged text still lands. */
+export function noFileDrop(box) {
+  const stop = (e) => { if ([...e.dataTransfer.types].includes('Files')) e.preventDefault(); };
+  box.addEventListener('dragover', stop);
+  box.addEventListener('drop', stop);
+}
+
 /** A labelled field (design.md §12): the label above its control, always shown. */
 export function field(label, control, extra) {
   const id = control.id || ('f-' + Math.random().toString(36).slice(2, 9));
