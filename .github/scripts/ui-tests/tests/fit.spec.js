@@ -157,6 +157,12 @@ async function walkOverlays(page) {
   await expectFits(page, 'dialog.stabilized-modal[open]');
   await page.click('.stabilized-modal button:has-text("Cancel")');
   await expect(page.locator('.stabilized-modal')).toHaveCount(0);
+  await page.click('button[aria-label="Sell or refinance"]');
+  await expectFits(page, 'dialog.exit-modal[open]');
+  await page.click('#exit-tab-refi');
+  await expectFits(page, 'dialog.exit-modal[open]');
+  await page.click('.exit-modal button:has-text("Cancel")');
+  await expect(page.locator('.exit-modal')).toHaveCount(0);
 
   // ── The Markets page and its three dialogs
   await page.goto('./#/markets', { waitUntil: 'load' });
