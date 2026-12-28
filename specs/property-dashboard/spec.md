@@ -258,6 +258,13 @@ Every figure is typed in by the person; nothing is fetched (NG-2 stands).
   missing it says which. No KPI, return or verdict changes, and there is no second copy of
   the deal.
 
+### Letter of intent (added 2026-12-28)
+- **FR-50** Until a deal is under contract, Letter writes a one-page letter of intent from it:
+  price, deposit, inspection days, whether it depends on a loan, closing and reply dates, and
+  that it binds neither side. The words follow the numbers until edited by hand, can be
+  written again, and can be copied or printed on their own. The app sends nothing and says
+  the draft is not legal advice.
+
 ### Methodology & content
 - **FR-22** A methodology panel explains WACC, IRR, NPV, the NPV=0 break-even,
   and the discounting factor — carried **verbatim from the workbook notes**
