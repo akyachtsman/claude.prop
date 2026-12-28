@@ -94,7 +94,7 @@ function kindOf(label) {
   const yearly = /annual|year|\byrs?\b|\/ann/i.test(label), monthly = /month|\bmo\b/i.test(label);   // on the words: "monthlyrent" holds a "yr"
   const period = yearly === monthly ? '' : yearly ? 'yr' : 'mo';
   const guess = /market|proforma|potential/.test(k);
-  if (/rent|rate|price|base|\$/.test(k) && /psf|\/r?sf|persf|persq|\/sq/.test(k)) return guess ? { kind: '' } : { kind: 'psf', period };
+  if (/rent|rate|price|base|\$/.test(k) && /psf|\/r?sf|persf|persq|\/sq/.test(k)) return guess ? { kind: '' } : { kind: 'psf', period, rank: /total|gross/.test(k) ? 0 : /base/.test(k) ? 2 : 1 };
   if (/rent|^(monthly|annual|annually|permonth|peryear|monthlyamount|annualamount)$/.test(k) && !/rentable/.test(k)) {
     return guess ? { kind: '' } : { kind: 'rent', period, rank: /base/.test(k) ? 2 : /total|gross/.test(k) ? 0 : 1 };
   }
@@ -286,7 +286,7 @@ function tenantsFrom(rows, cols) {
   const at = {
     name: col('name'), unit: col('unit'), sf: col('sf'), beds: col('beds'), pays: col('pays'), options: col('options'), status: col('status'),
     end: col('end', (c) => !c.weak) >= 0 ? col('end', (c) => !c.weak) : col('end'), increase: col('increase', (c) => !/date/i.test(c.label)),
-    mo: best('mo'), yr: best('yr'), rent: best(''), psf: col('psf', (c) => c.period === 'yr') >= 0 ? col('psf', (c) => c.period === 'yr') : col('psf'),
+    mo: best('mo'), yr: best('yr'), rent: best(''), psf: cols.map((c, i) => ({ c, i })).filter(({ c }) => c.kind === 'psf').sort((a, b) => b.c.rank - a.c.rank || (b.c.period === 'yr') - (a.c.period === 'yr'))[0]?.i ?? -1,
   };
   const num = (r, k) => { const n = k < 0 ? null : readNumber(String(r.own.get(k) ?? '').replace(/\s*(sf|sq\.?\s*ft\.?)$/i, '')); return n ? n.v : null; };
   const read = rows.map((r) => {
@@ -304,11 +304,13 @@ function tenantsFrom(rows, cols) {
   const psfIsYearly = at.psf >= 0 && (cols[at.psf].period ? cols[at.psf].period === 'yr' : byYear(read.map((x) => ({ v: x.psf || 0 }))));
   // Base rent before gross, whichever the period; then the month's, the year's, the one that does not say.
   const paid = [['mo', 1], ['yr', 12], ['rent', rentIsYearly ? 12 : 1]].filter(([k]) => at[k] >= 0).sort((a, b) => cols[at[b[0]]].rank - cols[at[a[0]]].rank);
+  // A base rent by the square foot goes before a gross one in dollars, not before any other: it is the rounder figure.
+  const byFeet = at.psf >= 0 && cols[at.psf].rank === 2 && paid.length > 0 && cols[at[paid[0][0]]].rank <= 0;
   const tenants = read.map((x) => {
     const { r } = x;
     const empty = EMPTY.test(x.name) || EMPTY.test(r.of(at.status)) || (!x.name && EMPTY.test(r.of(at.end))) || ['mo', 'yr', 'rent'].some((k) => at[k] >= 0 && EMPTY.test(r.own.get(at[k]) ?? ''))
       || (at.name >= 0 && at.unit >= 0 && !x.name && x.sf > 0 && ![x.mo, x.yr, x.rent, x.psf].some((v) => v > 0));   // no name and no rent
-    const from = paid.find(([k]) => x[k] !== null);
+    const from = byFeet && x.psf !== null && x.sf ? null : paid.find(([k]) => x[k] !== null);
     const own = timesAYear(byFoot(r.own.get(from ? at[from[0]] : at.psf) ?? ''));
     const month = from ? x[from[0]] / (own ? 12 / own : from[1]) : (x.psf !== null && x.sf ? (x.psf * x.sf) / (own ? 12 / own : psfIsYearly ? 12 : 1) : 0);
     const where = x.unit ? `Unit ${x.unit.replace(/^(units?|suites?|ste|apts?)\b\.?\s*/i, '')}` : '';
@@ -325,8 +327,8 @@ function tenantsFrom(rows, cols) {
     if (!empty && paysShare(r.of(at.pays))) t.pays = 'share';
     return { tenant: t, empty, asking: empty ? Math.round(month * 100) / 100 : 0 };
   }).filter((x) => x.empty || x.tenant.monthlyIncome > 0 || x.tenant.sf > 0);
-  const byRent = at.mo >= 0 !== at.yr >= 0 ? at.mo >= 0 : at.mo < 0 && at.rent >= 0 ? !rentIsYearly : undefined;
-  return { list: tenants, at, monthly: byRent, assumed: !spoken && (paid[0]?.[0] === 'rent' || (at.mo < 0 && at.yr < 0)) && (at.rent >= 0 ? (rentIsYearly ? 'yr' : 'mo') : at.psf >= 0 && !cols[at.psf].period ? (psfIsYearly ? 'yr' : 'mo') : '') };
+  const byRent = byFeet ? undefined : at.mo >= 0 !== at.yr >= 0 ? at.mo >= 0 : at.mo < 0 && at.rent >= 0 ? !rentIsYearly : undefined;
+  return { list: tenants, at, monthly: byRent, byFeet, assumed: !spoken && (byFeet || paid[0]?.[0] === 'rent' || (at.mo < 0 && at.yr < 0)) && (at.rent >= 0 && !byFeet ? (rentIsYearly ? 'yr' : 'mo') : at.psf >= 0 && !cols[at.psf].period ? (psfIsYearly ? 'yr' : 'mo') : '') };
 }
 
 const pageWords = (page) => page.lines.slice(0, 6).flatMap((l) => l.cells.map((c) => squash(c.text))).join(' ');
@@ -407,6 +409,7 @@ function checked(roll) {
   const by = roll.monthly === undefined ? [1, 12] : [roll.monthly ? 1 : 12];
   if (has(rents, ...by.flatMap((k) => [rent * k, (rent + asked) * k]))) return 'rent';
   if (roll.list.length < 2 || !said.length) return '';
+  if (roll.byFeet) return has(said, size) ? 'size' : '';   // its totals are of the gross rents, which were not read
   return !under.length && !said.some((n) => n.dollar || n.v > size * 1.01) && has(said, size) ? 'size' : 'no';
 }
 

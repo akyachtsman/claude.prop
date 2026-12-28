@@ -366,3 +366,10 @@ test('a lease type in a cell of its own', () => {
   assert.equal(r.tenants.length, 1);
   assert.equal(r.tenants[0].tenant.pays, 'share');
 });
+
+test('a base rent by the square foot goes before a gross rent in dollars', () => {
+  const rent = (head, ...rows) => table([head, ...rows].join('\n')).tenants.map((t) => t.tenant.monthlyIncome);
+  assert.deepEqual(rent('Tenant,SF,Annual Base Rent / SF,Monthly Gross Rent,Lease Type', 'Sample A,1000,24,2500,NNN', 'Sample B,2000,,3000,NNN'), [2000, 3000]);
+  // Not before a rent that is not called gross.
+  assert.deepEqual(rent('Tenant,SF,Annual Base Rent / SF,Monthly Rent,Lease Type', 'Sample A,1000,24.13,2011,NNN'), [2011]);
+});
