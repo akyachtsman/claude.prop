@@ -181,6 +181,15 @@ Every figure is typed in by the person; nothing is fetched (NG-2 stands).
 - **FR-38** Analysis is a deal's page. It opens the deal looked at last on this
   device, or the first one.
 
+### The most you can pay (added 2026-12-28)
+- **FR-39** Every deal shows the highest offer at which it still clears every minimum in
+  the buying criteria, rounded down to $100, which minimum sets it, and how far it is from
+  asking: on the deal's page, its card, Compare and Archive. Loans keep their loan to value,
+  and property tax follows the price while its "use default" is on; everything else stays as
+  entered. With no answer it says why. It changes no KPI and no offer. A listing in Targets
+  with a price and a cap rate shows the price at which the seller's own income would meet the
+  minimum CAP and DSCR, on the criteria's loan.
+
 ### Methodology & content
 - **FR-22** A methodology panel explains WACC, IRR, NPV, the NPV=0 break-even,
   and the discounting factor — carried **verbatim from the workbook notes**

@@ -11,6 +11,7 @@ import { proformaCard } from './proforma.js';
 import { card, tableWrap, labeledField, fieldNum, fieldMoney, fieldCount, fieldText, fieldPercent, fieldDate, fieldSelect } from './fields.js';
 import * as fmt from '../format.js';
 import { compute, offerForTarget } from '../model.js';
+import { mostToPay, againstAsking } from '../most.js';
 import { ESTIMATES, INSURANCE_RATE, STAGES, stageOf, customExpense } from '../property.js';
 import { NOTES } from '../notes.js';
 import { normalizeMedia } from '../media.js';
@@ -64,6 +65,7 @@ export function renderDashboard(container, ctx) {
     kpis.paint(m);
     checks.paint(m);
     paintDerived(m);
+    paintMost();
     paintTargetRows(m);                    // Target CAP/DSCR sliders + readouts track the live actual value
   }
   function onEdit() {
@@ -128,9 +130,9 @@ export function renderDashboard(container, ctx) {
       sync();   // insurance formula text tracks the live property-type rate
     });
   }
-  function dealCell(label, control, accent) {
-    return el('div', { class: 'deal-cell' + (accent ? ' deal-cell--accent' : '') }, [
-      el('span', { class: 'deal-cell__label', text: label }), control,
+  function dealCell(label, controls, modifier) {
+    return el('div', { class: 'deal-cell' + (modifier ? ` deal-cell--${modifier}` : '') }, [
+      el('span', { class: 'deal-cell__label', text: label }), ...[].concat(controls),
     ]);
   }
   // Goal-seek: typing a Desired CAP or DSCR back-solves the Offer Price that
@@ -162,6 +164,16 @@ export function renderDashboard(container, ctx) {
   // Offer/All-In/Fees/Improvement header row: the one place these four are
   // shown. All-In Cost is derived. Built here, mounted in render() below.
   out.allInCell = el('div', { class: 'deal-cell__val' });
+  // The highest offer that still meets the buying criteria (js/most.js), what
+  // sets it, and how it sits against asking.
+  out.mostCell = el('div', { class: 'deal-cell__val' });
+  out.mostNote = el('div', { class: 'deal-cell__note' });
+  function paintMost() {
+    const { price, limit, missing } = mostToPay(prop);
+    setText(out.mostCell, fmt.money(price));
+    out.mostNote.textContent = price === null ? missing
+      : [`${limit} sets it`, againstAsking(price, prop.info.askingPrice)].filter(Boolean).join(' · ');
+  }
   // Reading or editing: one Edit / Done button in the top bar for the WHOLE
   // dashboard. While reading, .is-locked turns every field into plain text
   // (styles/project.css) and each is read-only or disabled, which also stops any
@@ -252,7 +264,8 @@ export function renderDashboard(container, ctx) {
   paintTargetRows(compute(prop));
   const dealStrip = el('div', { class: 'deal-strip', 'aria-label': 'Deal summary' }, [
     dealCell('Offer Price', offerPriceInput),
-    dealCell('All-In Cost (equity)', out.allInCell, true),
+    dealCell('Most you can pay', [out.mostCell, out.mostNote], 'most'),
+    dealCell('All-In Cost (equity)', out.allInCell, 'accent'),
     dealCell('Fees', offerField('fees', 'Fees')),
     dealCell('Improvements', offerField('improvements', 'Improvements')),
     el('div', { class: 'deal-cell deal-cell--target-combo' }, [capRow.row, dscrRow.row]),

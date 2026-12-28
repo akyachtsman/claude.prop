@@ -8,6 +8,7 @@ import { el, render } from '../dom.js';
 import * as fmt from '../format.js';
 import { compute } from '../model.js';
 import { verdict } from '../criteria.js';
+import { mostToPay, againstAsking } from '../most.js';
 import { STAGES, stageOf, nextStep, isLate } from '../property.js';
 import { normalizeMedia } from '../media.js';
 import { verdictPill } from './verdict-pill.js';
@@ -58,6 +59,14 @@ function nextLine(prop) {
   ]);
 }
 
+// "Most you can pay: $832,800, 38% below asking"; nothing when no price can be worked out.
+function mostLine(prop) {
+  const { price } = mostToPay(prop);
+  if (price === null) return null;
+  const gap = againstAsking(price, prop.info.askingPrice);
+  return el('p', { class: 'lcard__most' }, ['Most you can pay: ', el('strong', { text: fmt.money(price) }), gap && `, ${gap.toLowerCase()}`]);
+}
+
 function card(prop, m, ctx) {
   const name = prop.name || 'Untitled property';
   const kpi = (label, val) => el('div', { class: 'lcard__kpi' }, [
@@ -80,6 +89,7 @@ function card(prop, m, ctx) {
     ])]),
     el('div', { class: 'lcard__status' }, [verdictPill(m), el('span', { class: 'pill lcard__stage', text: stageOf(prop) })]),
     reason ? el('p', { class: 'lcard__reason', text: reason }) : null,
+    mostLine(prop),
     // The six headline numbers the owner reads the list by (§1.6), always the
     // same six: format.js renders "—" for anything not computable, so a card's
     // shape never shifts between properties.

@@ -7,7 +7,8 @@
 import { el, render, scrollWrap } from '../dom.js';
 import * as fmt from '../format.js';
 import { criteria } from '../criteria.js';
-import { STATUSES, coverage, pricePerSf, otherPrices, prospectText, sourceName } from '../prospects.js';
+import { againstAsking } from '../most.js';
+import { STATUSES, coverage, mostForListing, pricePerSf, otherPrices, prospectText, sourceName } from '../prospects.js';
 import { safeImageUrl as safeUrl } from '../media.js';
 import { sortHeader, bindSort } from './compare.js';
 
@@ -19,6 +20,7 @@ const COLUMNS = [
   ['Loan coverage', (r) => r.coverage, (r) => fmt.ratio(r.coverage), true],
   ['Cap rate', (r) => num(r.p.cap_rate), (r) => fmt.percent2(num(r.p.cap_rate)), true],
   ['Price', (r) => num(r.p.price), (r) => fmt.money(num(r.p.price)), true],
+  ['Most to pay', (r) => r.most, (r) => fmt.money(r.most), true],
   ['Size (SF)', (r) => num(r.p.size_sf), (r) => fmt.integer(num(r.p.size_sf)), true],
   ['Price / SF', (r) => r.perSf, (r) => fmt.money(r.perSf), true],
   ['City', (r) => r.p.city, (r) => r.p.city || '—', false],
@@ -65,7 +67,7 @@ export function renderTargets(container, ctx) {
       window.House.empty(host, { title: 'No targets yet.', text: 'Listings found on LoopNet and Crexi appear here, scored and ready to keep or dismiss.' });
       return;
     }
-    const rows = list.map((p) => ({ p, coverage: coverage(num(p.cap_rate)), perSf: pricePerSf({ price: num(p.price), size_sf: num(p.size_sf) }), text: prospectText(p) }));
+    const rows = list.map((p) => ({ p, coverage: coverage(num(p.cap_rate)), most: mostForListing(p), perSf: pricePerSf({ price: num(p.price), size_sf: num(p.size_sf) }), text: prospectText(p) }));
     const inTab = (status) => rows.filter((r) => r.p.status === status);
 
     const saving = new Set();   // ids of rows waiting for the account
@@ -83,7 +85,7 @@ export function renderTargets(container, ctx) {
     const { loan: { ltv, rate, termYears }, minDscr } = criteria();
     render(host, [
       el('div', { class: 'toolbar list-toolbar' }, [el('label', { class: 'search' }, [window.House.icon('search'), search]), tabs]),
-      el('p', { class: 'view-note', text: `Loan coverage is the advertised cap rate against a loan of ${fmt.percent(ltv)} at ${fmt.percent2(rate)} over ${termYears} years${minDscr > 0 ? `; ${fmt.ratio(minDscr)} or more is green` : ''}. Both come from your buying criteria. Prices and cap rates are the sellers' own numbers, not checked.` }),
+      el('p', { class: 'view-note', text: `Loan coverage is the advertised cap rate against a loan of ${fmt.percent(ltv)} at ${fmt.percent2(rate)} over ${termYears} years${minDscr > 0 ? `; ${fmt.ratio(minDscr)} or more is green` : ''}. Most to pay is the highest price at which the seller's income still meets your minimum CAP and DSCR on that loan. Change both in Buying criteria. Prices and cap rates are the sellers' own numbers, not checked.` }),
       ...Object.values(panel),
     ]);
     window.House.segmented(tabs);
@@ -196,6 +198,7 @@ function cell(r, [label, , text, isNum]) {
   return el('td', { class: (isNum ? 'num' : '') + (good ? ' cell--best' : '') || null }, [
     text(r),
     // A site that asks a different price says so under the row's own.
+    label === 'Most to pay' ? el('span', { class: 'targets-sub', text: againstAsking(r.most, num(r.p.price)) }) : null,
     ...(label === 'Price' ? otherPrices(r.p).map((l) => el('span', { class: 'targets-sub', text: `${sourceName(l.source)}: ${fmt.money(Number(l.price))}` })) : []),
   ]);
 }

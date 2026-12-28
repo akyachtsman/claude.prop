@@ -309,7 +309,7 @@ body {
 .is-locked .dash-input[data-empty]::-webkit-datetime-edit { visibility: hidden; }
 .is-locked .edit-only, .is-locked .expense-remove,
 .is-locked .deal-cell--target-combo, .is-locked .tenant-row--unused { display: none; }
-.is-locked .deal-strip { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.is-locked .deal-strip { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 @media (max-width: 760px) { .is-locked .deal-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* Target CAP + Target DSCR share one wider deal-cell, stacked one above the
@@ -597,12 +597,12 @@ body {
 .check-row .amount-input { flex: none; }
 
 /* deal summary — full-width framed band above the cards (mirrors workbook).
-   5 cells: Offer Price, the deal's headline figure, gets a wider column;
+   6 cells: Offer Price and Most you can pay get wider columns;
    Target CAP + Target DSCR share one combined, double-wide cell (stacked
    rows, see .deal-cell--target-combo) so their sweep sliders get the full
    length freed up by no longer being two separate cells. */
 .deal-strip {
-  display: grid; grid-template-columns: 1.35fr repeat(3, 0.93fr) 1.86fr;
+  display: grid; grid-template-columns: 1.15fr 1.45fr repeat(3, 0.85fr) 1.75fr;
   background: var(--color-surface); border: 1px solid var(--color-border);
   border-radius: var(--radius-md); box-shadow: var(--shadow-sm);
   overflow: hidden; margin-bottom: var(--space-2);
@@ -610,12 +610,12 @@ body {
 .deal-strip .deal-cell { padding: 5px var(--space-3); border-left: 1px solid var(--color-border); }
 .deal-strip .deal-cell:first-child { border-left: none; }
 @media (max-width: 1100px) {
-  .deal-strip { grid-template-columns: repeat(3, 1fr); }
-  .deal-cell--target-combo { grid-column: span 2; }
+  .deal-strip { grid-template-columns: repeat(4, 1fr); }
+  .deal-cell--target-combo { grid-column: span 3; }
 }
 @media (max-width: 760px) {
-  .deal-strip { grid-template-columns: repeat(2, 1fr); }
-  .deal-cell--target-combo { grid-column: span 2; }
+  .deal-strip { grid-template-columns: repeat(2, 1fr); grid-auto-flow: dense; }
+  :is(.deal-cell--target-combo, .deal-cell--most) { grid-column: span 2; }
 }
 .deal-strip .dash-input { min-height: 28px; padding: 2px var(--space-2); font-size: var(--font-sm); }
 @media (pointer: coarse) { .deal-strip .dash-input { min-height: 44px; font-size: 16px; } }
@@ -629,7 +629,8 @@ body {
   min-height: 26px; display: flex; align-items: center; padding: 2px var(--space-2);
   border: 1px solid transparent; border-radius: var(--radius-md);
 }
-.deal-cell--accent .deal-cell__val { background: var(--gen-shade); }
+:is(.deal-cell--accent, .deal-cell--most) .deal-cell__val { background: var(--gen-shade); }
+.deal-cell__note { font-size: 11px; line-height: 1.3; color: var(--color-text-secondary); }
 @media (pointer: coarse) { .deal-cell__val { min-height: 44px; } }
 /* percentage entry — number input with a trailing % sign */
 .input-pct { display: flex; align-items: center; gap: 4px; width: 100%; }
@@ -805,7 +806,7 @@ body.is-readonly .topbar [data-writes] { opacity: 0.55; pointer-events: none; }
 .lcard__head { display: flex; gap: var(--space-3); align-items: flex-start; }
 .lcard__heading { min-width: 0; flex: 1; }
 .lcard__photo { flex: none; width: 72px; height: 54px; object-fit: cover; border-radius: var(--radius-sm); background: var(--gen-shade); }
-.lcard__reason, .lcard__next, .lcard__edited { margin: var(--space-2) 0 0; font-size: var(--font-xs); color: var(--color-text-secondary); }
+.lcard__reason, .lcard__most, .lcard__next, .lcard__edited { margin: var(--space-2) 0 0; font-size: var(--font-xs); color: var(--color-text-secondary); }
 .lcard__next { font-weight: 600; color: var(--color-text-primary); }
 .lcard-grid--none { display: block; }
 .lcard__status { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); margin-top: var(--space-2); }

@@ -41,9 +41,24 @@ export function prospectKey({ address, city, name }) {
  *  listing still scores. Null with no cap rate advertised, or no loan. */
 export function coverage(capRate) {
   if (!(capRate > 0)) return null;
-  const { ltv, rate, termYears } = criteria().loan;
-  const payments = 12 * loanPayment({ amount: ltv, rate, termYears, type: 'CONV' });
+  const payments = yearlyPayments();
   return payments > 0 ? capRate / payments : null;
+}
+// A year's payments on the criteria's loan, per dollar of price.
+function yearlyPayments() {
+  const { ltv, rate, termYears } = criteria().loan;
+  return 12 * loanPayment({ amount: ltv, rate, termYears, type: 'CONV' });
+}
+
+/** The most to pay for a listing: the price at which the income the seller
+ *  advertises (cap rate x price) would still meet the minimum CAP and DSCR.
+ *  Rounded down to $100; null without a price, a cap rate or a minimum. A deal's
+ *  own answer, from its rents and expenses, is mostToPay() in js/most.js. */
+export function mostForListing({ price, cap_rate: capRate }) {
+  const income = Number(price) * Number(capRate);
+  const { minCap, minDscr } = criteria();
+  const lowest = Math.max(minCap, minDscr * yearlyPayments());   // income needed per dollar of price
+  return income > 0 && lowest > 0 ? Math.floor(income / lowest / 100) * 100 : null;
 }
 
 export function pricePerSf(p) {
