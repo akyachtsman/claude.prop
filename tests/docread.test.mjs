@@ -470,3 +470,33 @@ test('a new street does not keep the old ZIP, the same street does', () => {
   assert.equal(zip('9 New St'), '');
   assert.equal(zip('1 Old Rd'), '90000');
 });
+
+test('R&M is the maintenance row', () => {
+  for (const label of ['R&M', 'R & M', 'R/M', 'Repairs & Maintenance']) {
+    const r = table(`Operating Expenses,Annual\nProperty Taxes,12000\n${label},5000\nTotal Expenses,17000`);
+    assert.deepEqual(r.expenses.map((e) => [e.key, e.amount]), [['taxes', 12000], ['maintenance', 5000]], label);
+  }
+});
+
+test('hidden rows and columns of a workbook are not read, empty ones hold their place', async () => {
+  // A zip with its parts stored as they are.
+  const zip = (parts) => {
+    const bytes = [], list = [], enc = (s) => [...new TextEncoder().encode(s)], n = (v, size) => Array.from({ length: size }, (_, i) => (v >>> (8 * i)) & 255);
+    for (const [name, text] of Object.entries(parts)) {
+      const nm = enc(name), body = enc(text), sizes = [...n(0, 4), ...n(body.length, 4), ...n(body.length, 4), ...n(nm.length, 2), ...n(0, 2)];
+      list.push(...n(0x02014b50, 4), ...n(20, 2), ...n(20, 2), ...n(0, 8), ...sizes, ...n(0, 2), ...n(0, 2), ...n(0, 2), ...n(0, 4), ...n(bytes.length, 4), ...nm);
+      bytes.push(...n(0x04034b50, 4), ...n(20, 2), ...n(0, 8), ...sizes, ...nm, ...body);
+    }
+    const count = Object.keys(parts).length;
+    return new Uint8Array([...bytes, ...list, ...n(0x06054b50, 4), ...n(0, 4), ...n(count, 2), ...n(count, 2), ...n(list.length, 4), ...n(bytes.length, 4), ...n(0, 2)]);
+  };
+  const cell = (ref, v) => (typeof v === 'number' ? `<c r="${ref}"><v>${v}</v></c>` : `<c r="${ref}" t="inlineStr"><is><t>${v}</t></is></c>`);
+  const row = (r, values, more = '') => `<row r="${r}"${more}>${values.map((v, i) => cell('ABCD'[i] + r, v)).join('')}</row>`;
+  const sheets = await readWorkbook(zip({
+    'xl/workbook.xml': '<workbook><sheets><sheet name="Roll" sheetId="1" r:id="r1"/></sheets></workbook>',
+    'xl/_rels/workbook.xml.rels': '<Relationships><Relationship Id="r1" Target="worksheets/sheet1.xml"/></Relationships>',
+    'xl/worksheets/sheet1.xml': `<worksheet><cols><col min="3" max="3" hidden="1"/></cols><sheetData>${row(1, ['Tenant', 'SF', 'Notes', 'Monthly Rent'])}${row(2, ['Sample A', 1000, 'x', 2000])}${row(3, ['Gone Co', 2000, 'x', 4000], ' hidden="1"')}${row(5, ['Sample B', 900, 'x', 1500])}</sheetData></worksheet>`,
+  }));
+  assert.deepEqual(sheets[0].rows, [['Tenant', 'SF', '', 'Monthly Rent'], ['Sample A', '1000', '', '2000'], [], [], ['Sample B', '900', '', '1500']]);
+  assert.deepEqual(readDocument([gridPage(sheets[0].rows, 'sheet Roll')]).tenants.map((t) => t.tenant.name), ['Sample A', 'Sample B']);
+});

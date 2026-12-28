@@ -23,6 +23,9 @@ export function classifyImportInput(text) {
   const figure = /(?:\D,|\d,(?!\d{3}\b))\s*"?\(?\$?\s*\d[\d,]*(?:\.\d+)?\)?"?\s*$/;
   const rows = t.split(/\r?\n/).filter((l) => /\S.*\t/.test(l) || (l.match(/,(?!\d{3}\b)/g) || []).length >= 2 || (l.match(/;/g) || []).length >= 2 || figure.test(l));
   if (rows.length >= 2) return 'table';
+  // "101,900,500" could be one number, but not under a heading with as many commas.
+  const commas = (l) => l.split(',').length;
+  if (rows.length && t.split(/\r?\n/).filter((l) => commas(l) >= 3 && commas(l) === commas(rows[0])).length >= 2) return 'table';
   return 'unknown';
 }
 

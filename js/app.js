@@ -666,7 +666,11 @@ async function takeReading(reading, fileName, into, was) {
     return;
   }
   const id = choice.deal.id, held = store.get(id);
-  if (!held) { toast('That property no longer exists.', { error: true }); return; }
+  if (!held || isArchived(held)) {
+    toast(held ? 'That property is in Archived now. Choose again where to put this.' : 'That property no longer exists. Choose again where to put this.', { error: true });
+    takeReading(reading, fileName, '', choice);
+    return;
+  }
   // Changed in another tab while the review was open: what it was held against is gone.
   if (held.updatedAt !== choice.deal.updatedAt) {
     toast('That property was changed meanwhile. Look over the figures again.', { error: true });

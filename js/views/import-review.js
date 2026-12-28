@@ -3,7 +3,7 @@
 // read, each with a tick, beside what the deal holds now, for a new property or one
 // already here. Nothing is stored until the button; the caller saves.
 
-import { el, render, houseDialog, scrollWrap, field, cancelButton, primaryButton, viewOnlyOffline } from '../dom.js';
+import { el, render, houseDialog, scrollWrap, field, cancelButton, primaryButton, toast } from '../dom.js';
 import * as fmt from '../format.js';
 import { compute } from '../model.js';
 import { applyReading, costRow, dealAt, infoLabel, keepTerms } from '../docread.js';
@@ -27,7 +27,7 @@ export function reviewReading({ reading, fileName, deals, blank, into: chosen, w
   const same = chosen === undefined ? dealAt(deals, reading) : deals.find((d) => d.id === chosen);
   into.value = same ? same.id : '';
   const name = el('input', { class: 'input', type: 'text', autocomplete: 'off', placeholder: 'e.g. 715 Plumas St' });
-  name.value = reading.name || fileName.replace(/\.\w{2,5}$/, '').replace(/[_-]+/g, ' ').replace(/\b(om|offering memorandum|rent roll|final|copy|v?\d)\b/gi, ' ').replace(/\s+/g, ' ').trim();
+  name.value = reading.name || fileName.replace(/\.\w{2,5}$/, '').replace(/[_-]+/g, ' ').replace(/\b(om|offering memorandum|rent roll|final|copy|v\d)\b|\(\d\)/gi, ' ').replace(/\s+/g, ' ').trim();
   if (was) name.value = was.name;
   const nameField = field('Name', name);
   const target = () => deals.find((d) => d.id === into.value) || null;
@@ -121,7 +121,10 @@ export function reviewReading({ reading, fileName, deals, blank, into: chosen, w
   into.addEventListener('change', paint);
   paint();
   d.setDirty(true);   // reading it took a moment: Escape and the backdrop do not throw it away
-  viewOnlyOffline(d);
-  save.addEventListener('click', () => d.close({ deal: target(), name: name.value.trim(), taken: taken(), ticks: Object.fromEntries(Object.entries(rows).map(([k, list]) => [k, list.map((r) => r.box.checked)])) }));
+  save.addEventListener('click', () => {
+    // Offline nothing can be saved: the review stays as it is until the connection is back.
+    if (document.body.classList.contains('is-readonly')) { toast('You\u2019re offline. Reconnect, then press it again.', { error: true }); return; }
+    d.close({ deal: target(), name: name.value.trim(), taken: taken(), ticks: Object.fromEntries(Object.entries(rows).map(([k, list]) => [k, list.map((r) => r.box.checked)])) });
+  });
   return d.done.then((v) => (v && v.taken ? v : null));
 }

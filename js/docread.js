@@ -575,9 +575,10 @@ const NOT_EXPENSE = /total|netoperating|^noi|vacan|debt|income|revenue|effective
 const LINES = [
   ['management', /manage/], ['insurance', /insur/], ['taxes', /tax/], ['landscaping', /landscap|gardener|groundskeep/],
   ['cleaning', /janitor|cleaning|sweeping/], ['cam', /^cam|commonarea/], ['hoa', /^hoa|association/],
-  ['utilities', /utilit|electric|water|sewer|trash|garbage|refuse|^gas|power/], ['maintenance', /maint|repair|r&m/], ['misc', /misc|^other(expenses?)?$|admin|generalexp/],
+  ['utilities', /utilit|electric|water|sewer|trash|garbage|refuse|^gas|power/], ['maintenance', /maint|repair/], ['misc', /misc|^other(expenses?)?$|admin|generalexp/],
 ];
-const lineKey = (text) => { const k = squash(text.replace(/\(.*$/, '')) || squash(text); return NOT_EXPENSE.test(k) || k.length > 45 ? null : (LINES.find(([, re]) => re.test(k)) || [null])[0]; };
+const inFull = (text) => text.replace(/\b(r\s*(&|and|\/)\s*m|m\s*&\s*r)\b/i, 'repairs').replace(/\bg\s*&\s*a\b/i, 'administrative');   // "R&M", "G&A"
+const lineKey = (said) => { const text = inFull(said), k = squash(text.replace(/\(.*$/, '')) || squash(text); return NOT_EXPENSE.test(k) || k.length > 45 ? null : (LINES.find(([, re]) => re.test(k)) || [null])[0]; };
 
 // `size` and `units` are the building's, for a table that gives its costs only by the
 // square foot or by the unit.

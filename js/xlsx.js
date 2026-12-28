@@ -1,7 +1,8 @@
 // xlsx.js — the cells of an Excel workbook (.xlsx) as rows of strings, read in the
 // browser with nothing but its own unzip (DecompressionStream). Only what a rent
 // roll needs: the saved values, dates and percentages as they are shown, no
-// formulas, styles or pictures. Hidden sheets are left out. No DOM, so Node tests it.
+// formulas, styles or pictures. Hidden sheets, rows and columns are left out: what is
+// read is what is seen. No DOM, so Node tests it.
 
 const MOST = 60 * 1024 * 1024;   // unpacked, over all the parts read: past this it is not a rent roll
 
@@ -83,8 +84,10 @@ function show(value, as, from1904) {
 const columnOf = (ref) => [...ref.replace(/[^A-Z]/g, '')].reduce((c, ch) => c * 26 + ch.charCodeAt(0) - 64, 0) - 1;
 
 /** The workbook in `bytes` → [{ name, rows }], visible sheets in order. Throws when
- *  it is not a workbook; `error.message` 'not a workbook' says it is some other zip. */
+ *  it is not a workbook; `error.message` 'not a workbook' says it is some other zip,
+ *  'old browser' that this one cannot unpack any. */
 export async function readWorkbook(bytes) {
+  if (typeof DecompressionStream === 'undefined') throw new Error('old browser');
   const zip = entries(bytes), budget = { left: MOST };
   if (!zip.has('xl/workbook.xml')) throw new Error('not a workbook');
   const book = await zip.text('xl/workbook.xml', budget);
@@ -97,14 +100,16 @@ export async function readWorkbook(bytes) {
     if (/hidden/i.test(attr(s.tag, 'state'))) continue;
     const target = rels.get(attr(s.tag, 'id')) || '';
     const xml = await zip.text(target.startsWith('/') ? target.slice(1) : 'xl/' + target, budget);
-    const rows = [];
+    const rows = [], isHidden = (tag) => /^(1|true)$/.test(attr(tag, 'hidden'));
+    const away = all(xml, 'col').filter((c) => isHidden(c.tag)).map((c) => [Number(attr(c.tag, 'min')) - 1, Number(attr(c.tag, 'max')) - 1]);
     let at = 0;   // the number of the last row read
     for (const r of all(xml, 'row')) {
+      if (isHidden(r.tag)) continue;
       const row = [];
       for (const c of all(r.body, 'c')) {
         const type = attr(c.tag, 't'), v = plain((all(c.body, 'v')[0] || { body: '' }).body);
         const col = attr(c.tag, 'r') ? columnOf(attr(c.tag, 'r')) : row.length;
-        if (col > 200) continue;
+        if (col > 200 || away.some(([a, b]) => col >= a && col <= b)) continue;
         row[col] = type === 's' ? shared[Number(v)] ?? '' : type === 'inlineStr' ? words(c.body)
           : type === 'str' || type === 'b' ? v : type === 'e' ? '' : show(v, as[Number(attr(c.tag, 's')) || 0], from1904);
       }

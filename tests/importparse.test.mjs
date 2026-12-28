@@ -11,6 +11,8 @@ test('classifyImportInput distinguishes url, html, empty', () => {
   assert.equal(classifyImportInput('  https://www.loopnet.com/Listing/x/1/  '), 'url');
   assert.equal(classifyImportInput('<!DOCTYPE html><html>…'), 'html');
   assert.equal(classifyImportInput('Tenant;SF;Rent\nA;1000;2000\nB;900;1500'), 'table');
+  assert.equal(classifyImportInput('Unit,SF,Rent\n101,900,500\n102,850,700'), 'table');
+  assert.equal(classifyImportInput('1,000,000\n2,000,000'), 'unknown');
   assert.equal(classifyImportInput('<section class="x">'), 'html');
   assert.equal(classifyImportInput(''), 'empty');
   assert.equal(classifyImportInput('just some words'), 'unknown');

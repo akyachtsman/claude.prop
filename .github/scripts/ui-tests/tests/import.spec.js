@@ -54,6 +54,13 @@ test('S74 import \u2014 a rent roll or offering memorandum is read on the device
   await expect(review).toContainText('The ticked rows replace the');
   await expect(review.getByLabel('Take Rentable SF')).not.toBeChecked();
   await review.getByLabel('Take Rentable SF').check();
+  // offline nothing is saved, and nothing that was read or ticked is lost
+  await page.context().setOffline(true);
+  await review.getByRole('button', { name: 'Update property' }).click();
+  await expect(page.getByText('Reconnect, then press it again.')).toBeVisible();
+  await expect(review.getByLabel('Take Rentable SF')).toBeChecked();
+  await page.context().setOffline(false);
+  await expect(page.locator('body')).not.toHaveClass(/is-readonly/);
   // another tab saves the deal meanwhile: nothing is taken until it has been looked at again
   const [id, held] = [...rows].find(([, r]) => /^715 Plumas/.test(r.data.name || ''));
   rows.set(id, { ...held, data: { ...held.data, updatedAt: 'elsewhere' } });
