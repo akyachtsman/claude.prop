@@ -79,7 +79,7 @@ function kindOf(label) {
   if (/^(recovery|reimbursements?|expenserecovery|recovery\/?(lease)?type|leasetype|leasestructure|type|structure|expensestructure)$/.test(k)) return { kind: 'pays' };
   if (/reimb|recover|charges|deposit|prorata|share|notation|%of|salestax$|remaining/.test(k)) return { kind: '' };
   if (/increase|escalat|bump|incr/.test(k) && /option|date/.test(k)) return { kind: '' };
-  if (/expir|leaseend|termends?$|enddate|^ends?$|leaseto|^to$|termination|moveout|^exp$/.test(k)) return { kind: 'end' };
+  if (/expir|leaseend|termends?$|^lxp$|^lxd$|enddate|^ends?$|leaseto|^to$|termination|moveout|^exp$/.test(k)) return { kind: 'end' };
   if (/commenc|start|movein|leasefrom|^from$/.test(k)) return { kind: 'start' };
   if (/increase|escalat|bump|incr/.test(k)) return { kind: 'increase' };
   if (/option|renewal/.test(k)) return { kind: 'options' };
@@ -255,7 +255,7 @@ function tenantsFrom(rows, cols) {
     const empty = EMPTY.test(x.name) || EMPTY.test(r.of(at.status)) || (!x.name && EMPTY.test(r.of(at.end)))
       || (at.name >= 0 && at.unit >= 0 && !x.name && x.sf > 0 && ![x.mo, x.yr, x.rent, x.psf].some((v) => v > 0));   // no name and no rent
     const month = x.mo ?? (x.yr !== null ? x.yr / 12 : x.rent !== null ? x.rent / (rentIsYearly ? 12 : 1) : x.psf !== null && x.sf ? (x.psf * x.sf) / (psfIsYearly ? 12 : 1) : 0);
-    const where = x.unit ? `Unit ${x.unit.replace(/^(unit|suite|ste|apt)\.?\s*/i, '')}` : '';
+    const where = x.unit ? `Unit ${x.unit.replace(/^(units?|suites?|ste|apts?)\b\.?\s*/i, '')}` : '';
     const t = {
       name: empty ? (where ? `Vacant (${where})` : 'Vacant') : x.name && !isNothing(x.name) ? x.name : where || 'Tenant',
       sf: Math.round(x.sf), monthlyIncome: empty ? 0 : Math.round(month * 100) / 100,
@@ -288,10 +288,26 @@ function sideBySide(page) {
   return [part(0, (c) => c.x0 < x), part(at, (c) => c.x0 >= x)];
 }
 
+// One lease's own terms beside its rent by year look like a table of tenants; these
+// "names" give it away.
+const LEASE_WORDS = /^(original )?(lease (type|term|guarant|commence|expir|start|end)|rent (commence|expir)|building size|options?$|(rental )?increases?$|property tax|type of ownership|roof|landlord resp)/i;
+
 function rentRolls(pages) {
   const found = [];
   pages.forEach((whole, p) => { if (!isComps(whole)) sideBySide(whole).forEach((page, half) => {
-    for (let i = 0; i < page.lines.length; i += 1) {
+    // A roll that runs on to the next page, which may not repeat its header.
+    const open = found[found.length - 1];
+    let first = 0;
+    if (open && !open.closed && open.page === p - 1 && !page.grid && !half) {
+      const start = page.lines.findIndex((l) => l.cells.length >= 3);
+      if (start >= 0 && start < 8 && !page.lines.slice(0, start + 3).some((l, j) => headerAt(page, j))) {
+        const more = readRows(page, { cols: open.cols }, start);
+        if (more.rows.length && more.score >= 2 * more.rows.length) {
+          open.rows.push(...more.rows); open.page = p; open.closed = more.closed; open.totals = more.totals; first = more.end;
+        }
+      }
+    }
+    for (let i = first; i < page.lines.length; i += 1) {
       const head = headerAt(page, i);
       if (!head) continue;
       const got = readRows(page, head, head.to + 1);
@@ -306,7 +322,8 @@ function rentRolls(pages) {
       i = Math.max(i, got.end - 1, head.to);
     }
   }); });
-  return found.map((f) => ({ ...f, ...tenantsFrom(f.rows, f.cols) })).filter((f) => f.list.some((x) => x.tenant.monthlyIncome > 0 || x.empty));
+  return found.map((f) => ({ ...f, ...tenantsFrom(f.rows, f.cols) })).filter((f) => f.list.some((x) => x.tenant.monthlyIncome > 0 || x.empty)
+    && f.list.filter((x) => LEASE_WORDS.test(x.tenant.name)).length < 3);
 }
 
 // A rent roll against its own total line, the best check there is: 'rent', 'size',
@@ -416,21 +433,29 @@ const SUFFIX = '(?:St|Street|Ave|Avenue|Blvd|Boulevard|Rd|Road|Dr|Drive|Ln|Lane|
 const TAIL = `,?\\s+(${STATES})\\.?,?\\s+(\\d{5})(?:-\\d{4})?(?!\\d)`;
 const WITH_COMMA = new RegExp(`(\\d{1,6}(?:\\s?[-–&]\\s?\\d{1,6})?\\s+[\\w.'’#\\- ]{3,50}?)\\s*[,|·]\\s*([A-Za-z][A-Za-z.'’() ]{1,40}?)${TAIL}`, 'i');
 const WITH_SUFFIX = new RegExp(`(\\d{1,6}(?:\\s?[-–&]\\s?\\d{1,6})?\\s+[\\w.'’#\\- ]{1,40}?\\b${SUFFIX}\\b\\.?(?:\\s+(?:N|S|E|W|NE|NW|SE|SW)\\b)?)[,|·]?\\s+([A-Za-z][A-Za-z.'’ ]{1,40}?)${TAIL}`, 'i');
+// An address with no ZIP, its state in short or in full: read only when no other is given.
+const STATE_NAMES = { alabama: 'AL', arizona: 'AZ', arkansas: 'AR', california: 'CA', colorado: 'CO', connecticut: 'CT', delaware: 'DE', florida: 'FL', georgia: 'GA', idaho: 'ID', illinois: 'IL', indiana: 'IN', iowa: 'IA', kansas: 'KS', kentucky: 'KY',
+  louisiana: 'LA', maine: 'ME', maryland: 'MD', massachusetts: 'MA', michigan: 'MI', minnesota: 'MN', mississippi: 'MS', missouri: 'MO', montana: 'MT', nebraska: 'NE', nevada: 'NV', 'new hampshire': 'NH', 'new jersey': 'NJ', 'new mexico': 'NM', 'new york': 'NY',
+  'north carolina': 'NC', 'north dakota': 'ND', ohio: 'OH', oklahoma: 'OK', oregon: 'OR', pennsylvania: 'PA', 'rhode island': 'RI', 'south carolina': 'SC', 'south dakota': 'SD', tennessee: 'TN', texas: 'TX', utah: 'UT', vermont: 'VT', virginia: 'VA', washington: 'WA',
+  'west virginia': 'WV', wisconsin: 'WI', wyoming: 'WY' };
+const NO_ZIP = new RegExp(`(\\d{1,6}(?:\\s?[-–&]\\s?\\d{1,6})?\\s+[\\w.'’#\\- ]{1,40}?\\b${SUFFIX}\\b\\.?(?:\\s+(?:N|S|E|W|NE|NW|SE|SW)\\b)?)\\s*[,|·]\\s*([A-Za-z][A-Za-z.'’ ]{1,40}?),\\s*(${STATES}|${Object.keys(STATE_NAMES).join('|')})\\b`, 'i');
 const proper = (s) => (s === s.toUpperCase() && /[A-Z]{3}/.test(s) ? s.toLowerCase().replace(/(^|[\s(-])([a-z])/g, (m, a, b) => a + b.toUpperCase()).replace(/\b(Nw|Ne|Sw|Se)\b/g, (d) => d.toUpperCase()) : s);
-const DULL = /memorandum|offering|brochure|confidential|exclusiv|listed|for sale|price|cap rate|summary|address|overview|presented|contents|invest|^\W*$/i;
+const DULL = /tenant|memorandum|offering|brochure|confidential|exclusiv|listed|for sale|price|cap rate|summary|address|overview|presented|contents|invest|^\W*$/i;
 
-function place(pages) {
+const place = (pages) => addressIn(pages, (t) => WITH_COMMA.exec(t) || WITH_SUFFIX.exec(t)) || addressIn(pages, (t) => NO_ZIP.exec(t));
+function addressIn(pages, match) {
   const seen = new Map();
   pages.forEach((page, p) => {
     if (isComps(page)) return;
-    page.lines.forEach((l, li) => l.cells.forEach((c) => {
+    page.lines.forEach((l, li) => l.cells.forEach((c, ci) => {
       const under = page.lines.slice(li + 1, li + 3).flatMap((b) => (b.y - l.y > (page.grid ? 10 : 3.5 * Math.max(b.h, l.h)) ? [] : b.cells.filter((x) => Math.abs(x.x0 - c.x0) < 12 || Math.abs(mid(x) - mid(c)) < 12)));
-      const tries = [c.text, ...under.map((u) => `${c.text}, ${u.text}`)];
+      const beside = l.cells[ci + 1];
+      const tries = [c.text, ...(beside ? [`${c.text}, ${beside.text}`] : []), ...under.map((u) => `${c.text}, ${u.text}`)];
       for (const t of tries) {
-        const m = WITH_COMMA.exec(t) || WITH_SUFFIX.exec(t);
+        const m = match(t);
         if (!m) continue;
-        const key = squash(m[1] + m[4]);
-        const had = seen.get(key) || { n: 0, street: m[1].trim(), city: m[2].trim(), state: m[3].toUpperCase(), zip: m[4], where: page.where, page: p, line: li, cell: c, title: '' };
+        const key = squash(m[1] + (m[4] || m[2]));
+        const had = seen.get(key) || { n: 0, street: m[1].trim(), city: m[2].trim(), state: STATE_NAMES[m[3].toLowerCase()] || m[3].toUpperCase(), zip: m[4] || '', where: page.where, page: p, line: li, cell: c, title: '' };
         had.n += p < 4 ? 2 : 1;
         // The property's name is the line set just above its address.
         const above = page.lines[li - 1];
@@ -549,7 +574,7 @@ function expenses(pages) {
 // ── one tenant, no table ─────────────────────────────────────────────────
 // A single-tenant offering lists its lease as labels, and its rent by lease years.
 function oneTenant(pages) {
-  const at = { name: /^(tenant(trade)?names?|tenant|lessee)$/, end: /^(lease)?expir(ation|es)?(date)?$|^leaseexpirationdate$|^leaseend(date)?$/, pays: /^(leasetype|leasestructure)$/, options: /^(renewal)?options?(periods?|terms?)?$/, increase: /^(rent(al)?)?(increases?|escalations?)$/ };
+  const at = { name: /^(tenant(trade)?names?|tenant|lessee)$/, end: /^(lease|rent)?expir(ation|es)?(date)?$|^leaseexpirationdate$|^leaseend(date)?$/, pays: /^(leasetype|leasestructure)$/, options: /^(renewal)?options?(periods?|terms?)?$/, increase: /^(rent(al)?)?(increases?|escalations?)$/ };
   const got = {}; let rent = null, where = '';
   for (const page of pages) {
     if (isComps(page)) continue;
@@ -560,7 +585,7 @@ function oneTenant(pages) {
         for (const [k, re] of Object.entries(at)) if (!got[k] && inline && re.test(squash(inline[1]))) { got[k] = inline[2]; where = where || page.where; }
         for (const [k, re] of Object.entries(at)) if (!got[k] && next && !headerCell(next.text) && re.test(squash(c.text))) { got[k] = next.text; where = where || page.where; }
       });
-      if (!rent && l.cells.some((c) => /annualrent|monthlyrent/.test(squash(c.text)))) {
+      if (!rent && l.cells.some((c) => /annualrent|monthlyrent|^monthly$/.test(squash(c.text)))) {
         for (const below of page.lines.slice(li + 1, li + 4)) {
           const paid = below.cells.map((c) => readNumber(c.text)).filter((n) => n && n.dollar && n.v > 200).map((n) => n.v).sort((a, b) => b - a);
           if (!paid.length) continue;
@@ -620,10 +645,12 @@ export function readDocument(pages) {
     if (total === 'rent') notes.push({ ok: true, text: 'The rents read add up to the document\u2019s own total.' });
     else if (total === 'size') notes.push({ ok: true, text: 'The spaces read add up to the document\u2019s own total size.' });
     else if (total === 'no') notes.push({ ok: false, text: 'The rents read do not add up to the document\u2019s own total. Check each tenant below.' });
+    if (top.units && roll.list.length > 4 && roll.list.every((x) => /^(Vacant \()?Unit /.test(x.tenant.name)) && top.units.v > roll.list.length * 1.1) notes.push({ ok: false, text: `The document speaks of ${top.units.v} units, and ${roll.list.length} were read.` });
+    if (tenants.some((x) => x.tenant.name === 'Tenant')) notes.push({ ok: false, text: 'A tenant\u2019s name could not be read. Look for \u201cTenant\u201d below.' });
     if (roll.assumed) notes.push({ ok: false, text: `The rent roll does not say whether its rents are by the month or the year. They are read as ${roll.assumed === 'yr' ? 'yearly' : 'monthly'}.` });
     if (asked > 0) notes.push({ ok: true, text: `Empty space comes in at $0. The rent the seller hopes for on it is left out.` });
     // The same roll printed twice is nothing to warn about.
-    if (rolls.some((r) => !near(sum(r.list, (x) => x.tenant.sf), size, 0.01))) notes.push({ ok: false, text: `${rolls.length} rent rolls were found. The one on ${roll.where} is used. If the document covers more than one property, check the details below too.` });
+    if (rolls.some((r) => r.list.length > 1 && !near(sum(r.list, (x) => x.tenant.sf), size, 0.01))) notes.push({ ok: false, text: `${rolls.length} rent rolls were found. The one on ${roll.where} is used. If the document covers more than one property, check the details below too.` });
   }
 
   const spent = expenses(pages);
@@ -647,7 +674,7 @@ export const readSomething = (r) => r.tenants.length > 0 || r.expenses.length > 
  *  its row's amount, counts in NOI and turns "use default" off; the rest stays. */
 export function applyReading(deal, { info = [], tenants = [], expenses: costs = [] }, { offerToo = false } = {}) {
   const next = JSON.parse(JSON.stringify(deal));
-  for (const { key, value, also } of info) Object.assign(next.info, { [key]: value }, also);
+  for (const { key, value, also } of info) Object.assign(next.info, { [key]: value }, Object.fromEntries(Object.entries(also || {}).filter(([, v]) => v)));
   const price = info.find((i) => i.key === 'askingPrice');
   if (price && offerToo) next.offer.offerPrice = price.value;
   if (tenants.length) next.tenants = tenants.map((x) => ({ ...x.tenant }));

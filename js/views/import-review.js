@@ -113,7 +113,7 @@ export function reviewReading({ reading, fileName, deals, blank }) {
   const d = houseDialog({
     title: 'What was read', className: 'review-modal',
     body: [
-      el('p', { text: `From ${fileName}. Untick anything that is wrong or not wanted. Nothing is saved yet.` }),
+      el('p', { text: `From ${fileName || 'the table you pasted'}. Untick anything that is wrong or not wanted. Nothing is saved yet.` }),
       el('div', { class: 'desc-grid' }, [field('Put it in', into), nameField]),
       notes.length ? el('ul', { class: 'review-notes' }, notes.map((n) => el('li', { class: n.ok ? null : 'review-notes__look' }, [el('span', { 'aria-hidden': 'true', text: n.ok ? '\u2713' : '!' }), el('span', { text: n.text })]))) : null,
       body,

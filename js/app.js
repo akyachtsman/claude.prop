@@ -571,7 +571,7 @@ function openImport() {
       if (!readSomething(reading)) throw new Unreadable('No tenants, expenses or property details were found in it. A rent roll needs a row of headings such as Tenant, SF and Rent.');
     } catch (e) {
       busy(false); chooseBtn.textContent = 'Choose file';
-      window.House.message(box, `${name}: ${e instanceof Unreadable ? e.message : 'This could not be read. Try saving it again, or as Excel.'}`);
+      window.House.message(box, `${name && `${name}: `}${e instanceof Unreadable ? e.message : 'This could not be read. Try saving it again, or as Excel.'}`);
       return;
     }
     d.setBusy(false); d.close();
@@ -597,7 +597,7 @@ function openImport() {
     const kind = classifyImportInput(raw);
     if (kind === 'empty') { say('Choose a file, or paste a listing URL, page source or table first.'); return; }
     say(''); busy(true);
-    if (kind === 'table') { fromPages(input, 'The pasted table', () => textPages(raw)); return; }
+    if (kind === 'table') { fromPages(input, '', () => textPages(raw)); return; }
     const res = kind === 'url' ? await fromUrl(raw)
       : kind === 'html' ? parseLoopNetHtml(raw)
       : { ok: false, error: "That doesn't look like a listing URL, page source or table. Paste a Crexi URL, the LoopNet page source, or cells copied from a spreadsheet." };
