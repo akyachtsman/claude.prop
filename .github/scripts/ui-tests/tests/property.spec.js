@@ -2560,3 +2560,57 @@ test('S63 Deal log — notes, an offer with its price and document links, kept w
   await expect(open).toHaveText('Log (3)');
   expect(errors).toEqual([]);
 });
+
+test('S64 Cash to close — the fees by line, and whether each deal and listing fits the cash to invest', async ({ page }) => {
+  test.setTimeout(60_000);   // five page loads: see S31's budget
+  const errors = watchErrors(page);
+  const deal = (id, name, stage) => ({ ...sampleProperty(), id, name, track: { stage, next: '', nextDate: '' } });
+  await installSignedIn(page, { prospects: sampleProspects(), seed: [{ ...deal('a', 'Alpha', 'Offer made'), escrow: { deposit: 25000 } }, deal('b', 'Beta', 'Passed')] });
+  const button = page.locator('button[aria-label^="Cash to close"]'), box = page.locator('.cash-modal'), strip = page.locator('.deal-strip');
+  await page.goto('./#/p/a', { waitUntil: 'load' });
+  await expect(button).toHaveText('Cash to close');
+  await expect(strip.locator('.deal-cell--accent .deal-cell__val')).toHaveText('$355,030');
+  await button.click();
+  await box.getByLabel('Lender points').fill('1');           // of the $944,970 borrowed
+  await box.getByLabel('Title and escrow').fill('6,000');
+  await expect(box.locator('.dialog-facts')).toContainText('$370,480');
+  await expect(box.locator('.dialog-facts')).toContainText('$345,480 still to bring after your $25,000 deposit.');
+  await box.locator('button:has-text("Cancel")').click();
+  await expect(box).toHaveCount(0);
+  await expect(strip.locator('.deal-cell--accent .deal-cell__val')).toHaveText('$355,030');
+  await button.click();
+  await box.getByLabel('Lender points').fill('1');
+  await box.getByLabel('Title and escrow').fill('6,000');
+  await box.locator('.btn-primary').click();
+  await expect(strip.locator('.deal-cell--accent .deal-cell__val')).toHaveText('$370,480');
+  await expect(strip.locator('.deal-cell', { hasText: 'Fees' }).locator('.deal-cell__val')).toHaveText('$15,450');
+  await expect(strip.getByLabel('Fees')).toBeHidden();
+
+  await page.click('#nav-properties');
+  await expect(page.locator('.list-committed')).toHaveText('Cash committed: $370,480 across 1 open offer.');
+  await expect(page.locator('.lcard__cash')).toHaveCount(0);
+  const verdicts = await page.locator('.lcard__status .pill').allTextContents();
+  await page.click('#btn-criteria');
+  await page.locator('.criteria-modal').getByLabel('Cash to invest').fill('360,000');
+  await page.click('.criteria-modal .btn-primary');
+  await expect(page.locator('.lcard__cash')).toHaveText(['Cash needed: $370,480. $10,480 over your cash', 'Cash needed: $355,030. Fits your cash']);
+  await expect(page.locator('.list-committed')).toHaveText('Cash committed: $370,480 across 1 open offer, $10,480 more than your $360,000.');
+  expect(await page.locator('.lcard__status .pill').allTextContents()).toEqual(verdicts);
+  await page.selectOption('select[aria-label="Show"]', 'Fits your cash');
+  await expect(page.locator('.lcard')).toHaveCount(1);
+  await page.selectOption('select[aria-label="Show"]', 'All deals');
+
+  // A fresh device: the lines and the cash came from the account.
+  await page.evaluate(() => localStorage.clear());
+  await page.goto('./', { waitUntil: 'load' });
+  await page.click('#home-analysis');
+  await page.goto('./#/p/a', { waitUntil: 'load' });
+  await expect(button).toHaveText('$10,480 over your cash');
+  await button.click();
+  await expect(box.getByLabel('Lender points')).toHaveValue('1');
+  await expect(box.getByLabel('Title and escrow')).toHaveValue('6,000');
+  await box.locator('button:has-text("Cancel")').click();
+  await page.goto('./#/targets', { waitUntil: 'load' });
+  await expect(page.locator('.targets-cash').first()).toContainText(' down. ');
+  expect(errors).toEqual([]);
+});

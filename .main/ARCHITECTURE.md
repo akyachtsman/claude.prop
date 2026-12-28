@@ -63,6 +63,9 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
   Properties toolbar (`#nav-owned`, hidden at 0).
 - `js/log.js` — pure: a deal's dated notes and document links (`prop.log`, absent until saved), read through `logOf()`
   (FR-46). The dialog is `js/views/dashboard-log.js`, from the Progress card.
+- `js/cash.js` — pure: the fees line by line (`offer.feeLines`, absent until filled in; `offer.fees` is the "Other" line),
+  `feesTotal()` for `compute()`, `cashNeeded()` and `cashFit()` against the criteria's `cashToInvest` (FR-47). The dialog
+  is `js/views/dashboard-cash.js`, from the deal strip.
 - `js/calendar.js` — pure: `calendarEvents()`, the open next steps plus, for owned deals, leases ending and loans due, and
   `calendarFile()`, the `.ics` text (FR-45). The button is `headWithCalendar()` in `js/views/home.js`, on Home and Owned.
 - `js/most.js` — pure: `mostToPay()`, the highest offer that still clears every minimum of the buying criteria, and

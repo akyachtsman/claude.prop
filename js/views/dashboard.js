@@ -8,6 +8,7 @@ import { checksCard } from './dashboard-checks.js';
 import { lenderButton } from './dashboard-dialogs.js';
 import { rolloverButton } from './dashboard-rollover.js';
 import { escrowButton } from './dashboard-escrow.js';
+import { cashButton } from './dashboard-cash.js';
 import { logButton } from './dashboard-log.js';
 import { kpiStrip } from './kpi-strip.js';
 import { proformaCard } from './proforma.js';
@@ -15,6 +16,7 @@ import { card, tableWrap, labeledField, fieldNum, fieldMoney, fieldCount, fieldT
 import * as fmt from '../format.js';
 import { compute, offerForTarget } from '../model.js';
 import { mostToPay, againstAsking } from '../most.js';
+import { isItemised } from '../cash.js';
 import { ESTIMATES, INSURANCE_RATE, STAGES, stageOf, customExpense } from '../property.js';
 import { NOTES } from '../notes.js';
 import { normalizeMedia } from '../media.js';
@@ -265,11 +267,21 @@ export function renderDashboard(container, ctx) {
   });
   function paintTargetRows(m) { capRow.paint(m); dscrRow.paint(m); }
   paintTargetRows(compute(prop));
+  // One typed number, or the total of the lines in Cash to close, where they are edited.
+  const cash = cashButton({ prop, onEdit });
+  const feesInput = offerField('fees', 'Fees');
+  out.feesCell = el('div', { class: 'deal-cell__val' });
+  function paintFees(m) {
+    const lines = isItemised(prop.offer);
+    feesInput.hidden = lines; out.feesCell.hidden = !lines;
+    if (lines) setText(out.feesCell, fmt.money(m.fees));
+    else if (document.activeElement !== feesInput) feesInput.setNumber(prop.offer.fees);
+  }
   const dealStrip = el('div', { class: 'deal-strip', 'aria-label': 'Deal summary' }, [
     dealCell('Offer Price', offerPriceInput),
     dealCell('Most you can pay', [out.mostCell, out.mostNote], 'most'),
-    dealCell('All-In Cost (equity)', out.allInCell, 'accent'),
-    dealCell('Fees', offerField('fees', 'Fees')),
+    dealCell('All-In Cost (equity)', [out.allInCell, cash.button], 'accent'),
+    dealCell('Fees', [feesInput, out.feesCell]),
     dealCell('Improvements', offerField('improvements', 'Improvements')),
     el('div', { class: 'deal-cell deal-cell--target-combo' }, [capRow.row, dscrRow.row]),
   ]);
@@ -544,6 +556,8 @@ export function renderDashboard(container, ctx) {
     });
     setText(out.totalMortgageCell, fmt.money(m.annualDebt));
     setText(out.allInCell, fmt.money(m.allInCost));
+    cash.paint(m);
+    paintFees(m);
     proforma.paint(m);
   }
   refresh();          // initial paint

@@ -689,6 +689,8 @@ body.is-readonly .topbar [data-writes] { opacity: 0.55; pointer-events: none; }
 .photos-btn svg { width: 13px; height: 13px; }
 /* Taller than its card's title, and the column has no height to spare (S11). */
 .escrow-btn { margin-block: -4px; }
+/* The strip has a line of note text to give, no more. */
+.cash-btn { align-self: flex-start; max-width: 100%; margin-block: -1px; padding-block: 0; font-size: 11px; line-height: 1.3; white-space: normal; text-align: left; }
 .photos-btn.neg { color: var(--color-fail); }
 .photos-btn:hover, .photos-btn:focus-visible { border-color: var(--color-accent); color: var(--color-accent); }
 
@@ -789,6 +791,7 @@ body.is-readonly .topbar [data-writes] { opacity: 0.55; pointer-events: none; }
 }
 .targets-listing { display: flex; flex-direction: column; }
 .targets-sub { display: block; font-size: var(--font-xs); color: var(--color-text-secondary); }
+.targets-sub.neg { color: var(--color-fail); }
 .targets-cut { font-weight: 600; color: var(--color-success); }
 .targets-back { margin: var(--space-1) 0; }
 .targets-links { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); }
@@ -839,7 +842,7 @@ body.is-readonly .topbar [data-writes] { opacity: 0.55; pointer-events: none; }
 .lcard__head { display: flex; gap: var(--space-3); align-items: flex-start; }
 .lcard__heading { min-width: 0; flex: 1; }
 .lcard__photo { flex: none; width: 72px; height: 54px; object-fit: cover; border-radius: var(--radius-sm); background: var(--gen-shade); }
-.lcard__reason, .lcard__most, .lcard__next, .lcard__edited { margin: var(--space-2) 0 0; font-size: var(--font-xs); color: var(--color-text-secondary); }
+.lcard__reason, .lcard__most, .lcard__cash, .lcard__next, .lcard__edited { margin: var(--space-2) 0 0; font-size: var(--font-xs); color: var(--color-text-secondary); }
 .lcard__next { font-weight: 600; color: var(--color-text-primary); }
 .lcard-grid--none { display: block; }
 .lcard__status { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); margin-top: var(--space-2); }
@@ -868,7 +871,7 @@ body.is-readonly .topbar [data-writes] { opacity: 0.55; pointer-events: none; }
 .releasing-table .num { white-space: nowrap; }
 .criteria-modal h3, .escrow-modal h3, .log-modal h3, .rollover-modal h3 { margin-bottom: 0; font-size: var(--font-base); }
 /* Escrow: a row for each date (the field, Done, how far off it is), then the papers. */
-.escrow-modal, .log-modal { width: min(620px, 94vw); }
+.escrow-modal, .log-modal, .cash-modal { width: min(620px, 94vw); }
 .escrow-date { display: grid; grid-template-columns: minmax(0, 1.4fr) 76px minmax(0, 1fr); align-items: end; gap: var(--space-3); }
 .escrow-date + .escrow-date { margin-top: var(--space-2); }
 .escrow-when { grid-column: 3; display: flex; align-items: center; min-height: 44px; font-size: var(--font-sm); color: var(--color-text-secondary); }

@@ -9,7 +9,8 @@ import * as fmt from '../format.js';
 import { commitNumericInput } from '../mathinput.js';
 import { criteria } from '../criteria.js';
 import { againstAsking } from '../most.js';
-import { STATUSES, coverage, mostForListing, pricePerSf, otherPrices, prospectText, sourceName, dealType, filterListing, weeksListed, priceChange, cameBack } from '../prospects.js';
+import { cashFit } from '../cash.js';
+import { STATUSES, coverage, mostForListing, cashForListing, pricePerSf, otherPrices, prospectText, sourceName, dealType, filterListing, weeksListed, priceChange, cameBack } from '../prospects.js';
 import { safeImageUrl as safeUrl } from '../media.js';
 import { sortHeader, bindSort } from './compare.js';
 
@@ -127,7 +128,7 @@ export function renderTargets(container, ctx) {
     const fold = el('button', { class: 'btn targets-fold', type: 'button', 'aria-expanded': String(filtering()), 'aria-controls': 'targets-filters', text: 'Filters' });
     fold.addEventListener('click', () => fold.setAttribute('aria-expanded', String(fold.getAttribute('aria-expanded') !== 'true')));
 
-    const { loan: { ltv, rate, termYears }, minDscr } = criteria();
+    const { loan: { ltv, rate, termYears }, minDscr, cashToInvest } = criteria();
     render(host, [
       el('div', { class: 'toolbar list-toolbar' }, [el('label', { class: 'search' }, [window.House.icon('search'), search]), tabs]),
       fold,
@@ -136,7 +137,7 @@ export function renderTargets(container, ctx) {
       // Folded, so a phone shows the listings on its first screen.
       el('details', { class: 'view-note targets-how' }, [
         el('summary', { text: "The sellers' own numbers, not checked. How they are scored" }),
-        el('p', { text: `Loan coverage is the advertised cap rate against a loan of ${fmt.percent(ltv)} at ${fmt.percent2(rate)} over ${termYears} years${minDscr > 0 ? `; ${fmt.ratio(minDscr)} or more is green` : ''}. Most to pay is the highest price at which the seller's income still meets your minimum CAP and DSCR on that loan. Change both in Buying criteria.` }),
+        el('p', { text: `Loan coverage is the advertised cap rate against a loan of ${fmt.percent(ltv)} at ${fmt.percent2(rate)} over ${termYears} years${minDscr > 0 ? `; ${fmt.ratio(minDscr)} or more is green` : ''}. Most to pay is the highest price at which the seller's income still meets your minimum CAP and DSCR on that loan. ${cashToInvest > 0 ? 'The cash down is on that loan too, before fees. ' : ''}Change them in Buying criteria.` }),
       ]),
       ...Object.values(panel),
     ]);
@@ -250,6 +251,12 @@ function listing(p) {
   ]);
 }
 
+// "$360,000 down. Fits your cash", once there is cash to hold it against.
+function cashNote(p) {
+  const down = cashForListing(p), fit = cashFit(down);
+  return fit && el('span', { class: 'targets-sub targets-cash' + (fit.ok ? '' : ' neg'), text: `${fmt.money(down)} down. ${fit.text}` });
+}
+
 function cell(r, [label, , text, isNum]) {
   const { minDscr } = criteria();
   const good = label === 'Loan coverage' && minDscr > 0 && r.coverage >= minDscr;
@@ -259,6 +266,7 @@ function cell(r, [label, , text, isNum]) {
     label === 'Most to pay' ? el('span', { class: 'targets-sub', text: againstAsking(r.most, num(r.p.price)) }) : null,
     label === 'First seen' ? el('span', { class: 'targets-sub', text: weeksListed(r.p) }) : null,
     label === 'Price' && priceChange(r.p) ? el('span', { class: 'targets-sub' + (priceChange(r.p).startsWith('Down') ? ' targets-cut' : ''), text: priceChange(r.p) }) : null,
+    label === 'Price' ? cashNote(r.p) : null,
     ...(label === 'Price' ? otherPrices(r.p).map((l) => el('span', { class: 'targets-sub', text: `${sourceName(l.source)}: ${fmt.money(Number(l.price))}` })) : []),
   ]);
 }
