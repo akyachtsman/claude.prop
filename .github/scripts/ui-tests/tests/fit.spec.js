@@ -348,5 +348,8 @@ test('S55 Targets fits — the page never scrolls sideways and each row\'s butto
   await page.waitForSelector('.targets-add');
   await expectNoSideways(page, 'Targets (Kept)');
   expect(await pinnedProblems(page, ['.targets-table .targets-add'])).toEqual([]);
+  if (await page.locator('.targets-fold').isVisible()) await page.click('.targets-fold');
+  await expectNoSideways(page, 'Targets (filters open)');
+  expect(await pinnedProblems(page, ['#targets-filters input', '#targets-filters select'])).toEqual([]);
   expect(errors).toEqual([]);
 });

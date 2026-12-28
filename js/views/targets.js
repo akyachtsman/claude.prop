@@ -122,11 +122,16 @@ export function renderTargets(container, ctx) {
     };
     const clearBtn = el('button', { class: 'btn targets-clear', type: 'button', text: 'Clear filters', onclick: clearAll });
     const count = el('p', { class: 'view-note targets-count', role: 'status' });
+    // On a phone the filters wait behind this button (project.css), so the listings
+    // start on its first screen. Open already when one is set.
+    const fold = el('button', { class: 'btn targets-fold', type: 'button', 'aria-expanded': String(filtering()), 'aria-controls': 'targets-filters', text: 'Filters' });
+    fold.addEventListener('click', () => fold.setAttribute('aria-expanded', String(fold.getAttribute('aria-expanded') !== 'true')));
 
     const { loan: { ltv, rate, termYears }, minDscr } = criteria();
     render(host, [
       el('div', { class: 'toolbar list-toolbar' }, [el('label', { class: 'search' }, [window.House.icon('search'), search]), tabs]),
-      el('div', { class: 'targets-filters' }, [...boxes.map(([label, box]) => field(label, box)), clearBtn]),
+      fold,
+      el('div', { class: 'targets-filters', id: 'targets-filters' }, [...boxes.map(([label, box]) => field(label, box)), clearBtn]),
       count,
       // Folded, so a phone shows the listings on its first screen.
       el('details', { class: 'view-note targets-how' }, [

@@ -2014,6 +2014,12 @@ test('S55 Targets — the filters narrow every tab, say what they leave out, and
   const count = page.locator('.targets-count'), clear = page.locator('.targets-clear');
   await expect(clear).toBeHidden();
   await expect(targetRow(page, 'Corner Shops')).toContainText(/\d+ weeks/);
+  // Folded on a phone, always there on a wider screen.
+  const fold = page.locator('.targets-fold');
+  if (page.viewportSize().width <= 760) {
+    await expect(cap).toBeHidden();
+    await fold.click();
+  } else await expect(fold).toBeHidden();
 
   await cap.fill('7');
   expect(await targetNames(page)).toEqual(['Corner Shops']);
