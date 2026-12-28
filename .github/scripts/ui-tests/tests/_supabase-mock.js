@@ -26,6 +26,7 @@ const RECON_KEY = `propanalytics.reconciled.${TEST_UID}`;
  */
 export async function installSignedIn(page, { email = 'tester@example.com', seed = [], prospects = [], reconcile = false } = {}) {
   await page.addInitScript(([authKey, reconKey, addr, suppress]) => {
+    if (window.origin === 'null') return;   // the map's sandboxed frame has no storage, by design
     const future = Math.floor(Date.now() / 1000) + 3600 * 24 * 365;
     localStorage.setItem(authKey, JSON.stringify({
       access_token: 'stub', refresh_token: 'stub', token_type: 'bearer',
@@ -177,4 +178,30 @@ export async function seedLocalDealForReconcile(page) {
       .filter((k) => k.startsWith('propanalytics.reconciled.'))
       .forEach((k) => localStorage.removeItem(k));
   }, [localDeal]);
+}
+
+/**
+ * Stand in for the two outside services the map uses, and record what they were
+ * asked. The address finder answers its JSONP for the addresses in `places`
+ * ({ [address]: [lat, lng] }) and "no match" for any other; the map pictures are
+ * one grey pixel. `hold` is a promise the address finder waits for.
+ * @param {import('@playwright/test').Page} page
+ * @returns {Promise<{ asked: string[], tiles: () => number }>}
+ */
+export async function installMapServices(page, places = {}, { hold } = {}) {
+  const asked = [];
+  let tiles = 0;
+  await page.route('https://geocoding.geo.census.gov/**', async (route) => {
+    const q = new URL(route.request().url()).searchParams, address = q.get('address');
+    asked.push(address);
+    await hold;
+    const at = places[address];
+    const body = { result: { addressMatches: at ? [{ coordinates: { y: at[0], x: at[1] } }] : [] } };
+    return route.fulfill({ contentType: 'application/javascript', body: `${q.get('callback')}(${JSON.stringify(body)})` });
+  });
+  await page.route('https://tile.openstreetmap.org/**', (route) => {
+    tiles += 1;
+    return route.fulfill({ contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mM8c+bMfwAGgAL+0VQnUQAAAABJRU5ErkJggg==', 'base64') });
+  });
+  return { asked, tiles: () => tiles };
 }

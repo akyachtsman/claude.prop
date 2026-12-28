@@ -21,6 +21,16 @@
 - Deploying it stays behind the `ask` gate (`mcp__Supabase__deploy_edge_function` in
   `.claude/settings.json`).
 
+## What the map sends (`#/map`, FR-52; the owner's go-ahead, 2026-12-28)
+- Nothing until **Find … on the map** is pressed, which says what goes where. Then each street
+  address, alone and once, to the US Census Bureau's address finder (`js/geocode.js`); the answers are
+  kept in the account's settings as `places`.
+- The finder answers a browser only as a script, so it runs in an `<iframe sandbox="allow-scripts">`: an
+  opaque origin with no reach into the page, its storage or the session. The two numbers it posts back are
+  checked. Never add `allow-same-origin` to it.
+- Map pictures load from `tile.openstreetmap.org`, which sees the area viewed and the site's address, once
+  something is on the map. Its credit stays visible (their tile policy).
+
 ## Supabase Defaults (`data.md`; project `yucnxlimmrgzbqtdizle`, Postgres 17.6)
 1. **Default grants.** Migration `0004_revoke_default_table_privileges` revokes `TRUNCATE`,
    `REFERENCES`, `TRIGGER` and `MAINTAIN` from `anon` / `authenticated` on every `public` table

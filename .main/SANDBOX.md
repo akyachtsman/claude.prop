@@ -29,7 +29,8 @@ and what would make it wrong. Re-measure in each new container; don't trust it p
 
 ## Why the chromium projects run
 - No runtime CDN import: `js/supabase.js` loads the client from `./vendor/supabase-js.js`, and
-  there are zero remote imports in `js/` or `index.html` outside `vendor/`. `esm.sh` is blocked
+  there are zero remote imports in `js/` or `index.html` outside `vendor/` (the map's address finder is a
+  remote script, in its own sandboxed frame: [SECURITY.md](SECURITY.md)). `esm.sh` is blocked
   here while `raw.githubusercontent.com` answers, so the block is selective. Keep the client
   vendored.
 
