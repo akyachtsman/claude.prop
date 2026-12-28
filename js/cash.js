@@ -12,6 +12,7 @@ import { escrowOf } from './escrow.js';
 /** [key, label, 'pct' of the loans | 'money'] */
 export const FEE_LINES = [
   ['points', 'Lender points %', 'pct'],
+  ['lender', 'Lender fees $', 'money'],
   ['title', 'Title and escrow $', 'money'],
   ['inspections', 'Inspections $', 'money'],
   ['reserves', 'Lender reserves $', 'money'],

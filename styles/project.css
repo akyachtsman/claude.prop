@@ -876,6 +876,21 @@ body.is-readonly .topbar [data-writes] { opacity: 0.55; pointer-events: none; }
 .releasing-table th small { display: block; font-size: var(--font-xs); font-weight: 400; color: var(--color-text-secondary); white-space: nowrap; }
 .releasing-table .num { white-space: nowrap; }
 .criteria-modal h3, .escrow-modal h3, .log-modal h3, .rollover-modal h3 { margin-bottom: 0; font-size: var(--font-base); }
+/* Loan quotes: a column for each, compact boxes for a mouse, full size for a finger. */
+.quotes-modal { width: max-content; min-width: min(620px, 94vw); max-width: min(980px, 94vw); }
+.quotes-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); }
+.quotes-top p { flex: 1 1 300px; margin: 0; }
+.quotes-modal .view-note { max-width: 100ch; }
+.quotes-modal .table-wrap { max-height: none; }   /* the dialog scrolls, not a box inside it */
+.quotes-table :is(th, td) { vertical-align: middle; }
+.quotes-table tbody th { min-width: 110px; }
+.quotes-table .dash-input { min-width: 112px; min-height: 28px; height: 28px; padding: 2px var(--space-2); font-size: var(--font-sm); text-align: right; }
+.quotes-table .quotes-head .dash-input { text-align: left; }
+.quotes-head { display: flex; align-items: center; gap: var(--space-1); }
+.quotes-table .quotes-first > * { border-top: 2px solid var(--color-border-hover); }
+.quotes-table .quotes-use { text-align: right; }
+.quotes-used { font-size: var(--font-sm); color: var(--color-text-secondary); }
+@media (pointer: coarse) { .quotes-table .dash-input { min-height: 44px; height: 44px; font-size: 16px; } }
 /* Escrow: a row for each date (the field, Done, how far off it is), then the papers. */
 .escrow-modal, .log-modal, .cash-modal, .stabilized-modal, .letter-modal, .leases-modal, .exit-modal { width: min(620px, 94vw); }
 .escrow-date { display: grid; grid-template-columns: minmax(0, 1.4fr) 76px minmax(0, 1fr); align-items: end; gap: var(--space-3); }
