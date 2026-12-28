@@ -54,3 +54,15 @@ export function placeItems(items, places) {
     bare: items.filter((x) => !x.where),
   };
 }
+
+/** One pin a spot, since pins at one address (two suites, or a deal and its own
+ *  listing) would hide each other: [{ at, items, kind, tone }]. `kind` is 'deal'
+ *  when any of them is; `tone` is theirs when they agree, else 'mixed'. */
+export function byPlace(placed) {
+  const spots = new Map();
+  placed.forEach((x) => { const k = x.at.join(); spots.set(k, [...(spots.get(k) || []), x]); });
+  return [...spots.values()].map((items) => ({
+    at: items[0].at, items, kind: items.some((x) => x.kind === 'deal') ? 'deal' : 'listing',
+    tone: items.every((x) => x.tone === items[0].tone) ? items[0].tone : 'mixed',
+  }));
+}

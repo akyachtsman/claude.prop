@@ -94,3 +94,48 @@ test('S69 Map fits — the page never scrolls sideways and the map leaves room t
   expect(height).toBeLessThan(page.viewportSize().height * 0.9);
   expect(errors).toEqual([]);
 });
+
+test('S69 Map — two at one address share a pin that opens to both', async ({ page, renderWitness }) => {
+  renderWitness();
+  const errors = watchErrors(page);
+  await installMapServices(page, MAP_PLACES);
+  const deal = mapDeal();
+  Object.assign(deal.info, { address: '100 High St, Suite 4', city: 'Sacramento', zip: '95800' });
+  await installSignedIn(page, { prospects: sampleProspects(), seed: [deal] });
+  await page.goto('./#/map', { waitUntil: 'load' });
+  await page.click('.map-ask .btn-primary');
+  const both = page.locator('.map-canvas .map-pin[aria-label^="2 at one address."]');
+  await expect(both).toHaveText('2');
+  await expect(page.locator('.map-canvas .map-pin')).toHaveCount(2);
+  await both.press('Enter');
+  await expect(page.locator('.map-popup')).toHaveCount(2);
+  await expect(page.locator('.leaflet-popup')).toContainText('Corner Shops');
+  await page.click('button[aria-label="Open Alpha"]');
+  await page.waitForSelector('.kpi-strip');
+  expect(errors).toEqual([]);
+});
+
+test('S69 Map — signing out during a search keeps what it finds out of the next one\'s storage', async ({ page }) => {
+  let release;
+  const { asked } = await installMapServices(page, MAP_PLACES, { hold: new Promise((r) => { release = r; }) });
+  await installSignedIn(page, { prospects: sampleProspects(), seed: [mapDeal()] });
+  await page.goto('./#/map', { waitUntil: 'load' });
+  await page.click('.map-ask .btn-primary');
+  await expect.poll(() => asked.length).toBeGreaterThan(0);
+  await page.click('#topbar-menu');
+  await page.locator('#topbar-account button', { hasText: 'Sign out' }).click();
+  await expect(page.locator('body.is-gated')).toHaveCount(1);
+  release();
+  await expect(page.locator('iframe[sandbox]')).toHaveCount(0);   // the search has ended
+  expect(await page.evaluate(() => localStorage.getItem('propanalytics.v1') || '')).not.toContain('Plumas');
+});
+
+test('S69 Map — works on this device alone, when the account service cannot be reached', async ({ page, renderWitness }) => {
+  renderWitness();
+  await installMapServices(page, MAP_PLACES);
+  await page.route('**/js/account.js', (route) => route.abort());
+  await page.addInitScript((d) => localStorage.setItem('propanalytics.v1', JSON.stringify([d])), mapDeal());
+  await page.goto('./#/map', { waitUntil: 'load' });
+  await page.click('.map-ask .btn-primary');
+  await expect(page.locator('.map-canvas .map-pin').first()).toBeVisible();
+});

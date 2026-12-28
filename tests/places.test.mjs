@@ -1,6 +1,6 @@
 import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { lookupAddress, mapItems, placeItems } from '../js/places.js';
+import { byPlace, lookupAddress, mapItems, placeItems } from '../js/places.js';
 import { setCriteria } from '../js/criteria.js';
 import { sampleProperty } from '../js/sample.js';
 
@@ -35,4 +35,10 @@ test('each address is asked for once, and one not found is not asked again', () 
   assert.deepEqual(s.placed.map((x) => [x.id, x.at]), [['a', [38.5, -121.4]], ['b', [38.5, -121.4]]]);
   assert.deepEqual(s.toAsk, ['200 Low St, Sacramento, CA']);
   assert.deepEqual([s.unknown.map((x) => x.id), s.bare.map((x) => x.id)], [['d'], ['e']]);
+});
+
+test('pins at one address are one, marked only when they agree', () => {
+  const x = (id, at, tone, kind = 'listing') => ({ id, at, tone, kind });
+  const s = byPlace([x('a', [1, 2], 'good'), x('b', [3, 4], 'bad'), x('c', [1, 2], 'good'), x('d', [3, 4], 'good', 'deal')]);
+  assert.deepEqual(s.map((p) => [p.at, p.items.map((i) => i.id), p.kind, p.tone]), [[[1, 2], ['a', 'c'], 'listing', 'good'], [[3, 4], ['b', 'd'], 'deal', 'mixed']]);
 });

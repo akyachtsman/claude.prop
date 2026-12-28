@@ -7,7 +7,7 @@
 import { el, render } from '../dom.js';
 import { safeImageUrl as safeUrl } from '../media.js';
 import { sourceName } from '../prospects.js';
-import { mapItems, placeItems, toneWord } from '../places.js';
+import { byPlace, mapItems, placeItems, toneWord } from '../places.js';
 import { findPlaces } from '../geocode.js';
 
 const TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
@@ -84,16 +84,21 @@ export function renderMap(container, ctx) {
     return el('ul', { class: 'map-legend', 'aria-label': 'What the pins mean' }, [
       ...Object.keys(MARKS).map((tone) => el('li', {}, [el('span', { class: `map-pin map-pin--${tone} map-pin--deal`, 'aria-hidden': 'true', text: MARKS[tone] }), `${toneWord(tone)} (${of(tone)})`])),
       el('li', { text: 'Square: your deals. Round: listings, by loan coverage.' }),
+      byPlace(placed).some((s) => s.items.length > 1) ? el('li', { text: 'A number: that many at one address.' }) : null,
     ]);
   }
 
-  const leftOut = (title, items) => (items.length ? el('details', { class: 'view-note' }, [
-    el('summary', { text: `${title} (${items.length})` }), el('ul', {}, items.map((x) => el('li', { text: x.where ? `${x.name}, ${x.where}` : x.name }))),
-  ]) : null);
+  function leftOut(title, items) {
+    return items.length ? el('details', { class: 'view-note' }, [
+      el('summary', { text: `${title} (${items.length})` }), el('ul', {}, items.map((x) => el('li', { text: x.where ? `${x.name}, ${x.where}` : x.name }))),
+    ]) : null;
+  }
 
-  function popup(x) {
+  // Everything at a spot, one after another.
+  const popup = (s) => el('div', {}, s.items.map(entry));
+  function entry(x) {
     return el('div', { class: 'map-popup' }, [
-      el('strong', { text: x.name }), el('span', { text: x.where }), ...x.facts.map((f) => el('span', { text: f })),
+      el('strong', { text: x.name }), el('span', { text: x.where }), el('span', { text: `${MARKS[x.tone]} ${KINDS[x.kind]}` }), ...x.facts.map((f) => el('span', { text: f })),
       x.kind === 'deal' ? el('button', { class: 'btn', type: 'button', text: 'Open', 'aria-label': `Open ${x.name}`, onclick: () => ctx.open(x.id) }) : null,
       ...x.links.map((l) => { const url = safeUrl(l.url); return url && el('a', { href: url, target: '_blank', rel: 'noopener noreferrer', text: `${sourceName(l.source)} ↗`, 'aria-label': `${x.name} on ${sourceName(l.source)}, opens in a new tab` }); }),
     ]);
@@ -106,15 +111,21 @@ export function renderMap(container, ctx) {
     if (!canvas.isConnected) return;
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (shown) shown.remove();
-    const map = shown = L.map(canvas, { zoomAnimation: !still, fadeAnimation: !still, markerZoomAnimation: !still });
+    const map = shown = L.map(canvas, { zoomControl: false, zoomAnimation: !still, fadeAnimation: !still, markerZoomAnimation: !still });
     map.attributionControl.setPrefix('');
+    L.control.zoom({ position: 'bottomleft' }).addTo(map);   // popups open upwards, so it stays clear of them
     L.tileLayer(TILES, { maxZoom: 19, attribution: CREDIT }).addTo(map);
     // In place first: a pin has no element to label until the map has a view.
     map.fitBounds(L.latLngBounds(placed.map((x) => x.at)), { padding: [32, 32], maxZoom: 14 });
-    const pins = L.featureGroup(placed.map((x) => L.marker(x.at, {
-      icon: L.divIcon({ className: pinClass(x), html: MARKS[x.tone], iconSize: [28, 28] }), title: x.name, alt: `${x.name}. ${KINDS[x.kind]}. ${toneWord(x.tone)}.`,
-      zIndexOffset: x.kind === 'deal' ? 1000 : 0,
-    }).bindPopup(() => popup(x)))).addTo(map);
+    const says = (x) => `${x.name}. ${KINDS[x.kind]}. ${toneWord(x.tone)}.`;
+    const pins = L.featureGroup(byPlace(placed).map((s) => {
+      const one = s.items.length === 1;
+      return L.marker(s.at, {
+        icon: L.divIcon({ className: pinClass(s), html: one ? MARKS[s.tone] : String(s.items.length), iconSize: [28, 28] }),
+        title: s.items.map((x) => x.name).join(', '), alt: (one ? '' : `${s.items.length} at one address. `) + s.items.map(says).join(' '),
+        zIndexOffset: s.kind === 'deal' ? 1000 : 0,
+      }).bindPopup(() => popup(s), { maxHeight: 260 });
+    })).addTo(map);
     pins.eachLayer((m) => { const n = m.getElement(); n.setAttribute('aria-label', m.options.alt); });
   }
 }

@@ -301,13 +301,14 @@ function showTargets() {
 // The map (#/map). Where each address is was looked up once and is kept in the
 // settings, so no address is ever sent twice.
 function showMap() {
+  const uid = store.sessionUid();   // a search can outlast a sign-out: what it finds is this account's only
   renderMap(view, {
     signedIn: signedIn(),
     online: store.isOnline,
     deals: activeDeals,
     loadListings: () => account.prospects.fetchAll(),
     places: () => (store.settings() || {}).places,
-    savePlaces: (found) => store.saveSettings({ places: { ...(store.settings() || {}).places, ...found } }),
+    savePlaces: (found) => store.sessionUid() === uid && store.saveSettings({ places: { ...(store.settings() || {}).places, ...found } }),
     open: openProperty,
   });
 }

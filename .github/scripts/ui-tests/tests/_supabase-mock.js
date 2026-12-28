@@ -184,16 +184,17 @@ export async function seedLocalDealForReconcile(page) {
  * Stand in for the two outside services the map uses, and record what they were
  * asked. The address finder answers its JSONP for the addresses in `places`
  * ({ [address]: [lat, lng] }) and "no match" for any other; the map pictures are
- * one grey pixel.
+ * one grey pixel. `hold` is a promise the address finder waits for.
  * @param {import('@playwright/test').Page} page
  * @returns {Promise<{ asked: string[], tiles: () => number }>}
  */
-export async function installMapServices(page, places = {}) {
+export async function installMapServices(page, places = {}, { hold } = {}) {
   const asked = [];
   let tiles = 0;
-  await page.route('https://geocoding.geo.census.gov/**', (route) => {
+  await page.route('https://geocoding.geo.census.gov/**', async (route) => {
     const q = new URL(route.request().url()).searchParams, address = q.get('address');
     asked.push(address);
+    await hold;
     const at = places[address];
     const body = { result: { addressMatches: at ? [{ coordinates: { y: at[0], x: at[1] } }] : [] } };
     return route.fulfill({ contentType: 'application/javascript', body: `${q.get('callback')}(${JSON.stringify(body)})` });

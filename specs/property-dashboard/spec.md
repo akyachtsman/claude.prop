@@ -278,7 +278,8 @@ Every figure is typed in by the person; nothing is fetched (NG-2 stands).
 ### Map (added 2026-12-28)
 - **FR-52** The deals, and the listings in Targets not dismissed, can be seen on a map: square
   pins for deals by their verdict, round ones for listings by loan coverage, each marked ✓, ✕ or
-  ? as well as coloured, opening to its name, address, figures and link. No address leaves the
+  ? as well as coloured, opening to its name, address, figures and link; several at one address share a pin with
+  their number, opening to all of them. No address leaves the
   app until a button that says what is sent, and to whom, is pressed; each is sent once. An
   address not found, or a deal with none, is listed under the map.
 
