@@ -2777,3 +2777,57 @@ test('S68 Lease terms — a lease\'s own increase and its share of the expenses 
   await expect.poll(values).toEqual(kpis);
   expect(errors).toEqual([]);
 });
+
+test('S71 Loan quotes — lenders beside Loan 1 from Lender view, kept with the deal, and one made Loan 1', async ({ page }) => {
+  const errors = watchErrors(page);
+  const { rows } = await installSignedIn(page, { seed: [{ ...sampleProperty(), id: 'a', name: 'Alpha' }] });
+  const lender = page.locator('button[aria-label="Lender view"]'), box = page.locator('.quotes-modal');
+  const row = (name) => box.locator('tbody tr', { has: page.locator('th', { hasText: name }) }).locator('td');
+  const open = async (label) => { await lender.click(); await page.locator('.lender-modal .btn-primary', { hasText: label }).click(); };
+  await page.goto('./#/p/a', { waitUntil: 'load' });
+  await expect(page.locator('.kpi__value')).toHaveCount(15);
+  const before = await kpis(page);
+
+  await open('Compare loan quotes');
+  await expect(row('DSCR')).toHaveText(['0.84', '0.84']);         // a new quote starts from Loan 1
+  await expect(box.locator('.cell--best')).toHaveCount(0);
+  await expect(box.locator('.quotes-use')).toHaveText('Same as Loan 1');
+  await box.getByLabel('Quote 1 lender name').fill('Harbor Bank');
+  await box.getByLabel('Quote 1 Loan to value').fill('65');
+  await box.getByLabel('Quote 1 Interest rate').fill('5.9');
+  await box.getByLabel('Quote 1 Lender points').fill('1');
+  await box.getByLabel('Quote 1 Lender fees').fill('3,500');
+  await box.locator('.quotes-add').click();                       // left as it is: not kept
+  await expect(row('Cash needed in all')).toHaveText(['$355,030', '$466,950', '$355,030']);
+  await expect(row('Rate with costs')).toHaveText(['6.19%', '6.25%', '6.19%']);
+  await expect(row('DSCR').nth(1)).toHaveClass(/cell--best/);
+  await expect(row('Cash needed in all').nth(1)).not.toHaveClass(/cell--best/);
+  await box.locator('.btn-primary').click();
+  await expect(box).toHaveCount(0);
+  expect(await kpis(page)).toEqual(before);                       // a quote changes nothing until it is used
+  await expect.poll(() => rows.get('a').data.quotes).toEqual([{ lender: 'Harbor Bank', ltv: 0.65, rate: expect.closeTo(0.059, 6), termYears: 25, maturityYears: 10, type: 'CONV', points: 0.01, fees: 3500 }]);
+
+  // A fresh device: the quote came from the account. Cancel keeps nothing.
+  await page.evaluate(() => localStorage.clear());
+  await page.goto('./', { waitUntil: 'load' });
+  await page.goto('./#/p/a', { waitUntil: 'load' });
+  await open('Loan quotes (1)');
+  await box.locator('button[aria-label="Remove quote 1"]').click();
+  await box.locator('button:has-text("Cancel")').click();
+  await expect(box).toHaveCount(0);
+  await open('Loan quotes (1)');
+  await box.locator('button[aria-label="Use Harbor Bank as Loan 1"]').click();
+  await expect(box).toHaveCount(0);
+  await expect(page.locator('input[aria-label="Loan 1 LTV"]')).toHaveValue('65');
+  await expect(page.locator('input[aria-label="Loan 1 rate"]')).toHaveValue('5.9');
+  await expect(page.locator('.deal-strip .deal-cell--accent .deal-cell__val')).toHaveText('$466,950');
+  expect((await kpis(page)).DSCR).toBe('0.96');
+  await open('Loan quotes (1)');
+  await expect(box.locator('.quotes-use')).toHaveText('Same as Loan 1');
+  await page.keyboard.press('Escape');
+  await expect(box).toHaveCount(0);
+  await page.click('button[aria-label="Undo last change"]');
+  await expect(page.locator('input[aria-label="Loan 1 LTV"]')).toHaveValue('72.69');
+  expect(await kpis(page)).toEqual(before);
+  expect(errors).toEqual([]);
+});
