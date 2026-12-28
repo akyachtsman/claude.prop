@@ -2516,3 +2516,47 @@ test('S62 Calendar file, no next step on any deal — Home still offers the date
   expect(readFileSync(await d.path(), 'utf8').replace(/\r\n /g, '')).toContain('Loan 1 comes due (Bravo)');
   expect(errors).toEqual([]);
 });
+
+test('S63 Deal log — notes, an offer with its price and document links, kept with the account', async ({ page }) => {
+  const errors = watchErrors(page);
+  await installSignedIn(page, { seed: [{ ...sampleProperty(), id: 'a', name: 'Alpha' }] });
+  const open = page.locator('button[aria-label^="Deal log"]'), box = page.locator('.log-modal');
+  await page.goto('./#/analysis', { waitUntil: 'load' });
+  await expect(open).toHaveText('Log');
+  await open.click();
+  await expect(box.getByLabel('Price $')).toBeHidden();
+  await box.locator('button:has-text("Add to log")').click();
+  await expect(box).toContainText('Write what happened first.');
+  await box.getByLabel('Day').fill('2026-11-02');
+  await box.getByLabel('What', { exact: true }).selectOption('Offer');
+  await box.locator('button:has-text("Add to log")').click();
+  await expect(box).toContainText('Write what happened first.');
+  await box.getByLabel('Price $').fill('1,150,000');
+  await box.locator('button:has-text("Add to log")').click();
+  await expect(box.locator('.log-list li')).toHaveText(['Nov 2, Offer $1,150,000']);
+  await box.getByLabel('Link').fill('rent roll');
+  await box.locator('button:has-text("Add link")').click();
+  await expect(box).toContainText('Paste a link that starts with http');
+  await box.getByLabel('Name').fill('Rent roll');
+  await box.getByLabel('Link').fill('https://example.com/roll.pdf');
+  await box.locator('button:has-text("Add link")').click();
+  // Typed and not added yet: Save keeps it.
+  await box.getByLabel('Day').fill('2026-11-05');
+  await box.getByLabel('What', { exact: true }).selectOption('Call');
+  await box.getByLabel('What happened').fill('Broker says no');
+  await box.locator('.btn-primary').click();
+  await expect(box).toHaveCount(0);
+  await expect(open).toHaveText('Log (3)');
+
+  await page.evaluate(() => localStorage.clear());
+  await page.goto('./', { waitUntil: 'load' });
+  await page.click('#home-analysis');
+  await open.click();
+  await expect(box.locator('.log-entry')).toHaveText(['Nov 5, CallBroker says no', 'Nov 2, Offer $1,150,000', 'Rent roll ↗']);
+  await expect(box.locator('.log-entry a')).toHaveAttribute('href', 'https://example.com/roll.pdf');
+  await box.locator('button[aria-label="Remove call of Nov 5"]').click();
+  await box.locator('button:has-text("Cancel")').click();
+  await expect(box).toHaveCount(0);
+  await expect(open).toHaveText('Log (3)');
+  expect(errors).toEqual([]);
+});

@@ -866,9 +866,9 @@ body.is-readonly .topbar [data-writes] { opacity: 0.55; pointer-events: none; }
 .releasing-answer { font-weight: 600; }
 .releasing-table th small { display: block; font-size: var(--font-xs); font-weight: 400; color: var(--color-text-secondary); white-space: nowrap; }
 .releasing-table .num { white-space: nowrap; }
-.criteria-modal h3, .escrow-modal h3, .rollover-modal h3 { margin-bottom: 0; font-size: var(--font-base); }
+.criteria-modal h3, .escrow-modal h3, .log-modal h3, .rollover-modal h3 { margin-bottom: 0; font-size: var(--font-base); }
 /* Escrow: a row for each date (the field, Done, how far off it is), then the papers. */
-.escrow-modal { width: min(620px, 94vw); }
+.escrow-modal, .log-modal { width: min(620px, 94vw); }
 .escrow-date { display: grid; grid-template-columns: minmax(0, 1.4fr) 76px minmax(0, 1fr); align-items: end; gap: var(--space-3); }
 .escrow-date + .escrow-date { margin-top: var(--space-2); }
 .escrow-when { grid-column: 3; display: flex; align-items: center; min-height: 44px; font-size: var(--font-sm); color: var(--color-text-secondary); }
@@ -883,6 +883,14 @@ body.is-readonly .topbar [data-writes] { opacity: 0.55; pointer-events: none; }
   .escrow-when:empty { display: none; }
   .escrow-papers { grid-template-columns: minmax(0, 1fr); }
 }
+/* Deal log: what to add, then what is there. */
+.log-form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); }
+.log-form--link { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+.log-list { display: grid; margin: 0; padding: 0; list-style: none; }
+.log-list li { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) 0; border-top: 1px solid var(--color-border); }
+.log-entry { display: grid; gap: var(--space-1); min-width: 0; padding-top: var(--space-2); overflow-wrap: anywhere; }
+.log-entry span { white-space: pre-line; }
+@media (max-width: 599px) { .log-form, .log-form--link { grid-template-columns: minmax(0, 1fr); } }
 /* Named figures with a line on what each one is (lease rollover, lender view). */
 .dialog-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--space-3) var(--space-4); margin: 0; }
 .dialog-facts dt { font-size: var(--font-sm); color: var(--color-text-secondary); }
