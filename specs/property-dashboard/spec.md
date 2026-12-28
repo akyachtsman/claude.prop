@@ -197,6 +197,13 @@ Every figure is typed in by the person; nothing is fetched (NG-2 stands).
   Properties order until it is marked done; a past one is late, in red. At any other stage
   the dates are kept but not shown.
 
+### The cost of re-leasing (added 2026-12-28)
+- **FR-41** Lease rollover shows, for each year of the 5-year hold, what the leases ending
+  in it would cost: rent lost while empty, improvements per SF and a commission on the new
+  lease's rent, all at today's rent, against that year's cash flow after debt, and which
+  years are not covered. The four numbers come from Buying criteria (6 months, $20, 6%,
+  5 years to start) unless the deal has its own. No KPI, return or verdict changes.
+
 ### Methodology & content
 - **FR-22** A methodology panel explains WACC, IRR, NPV, the NPV=0 break-even,
   and the discounting factor — carried **verbatim from the workbook notes**

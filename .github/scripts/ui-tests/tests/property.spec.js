@@ -2283,3 +2283,52 @@ test('S59 Escrow — dates and papers on a deal under contract, among the next s
   await expect(button).toHaveText('Escrow: 2 of 8 papers');
   expect(errors).toEqual([]);
 });
+
+test('S60 The cost of re-leasing — by year against the cash flow, on the usual numbers or the deal\'s own, outside every KPI', async ({ page }) => {
+  test.setTimeout(90_000);   // about as long as S59: see S31's budget
+  const errors = watchErrors(page);
+  await installSignedIn(page, { seed: [{ ...sampleProperty(), id: 'a', name: 'Alpha' }] });
+  const openDeal = async () => { await page.click('#nav-properties'); await page.locator('.lcard__open', { hasText: 'Alpha' }).click(); await page.waitForSelector('.kpi-strip'); };
+  await page.goto('./', { waitUntil: 'load' });
+  await openDeal();
+  const headline = await page.locator('.kpi-strip').innerText();
+  const open = page.locator('button[aria-label="Lease rollover"]');
+  const box = page.locator('.rollover-modal');
+  const need = (row) => box.locator('.releasing-table tbody tr').nth(row).locator('td').nth(4);
+  await open.click();
+  await expect(box.locator('.releasing-table tbody tr')).toHaveCount(5);
+  // $2,500 a month on each of the leases, 6 months, $20 a foot, 6% of 5 years' rent.
+  await expect(box.locator('.releasing-answer')).toContainText('Re-leasing takes $249,660 over 5 years.');
+  await expect(box.locator('.releasing-answer')).toContainText('does not cover it');
+
+  // Changed for this deal: the table follows as you type; Cancel keeps nothing.
+  await box.getByLabel('Improvements $/SF').fill('0');
+  await box.getByLabel('Commission %').fill('0');
+  await expect(box.locator('.releasing-answer')).toContainText('$45,000');
+  await box.locator('button:has-text("Cancel")').click();
+  await open.click();
+  await expect(box.getByLabel('Improvements $/SF')).toHaveValue('20');
+  await box.getByLabel('Months empty').fill('2');
+  await box.locator('.btn-primary').click();
+  await expect(box).toHaveCount(0);
+  expect(await page.locator('.kpi-strip').innerText()).toBe(headline);
+
+  // The usual numbers change in Buying criteria; this deal keeps its own.
+  await page.click('#nav-home');
+  await page.click('#home-criteria');
+  await page.locator('.criteria-modal').getByLabel('Months empty').fill('12');
+  await page.click('.criteria-modal .btn-primary');
+  await page.evaluate(() => localStorage.clear());                                      // another device
+  await page.reload({ waitUntil: 'load' });
+  await openDeal();
+  await open.click();
+  await expect(box.getByLabel('Months empty')).toHaveValue('2');
+  await box.locator('button:has-text("Use my usual numbers")').click();
+  await expect(box.getByLabel('Months empty')).toHaveValue('12');
+  await expect(box.locator('.releasing-answer')).toContainText('$294,660');
+  await box.locator('.btn-primary').click();
+  await openDeal();
+  await open.click();
+  await expect(box.getByLabel('Months empty')).toHaveValue('12');
+  expect(errors).toEqual([]);
+});

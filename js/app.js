@@ -190,8 +190,9 @@ function saveSettings(values, said) {
 }
 function saveCriteria(changes) {
   setCriteria(store.settings());   // the ones saved now, which another tab may have changed
-  const { loan, assumptions } = criteria();
-  return saveSettings({ ...changes, loan: { ...loan, ...changes.loan }, assumptions: { ...assumptions, ...changes.assumptions } }, 'Buying criteria saved.');
+  const { loan, assumptions, releasing } = criteria();
+  return saveSettings({ ...changes, loan: { ...loan, ...changes.loan }, assumptions: { ...assumptions, ...changes.assumptions },
+    releasing: { ...releasing, ...changes.releasing } }, 'Buying criteria saved.');
 }
 
 function showMarkets() {

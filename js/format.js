@@ -91,6 +91,9 @@ export function shortDate(v) {
   return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year });
 }
 
+/** "Dec 2028", from a Date. */
+export const monthYear = (d) => d.toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+
 /** Plain integer with thousands separators (2400 → "2,400"). */
 export function integer(v) {
   return orDash(v, (n) => Math.round(n).toLocaleString('en-US'));
