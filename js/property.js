@@ -127,6 +127,8 @@ export function normalizeLoans(p) {
 /** Where a deal stands. '' (a deal from before stages) reads as the first. */
 export const STAGES = ['Screening', 'Offer made', 'Under contract', 'Closed', 'Passed'];
 export const stageOf = (p) => (p.track && p.track.stage) || STAGES[0];
+/** Offers still open: cash that is spoken for. */
+export const isOpenOffer = (p) => ['Offer made', 'Under contract'].includes(stageOf(p));
 export const inEscrow = (p) => stageOf(p) === 'Under contract';
 
 /** What is next on the deal, soonest first and undated last: the step typed on

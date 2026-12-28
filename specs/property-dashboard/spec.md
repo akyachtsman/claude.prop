@@ -231,6 +231,14 @@ Every figure is typed in by the person; nothing is fetched (NG-2 stands).
   a price), newest first, and named links to its documents. Links are web addresses typed in;
   no file is uploaded.
 
+### Cash to close (added 2026-12-28)
+- **FR-47** A deal's fees can be split into lender points (a share of the loans), title and
+  escrow, inspections, lender reserves and other. Cash to close shows the down payment, the
+  fees, what is due at closing less the deposit, and the total, which is the All-In Cost.
+  Fees typed as one number stay one number. Buying criteria can hold the cash there is to
+  invest: every deal and priced listing then says whether it fits, apart from the verdict,
+  and Properties says how much of it the open offers would take.
+
 ### Methodology & content
 - **FR-22** A methodology panel explains WACC, IRR, NPV, the NPV=0 break-even,
   and the discounting factor — carried **verbatim from the workbook notes**

@@ -7,9 +7,10 @@
 import { el, render } from '../dom.js';
 import * as fmt from '../format.js';
 import { compute } from '../model.js';
-import { verdict } from '../criteria.js';
+import { criteria, verdict } from '../criteria.js';
 import { mostToPay, againstAsking } from '../most.js';
-import { STAGES, stageOf, nextStep, isLate } from '../property.js';
+import { cashFit } from '../cash.js';
+import { STAGES, stageOf, isOpenOffer, nextStep, isLate } from '../property.js';
 import { normalizeMedia } from '../media.js';
 import { verdictPill } from './verdict-pill.js';
 
@@ -67,6 +68,22 @@ function mostLine(prop) {
   return el('p', { class: 'lcard__most' }, ['Most you can pay: ', el('strong', { text: fmt.money(price) }), gap && `, ${gap.toLowerCase()}`]);
 }
 
+// "Cash needed: $402,000. Fits your cash"; nothing until there is cash to hold it against.
+function cashLine(m) {
+  const fit = cashFit(m.allInCost);
+  return fit && el('p', { class: 'lcard__cash' }, ['Cash needed: ', el('strong', { text: fmt.money(m.allInCost) }), '. ', el('span', { class: fit.ok ? null : 'neg', text: fit.text })]);
+}
+
+/** What the open offers would take together, against the cash to invest: '' with none open. */
+function committedText(rows) {
+  const open = rows.filter(({ p }) => isOpenOffer(p));
+  if (!open.length) return '';
+  const total = open.reduce((s, { m }) => s + m.allInCost, 0), have = criteria().cashToInvest;
+  const left = have - total;
+  return `Cash committed: ${fmt.money(total)} across ${open.length} open ${open.length === 1 ? 'offer' : 'offers'}${
+    !(have > 0) ? '.' : left >= 0 ? `, ${fmt.money(left)} of ${fmt.money(have)} left.` : `, ${fmt.money(-left)} more than your ${fmt.money(have)}.`}`;
+}
+
 function card(prop, m, ctx) {
   const name = prop.name || 'Untitled property';
   const kpi = (label, val) => el('div', { class: 'lcard__kpi' }, [
@@ -90,6 +107,7 @@ function card(prop, m, ctx) {
     el('div', { class: 'lcard__status' }, [verdictPill(m), el('span', { class: 'pill lcard__stage', text: stageOf(prop) })]),
     reason ? el('p', { class: 'lcard__reason', text: reason }) : null,
     mostLine(prop),
+    cashLine(m),
     // The six headline numbers the owner reads the list by (§1.6), always the
     // same six: format.js renders "—" for anything not computable, so a card's
     // shape never shifts between properties.
@@ -142,7 +160,8 @@ export function renderList(container, ctx) {
   // Each deal's metrics and search text are worked out once per page render,
   // not again on every keystroke in the search box.
   const rows = props.map((p) => ({ p, m: compute(p), text: haystack(p) }));
-  const shows = ({ p, m }) => !show || (show === 'meets' ? verdict(m).pass === true : stageOf(p) === show);
+  const shows = ({ p, m }) => !show || (show === 'meets' ? verdict(m).pass === true : show === 'cash' ? (cashFit(m.allInCost) || {}).ok === true : stageOf(p) === show);
+  const committed = committedText(rows);
   const grid = el('div', { class: 'grid lcard-grid' });
   function draw() {
     const q = query.trim().toLowerCase();
@@ -164,7 +183,7 @@ export function renderList(container, ctx) {
   const search = el('input', { class: 'input', type: 'search', placeholder: 'Search properties…', 'aria-label': 'Search properties', value: query });
   search.addEventListener('input', () => { query = search.value; draw(); });
   const showSel = el('select', { class: 'input list-select', 'aria-label': 'Show' },
-    [['', 'All deals'], ['meets', 'Meets criteria'], ...STAGES.map((s) => [s, s])].map((o) => option(o, show)));
+    [['', 'All deals'], ['meets', 'Meets criteria'], ...(criteria().cashToInvest > 0 || show === 'cash' ? [['cash', 'Fits your cash']] : []), ...STAGES.map((s) => [s, s])].map((o) => option(o, show)));
   showSel.addEventListener('change', () => { show = showSel.value; draw(); });
   const sortSel = el('select', { class: 'input list-select', 'aria-label': 'Sort by' }, SORTS.map((o) => option(o, sort)));
   sortSel.addEventListener('change', () => { sort = sortSel.value; draw(); });
@@ -182,6 +201,7 @@ export function renderList(container, ctx) {
       el('button', { class: 'btn', type: 'button', 'data-writes': '', onclick: () => ctx.importUrl(), text: 'Import a listing' }),
       el('button', { class: 'btn btn-primary toolbar-add', type: 'button', 'data-writes': '', onclick: () => ctx.newProperty(), text: '+ Add property' }),
     ]),
+    committed && el('p', { class: 'view-note list-committed', text: committed }),
     grid,
   ]);
   draw();

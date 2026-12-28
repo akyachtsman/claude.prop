@@ -62,6 +62,12 @@ export function mostForListing({ price, cap_rate: capRate }) {
   return income > 0 && lowest > 0 ? Math.floor(income / lowest / 100) * 100 : null;
 }
 
+/** The cash a listing takes at its price, on the criteria's loan and before fees;
+ *  null without a price. */
+export function cashForListing({ price }) {
+  return Number(price) > 0 ? Number(price) * (1 - criteria().loan.ltv) : null;
+}
+
 export function pricePerSf(p) {
   return p.price > 0 && p.size_sf > 0 ? p.price / p.size_sf : null;
 }

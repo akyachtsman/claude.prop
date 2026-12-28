@@ -6,11 +6,12 @@ import * as fmt from '../format.js';
 import { commitNumericInput } from '../mathinput.js';
 import { criteria, DEFAULTS } from '../criteria.js';
 
-// [label, path in the criteria, 'pct' stored as a ratio | 'num']
+// [label, path in the criteria, 'pct' stored as a ratio | 'num' | 'money', shown with commas]
 const MINIMUMS = [
   ['Minimum CAP %', ['minCap'], 'pct'], ['Minimum DSCR', ['minDscr'], 'num'],
   ['Minimum cash on cash %', ['minCashOnCash'], 'pct'], ['Minimum IRR %', ['minIrr'], 'pct'],
 ];
+const CASH = [['Cash to invest $', ['cashToInvest'], 'money']];
 const NEW_DEAL = [
   ['Loan to value %', ['loan', 'ltv'], 'pct'], ['Interest rate %', ['loan', 'rate'], 'pct'],
   ['Amortization, years', ['loan', 'termYears'], 'num'], ['Maturity, years', ['loan', 'maturityYears'], 'num'],
@@ -28,7 +29,7 @@ const read = (from, path) => path.reduce((o, k) => o[k], from);
 /** One number's box: { input, show(v), value() }, never below 0. */
 export function numberInput(kind, start, blankZero = false) {
   const input = el('input', { class: 'input', type: 'text', inputmode: 'decimal', autocomplete: 'off' });
-  const show = (v) => { input.value = blankZero && !v ? '' : kind === 'pct' ? fmt.percentInput(v) : String(v); };
+  const show = (v) => { input.value = blankZero && !v ? '' : kind === 'pct' ? fmt.percentInput(v) : kind === 'money' ? fmt.numberField(v) : String(v); };
   show(start);
   return { input, show, value: () => { const { value } = commitNumericInput(input.value); return Math.max(0, kind === 'pct' ? value / 100 : value); } };
 }
@@ -50,6 +51,9 @@ export function openCriteria({ opener, save }) {
     body: [
       el('p', { text: 'A deal meets your criteria when it clears every minimum here. Leave one blank to stop checking it.' }),
       build(MINIMUMS, true),
+      el('h3', { text: 'Your cash' }),
+      build(CASH, true),
+      el('p', { class: 'view-note', text: 'Every deal and listing then says whether it fits. It does not change the verdict.' }),
       el('h3', { text: 'New deals start with' }),
       build(NEW_DEAL, false),
       el('p', { class: 'view-note', text: 'Deals you already have keep their own loan and assumptions.' }),

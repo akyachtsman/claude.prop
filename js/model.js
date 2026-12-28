@@ -4,6 +4,8 @@
 //   (b) NPV = -allInCost + Σ(t=1..5) CFₜ/(1+WACC)ᵗ  (initial undiscounted).
 // No DOM, no storage, no globals. compute(property) → metrics.
 
+import { feesTotal } from './cash.js';
+
 const HOLD_YEARS = 5;
 const MAX_YEARS = 10;
 
@@ -98,7 +100,9 @@ export function compute(property) {
   });
   const annualDebt = loanCalc.reduce((s, l) => s + num(l.payment), 0) * 12;
   const financeTotal = loanCalc.reduce((s, l) => s + num(l.amount), 0);
-  const allInCost = offerPrice - financeTotal + num(offer.fees) + num(offer.improvements);
+  const downPayment = offerPrice - financeTotal;
+  const fees = feesTotal(offer, financeTotal);   // the typed number and any lines beside it
+  const allInCost = downPayment + fees + num(offer.improvements);
 
   // Income
   const totalMonthlyRent = tenants.reduce((s, t) => s + num(t.monthlyIncome), 0);
@@ -168,7 +172,7 @@ export function compute(property) {
   const h5 = holdScenario(HOLD_YEARS), h10 = holdScenario(MAX_YEARS);
   return {
     // financing
-    loans: loanCalc, annualDebt, allInCost,
+    loans: loanCalc, annualDebt, downPayment, fees, allInCost,
     // income
     totalMonthlyRent, totalRent, totalTenantSF, avgRentPerSF, rentLessCollection,
     tenantRentPerSF,
