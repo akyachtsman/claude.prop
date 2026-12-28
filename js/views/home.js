@@ -8,6 +8,7 @@ import { compute } from '../model.js';
 import { criteria, verdict } from '../criteria.js';
 import { marketData, screenMarket } from '../markets.js';
 import { nextSteps, isLate } from '../property.js';
+import { portfolio } from '../owned.js';
 import { firstRun } from './list.js';
 
 const STEPS_SHOWN = 5;
@@ -42,6 +43,11 @@ function marketsNow() {
   if (!markets.length) return 'No markets yet';
   const look = markets.filter((k) => screenMarket(k, conditions).verdict === 'Look').length;
   return `${count(markets.length, 'market', 'markets')}, ${look || 'none'} worth a look`;
+}
+
+function ownedNow(deals) {
+  const { equity, dscr } = portfolio(deals);
+  return `${count(deals.length, 'property', 'properties')}, equity ${fmt.money(equity)}${dscr === null ? '' : `, DSCR ${fmt.ratio(dscr)}`}`;
 }
 
 function criteriaNow() {
@@ -104,6 +110,7 @@ export function renderHome(container, ctx) {
       place({ id: 'home-markets', title: 'Markets', href: '#/markets', now: marketsNow(), about: 'Which places and property types are worth buying in today.' }),
       place({ id: 'home-compare', title: 'Compare', href: '#/compare', now: deals.length > 1 ? `${count(deals.length, 'deal', 'deals')} side by side` : 'Needs two deals', about: 'Every number for every deal in one table, best and worst marked.' }),
       place({ id: 'home-criteria', title: 'Buying criteria', onclick: (e) => ctx.openCriteria(e.currentTarget), now: criteriaNow(), about: 'What a deal has to clear, and what a new deal starts with.' }),
+      ctx.owned.length ? place({ id: 'home-owned', title: 'Owned', href: '#/owned', now: ownedNow(ctx.owned), about: 'The deals you closed, added together, against the numbers you bought them on.' }) : null,
       ctx.archivedCount ? place({ id: 'home-archive', title: 'Archived', href: '#/archive', now: count(ctx.archivedCount, 'deal', 'deals'), about: 'Deals you put away. Restore one, or delete it for good.' }) : null,
     ]),
     ...stepsTable(deals, ctx),

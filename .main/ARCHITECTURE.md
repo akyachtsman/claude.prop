@@ -7,8 +7,8 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
   `<main id="view">`; loads `styles/components.js` (`defer`) then `js/app.js`. JSON export/import is
   labelled **Backup** / **Load backup**, so "Restore" means only bringing an archived deal back
   (`design.md` §2) and only "Import a listing" reads as an import.
-- `js/app.js` — the hash router (`#/` Home, `#/analysis`, `#/properties`, `#/p/:id`, `#/compare`, `#/archive`, `#/markets`, `#/targets`) + shared state.
-  `markPlace()` marks the top bar's link for the place you are in (`aria-current`); a deal's page is Analysis, Compare and Archive mark Properties.
+- `js/app.js` — the hash router (`#/` Home, `#/analysis`, `#/properties`, `#/p/:id`, `#/compare`, `#/archive`, `#/owned`, `#/markets`, `#/targets`) + shared state.
+  `markPlace()` marks the top bar's link for the place you are in (`aria-current`); a deal's page is Analysis; Compare, Archive and Owned mark Properties.
   `#/analysis` is replaced by the address of the deal looked at last (`lastDeal()`, kept on the device).
   `router()` gives `#view` the house `page` class on `HOUSE_ROUTES` and the sign-in wall, and
   `dash-page` on the dashboard.
@@ -23,7 +23,7 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
   toolbar is not shown on the dashboard or the Compare/Archive drill-downs: those two return via their
   own "← Properties" link (Targets and Markets are places in the top bar and have none), which keeps back-navigation strictly unwindable (proven by S39, not by
   the generic `app.spec.js` NAV invariant, which skips here).
-- `js/views/{home,dashboard,list,compare,archive,markets,targets}.js` — the views. The dashboard's parts: `fields.js` (every
+- `js/views/{home,dashboard,list,compare,archive,owned,markets,targets}.js` — the views. The dashboard's parts: `fields.js` (every
   field and card), `kpi-strip.js`, `proforma.js`, `dashboard-media.js`, `dashboard-checks.js`,
   `dashboard-rollover.js` (lease rollover and re-leasing) and `dashboard-dialogs.js` (lender view, and what the dialogs share). `verdict-pill.js`, `criteria-form.js` and
   `rule-list.js` (pass-or-fail rules, for a deal and for a market) serve several.
@@ -57,6 +57,9 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
 - `js/releasing.js` — pure: `releasingCost()`, what the leases ending in the 5-year hold cost to re-let, by year, against
   `proforma.operating` (FR-41). Its numbers are `criteria().releasing` or the deal's own `prop.releasing`. The dialog is
   `js/views/dashboard-rollover.js`, from the Income card.
+- `js/owned.js` — pure: `portfolio()`, the Closed deals added together (FR-42), and `ownedProperty()`, one of them against
+  its plan. What the owner typed in is `prop.owned`. The page is `js/views/owned.js` (`#/owned`), from Home and the
+  Properties toolbar (`#nav-owned`, hidden at 0).
 - `js/most.js` — pure: `mostToPay()`, the highest offer that still clears every minimum of the buying criteria, and
   which one sets it (FR-39); `atOffer()`, the deal at another price. `offerForTarget()` moves the offer to one target;
   this never changes the deal. A listing's own version is `mostForListing()` in `js/prospects.js`.

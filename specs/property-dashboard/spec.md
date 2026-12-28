@@ -204,6 +204,14 @@ Every figure is typed in by the person; nothing is fetched (NG-2 stands).
   years are not covered. The four numbers come from Buying criteria (6 months, $20, 6%,
   5 years to start) unless the deal has its own. No KPI, return or verdict changes.
 
+### Owned (added 2026-12-28)
+- **FR-42** Deals at the Closed stage are added together on Owned: value, debt still owed,
+  equity, income after debt and one DSCR over all the loan payments; loans coming due by
+  year with the balance owed then; leases ending by year across buildings. The owner types in
+  the day bought, today's value, and the last 12 months' rent and expenses; with both of
+  those a property is shown against its plan, which is the deal's own page. Until then the
+  plan is what is added up, and it says so.
+
 ### Methodology & content
 - **FR-22** A methodology panel explains WACC, IRR, NPV, the NPV=0 break-even,
   and the discounting factor — carried **verbatim from the workbook notes**

@@ -40,6 +40,24 @@ export function firstLoanDue(m) {
   return due.length ? Math.min(...due) : null;
 }
 
+/** Paying rows by the year the lease ends: [{ year, tenants, sf, rent, share, running }],
+ *  rent per year; undated ones last with year null. */
+export function byLeaseEnd(rows) {
+  const total = rentOf(rows);
+  const byYear = new Map();
+  rows.forEach((t) => {
+    const year = t.end ? t.end.getUTCFullYear() : null;
+    byYear.set(year, [...(byYear.get(year) || []), t]);
+  });
+  let running = 0;
+  return [...byYear.keys()].sort((a, b) => (a ?? Infinity) - (b ?? Infinity)).map((year) => {
+    const at = byYear.get(year);
+    const share = rentOf(at) / total;
+    running += share;
+    return { year, tenants: at.map((t) => t.name || 'Unnamed tenant'), sf: at.reduce((s, t) => s + t.sf, 0), rent: rentOf(at) * 12, share, running };
+  });
+}
+
 /** Everything the dashboard shows about a deal's leases. `m` is compute(p).
  *  occupancy      let SF ÷ rentable SF, or null
  *  averageYears   see averageYearsLeft
@@ -47,25 +65,11 @@ export function firstLoanDue(m) {
  *  loanDue        years to the first loan that comes due, or null
  *  beforeLoanDue  share of rent ending before then, or null
  *  undated        how many rent-paying rows have no end date
- *  years          [{ year, tenants, sf, rent, share, running }] by the year a
- *                 lease ends, rent per year; undated ones last with year null */
+ *  years          see byLeaseEnd */
 export function leaseSummary(p, m, now = new Date()) {
   const rows = payingTenants(p);
-  const total = rentOf(rows);
   const rentable = Number(p.info && p.info.rentableSF) || 0;
   const loanDue = firstLoanDue(m);
-  const byYear = new Map();
-  rows.forEach((t) => {
-    const year = t.end ? t.end.getUTCFullYear() : null;
-    byYear.set(year, [...(byYear.get(year) || []), t]);
-  });
-  let running = 0;
-  const years = [...byYear.keys()].sort((a, b) => (a ?? Infinity) - (b ?? Infinity)).map((year) => {
-    const at = byYear.get(year);
-    const share = rentOf(at) / total;
-    running += share;
-    return { year, tenants: at.map((t) => t.name || 'Unnamed tenant'), sf: at.reduce((s, t) => s + t.sf, 0), rent: rentOf(at) * 12, share, running };
-  });
   return {
     occupancy: rentable > 0 && rows.length ? rows.reduce((s, t) => s + t.sf, 0) / rentable : null,
     averageYears: averageYearsLeft(rows, now),
@@ -73,6 +77,6 @@ export function leaseSummary(p, m, now = new Date()) {
     loanDue,
     beforeLoanDue: loanDue === null ? null : shareEndingBy(rows, monthsOn(now, Math.round(loanDue * 12))),
     undated: rows.filter((t) => !t.end).length,
-    years,
+    years: byLeaseEnd(rows),
   };
 }

@@ -1,0 +1,123 @@
+// views/owned.js — Owned (#/owned): the deals marked Closed, added together, then
+// what is coming (loans due, leases ending) and how each is doing against the
+// numbers it was bought on (js/owned.js). Reached from Home and Properties.
+
+import { el, render, scrollWrap, houseDialog, field, cancelButton, primaryButton } from '../dom.js';
+import * as fmt from '../format.js';
+import { commitNumericInput } from '../mathinput.js';
+import { boughtOn, portfolio } from '../owned.js';
+import { backLink, prospect } from './compare.js';
+import { facts } from './dashboard-dialogs.js';
+import { leaseTable } from './dashboard-rollover.js';
+
+const nameOf = (p) => p.name || 'Untitled property';
+
+// words: how many of the first columns hold words, not numbers.
+function table(heads, words, rows) {
+  return scrollWrap('table-wrap', el('table', { class: 'table owned-table' }, [
+    el('thead', {}, el('tr', {}, heads.map((h, i) => el('th', { scope: 'col', class: h === 'Actions' ? 'owned-actions' : i >= words ? 'num' : null, text: h })))),
+    el('tbody', {}, rows),
+  ]));
+}
+const numCell = (text, { bad = false, sub = '' } = {}) => el('td', { class: 'num' + (bad ? ' neg' : '') }, [text, sub ? el('span', { class: 'targets-sub', text: sub }) : null]);
+
+/** The four numbers only the owner knows. Nothing is stored until Save. */
+function openUpdate(p, opener, save) {
+  const o = p.owned || {};
+  const money = (v) => el('input', { class: 'input', type: 'text', inputmode: 'decimal', autocomplete: 'off', value: Number.isFinite(v) ? fmt.numberField(v) : '' });
+  const day = el('input', { class: 'input', type: 'date', value: boughtOn(p) });
+  const value = money(o.valueToday), rent = money(o.rent), expenses = money(o.expenses);
+  value.placeholder = `e.g. ${fmt.numberField(p.offer.offerPrice)}`;
+  const saveBtn = primaryButton('Save');
+  const d = houseDialog({
+    title: `Update ${nameOf(p)}`, className: 'owned-modal', opener,
+    body: [
+      el('div', { class: 'owned-fields' }, [field('Bought on', day), field('Worth today $', value)]),
+      el('h3', { text: 'The last 12 months' }),
+      el('div', { class: 'owned-fields' }, [field('Rent collected $', rent), field('Expenses paid $', expenses)]),
+      el('p', { class: 'view-note', text: "Leave loan payments out of the expenses. With no value typed in, it counts at what you paid." }),
+    ],
+    footer: [cancelButton(), saveBtn],
+  });
+  saveBtn.addEventListener('click', () => {
+    // Blank stays unknown: 0 is a year with no rent.
+    const read = (input) => (input.value.trim() === '' ? null : Math.max(0, commitNumericInput(input.value).value));
+    const next = { boughtOn: day.value, valueToday: read(value), rent: read(rent), expenses: read(expenses) };
+    if ((next.rent === null) !== (next.expenses === null)) {
+      const blank = next.rent === null ? rent : expenses;
+      window.House.message(blank, 'Enter both the rent and the expenses, or leave both blank.');
+      blank.focus();
+      return;
+    }
+    if (save(next)) d.close();
+  });
+}
+
+function propertiesTable(rows, ctx) {
+  return table(['Property', 'Bought', 'Value', 'Debt', 'Equity', 'Income after debt', 'DSCR', 'Actions'], 2, rows.map((r) => {
+    const label = `Update ${nameOf(r.p)}`;
+    return el('tr', {}, [
+      el('td', {}, [prospect(r.p, ctx.open)]),
+      el('td', { text: r.start ? fmt.shortDate(boughtOn(r.p)) : '—' }),
+      numCell(fmt.money(r.value)), numCell(fmt.money(r.debt)), numCell(fmt.money(r.equity), { bad: r.equity < 0 }),
+      numCell(fmt.money(r.afterDebt), { bad: r.afterDebt < 0, sub: r.actual ? 'actual' : 'as planned' }),
+      numCell(fmt.ratio(r.dscr)),
+      el('td', { class: 'owned-actions' }, [el('div', { class: 'row-actions' }, [
+        el('button', { class: 'btn', type: 'button', 'data-writes': '', 'aria-label': label, onclick: (e) => openUpdate(r.p, e.currentTarget, (owned) => ctx.save(r.p, owned)), text: 'Update' }),
+      ])]),
+    ]);
+  }));
+}
+
+// Actual over the plan, red on the wrong side of it.
+function planTable(rows) {
+  const cell = (r, key, show, lowIsGood) => {
+    const now = r.actual[key], was = r.plan[key];
+    return numCell(show(now), { bad: lowIsGood ? now > was : now < was, sub: `planned ${show(was)}` });
+  };
+  return table(['Property', 'Rent collected', 'Expenses', 'Income before loans', 'DSCR'], 1, rows.map((r) => el('tr', {}, [
+    el('th', { scope: 'row', text: nameOf(r.p) }),
+    cell(r, 'rent', fmt.money), cell(r, 'expenses', fmt.money, true), cell(r, 'income', fmt.money),
+    r.actual.dscr === null ? numCell('—') : cell(r, 'dscr', fmt.ratio),
+  ])));
+}
+
+export function renderOwned(container, ctx) {
+  const deals = ctx.owned();
+  if (!deals.length) {
+    const host = el('div');
+    render(container, [backLink(ctx), el('h1', { text: 'Owned' }), host]);
+    window.House.empty(host, { title: 'Nothing owned yet.', text: 'Set a deal\'s Stage to Closed on its page and it is added up here.' });
+    return;
+  }
+  const all = portfolio(deals);
+  const known = all.rows.filter((r) => r.actual);
+  const waiting = all.rows.length - known.length;
+  const note = (text) => el('p', { class: 'view-note', text });
+  render(container, [
+    backLink(ctx),
+    el('h1', { text: 'Owned' }),
+    el('div', { class: 'card owned-totals' }, [facts([
+      ['Value', fmt.money(all.value), 'What each is worth today, or what you paid.'],
+      ['Debt', fmt.money(all.debt), 'Still owed on the loans today.'],
+      ['Equity', fmt.money(all.equity), 'Value less debt.'],
+      ['Income after debt', fmt.money(all.afterDebt), 'A year, after expenses and loan payments.'],
+      ['Combined DSCR', fmt.ratio(all.dscr), 'All the income ÷ all the loan payments.'],
+    ])]),
+    el('h2', { class: 'home-head', text: 'Properties' }),
+    propertiesTable(all.rows, ctx),
+    el('h2', { class: 'home-head', text: 'Against the plan' }),
+    known.length ? planTable(known) : null,
+    waiting ? note(`${waiting === 1 ? '1 property has' : `${waiting} properties have`} no actual rent and expenses yet. Press Update to enter the last 12 months.`)
+      : null,
+    known.length ? note("The plan is the deal's own page. Keep the numbers you bought it on there.") : null,
+    el('h2', { class: 'home-head', text: 'Loans coming due' }),
+    all.loansDue.length ? table(['Year', 'Loan', 'Balance owed then'], 2, all.loansDue.map((d) => el('tr', {}, [
+      el('th', { scope: 'row', class: d.past ? 'neg' : null, text: `${d.year}${d.past ? ' (past)' : ''}` }),
+      el('td', { text: `${nameOf(d.p)}, Loan ${d.loan}` }), numCell(fmt.money(d.balance)),
+    ]))) : (all.undatedLoans ? null : note('No loan comes due before it is paid off.')),
+    all.undatedLoans ? note(`${all.undatedLoans === 1 ? '1 loan is' : `${all.undatedLoans} loans are`} not shown: enter the day you bought the property to date ${all.undatedLoans === 1 ? 'it' : 'them'}.`) : null,
+    el('h2', { class: 'home-head', text: 'Leases ending' }),
+    all.leases.length ? scrollWrap('table-wrap', leaseTable(all.leases)) : note('No tenant pays rent yet.'),
+  ]);
+}

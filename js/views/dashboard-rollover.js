@@ -15,10 +15,11 @@ import { cardButton, facts, yearsText } from './dashboard-dialogs.js';
 const cells = (values) => values.map((v) => el('td', { class: 'num' + (v < 0 ? ' neg' : ''), text: v ? fmt.money(v) : '—' }));
 const head = (names, words) => el('thead', {}, el('tr', {}, names.map((h, i) => el('th', { scope: 'col', class: i >= words ? 'num' : null, text: h }))));
 
-function leaseTable(s) {
+/** Leases by the year they end (byLeaseEnd). */
+export function leaseTable(years) {
   return el('table', { class: 'table rollover-table' }, [
     head(['Lease ends', 'Tenants', 'SF', 'Rent / yr', 'Share of rent', 'Running total'], 2),
-    el('tbody', {}, s.years.map((y) => el('tr', {}, [
+    el('tbody', {}, years.map((y) => el('tr', {}, [
       el('th', { scope: 'row', text: y.year === null ? 'No date' : String(y.year) }),
       el('td', { text: y.tenants.join(', ') }),
       el('td', { class: 'num', text: fmt.integer(y.sf) }),
@@ -79,7 +80,7 @@ export function rolloverButton({ prop, onEdit }) {
           ['Ending before the loan is due', fmt.percent(s.beforeLoanDue),
             s.loanDue === null ? 'No loan on this deal comes due early. Enter a maturity to see it.' : `Share of the rent. The first loan is due in ${s.loanDue} years.`],
         ]),
-        s.years.length ? scrollWrap('table-wrap', leaseTable(s)) : el('p', { text: 'No tenant pays rent yet.' }),
+        s.years.length ? scrollWrap('table-wrap', leaseTable(s.years)) : el('p', { text: 'No tenant pays rent yet.' }),
         ...(s.years.length ? [
           el('h3', { text: 'The cost of re-leasing' }),
           said,
