@@ -18,6 +18,9 @@ import { renderMap } from './views/map.js';
 import { verdictPill } from './views/verdict-pill.js';
 import { openCriteria } from './views/criteria-form.js';
 import { classifyImportInput, parseLoopNetHtml } from './importparse.js';
+import { readFile, textPages, Unreadable, ACCEPT, MOST_MB } from './docfile.js';
+import { readDocument, readSomething, applyReading } from './docread.js';
+import { reviewReading } from './views/import-review.js';
 import { prospectDeal, dealFor } from './prospects.js';
 import { isOwned } from './owned.js';
 import { newProperty, normalizeLoans, applyEstimates, sameListing, updateFromListing, isActive, isArchived } from './property.js';
@@ -498,27 +501,36 @@ function loadSample() {
   openProperty(p.id);
 }
 
-// Add a property from a listing: one box takes either a Crexi URL (fetched +
-// normalized server-side by the import-listing Edge Function) or LoopNet page
-// source (parsed in the browser from its embedded JSON-LD). The app detects
-// which and routes it. "Start blank" falls back to createNew.
+// Import: a rent roll or offering memorandum as a file (read on this device,
+// js/docfile.js, then shown before anything is saved), or one box that takes a Crexi
+// URL (fetched + normalized server-side by the import-listing Edge Function), LoopNet
+// page source (parsed in the browser from its embedded JSON-LD) or a table copied
+// out of a spreadsheet. The app detects which and routes it. "Start blank" falls
+// back to createNew.
 function openImport() {
-  const input = el('textarea', { class: 'input import-ta', rows: '4', 'aria-label': 'Listing URL or page source',
+  const input = el('textarea', { class: 'input import-ta', rows: '3', 'aria-label': 'Listing URL, page source or table',
     placeholder: 'e.g. https://www.crexi.com/properties/…' });
+  const picker = el('input', { type: 'file', accept: ACCEPT, hidden: true });
+  const chooseBtn = el('button', { class: 'btn', type: 'button', text: 'Choose file', onclick: () => picker.click() });
+  const upload = el('div', { class: 'upload import-upload' }, [
+    window.House.icon('upload'), el('span', { text: 'Drag a rent roll or offering memorandum here, or' }), chooseBtn, picker,
+    el('span', { class: 'upload-limits', text: `PDF, Excel or CSV, up to ${MOST_MB} MB. It is read on this device and sent nowhere.` }),
+  ]);
   const importBtn = primaryButton('Import');
   const blankBtn = el('button', { class: 'btn', type: 'button', text: 'Start blank instead' });
   // design.md §10: one dialog shell; the error or the success line sits right
   // under the box (§18, House.message), never only in a toast.
   const d = houseDialog({
-    title: 'Add a property from a listing', className: 'import-modal',
+    title: 'Import', className: 'import-modal', initialFocus: chooseBtn,
     body: [
-      el('p', { text: 'Paste a Crexi listing URL, or for LoopNet the page source (open the listing, press Ctrl+U, select all and copy). The details, photos and figures come in automatically.' }),
-      field('Listing URL or page source', input),
+      upload,
+      field('Or paste a listing URL, page source or table', input),
+      el('p', { class: 'view-note', text: 'A Crexi listing\u2019s URL. For LoopNet, the page source: open the listing, press Ctrl+U, select all and copy. Or cells copied from a spreadsheet.' }),
     ],
     footer: [cancelButton(), blankBtn, importBtn],
   });
   const say = (text, kind) => window.House.message(input, text, kind ? { kind } : undefined);
-  const busy = (on) => { d.setBusy(on); importBtn.disabled = on; blankBtn.disabled = on; importBtn.textContent = on ? 'Importing…' : 'Import'; };
+  const busy = (on) => { d.setBusy(on); importBtn.disabled = on; blankBtn.disabled = on; chooseBtn.disabled = on; importBtn.textContent = on ? 'Importing…' : 'Import'; };
   const finish = async (property) => {
     const fresh = applyEstimates(property);   // the listing function prices insurance at one flat rate
     const held = sameListing(store.list(), fresh);
@@ -551,19 +563,75 @@ function openImport() {
     catch { return { ok: false, error: 'Import needs a connection. Try again in a moment.' }; }
     return mod.importListing(raw);
   }
+  // A document: its pages are read, then shown to take from. `box` is where a refusal goes.
+  async function fromPages(box, name, getPages) {
+    let reading;
+    try {
+      reading = readDocument(await getPages());
+      if (!readSomething(reading)) throw new Unreadable('No tenants, expenses or property details were found in it. A rent roll needs a row of headings such as Tenant, SF and Rent.');
+    } catch (e) {
+      busy(false); chooseBtn.textContent = 'Choose file';
+      window.House.message(box, `${name}: ${e instanceof Unreadable ? e.message : 'This could not be read. Try saving it again, or as Excel.'}`);
+      return;
+    }
+    d.setBusy(false); d.close();
+    takeReading(reading, name);
+  }
+  const fromFile = (file) => {
+    if (!file || chooseBtn.disabled) return;
+    window.House.message(upload, ''); say(''); busy(true); importBtn.textContent = 'Import';
+    chooseBtn.textContent = 'Reading\u2026';
+    fromPages(upload, file.name, () => readFile(file, (n, of) => { chooseBtn.textContent = `Reading page ${n} of ${of}\u2026`; }));
+  };
+  picker.addEventListener('change', () => { fromFile(picker.files[0]); picker.value = ''; });
+  const over = (on) => (e) => { if (on !== null) e.preventDefault(); upload.classList.toggle('is-over', !!on); };
+  upload.addEventListener('dragover', over(true));
+  upload.addEventListener('dragleave', over(null));
+  upload.addEventListener('drop', (e) => { over(false)(e); fromFile(e.dataTransfer.files[0]); });
+  // A file let go beside the box must not open in place of the app.
+  d.box.addEventListener('dragover', (e) => e.preventDefault());
+  d.box.addEventListener('drop', (e) => e.preventDefault());
+
   async function doImport() {
     const raw = input.value.trim();
     const kind = classifyImportInput(raw);
-    if (kind === 'empty') { say('Paste a listing URL or the page source first.'); return; }
+    if (kind === 'empty') { say('Choose a file, or paste a listing URL, page source or table first.'); return; }
     say(''); busy(true);
+    if (kind === 'table') { fromPages(input, 'The pasted table', () => textPages(raw)); return; }
     const res = kind === 'url' ? await fromUrl(raw)
       : kind === 'html' ? parseLoopNetHtml(raw)
-      : { ok: false, error: "That doesn't look like a listing URL or page source. Paste a Crexi URL or the LoopNet page source." };
+      : { ok: false, error: "That doesn't look like a listing URL, page source or table. Paste a Crexi URL, the LoopNet page source, or cells copied from a spreadsheet." };
     if (res.ok) finish(res.property);
     else { say(res.error); busy(false); }
   }
   importBtn.addEventListener('click', doImport);
   blankBtn.addEventListener('click', () => { d.close(); createNew(); });
+}
+
+// What a document says, ticked by the person, onto a new deal or one already here.
+async function takeReading(reading, fileName) {
+  const blank = () => { const p = applyDefaults(newProperty({ id: store.newId() })); return p; };
+  const choice = await reviewReading({ reading, fileName, deals: activeDeals(), blank });
+  if (!choice) return;
+  if (!choice.deal) {
+    const p = saveNew(applyEstimates({ ...applyReading(blank(), choice.taken, { offerToo: true }), name: choice.name || 'New property' }));
+    if (p) { toast('Property added.'); openProperty(p.id); }
+    return;
+  }
+  const id = choice.deal.id, held = store.get(id);
+  if (!held) { toast('That property no longer exists.', { error: true }); return; }
+  const before = deepCopy(held);
+  normalizeLoans(before);
+  const saved = store.save(applyEstimates(applyReading(before, choice.taken)));
+  if (!saved) return;                                  // offline reject (store toasts)
+  // One change, so Undo on the deal's page takes the whole reading back.
+  const sameHistory = historyId === id && committedState && committedState.updatedAt === held.updatedAt;
+  undoStack = [...(sameHistory ? undoStack : []), before];
+  redoStack = [];
+  historyId = id;
+  committedState = deepCopy(saved);
+  toast('Property updated.');
+  if (location.hash === '#/p/' + encodeURIComponent(id)) showDashboard(id, { refresh: true }); else openProperty(id);
 }
 
 // The listing is already here as a deal someone may have worked on, so nothing is

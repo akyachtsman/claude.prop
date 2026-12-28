@@ -1,0 +1,129 @@
+// views/import-review.js — what a rent roll or offering memorandum says, before any
+// of it is saved (FR-57): the details, tenants and yearly expenses js/docread.js
+// read, each with a tick, beside what the deal holds now, for a new property or one
+// already here. Nothing is stored until the button; the caller saves.
+
+import { el, render, houseDialog, scrollWrap, field, cancelButton, primaryButton, viewOnlyOffline } from '../dom.js';
+import * as fmt from '../format.js';
+import { compute } from '../model.js';
+import { applyReading, infoLabel } from '../docread.js';
+
+const MONEY = new Set(['askingPrice']), COUNT = new Set(['rentableSF', 'units']);
+const show = (key, v) => (v === '' || v === null || v === undefined || v === 0 ? '—' : MONEY.has(key) ? fmt.money(v) : COUNT.has(key) ? fmt.integer(v) : String(v));
+const place = (street, { city, state, zip }) => [street, city, [state, zip].filter(Boolean).join(' ')].filter(Boolean).join(', ') || '—';
+const squash = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+/** The deal in `deals` at the address that was read, or null. */
+export function dealAt(deals, reading) {
+  const at = reading.info.find((i) => i.key === 'address') || {}, street = squash(at.value), zip = squash(at.also && at.also.zip);
+  if (!street) return null;
+  return deals.find((d) => (squash(d.info.address) === street && (!zip || !d.info.zip || squash(d.info.zip) === zip)) || squash(d.name).startsWith(street)) || null;
+}
+
+/** Ask what to take. Resolves to null (cancelled) or { deal, name, taken }: `deal` is
+ *  null for a new property, `taken` holds the ticked rows for applyReading(). */
+export function reviewReading({ reading, fileName, deals, blank }) {
+  const { info, tenants, expenses, stated, notes } = reading;
+  const into = el('select', { class: 'input' }, [
+    el('option', { value: '', text: 'A new property' }),
+    ...deals.map((d) => el('option', { value: d.id, text: d.name || 'Unnamed property' })),
+  ]);
+  const same = dealAt(deals, reading);
+  into.value = same ? same.id : '';
+  const name = el('input', { class: 'input', type: 'text', autocomplete: 'off', placeholder: 'e.g. 715 Plumas St' });
+  name.value = reading.name || fileName.replace(/\.\w{2,5}$/, '').replace(/[_-]+/g, ' ').replace(/\b(om|offering memorandum|rent roll|final|copy|v?\d)\b/gi, ' ').replace(/\s+/g, ' ').trim();
+  const nameField = field('Name', name);
+  const target = () => deals.find((d) => d.id === into.value) || null;
+  const save = primaryButton('Add property');
+  const body = el('div', { class: 'review-parts' }), sums = el('div', { role: 'status' });
+
+  let rows = { info: [], tenants: [], expenses: [] };   // [{ box, item }], rebuilt with the target
+  const taken = () => Object.fromEntries(Object.entries(rows).map(([k, list]) => [k, list.filter((r) => r.box.checked).map((r) => r.item)]));
+
+  // One table of ticks: `cells(item)` gives its row; the first names it.
+  const part = (key, title, note, items, heads, cells, on = () => true) => {
+    if (!items.length) { rows[key] = []; return null; }
+    const every = el('input', { class: 'checkbox', type: 'checkbox', 'aria-label': `Take all: ${title}` });
+    rows[key] = items.map((item) => {
+      const box = el('input', { class: 'checkbox', type: 'checkbox', 'aria-label': `Take ${cells(item)[0]}` });
+      box.checked = on(item);
+      return { box, item };
+    });
+    const sync = () => {
+      const n = rows[key].filter((r) => r.box.checked).length;
+      every.checked = n === items.length; every.indeterminate = n > 0 && n < items.length;
+    };
+    sync();
+    every.addEventListener('change', () => { rows[key].forEach((r) => { r.box.checked = every.checked; }); paintSums(); });
+    rows[key].forEach((r) => r.box.addEventListener('change', () => { sync(); paintSums(); }));
+    return el('section', {}, [
+      el('h3', { text: title }), note ? el('p', { class: 'view-note', text: note }) : null,
+      scrollWrap('table-wrap', el('table', { class: 'table review-table' }, [
+        el('thead', {}, el('tr', {}, [el('th', { scope: 'col', class: 'review-tick' }, [every]), ...heads.map(([h, num]) => el('th', { scope: 'col', class: num ? 'num' : null, text: h }))])),
+        el('tbody', {}, rows[key].map(({ box, item }) => el('tr', {}, [el('td', { class: 'review-tick' }, [box]),
+          ...cells(item).map((text, i) => (i ? el('td', { class: heads[i][1] ? 'num' : heads[i][0] === 'Options' ? 'review-wrap' : null, text }) : el('th', { scope: 'row', text })))]))),
+      ])),
+    ]);
+  };
+
+  function paint() {
+    const deal = target();
+    nameField.hidden = !!deal;
+    save.textContent = deal ? 'Update property' : 'Add property';
+    const now = (v) => (deal ? [v()] : []), nowHead = deal ? [['On the deal now', true]] : [];
+    // A detail the deal already has stays unless it is ticked: it may have been worked on.
+    const empty = (key) => { const v = deal.info[key]; return !v || (key === 'propertyType' && v === 'Commercial'); };
+    const empties = tenants.filter((t) => t.empty).length;
+    const anyUp = tenants.some((t) => t.tenant.increase !== undefined), anyPays = tenants.some((t) => t.tenant.pays), anyOptions = tenants.some((t) => t.tenant.leaseOptions), anyEnd = tenants.some((t) => t.tenant.leaseExpires);
+    const held = deal ? deal.tenants.filter((t) => t.name || t.monthlyIncome > 0).length : 0;
+    const costNow = (e) => { const had = deal.expenses.find((x) => (e.key ? x.key === e.key : x.custom && squash(x.label) === squash(e.label))); return had ? fmt.money(had.amount) : '—'; };
+    render(body, [
+      part('tenants', `Tenants: ${tenants.length - empties}${empties ? `, and ${empties} empty ${empties === 1 ? 'space' : 'spaces'}` : ''}`,
+        `Found on ${(tenants[0] || {}).where}.${held ? ` The ticked rows replace the ${held === 1 ? 'tenant' : `${held} tenants`} on the deal now.` : ''}`, tenants,
+        [['Tenant'], ['SF', true], ['Rent / mo', true], ...(anyEnd ? [['Lease ends']] : []), ...(anyOptions ? [['Options']] : []), ...(anyUp ? [['Yearly increase', true]] : []), ...(anyPays ? [['Shared expenses']] : [])],
+        ({ tenant: t, empty: vacant }) => [t.name, show('rentableSF', t.sf), vacant ? '$0' : fmt.moneyCents(t.monthlyIncome).replace(/\.00$/, ''),
+          ...(anyEnd ? [fmt.shortDate(t.leaseExpires)] : []), ...(anyOptions ? [t.leaseOptions || '—'] : []),
+          ...(anyUp ? [t.increase === undefined ? '—' : fmt.percent2(t.increase)] : []), ...(anyPays ? [t.pays ? 'Pays its share' : '—'] : [])]),
+      part('expenses', 'Expenses, a year', '', expenses, [['Line'], ['In the document', true], ...nowHead, ['Found on']],
+        (e) => [e.label, fmt.money(e.amount), ...now(() => costNow(e)), e.where]),
+      sums,
+      part('info', 'Details', '', info, [['Detail'], ['In the document'], ...nowHead.map(([h]) => [h]), ['Found on']],
+        (i) => [infoLabel(i.key), i.also ? place(i.value, i.also) : show(i.key, i.value), ...now(() => (i.also ? place(deal.info.address, deal.info) : show(i.key, deal.info[i.key]))), i.where], (i) => !deal || empty(i.key)),
+    ]);
+    paintSums();
+  }
+
+  // The seller's own figures beside the same ones worked out here.
+  function paintSums() {
+    const all = taken(), deal = target();
+    save.disabled = !(all.info.length + all.tenants.length + all.expenses.length);
+    const after = applyReading(deal || blank(), all, { offerToo: !deal }), m = compute(after);
+    const paid = after.tenants.filter((t) => t.monthlyIncome > 0).reduce((s, t) => s + t.sf, 0), size = after.tenants.reduce((s, t) => s + (Number(t.sf) || 0), 0);
+    const lines = [['NOI, a year', stated.noi, m.noi, fmt.money], ['CAP', stated.cap, m.cap, fmt.percent2], ['Space rented', stated.occupancy, size > 0 ? paid / size : null, fmt.percent]].filter(([, said]) => said !== null);
+    render(sums, lines.length ? [
+      el('h3', { text: 'The seller\u2019s numbers' }),
+      scrollWrap('table-wrap', el('table', { class: 'table review-table' }, [
+        el('thead', {}, el('tr', {}, ['', 'The document says', 'This deal works out to'].map((h, i) => el('th', { scope: 'col', class: i ? 'num' : null, text: h })))),
+        el('tbody', {}, lines.map(([label, said, ours, f]) => el('tr', {}, [el('th', { scope: 'row', text: label }), el('td', { class: 'num', text: f(said) }), el('td', { class: 'num', text: f(ours) })]))),
+      ])),
+      el('p', { class: 'view-note', text: 'A seller often counts rent on empty space, or leaves costs out. These are for comparing: nothing here changes a figure.' }),
+    ] : []);
+  }
+
+  const d = houseDialog({
+    title: 'What was read', className: 'review-modal',
+    body: [
+      el('p', { text: `From ${fileName}. Untick anything that is wrong or not wanted. Nothing is saved yet.` }),
+      el('div', { class: 'desc-grid' }, [field('Put it in', into), nameField]),
+      notes.length ? el('ul', { class: 'review-notes' }, notes.map((n) => el('li', { class: n.ok ? null : 'review-notes__look' }, [el('span', { 'aria-hidden': 'true', text: n.ok ? '\u2713' : '!' }), el('span', { text: n.text })]))) : null,
+      body,
+    ],
+    footer: [cancelButton(), save],
+  });
+  into.addEventListener('change', paint);
+  paint();
+  d.setDirty(true);   // reading it took a moment: Escape and the backdrop do not throw it away
+  viewOnlyOffline(d);
+  save.addEventListener('click', () => d.close({ deal: target(), name: name.value.trim(), taken: taken() }));
+  return d.done.then((v) => (v && v.taken ? v : null));
+}
