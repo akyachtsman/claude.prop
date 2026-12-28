@@ -30,6 +30,15 @@ test('calendarEvents: an owned property adds its leases ending and loans due, fr
   assert.match(calendarEvents([p], NOW)[0].note, /^Rent \$1,500 a month\.$/);
 });
 
+test('calendarEvents: a lease keeps its uid when a tenant before it stops paying', () => {
+  const p = deal('a', { track: { stage: 'Closed' } });
+  p.tenants = [{ name: 'One', sf: 1, monthlyIncome: 900, leaseExpires: '2028-01-31' }, { name: 'Two', sf: 1, monthlyIncome: 1500, leaseExpires: '2028-05-31' }];
+  const uidOfTwo = () => calendarEvents([p], NOW).find((e) => e.title.includes('Two')).uid;
+  const before = uidOfTwo();
+  p.tenants[0].monthlyIncome = 0;
+  assert.equal(uidOfTwo(), before);
+});
+
 test('calendarFile: whole days, text escaped, lines of at most 75 bytes that join back up', () => {
   const title = 'Ask, then sign; C:\\leases ' + 'é'.repeat(60);
   const file = calendarFile([{ uid: 'a-next@property-analytics', date: '2027-01-15', title, note: 'One\nTwo', remind: 1 }], NOW);

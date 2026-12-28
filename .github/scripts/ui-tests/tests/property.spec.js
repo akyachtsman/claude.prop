@@ -2505,3 +2505,14 @@ test('S62 Calendar file — the open dates on Home, and the leases and loans of 
   expect(owned).not.toContain('Alpha');
   expect(errors).toEqual([]);
 });
+
+test('S62 Calendar file, no next step on any deal — Home still offers the dates of what you own', async ({ page }) => {
+  const errors = watchErrors(page);
+  await installSignedIn(page, { seed: [{ ...sampleProperty(), id: 'b', name: 'Bravo', track: { stage: 'Closed', next: '', nextDate: '' }, escrow: { dates: { closing: '2026-06-01' } } }] });
+  await page.goto('./', { waitUntil: 'load' });
+  await expect(page.locator('h2', { hasText: 'Dates ahead' })).toBeVisible();
+  await expect(page.locator('.home-steps')).toHaveCount(0);
+  const [d] = await Promise.all([page.waitForEvent('download'), page.click('button:has-text("Add to calendar")')]);
+  expect(readFileSync(await d.path(), 'utf8').replace(/\r\n /g, '')).toContain('Loan 1 comes due (Bravo)');
+  expect(errors).toEqual([]);
+});

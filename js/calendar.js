@@ -20,8 +20,8 @@ export function calendarEvents(deals, now = new Date()) {
     const entry = (key, date, what, note, remind) => ({ uid: `${p.id}-${key}@property-analytics`, date, title: `${what} (${name})`, note, remind });
     const steps = nextSteps(p).filter((s) => s.date).map((s) => entry(s.key, s.date, s.text || 'Follow up', '', 1));
     if (!isOwned(p)) return steps;
-    const leases = payingTenants(p).map((t, i) => ({ t, i })).filter(({ t }) => t.end)
-      .map(({ t, i }) => entry(`lease${i + 1}`, day(t.end), `Lease ends: ${t.name || 'Unnamed tenant'}`, `Rent ${fmt.money(t.rent)} a month.`, 180));
+    const leases = payingTenants(p).filter((t) => t.end)
+      .map((t) => entry(`lease${t.row + 1}`, day(t.end), `Lease ends: ${t.name || 'Unnamed tenant'}`, `Rent ${fmt.money(t.rent)} a month.`, 180));
     const loans = ownedProperty(p, now).loansDue
       .map((l) => entry(`loan${l.loan}`, day(l.due), `Loan ${l.loan} comes due`, `${fmt.money(l.balance)} still owed then.`, 180));
     return [...steps, ...[...leases, ...loans].filter((e) => e.date >= today)];

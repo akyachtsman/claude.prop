@@ -82,7 +82,11 @@ function stepsTable(deals, ctx) {
   // A step with no date goes last.
   const rows = deals.flatMap((p) => nextSteps(p).map((step) => ({ p, ...step })))
     .sort((a, b) => window.House.compare(a.date || null, b.date || null, 'asc'));
-  if (!rows.length) return [];
+  if (!rows.length) {
+    // What you own can still have dates to add: leases ending, loans due.
+    return calendarEvents(deals).length ? [headWithCalendar('Dates ahead', deals),
+      el('p', { class: 'view-note', text: 'The calendar file has the leases ending and loans due on the properties you own.' })] : [];
+  }
   const th = (text) => el('th', { scope: 'col', text });
   const row = ({ p, text, date }) => el('tr', {}, [
     el('td', {}, [el('button', { class: 'row-open', type: 'button', text: p.name || 'Untitled property', onclick: () => ctx.open(p.id) })]),
