@@ -6,6 +6,7 @@ import { el, render, placeAbove } from '../dom.js';
 import { mediaButtons } from './dashboard-media.js';
 import { checksCard } from './dashboard-checks.js';
 import { lenderButton } from './dashboard-dialogs.js';
+import { leasesButton } from './dashboard-leases.js';
 import { rolloverButton } from './dashboard-rollover.js';
 import { stabilizedButton } from './dashboard-stabilized.js';
 import { escrowButton } from './dashboard-escrow.js';
@@ -371,9 +372,10 @@ export function renderDashboard(container, ctx) {
         el('tr', { class: 'rent-totals rent-totals--eff' }, [el('td', { colspan: '4' }, [el('span', { class: 'rt-label--eff', text: 'Effective rent' }), el('span', { class: 'rt-chip rt-chip--noi', text: 'feeds NOI' })]), out.rentLessCell]),
       ]),
     ])),
-  ], { actions: [stabilizedButton({ prop, onEdit }), rolloverButton({ prop, onEdit })] });
+  ], { actions: [leasesButton({ prop, onEdit }).button, stabilizedButton({ prop, onEdit }), rolloverButton({ prop, onEdit })] });
 
   // Expenses --------------------------------------------------------------
+  out.shareNote = el('p', { class: 'fineprint' });
   const expPctNodes = [];
   // A line the person added themselves: a name they can type, and × to remove it.
   function customName(e) {
@@ -448,7 +450,7 @@ export function renderDashboard(container, ctx) {
     el('dl', { class: 'facts facts--1col' }, [
       el('div', {}, [el('dt', { text: 'Total incl. (feeds NOI) / all cat.' }), out.totalInclCell]),
     ]),
-    el('p', { class: 'fineprint', text: '% = share of NOI' }),
+    out.shareNote,
   ], { actions: [addExpenseBtn] });
 
   // Offer & debt service --------------------------------------------------
@@ -548,6 +550,7 @@ export function renderDashboard(container, ctx) {
       const e = prop.expenses[i];
       setText(pct, e.included && e.amount > 0 ? fmt.percent(m.expensePctOfNoi[i]) : '', true);
     });
+    out.shareNote.textContent = (m.billed > 0 ? `Tenants pay back ${fmt.money(m.billed)} of it. ` : '') + '% = share of NOI';
     setText(out.totalInclCell, `${fmt.money(m.includedExpense)} / ${fmt.money(m.allExpense)}`);
     // debt
     m.loans.forEach((l, i) => {

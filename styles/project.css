@@ -676,6 +676,8 @@ body.is-readonly .topbar [data-writes] { opacity: 0.55; pointer-events: none; }
     width: 44px; height: 44px; margin: -6px -10px -6px 0; border: 0; background: none;
     font: inherit; font-size: var(--font-base); color: var(--color-text-secondary); cursor: pointer;
   }
+  /* Three buttons and the arrow outgrow a phone in wide fonts: the buttons take a second line. */
+  .dash-card__head-actions { flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; min-width: 0; }
   .dash-card--folded :is(.dash-card__body, .dash-card__head-actions) { display: none; }
   .dash-card--folded .dash-fold { margin-left: auto; }
   .dash-card--folded .dash-card__head { margin-bottom: 0; }
@@ -874,7 +876,7 @@ body.is-readonly .topbar [data-writes] { opacity: 0.55; pointer-events: none; }
 .releasing-table .num { white-space: nowrap; }
 .criteria-modal h3, .escrow-modal h3, .log-modal h3, .rollover-modal h3 { margin-bottom: 0; font-size: var(--font-base); }
 /* Escrow: a row for each date (the field, Done, how far off it is), then the papers. */
-.escrow-modal, .log-modal, .cash-modal, .stabilized-modal, .letter-modal { width: min(620px, 94vw); }
+.escrow-modal, .log-modal, .cash-modal, .stabilized-modal, .letter-modal, .leases-modal { width: min(620px, 94vw); }
 .escrow-date { display: grid; grid-template-columns: minmax(0, 1.4fr) 76px minmax(0, 1fr); align-items: end; gap: var(--space-3); }
 .escrow-date + .escrow-date { margin-top: var(--space-2); }
 .escrow-when { grid-column: 3; display: flex; align-items: center; min-height: 44px; font-size: var(--font-sm); color: var(--color-text-secondary); }
@@ -903,6 +905,8 @@ body.is-readonly .topbar [data-writes] { opacity: 0.55; pointer-events: none; }
 .dialog-facts dd { margin: 0; font-size: var(--font-xl); font-weight: 700; font-variant-numeric: tabular-nums; }
 .dialog-facts p { margin: 0; font-size: var(--font-xs); color: var(--color-text-secondary); }
 .market-modal { width: min(760px, 94vw); }
+.lease-terms h3 { margin: 0 0 var(--space-2); font-size: var(--font-base); }
+.lease-terms h3 small { margin-left: var(--space-2); font-size: var(--font-xs); font-weight: 400; color: var(--color-text-secondary); }
 .letter-text { min-height: 300px; line-height: 1.5; resize: vertical; }
 .letter-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .letter-print { display: none; }

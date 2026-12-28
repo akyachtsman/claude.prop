@@ -5,6 +5,7 @@
 
 import { criteria } from './criteria.js';
 import { payingTenants, monthsOn } from './leases.js';
+import { billedBack } from './lease-terms.js';
 
 export const HOLD_YEARS = 5;
 
@@ -16,17 +17,18 @@ export const releasingTerms = (p) => ({ ...criteria().releasing, ...p.releasing 
  *  lease ends; a lease that has already ended falls in year 1.
  *  years      [{ year, ends, tenants, lostRent, improvements, commission, need, cash, left }]
  *             `cash` is the year's cash flow after debt, `left` what remains of it
+ *             `lostRent` includes what the tenant pays back of the expenses
  *  need       the total over the hold
  *  short      the years the cash flow does not cover
  *  undated    rent-paying leases with no end date, left out
  *  unsized    leases ending in the hold with no SF, so no improvements counted */
 export function releasingCost(p, m, terms = releasingTerms(p), now = new Date()) {
-  const rows = payingTenants(p);
+  const rows = payingTenants(p), bills = billedBack(p);
   const ends = Array.from({ length: HOLD_YEARS + 1 }, (_, i) => monthsOn(now, 12 * i));
   const years = ends.slice(1).map((end, i) => {
     const at = rows.filter((t) => t.end && t.end <= end && (i === 0 || t.end > ends[i]));
     const sum = (of) => at.reduce((s, t) => s + of(t), 0);
-    const lostRent = sum((t) => t.rent * terms.monthsEmpty);
+    const lostRent = sum((t) => (t.rent + bills[t.row] / 12) * terms.monthsEmpty);
     const improvements = sum((t) => t.sf * terms.improvementsPerSF);
     const commission = sum((t) => t.rent * 12 * terms.leaseYears * terms.commission);
     const need = lostRent + improvements + commission;

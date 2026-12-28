@@ -2731,3 +2731,49 @@ test('S67 Letter of intent — written from the deal, edited by hand, printed on
   await expect(button).toBeHidden();
   expect(errors).toEqual([]);
 });
+
+test('S68 Lease terms — a lease\'s own increase and its share of the expenses move the deal, only where typed', async ({ page }) => {
+  const errors = watchErrors(page);
+  const { rows } = await installSignedIn(page, { seed: [{ ...sampleProperty(), id: 'a', name: 'Alpha' }] });
+  const button = page.locator('button[aria-label="Lease terms"]'), box = page.locator('.leases-modal');
+  const values = () => page.locator('.kpi__value').allTextContents();
+  await page.goto('./#/analysis', { waitUntil: 'load' });
+  await expect(page.locator('.kpi__value')).toHaveCount(15);
+  const kpis = await values();
+  await button.click();
+  await expect(box.locator('.lease-terms')).toHaveCount(3);          // the tenant that pays no rent is left out
+  const first = box.locator('.lease-terms').first();
+  await expect(first.getByLabel('Yearly increase')).toHaveValue('');
+  await expect(first.getByLabel('Billing cap')).toBeHidden();
+  await box.locator('.btn-primary').click();                         // nothing typed, nothing saved
+  await expect(box).toHaveCount(0);
+  expect(await values()).toEqual(kpis);
+  expect(Object.keys(rows.get('a').data.tenants[0])).not.toContain('increase');
+
+  await button.click();
+  await first.getByLabel('Yearly increase').fill('0');
+  await expect(box.locator('tbody tr', { hasText: 'Cash flow, year 5' })).toHaveText('Cash flow, year 5-$8,731-$12,496');
+  await expect(box.locator('tbody tr', { hasText: 'NOI' })).toHaveText('NOI$66,627$66,627');
+  await first.getByLabel('Shared expenses').selectOption("Tenant's share");
+  await first.getByLabel('Billing cap').fill('5,000');
+  await expect(box.locator('tbody tr', { hasText: 'NOI' })).toHaveText('NOI$66,627$71,627');
+  await box.locator('.btn-primary').click();
+  await expect(box).toHaveCount(0);
+  await expect(button).toHaveText('Leases ✓');
+  await expect(page.locator('.fineprint', { hasText: 'share of NOI' })).toHaveText('Tenants pay back $5,000 of it. % = share of NOI');
+  await expect(page.locator('.kpi__value', { hasText: '$71,627' })).toHaveCount(1);
+
+  await page.evaluate(() => localStorage.clear());
+  await page.goto('./', { waitUntil: 'load' });
+  await page.click('#home-analysis');
+  await button.click();
+  await expect(first.getByLabel('Yearly increase')).toHaveValue('0');
+  await expect(first.getByLabel('Billing cap')).toHaveValue('5,000');
+  // Blank again: back to the deal's rate and the owner paying.
+  await first.getByLabel('Yearly increase').fill('');
+  await first.getByLabel('Shared expenses').selectOption('You pay');
+  await box.locator('.btn-primary').click();
+  await expect(button).toHaveText('Leases');
+  await expect.poll(values).toEqual(kpis);
+  expect(errors).toEqual([]);
+});

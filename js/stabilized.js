@@ -51,6 +51,7 @@ function fullRent(p, rent) {
  *    empty            how much space is empty now, in rentPer()
  *    inTotal          true when rents could only be held against the market in total
  *    rent, held, noi  a year's rent once full, the share held empty, income after expenses
+ *    billed           what tenants pay back of the expenses, less the same share held empty
  *    cost             offer, fees, improvements and `spend`
  *    onCost, dscr, cashOnCash
  *    value, gain      at the market CAP, null without one; gain over `cost` } */
@@ -58,12 +59,12 @@ export function stabilized(p, m, terms = stabilizedTerms(p)) {
   if (!(terms.rent > 0)) return { missing: 'Type the market rent, or choose a market in Details.' };
   const full = fullRent(p, terms.rent);
   if (typeof full === 'string') return { missing: full };
-  const rent = 12 * (full.let + full.filled), held = rent * Math.min(1, terms.vacancy);
-  const noi = rent - held - m.includedExpense;
+  const rent = 12 * (full.let + full.filled), away = Math.min(1, terms.vacancy);
+  const held = rent * away, billed = m.billed * (1 - away), noi = rent - held + billed - m.includedExpense;
   const cost = m.allInCost + m.loans.reduce((s, l) => s + l.amount, 0) + terms.spend;
   const cash = m.allInCost + terms.spend, value = terms.cap > 0 && noi > 0 ? noi / terms.cap : null;
   return {
-    raised: 12 * full.let - m.totalRent, filled: 12 * full.filled, empty: full.empty, inTotal: !!full.inTotal, rent, held, noi, cost,
+    raised: 12 * full.let - m.totalRent, filled: 12 * full.filled, empty: full.empty, inTotal: !!full.inTotal, rent, held, billed, noi, cost,
     onCost: cost > 0 ? noi / cost : null, dscr: m.annualDebt > 0 ? noi / m.annualDebt : null,
     cashOnCash: cash > 0 ? (noi - m.annualDebt) / cash : null, value, gain: value === null ? null : value - cost,
   };

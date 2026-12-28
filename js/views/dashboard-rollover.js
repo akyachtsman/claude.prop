@@ -38,9 +38,9 @@ function answer(c) {
   return total + (c.short.length ? `The deal's cash flow does not cover it in ${c.short.length === 1 ? 'year' : 'years'} ${listed(c.short)}.` : "The deal's cash flow covers it every year.");
 }
 
-function releasingTable(c) {
+function releasingTable(c, billed) {
   return el('table', { class: 'table releasing-table' }, [
-    head(['Year', 'Leases ending', 'Rent lost', 'Improvements', 'Commission', 'Cash needed', 'Cash flow', 'Left over'], 2),
+    head(['Year', 'Leases ending', billed ? 'Rent and share of expenses lost' : 'Rent lost', 'Improvements', 'Commission', 'Cash needed', 'Cash flow', 'Left over'], 2),
     el('tbody', {}, c.years.map((y) => el('tr', {}, [
       el('th', { scope: 'row' }, [`Year ${y.year}`, el('small', { text: `to ${fmt.monthYear(y.ends)}` })]),
       el('td', { text: y.tenants.join(', ') || '—' }),
@@ -61,7 +61,7 @@ export function rolloverButton({ prop, onEdit }) {
       const c = releasingCost(prop, m, terms());
       said.textContent = answer(c);
       said.classList.toggle('neg', c.short.length > 0);
-      render(table, [scrollWrap('table-wrap', releasingTable(c))]);
+      render(table, [scrollWrap('table-wrap', releasingTable(c, m.billed > 0))]);
     };
     const c = releasingCost(prop, m);
     const left = [

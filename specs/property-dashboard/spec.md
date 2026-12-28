@@ -265,6 +265,16 @@ Every figure is typed in by the person; nothing is fetched (NG-2 stands).
   written again, and can be copied or printed on their own. The app sends nothing and says
   the draft is not legal advice.
 
+### Lease terms (added 2026-12-28)
+- **FR-51** Each rent-paying tenant can have its own yearly rent increase, and can pay its
+  share by SF of the taxes, insurance, CAM, HOA, maintenance, landscaping and cleaning counted
+  in NOI, up to a yearly cap that does not grow. This departs from the workbook, on the owner's word, and only
+  where typed in: a lease's own increase replaces the deal's growth rate for that rent in the
+  5 and 10 year figures, and what tenants pay back is added to NOI and every figure built on
+  it. Empty space pays nothing back: Once full holds back the same share of it, and Lease
+  rollover adds it to the rent lost. A deal with no lease terms computes exactly as before (S5). The dialog shows the deal
+  with and without them.
+
 ### Methodology & content
 - **FR-22** A methodology panel explains WACC, IRR, NPV, the NPV=0 break-even,
   and the discounting factor — carried **verbatim from the workbook notes**
