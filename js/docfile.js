@@ -63,7 +63,7 @@ export async function readFile(file, onPage) {
   const starts = (...b) => b.every((x, i) => bytes[i] === x);
   const head = new TextDecoder('latin1').decode(bytes.subarray(0, 1024));
   if (head.includes('%PDF-')) return pdfPages(bytes, onPage);
-  if (starts(0xd0, 0xcf, 0x11, 0xe0)) refuse('This is an older Office file. In Excel, choose Save As and pick .xlsx, then choose that.');
+  if (starts(0xd0, 0xcf, 0x11, 0xe0)) refuse('This is an older Office file, or one with a password. In Excel, save it as .xlsx with no password, then choose that.');
   if (starts(0x50, 0x4b, 0x03, 0x04)) {
     let sheets;
     try { sheets = await readWorkbook(bytes); }

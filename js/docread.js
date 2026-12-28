@@ -15,14 +15,14 @@ const sum = (list, of) => list.reduce((s, x) => s + (of(x) || 0), 0);
 const near = (a, b, share) => Math.abs(a - b) <= share * Math.max(Math.abs(a), Math.abs(b));
 
 // ── one value ────────────────────────────────────────────────────────────
-/** "$1,234.50", "($500)", "$1.54M", "5,800 SF" → { v, dollar, rough }, or null. */
+/** "$1,234.50", "($500)", "$ (500)", "$1.54M", "5,800 SF" → { v, dollar, rough }, or null. */
 export function readNumber(text) {
   const t = String(text).replace(/[±*~]|\+\/-|approx\.?|approximately/gi, '').trim().replace(/^(usd?|us)\s*(?=\$?\s*\d)/i, '');
-  const m = /^(\()?-?\s*(\$)?\s*(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?|\d+,\d{2}|\.\d+)\s*(k|m|mm|million)?\)?\s*(?:(?:\/|per )?\s*(?:mo|month|yr|year|annum|annually)\.?)?$/i.exec(t);
+  const m = /^(\(?-?)\s*(\$)?\s*([(-]?)\s*(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?|\d+,\d{2}|\.\d+)\s*(k|m|mm|million)?\s*\)?\s*(?:(?:\/|per )?\s*(?:mo|month|yr|year|annum|annually)\.?)?$/i.exec(t);
   if (!m) return null;
-  const by = !m[4] ? 1 : /^k$/i.test(m[4]) ? 1e3 : 1e6;
-  const v = Number(/^\d+,\d{2}$/.test(m[3]) ? m[3].replace(',', '.') : m[3].replace(/,/g, '')) * by;   // "2000,50" is cents after a comma
-  return Number.isFinite(v) ? { v: m[1] || t.startsWith('-') ? -v : v, dollar: !!m[2], rough: by > 1 } : null;
+  const by = !m[5] ? 1 : /^k$/i.test(m[5]) ? 1e3 : 1e6;
+  const v = Number(/^\d+,\d{2}$/.test(m[4]) ? m[4].replace(',', '.') : m[4].replace(/,/g, '')) * by;   // "2000,50" is cents after a comma
+  return Number.isFinite(v) ? { v: m[1] || m[3] ? -v : v, dollar: !!m[2], rough: by > 1 } : null;
 }
 /** How many of a figure's own period make a year, "$1,000/mo": 12, 1, or 0 when it does not say. */
 const timesAYear = (text) => (/\d[km]?\s*(\/|per )?\s*mo(nth)?\.?$/i.test(text) ? 12 : /(yr|year|annum|annually)\.?$/i.test(text) ? 1 : 0);
@@ -125,6 +125,8 @@ const isMix = (labels, has) => !has('name') && !has('end') && !has('start') && !
 function headerAt(page, i) {
   const { lines } = page, line = lines[i];
   if (line.cells.filter((c) => !isTitle(c.text)).length < 3) return null;
+  // A row of figures is a tenant's, whatever stands above it; a year may be a heading.
+  if (line.cells.filter((c) => readDate(c.text) || (readNumber(c.text) && !/^20\d\d$/.test(c.text.trim()))).length > 1) return null;
   const band = [line];
   const joins = (l, next) => l && Math.abs(l.y - next.y) <= 2.2 * Math.max(l.h, next.h) && l.cells.every((c) => headerCell(c.text) || isTitle(c.text));
   let from = i, to = i;
@@ -146,7 +148,8 @@ function headerAt(page, i) {
   cols.sort((a, b) => a.x0 - b.x0);
   for (const col of cols) { col.label = col.parts.sort((a, b) => a[0] - b[0]).map((p) => p[1]).join(' '); Object.assign(col, kindOf(col.label)); }
   const has = (k) => cols.some((c) => c.kind === k);
-  if (cols.some((c) => c.rank === -1) && !(has('sf') && has('unit'))) return null;
+  // Without a list of units, "Total" is the rent and charges together, and not the rent.
+  if (!(has('sf') && has('unit'))) for (const c of cols) if (c.rank === -1) Object.assign(c, { kind: '', rank: undefined });
   if (isMix(cols.map((c) => squash(c.label)), has)) return null;
   const ok = cols.length >= 3 && (has('name') || has('unit')) && (has('rent') || has('psf')) && (has('sf') || has('end') || has('beds') || has('name') || has('pays'));
   return ok ? { from, to, cols } : null;
@@ -174,7 +177,7 @@ function isTotal(l, place, cols, above) {
   const words = text.toLowerCase().replace(/[^a-z]+/g, ' ').trim().split(' ');
   if (/totals?$/i.test(text) || cols[place(l.cells[0])].kind !== 'name' || words.every((w) => TOTAL_WORDS.test(w) || HEADER_WORDS.has(w))) return true;
   const figures = l.cells.slice(1).map((c) => ({ k: place(c), n: readNumber(c.text) })).filter(({ k, n }) => n && ['sf', 'rent'].includes(cols[k].kind));
-  return !figures.length || figures.every(({ k, n }) => near(n.v, sum(above, (row) => (row.anchor && row.at.has(k) ? (readNumber(row.at.get(k)) || { v: 0 }).v : 0)), 0.01));
+  return !figures.length || figures.every(({ k, n }) => near(n.v, sum(above, (row) => (row.anchor && row.at.has(k) ? (readNumber(row.at.get(k)) || { v: 0 }).v : 0)), 0.002));
 }
 // Where the costs, the income or the notes begin. With figures beside it, only when the
 // words are a cost's own: a tenant may be called "Income Tax Services".
@@ -252,6 +255,9 @@ function rowsUnder(page, head, start, placing) {
     // The next table's heading is not the end of the last tenant's name.
     if (i > start && l.cells.length === 1 && /rentroll|rentschedule|proforma|stabilized/.test(squash(first)) && [1, 2, 3].some((n) => i + n < page.lines.length && headerAt(page, i + n))) { end = i; break; }
     if ((isSection(l) && l.cells[0].x0 <= cols[1].x1) || (i > start && headerAt(page, i))) { end = i; break; }
+    // On a sheet, below an empty row: another table's headings, or costs with no headings.
+    if (page.grid && lines.some((r) => r.anchor) && l.y - page.lines[i - 1].y > l.h * 1.5 && ((l.cells.length > 1 && l.cells.every((c) => /[a-z%$]/i.test(c.text) && !readNumber(c.text) && !readDate(c.text) && readPercent(c.text) === null && !EMPTY.test(c.text)) && !l.cells.some((c) => cols[place(c)].kind === 'name' && page.lines[i + 1] && !page.lines[i + 1].cells.some((x) => readNumber(x.text))))
+      || [l, page.lines[i + 1]].every((x) => x && x.cells.length > 1 && lineKey(x.cells[0].text) && !x.cells.some((c) => ['rent', 'psf'].includes(cols[place(c)].kind) && readNumber(c.text))))) { end = i; break; }
     if (l.cells.length > 1 && l.cells.slice(0, 2).some((c) => SUBTOTAL.test(c.text))) { total(l); continue; }
     const at = new Map();
     let clash = 0;
@@ -276,7 +282,8 @@ function rowsUnder(page, head, start, placing) {
     score -= 2 * clash;
     // A line of rent alone, with dates of its own, is a later step of the lease above it;
     // so is one called "Year 2", and on a sheet one with nothing else at all.
-    const unlet = [...at].some(([k, t]) => cols[k].kind === 'rent' && EMPTY.test(t)) && [...at.keys()].some((k) => cols[k].kind === 'unit');   // "Vacant" where the rent would be
+    const unlet = [...at].some(([k, t]) => cols[k].kind === 'rent' && EMPTY.test(t)) && [...at.keys()].some((k) => cols[k].kind === 'unit')   // "Vacant" where the rent would be
+      || (page.grid && [...at].some(([k, t]) => cols[k].kind === 'name' && /^\s*(vacant|available)\s*$/i.test(t)));   // or a space with no size and no rent
     const bare = (kinds) => ![...at.keys()].some((k) => kinds.includes(cols[k].kind)), named = [...at].filter(([k]) => cols[k].kind === 'name').map(([, t]) => t).join(' ');
     const step = lines.length > 0 && figures > 0 && (/^(lease )?(years?|yrs?|months?|option)\.? *\d/i.test(named) ? bare(['sf', 'unit', 'status'])
       : bare(['sf', 'name', 'unit', 'status', 'end']) && cols.some((c) => c.kind === 'sf') && (page.grid || [...at.values()].some((t) => readDate(t))));
@@ -620,28 +627,33 @@ function typeOf(pages) {
 const NOT_EXPENSE = /^(property|realestate|re)?tax(year|able|id|parcel|rate|map|lot|block|code|basis|account|number|assess(ed|ment$))|value|millage|total|netoperating|^noi|vacan|debt|income|revenue|effective|cashflow|reimb|(^|[^n]|[^o]n|[^n]on)recover|perunit|caprate|^net|gross|principal|mortgage|loan|price|capital/;
 const LINES = [
   // First what another row's words would catch: "Waste Management", "Payroll Taxes".
-  [null, /(payroll|sales|income|franchise|employment)(and)?tax/], ['utilities', /waste|trash|garbage|refuse/],
+  [null, /(payroll|sales|income|franchise|employment)(and)?tax|pest/], ['utilities', /waste|trash|garbage|refuse/],
   ['management', /manage|mgmt|^pmfee/], ['insurance', /insur|^ins(exp\w*)?$/], ['taxes', /tax|^ret$/], ['landscaping', /landscap|^garden(er|ing)|^grounds|^lawn/],
-  ['cleaning', /janitor|cleaning|sweeping/], ['cam', /^cam|commonarea/], ['hoa', /^hoa|association/],
-  ['utilities', /utilit|electric|water|sewer|^gas|power/], ['maintenance', /maint|repair/], ['misc', /misc|^other(expenses?)?$|admin|generalexp/],
+  ['cleaning', /janitor|cleaning|sweeping|washing/], ['cam', /^cam(?!era|pus|paign)|commonarea/], ['hoa', /^hoa|association/],
+  ['maintenance', /maint|repair|waterproof/], ['utilities', /utilit|electric|water|sewer|^gas|power/], ['misc', /misc|^other(expenses?)?$|admin|generalexp/],
 ];
 const inFull = (text) => text.replace(/\b(r\s*(&|and|\/)\s*m|m\s*&\s*r)\b/i, 'repairs').replace(/\bg\s*&\s*a\b/i, 'administrative');   // "R&M", "G&A"
 const lineKey = (said) => { const text = inFull(said), k = squash(text.replace(/\(.*$/, '')) || squash(text); return NOT_EXPENSE.test(k) || k.length > 45 ? null : (LINES.find(([, re]) => re.test(k)) || [null])[0]; };
 
+// Words about the building that may stand straight below its costs: not "Permits" or "Land Lease".
+const NOT_NEXT = /^(price|cost(per|basis)|rent|per(sf|sqft|r?sf|square|foot|unit|door|month|year)|cap(rate|ital|$)|year|size|units?|buildings?(size|area|sf|sqft|$)|(lot|land)(size|area|sf|acre|$)|parking(spaces|stalls|ratio|$))/;
+const REMARKS = /^(notes?|comments?|remarks?|details?|descriptions?|vendors?|payees?|providers?|sources?|basis|paidby|paidto|frequency|status)$/;
 // `size` and `units` are the building's, for a table that gives its costs only by the
 // square foot or by the unit.
 function expenses(pages, size, units, now, roll) {
   const blocks = [], tenants = new Map((roll ? roll.rows : []).map((r) => [r.at, r]));   // lines that are a tenant's
   pages.forEach((page, p) => {
     if (isComps(page)) return;
-    const rows = [];
+    const rows = [], aside = new Map();   // a sheet's columns of remarks, from their heading down
+    if (page.grid) page.lines.forEach((l, li) => l.cells.forEach((c) => { if (REMARKS.test(squash(c.text)) && l.cells.length > 2 && l.cells[0] !== c && !aside.has(c.x0)) aside.set(c.x0, li); }));
     page.lines.forEach((l, li) => l.cells.forEach((c, ci) => {
+      if (aside.get(c.x0) < li) return;
       const t = tenants.get(`${page.where} ${l.y}`);
       if (readNumber(c.text) || !/[a-z]/i.test(c.text) || (t && c.x1 > t.from - 40 && c.x0 < t.to)) return;
       const values = [];
       for (const x of l.cells.slice(ci + 1)) {
         const n = readNumber(x.text);
-        if (n) values.push({ v: Math.abs(n.v), sign: Math.sign(n.v), x0: x.x0, x1: x.x1, year: timesAYear(x.text) }); else if (/[a-z]{2}/i.test(x.text)) break;
+        if (n) values.push({ v: Math.abs(n.v), sign: Math.sign(n.v), x0: x.x0, x1: x.x1, year: timesAYear(x.text) }); else if (/[a-z]{2}/i.test(x.text) && !(aside.get(x.x0) < li)) break;
       }
       rows.push({ li, l, c, key: lineKey(c.text), total: /^total((operating|annual)*|(operating|annual|yearly|property|building|estimated)*(expenses?|costs?|opex))$/.test(squash(c.text)), income: /^(total|effective|gross|net)\w*(income|revenue)/.test(squash(c.text)), values });
     }));
@@ -673,7 +685,7 @@ function expenses(pages, size, units, now, roll) {
           if (col[i].key && col[i].values.length && (i === from || col[i].li - col[to].li < 8)) to = i;
           else if (/noi|netoperating/.test(squash(col[i].c.text))) break;
           // With no total to end on, the lines straight below go on being expenses.
-          else if (col[i].values.length && i === to + 1 && !NOT_EXPENSE.test(squash(col[i].c.text)) && !/^(price|cost|rent|per|cap|year|size|units?|building|lot|land|parking)/.test(squash(col[i].c.text)) && col[i].l.y - col[to].l.y < 2.2 * Math.max(col[i].l.h, col[to].l.h)) to = i;
+          else if (col[i].values.length && i === to + 1 && !NOT_EXPENSE.test(squash(col[i].c.text)) && !NOT_NEXT.test(squash(col[i].c.text)) && col[i].l.y - col[to].l.y < 2.2 * Math.max(col[i].l.h, col[to].l.h)) to = i;
         }
         // Lines the app has no name for, straight above the first it knows: under a plain
         // heading of the table, or where the total is only right with them.
@@ -693,9 +705,11 @@ function expenses(pages, size, units, now, roll) {
         }
         const heads = page.lines.slice(under, inside[0].li);
         const keys = new Set(inside.map((r) => r.key).filter(Boolean));
+        // "Water", "Gas" and "Electric" are three costs, though one line of the deal.
+        const known = Math.max(keys.size, Math.min(3, new Set(inside.filter((r) => r.key && r.values.length).map((r) => squash(r.c.text))).size));
         const titled = heads.some((l) => l.cells.some((c) => /expenses?$/.test(squash(c.text).replace(/\(.*$/, ''))));
         const guess = heads.some((l) => l.cells.some((c) => /proforma/.test(squash(c.text)))) || (!above && /proforma/.test(pageWords(page)));
-        if (keys.size) blocks.push({ p, page, inside, heads, keys, closed: last.total ? last : null, score: keys.size + (last.total ? 2 : 0) + (titled ? 1 : 0) - (guess ? 1 : 0) });
+        if (keys.size) blocks.push({ p, page, inside, heads, keys, known, closed: last.total ? last : null, score: known + (last.total ? 2 : 0) + (titled ? 1 : 0) - (guess ? 1 : 0) });
         start = to + 1; above = last.li + 1;
       }
     }
@@ -703,10 +717,10 @@ function expenses(pages, size, units, now, roll) {
   // A statement that runs on to the next page: the same labels' edge, other costs, and the total at last.
   for (const a of [...blocks].reverse()) {
     const b = !a.closed && !a.page.grid && blocks.find((x) => x.p === a.p + 1 && x.closed && Math.abs(x.inside[0].c.x0 - a.inside[0].c.x0) < 14 && ![...x.keys].some((k) => a.keys.has(k)));
-    if (b) Object.assign(a, { inside: [...a.inside, ...b.inside], closed: b.closed, keys: new Set([...a.keys, ...b.keys]), score: a.score + b.score });
+    if (b) Object.assign(a, { inside: [...a.inside, ...b.inside], closed: b.closed, known: a.known + b.known, keys: new Set([...a.keys, ...b.keys]), score: a.score + b.score });
   }
-  const best = blocks.filter((b) => b.keys.size >= 2).reduce((a, b) => (!a || b.score > a.score ? b : a), null);
-  if (!best || (best.score < 3)) return null;
+  const best = blocks.filter((b) => b.known >= 2).reduce((a, b) => (!a || b.score > a.score ? b : a), null);
+  if (!best || best.score < (best.page.grid ? 2 : 3)) return null;
   // Several figures on a line (a year, a month, a square foot): the year's.
   // What makes a figure a year's: "Trailing 12 Months" is one already.
   const yearOf = (h) => {
@@ -755,7 +769,7 @@ function expenses(pages, size, units, now, roll) {
   // "Monthly Expenses" over the table, with nothing about it in the column's own heading.
   const titled = best.heads.some((l) => l.cells.some((c) => { const t = squash(c.text); return /monthly\w*expense|expenses?(monthly|permonth)/.test(t) && !/annual|year/.test(t); }));
   // Costs may all be written as negatives; one of the other sign is a refund.
-  const usually = best.inside.flatMap((r) => r.values).reduce((s, v) => s + v.sign, 0) < 0 ? -1 : 1;
+  const usually = sum(best.inside, (r) => (r.values.find((v) => Math.min(v.x1, usual.x1) - Math.max(v.x0, usual.x0) > 0) || r.values[0] || { sign: 0 }).sign) < 0 ? -1 : 1;
   let rated = '';
   const read = [], blank = [];
   for (const r of best.inside) {
@@ -785,7 +799,7 @@ function withoutParts(lines, total) {
         if (parts.has(i)) return;
         for (let j = i + step, s = 0; lines[j] && !parts.has(j) && lines[j].amount > 0 && like(whole, lines[j]); j += step) {
           s += lines[j].amount;
-          if (Math.abs(j - i) > 1 && near(s, whole.amount, 0.001)) { for (let n = j; n !== i; n -= step) parts.add(n); break; }
+          if (Math.abs(j - i) > 1 && Math.abs(s - whole.amount) <= 1) { for (let n = j; n !== i; n -= step) parts.add(n); break; }
           if (s > whole.amount) break;
         }
       }

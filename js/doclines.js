@@ -20,16 +20,16 @@ export function gridPage(rows, where) {
 
 /** CSV or a table copied out of a spreadsheet (tabs) → rows of strings. */
 export function parseDelimited(text) {
-  const s = String(text || '').replace(/^\ufeff/, '');
+  const s = String(text || '').replace(/^\ufeff/, '').replace(/\r\n?/g, '\n');   // an old Mac's CSV ends its lines with \r alone
   // Commas stand inside cells too ("Alpha, Inc.", "1,000"), so tabs win where lines have
   // them, and else what stands on the most lines.
-  const first = s.split(/\r?\n/).filter((l) => l.trim()).slice(0, 10);
+  const first = s.split('\n').filter((l) => l.trim()).slice(0, 10);
   const on = (d) => first.filter((l) => l.includes(d)).length, count = (d) => first.join('').split(d).length;
   const sep = on('\t') >= Math.min(2, first.length || 1) ? '\t' : on(';') > on(',') || (on(';') === on(',') && count(';') > count(',')) ? ';' : ',';
   const rows = [];
   let row = [], cell = '', quoted = false;
   // A quote opens a cell only where another closes it; alone it is a mark like any other.
-  const closed = new RegExp(`"(?:[^"]|"")*"(?=[ ]*(?:${sep}|\\r|\\n|$))`, 'y');
+  const closed = new RegExp(`"(?:[^"]|"")*"(?=[ ]*(?:${sep}|\\n|$))`, 'y');
   const opens = (i) => { closed.lastIndex = i; return closed.test(s); };
   for (let i = 0; i < s.length; i += 1) {
     const ch = s[i];
@@ -39,7 +39,7 @@ export function parseDelimited(text) {
     } else if (ch === '"' && !cell.trim() && opens(i)) { quoted = true; cell = ''; }
     else if (ch === sep) { row.push(cell); cell = ''; }
     else if (ch === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; }
-    else if (ch !== '\r') cell += ch;
+    else cell += ch;
   }
   if (cell || row.length) { row.push(cell); rows.push(row); }
   return rows;
@@ -86,7 +86,7 @@ export function piecesPage(pieces, where) {
       const cells = [];
       for (const it of row.sort((a, b) => a.x0 - b.x0)) {
         const last = cells[cells.length - 1], gap = last ? it.x0 - last.x1 : 0;
-        const sign = last && /^\(?-?\$$/.test(last.text) && /^\d/.test(it.text);   // "$" set apart from its figure
+        const sign = last && /^\(?-?\$$/.test(last.text) && /^[(-]?\d/.test(it.text);   // "$" set apart from its figure
         if (last && (sign || (gap < 0.7 * it.h && gap > -it.h && !(isMoney(last.text) && isMoney(it.text))))) {
           last.text += (sign || gap < 0.15 * it.h ? '' : ' ') + it.text;
           last.x1 = Math.max(last.x1, it.x1);

@@ -697,3 +697,62 @@ test('the other period works from the figure itself, not from its rounding', () 
   assert.equal(read.assumed, 'yr');
   assert.deepEqual(rentsBy(read, 'mo').map((t) => t.tenant.monthlyIncome), [15000, 7000]);
 });
+
+test('a Total column beside the rent loses no tenant, and is not the rent', () => {
+  const rents = (text) => table(text).tenants.map((t) => [t.tenant.name, t.tenant.monthlyIncome]);
+  const want = [['Alpha', 2000], ['Beta', 1500], ['Gamma', 1400]];
+  for (const text of [
+    'Tenant,SF,Base Rent,CAM,Total\nAlpha,1000,2000,200,2200\nBeta,900,1500,180,1680\nGamma,800,1400,100,1500',
+    'Suite,Tenant,Monthly Rent,Total\n1,Alpha,2000,2200\n2,Beta,1500,1680\n3,Gamma,1400,1500',
+    'Tenant,SF,Lease End,Monthly Rent,Total\nAlpha,1000,1/31/2030,2000,2200\nBeta,900,1/31/2030,1500,1680\nGamma,800,1/31/2030,1400,1500',
+    'Unit,Tenant,SF,Base Rent,Total\n1,Alpha,1000,2000,2200\n2,Beta,900,1500,1680\n3,Gamma,800,1400,1500',
+  ]) assert.deepEqual(rents(text), want, text);
+  // No heading it knows for the rent: nothing is read, not all but the first.
+  assert.deepEqual(rents('Tenant,SF,Zzz\nAlpha,1000,2000\nBeta,900,1500\nGamma,800,1400'), []);
+});
+
+test('a minus or a bracket after the $ is a negative', () => {
+  for (const [t, v] of [['$-1000', -1000], ['$(500)', -500], ['$ (12,000)', -12000], ['$ (12,000 )', -12000], ['($500)', -500], ['-$5', -5], ['(500)', -500], ['$ 1,000', 1000]]) assert.equal(readNumber(t)?.v, v, t);
+  const read = table('Expense,Annual\nTaxes,"$ (12,000)"\nInsurance,"$ (3,000)"\nUtilities,$-1000\nTotal Expenses,"$ (16,000)"');
+  assert.deepEqual(read.expenses.map((e) => [e.key, e.amount]), [['taxes', 12000], ['insurance', 3000], ['utilities', 1000]]);
+});
+
+test('a repair is upkeep whatever is repaired, and a camera is not CAM', () => {
+  const key = (label) => table(`Item,Amount\nTaxes,12000\nInsurance,3000\nLandscaping,900\n${label},700`).expenses[3]?.key;
+  for (const [label, want] of [['Electrical Repairs', 'maintenance'], ['Water Heater Repair', 'maintenance'], ['Power Washing', 'cleaning'], ['Electricity', 'utilities'], ['Water & Sewer', 'utilities'],
+    ['Camera Monitoring', ''], ['Pest Management', ''], ['CAM', 'cam'], ['CAM Charges', 'cam']]) assert.equal(key(label), want, label);
+});
+
+test('a CSV whose lines end the old Mac way', () => {
+  assert.deepEqual(table('Tenant,SF,Monthly Rent\rAlpha,1000,2000\rBeta,900,1500\r').tenants.map((t) => t.tenant.name), ['Alpha', 'Beta']);
+});
+
+test('an expense list loses no line', () => {
+  const costs = (text) => table(text).expenses.map((e) => [e.key || e.label, e.amount]);
+  // "Permits" is not "per unit"; what follows it counts too.
+  assert.deepEqual(costs('Item,Amount\nInsurance,3000\nLandscaping,900\nUtilities,800\nPermits,200\nPest Control,300\nLand Lease,400'),
+    [['insurance', 3000], ['landscaping', 900], ['utilities', 800], ['Permits', 200], ['Pest Control', 300], ['Land Lease', 400]]);
+  // A short list, and one of utilities alone.
+  assert.deepEqual(costs('Item,Amount\nTaxes,12000\nInsurance,3000\nSnow Removal,700'), [['taxes', 12000], ['insurance', 3000], ['Snow Removal', 700]]);
+  assert.deepEqual(costs('Item,Amount\nWater,1000\nGas,2000\nElectric,4000'), [['utilities', 7000]]);
+  // A column of remarks between the label and its figure.
+  assert.deepEqual(costs('Item,Vendor,Annual\nTaxes,County,12000\nInsurance,Acme Mutual,3000\nUtilities,Water Works,900\nTotal Expenses,,15900'), [['taxes', 12000], ['insurance', 3000], ['utilities', 900]]);
+  // Written as negatives, beside a column that is not.
+  assert.deepEqual(costs('Item,2025 Actual,2024 Actual\nTaxes,(12000),11000\nInsurance,(3000),2900\nUtilities,(900),800'), [['taxes', 12000], ['insurance', 3000], ['utilities', 900]]);
+});
+
+test('a rent roll with no total ends at the next table on its sheet', () => {
+  const roll = 'Suite,Tenant,SF,Monthly Rent,Lease End\n1,Alpha,1000,2000,1/31/2030\n2,Beta,900,1500,1/31/2031\n';
+  for (const next of ['\nItem,% of Income,Amount\nGas,5.8%,17503\nTaxes,4.9%,14750\nInsurance,0.3%,755', '\nTaxes,12000\nInsurance,3000\nUtilities,900']) {
+    const read = table(roll + next);
+    assert.deepEqual(read.tenants.map((t) => t.tenant.name), ['Alpha', 'Beta'], next);
+    assert.equal(read.expenses.length, 3, next);
+  }
+  // An empty row within the roll does not end it.
+  assert.deepEqual(table(`${roll}\n3,Gamma,800,1400,MTM\n4,Vacant,700,,\n\n5,Delta,600,1300,`).tenants.map((t) => t.tenant.name), ['Alpha', 'Beta', 'Gamma', 'Vacant (Unit 4)', 'Delta']);
+});
+
+test('rows after an empty one, and empty space with no size or rent, are read', () => {
+  const read = table('Tenant,Rent,Lease End\nAlpha,4000,1/31/2030\nVacant,,\n\nGas & Go,4869,1/28/2032\nClean Water Co,3225,MTM\nTax Pros,4748,5/28/2032');
+  assert.deepEqual(read.tenants.map((t) => [t.tenant.name, t.tenant.monthlyIncome]), [['Alpha', 4000], ['Vacant', 0], ['Gas & Go', 4869], ['Clean Water Co', 3225], ['Tax Pros', 4748]]);
+});
