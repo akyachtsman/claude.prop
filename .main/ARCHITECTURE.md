@@ -85,6 +85,9 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
 - `js/cash.js` — pure: the fees line by line (`offer.feeLines`, absent until filled in; `offer.fees` is the "Other" line),
   `feesTotal()` for `compute()`, `cashNeeded()` and `cashFit()` against the criteria's `cashToInvest` (FR-47). The dialog
   is `js/views/dashboard-cash.js`, from the deal strip.
+- `js/quotes.js` — pure: lenders' quotes for Loan 1 (`prop.quotes`, absent until saved), the deal's figures on each through
+  `compute()`, and `onQuote()`, the deal with one as its Loan 1 (FR-54). The dialog is `js/views/dashboard-quotes.js`, opened
+  from Lender view, so the page has no button for it.
 - `js/calendar.js` — pure: `calendarEvents()`, the open next steps plus, for owned deals, leases ending and loans due, and
   `calendarFile()`, the `.ics` text (FR-45). The button is `headWithCalendar()` in `js/views/home.js`, on Home and Owned.
 - `js/most.js` — pure: `mostToPay()`, the highest offer that still clears every minimum of the buying criteria, and
