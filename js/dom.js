@@ -132,6 +132,12 @@ export function primaryButton(text) {
   return el('button', { class: 'btn btn-primary', type: 'button', text });
 }
 
+/** Signed in and offline nothing can be saved, so a dialog opens to look at only. */
+export function viewOnlyOffline(d) {
+  if (!document.body.classList.contains('is-readonly')) return;
+  d.box.querySelectorAll('input, select, textarea, .btn-primary, .gallery__del, .gallery__add .btn').forEach((n) => { n.disabled = true; });
+}
+
 /** A labelled field (design.md §12): the label above its control, always shown. */
 export function field(label, control, extra) {
   const id = control.id || ('f-' + Math.random().toString(36).slice(2, 9));

@@ -15,7 +15,7 @@ export const yearsText = (v) => (v === null ? '—' : `${v.toFixed(1)} yr`);
 const facts = (rows) => el('dl', { class: 'dialog-facts' }, rows.map(([label, value, note]) =>
   el('div', {}, [el('dt', { text: label }), el('dd', { text: value }), note ? el('p', { text: note }) : null])));
 
-function cardButton(text, label, open) {
+export function cardButton(text, label, open) {
   const btn = el('button', { class: 'photos-btn', type: 'button', 'aria-haspopup': 'dialog', 'aria-label': label, text });
   btn.addEventListener('click', () => open(btn));
   return btn;

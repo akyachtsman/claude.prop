@@ -687,6 +687,9 @@ body.is-readonly .topbar [data-writes] { opacity: 0.55; pointer-events: none; }
   display: inline-flex; align-items: center; gap: 4px;
 }
 .photos-btn svg { width: 13px; height: 13px; }
+/* Taller than its card's title, and the column has no height to spare (S11). */
+.escrow-btn { margin-block: -4px; }
+.photos-btn.neg { color: var(--color-fail); }
 .photos-btn:hover, .photos-btn:focus-visible { border-color: var(--color-accent); color: var(--color-accent); }
 
 /* the Deal checks card is its head alone; the list is a dialog */
@@ -791,6 +794,7 @@ body.is-readonly .topbar [data-writes] { opacity: 0.55; pointer-events: none; }
 .home-card .card-sub { display: block; margin-top: var(--space-1); }
 .home-card:hover { border-color: var(--color-accent); }
 .home-head { margin: var(--space-6) 0 var(--space-3); font-size: var(--font-lg); }
+.home-more { margin-top: var(--space-3); }
 .list-first + .home-grid { margin-top: var(--space-6); }
 @media (max-width: 600px) { .home-card { padding: var(--space-4); } }
 
@@ -830,7 +834,23 @@ body.is-readonly .topbar [data-writes] { opacity: 0.55; pointer-events: none; }
 @media (max-width: 599px) { .desc-grid { grid-template-columns: minmax(0, 1fr); } }
 .checks-modal, .criteria-modal, .lender-modal { width: min(620px, 94vw); }
 .rollover-modal { width: min(760px, 94vw); }
-.criteria-modal h3 { margin-bottom: 0; font-size: var(--font-base); }
+.criteria-modal h3, .escrow-modal h3 { margin-bottom: 0; font-size: var(--font-base); }
+/* Escrow: a row for each date (the field, Done, how far off it is), then the papers. */
+.escrow-modal { width: min(620px, 94vw); }
+.escrow-date { display: grid; grid-template-columns: minmax(0, 1.4fr) 76px minmax(0, 1fr); align-items: end; gap: var(--space-3); }
+.escrow-date + .escrow-date { margin-top: var(--space-2); }
+.escrow-when { grid-column: 3; display: flex; align-items: center; min-height: 44px; font-size: var(--font-sm); color: var(--color-text-secondary); }
+.escrow-when.neg { font-weight: 600; color: var(--color-fail); }
+.escrow-tick { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; cursor: pointer; }
+.escrow-tick .checkbox { flex: none; margin: 0; }
+.escrow-tick small { display: block; font-size: var(--font-xs); color: var(--color-text-secondary); }
+.escrow-papers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-1) var(--space-4); }
+@media (max-width: 599px) {
+  .escrow-date { grid-template-columns: minmax(0, 1fr) 76px; }
+  .escrow-when { grid-column: 1 / -1; min-height: 0; }
+  .escrow-when:empty { display: none; }
+  .escrow-papers { grid-template-columns: minmax(0, 1fr); }
+}
 /* Named figures with a line on what each one is (lease rollover, lender view). */
 .dialog-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--space-3) var(--space-4); margin: 0; }
 .dialog-facts dt { font-size: var(--font-sm); color: var(--color-text-secondary); }

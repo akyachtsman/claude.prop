@@ -190,6 +190,13 @@ Every figure is typed in by the person; nothing is fetched (NG-2 stands).
   with a price and a cap rate shows the price at which the seller's own income would meet the
   minimum CAP and DSCR, on the criteria's loan.
 
+### Escrow (added 2026-12-28)
+- **FR-40** While a deal is Under contract it keeps the deposit, five dates (inspection,
+  appraisal, loan approval, the last day the deposit is refundable, closing) and which of
+  eight papers are in. Each date joins the deal's next steps on Home, its card and the
+  Properties order until it is marked done; a past one is late, in red. At any other stage
+  the dates are kept but not shown.
+
 ### Methodology & content
 - **FR-22** A methodology panel explains WACC, IRR, NPV, the NPV=0 break-even,
   and the discounting factor — carried **verbatim from the workbook notes**

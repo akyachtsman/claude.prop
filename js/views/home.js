@@ -7,7 +7,7 @@ import * as fmt from '../format.js';
 import { compute } from '../model.js';
 import { criteria, verdict } from '../criteria.js';
 import { marketData, screenMarket } from '../markets.js';
-import { nextStep, isLate } from '../property.js';
+import { nextSteps, isLate } from '../property.js';
 import { firstRun } from './list.js';
 
 const STEPS_SHOWN = 5;
@@ -62,23 +62,33 @@ function targetsNow(ctx) {
   return now;
 }
 
-function nextSteps(deals, ctx) {
+function stepsTable(deals, ctx) {
   // A step with no date goes last.
-  const rows = deals.map((p) => ({ p, ...nextStep(p) })).filter((r) => r.text || r.date)
+  const rows = deals.flatMap((p) => nextSteps(p).map((step) => ({ p, ...step })))
     .sort((a, b) => window.House.compare(a.date || null, b.date || null, 'asc'));
   if (!rows.length) return [];
   const th = (text) => el('th', { scope: 'col', text });
+  const row = ({ p, text, date }) => el('tr', {}, [
+    el('td', {}, [el('button', { class: 'row-open', type: 'button', text: p.name || 'Untitled property', onclick: () => ctx.open(p.id) })]),
+    el('td', { text: text || 'Follow up' }),
+    el('td', { class: isLate(date) ? 'neg' : null, text: date ? `${fmt.shortDate(date)}${isLate(date) ? ' (late)' : ''}` : '—' }),
+  ]);
+  const body = el('tbody', {}, rows.slice(0, STEPS_SHOWN).map(row));
+  const more = rows.length > STEPS_SHOWN ? el('button', { class: 'btn home-more', type: 'button', text: `Show all ${rows.length} steps` }) : null;
+  if (more) {
+    more.addEventListener('click', () => {
+      body.append(...rows.slice(STEPS_SHOWN).map(row));
+      more.remove();
+      body.rows[STEPS_SHOWN].querySelector('.row-open').focus();   // the button that had it is gone
+    });
+  }
   return [
     el('h2', { class: 'home-head', text: 'Next steps' }),
     el('div', { class: 'table-wrap' }, [el('table', { class: 'table home-steps' }, [
       el('thead', {}, [el('tr', {}, [th('Deal'), th('Next step'), th('By')])]),
-      el('tbody', {}, rows.slice(0, STEPS_SHOWN).map(({ p, text, date }) => el('tr', {}, [
-        el('td', {}, [el('button', { class: 'row-open', type: 'button', text: p.name || 'Untitled property', onclick: () => ctx.open(p.id) })]),
-        el('td', { text: text || 'Follow up' }),
-        el('td', { class: isLate(date) ? 'neg' : null, text: date ? `${fmt.shortDate(date)}${isLate(date) ? ' (late)' : ''}` : '—' }),
-      ]))),
+      body,
     ])]),
-    rows.length > STEPS_SHOWN ? el('p', { class: 'view-note', text: `The first ${STEPS_SHOWN} of ${rows.length}. To see them all, sort Properties by next step date.` }) : null,
+    more,
   ];
 }
 
@@ -96,6 +106,6 @@ export function renderHome(container, ctx) {
       place({ id: 'home-criteria', title: 'Buying criteria', onclick: (e) => ctx.openCriteria(e.currentTarget), now: criteriaNow(), about: 'What a deal has to clear, and what a new deal starts with.' }),
       ctx.archivedCount ? place({ id: 'home-archive', title: 'Archived', href: '#/archive', now: count(ctx.archivedCount, 'deal', 'deals'), about: 'Deals you put away. Restore one, or delete it for good.' }) : null,
     ]),
-    ...nextSteps(deals, ctx),
+    ...stepsTable(deals, ctx),
   ]);
 }
