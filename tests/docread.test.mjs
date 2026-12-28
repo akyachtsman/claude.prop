@@ -390,3 +390,31 @@ test('one tenant\u2019s base rent, by the year or the month', () => {
 test('a cell style with nothing in it still counts', () => {
   assert.deepEqual(shownAs('<styleSheet><cellXfs count="3"><xf/><xf numFmtId="14"/><xf numFmtId="9"><alignment/></xf></cellXfs></styleSheet>'), ['', 'date', 'percent']);
 });
+
+test('a tenant called Total, the size of the one above it', () => {
+  const r = table('Tenant,SF,Monthly Rent\nSample A,1000,2000\nTotal Wine & More,1000,2500\nSample B,500,900\nTotal,2500,5400');
+  assert.deepEqual(r.tenants.map((t) => t.tenant.monthlyIncome), [2000, 2500, 900]);
+});
+
+test('a size in the total\u2019s words is not a rent that agrees', () => {
+  const roll = (total) => readDocument([pdf('page 1', [80, [40, 'Tenant'], [200, 'SF'], [300, 'Monthly Rent']],
+    [100, [40, 'Sample A'], [200, '1,000'], [300, '$1,000']], [120, [40, 'Sample B'], [200, '1,000'], [300, '$1,000']], [140, [40, total]])]);
+  assert.equal(said(roll('Total: 2,000 SF / Monthly Rent $2,500'), /rents? /).ok, false);
+  assert.equal(said(roll('Total: 2,000 SF / Monthly Rent $2,000'), /rents? /).ok, true);
+});
+
+test('a cost the app has no name for may come first', () => {
+  const amounts = (head, end) => table(`${head},Annual Amount\nPest Control,700\nProperty Taxes,12000\nInsurance,4000\nTotal Expenses,${end}`).expenses.map((e) => e.amount);
+  assert.deepEqual(amounts('Description', 16700), [700, 12000, 4000]);
+  assert.deepEqual(amounts('Vendor', 16700), [700, 12000, 4000]);
+});
+
+test('the broker\u2019s address on every page is not the property\u2019s', () => {
+  const foot = (y) => [y, [40, 'Broker contact: 200 Broker Ave, Dallas, TX 75201']];
+  const r = readDocument([pdf('page 1', [60, [40, 'Property Address: 100 Main St, Fairview, TX 75069']], foot(700)), pdf('page 2', foot(700)), pdf('page 3', foot(700))]);
+  assert.equal(r.info.find((i) => i.key === 'address').value, '100 Main St');
+  // Nor a footer that does not say whose it is.
+  const plain = (y) => [y, [40, 'Acme Realty | 200 Broker Ave, Dallas, TX 75201']];
+  const q = readDocument([pdf('page 1', [60, [40, '100 Main St']], [72, [40, 'Fairview, TX 75069']], plain(700)), pdf('page 2', plain(700)), pdf('page 3', plain(700))]);
+  assert.equal(q.info.find((i) => i.key === 'address').value, '100 Main St');
+});

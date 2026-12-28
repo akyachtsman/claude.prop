@@ -157,7 +157,7 @@ function isTotal(l, place, cols, above) {
   const words = text.toLowerCase().replace(/[^a-z]+/g, ' ').trim().split(' ');
   if (/totals?$/i.test(text) || cols[place(l.cells[0])].kind !== 'name' || words.every((w) => TOTAL_WORDS.test(w) || HEADER_WORDS.has(w))) return true;
   const figures = l.cells.slice(1).map((c) => ({ k: place(c), n: readNumber(c.text) })).filter(({ k, n }) => n && ['sf', 'rent'].includes(cols[k].kind));
-  return !figures.length || figures.some(({ k, n }) => near(n.v, sum(above, (row) => (row.anchor && row.at.has(k) ? (readNumber(row.at.get(k)) || { v: 0 }).v : 0)), 0.01));
+  return !figures.length || figures.every(({ k, n }) => near(n.v, sum(above, (row) => (row.anchor && row.at.has(k) ? (readNumber(row.at.get(k)) || { v: 0 }).v : 0)), 0.01));
 }
 // Where the costs, the income or the notes begin. With figures beside it, only when the
 // words are a cost's own: a tenant may be called "Income Tax Services".
@@ -401,10 +401,14 @@ function rentRolls(pages) {
 // 'no' when they disagree, '' when it has no total.
 function checked(roll) {
   const rent = sum(roll.list, (x) => x.tenant.monthlyIncome), asked = sum(roll.list, (x) => x.asking), size = sum(roll.list, (x) => x.tenant.sf);
-  const said = roll.totals.flatMap((l) => l.flatMap((c) => [...c.text.matchAll(/(\$?)\s*(\d[\d,]*(?:\.\d+)?)(?![\d%])/g)].map((m) => ({ kind: c.kind, dollar: !!m[1], v: Number(m[2].replace(/,/g, '')) })))).filter((n) => n.v > 0);
+  const said = roll.totals.flatMap((l) => l.flatMap((c) => [...c.text.matchAll(/(\$?)\s*(\d[\d,]*(?:\.\d+)?)(?![\d%])/g)].map((m) => {
+    // In words, "2,000 SF" is a size whatever else the line gives.
+    const size = !c.kind && !m[1] && (/^\s*(r?sf|sq)\b/i.test(c.text.slice(m.index + m[0].length)) || /\b(sf|gla|area|size|square feet)\W*$/i.test(c.text.slice(0, m.index)));
+    return { kind: size ? 'area' : c.kind, dollar: !!m[1], v: Number(m[2].replace(/,/g, '')) };
+  }))).filter((n) => n.v > 0);
   const has = (list, ...sums) => list.some((n) => sums.some((v) => v > 0 && near(n.v, v, 0.005)));
   // Rents against what stands under the rents; where nothing does, against anything but the size.
-  const under = said.filter((n) => n.kind === 'rent'), rents = under.length ? under : said.filter((n) => !(n.kind === 'sf' && has([n], size)));
+  const under = said.filter((n) => n.kind === 'rent'), rents = under.length ? under : said.filter((n) => n.kind !== 'area' && !(n.kind === 'sf' && has([n], size)));
   // By the period its rents are in, so that a year's rent never passes for a month's.
   const by = roll.monthly === undefined ? [1, 12] : [roll.monthly ? 1 : 12];
   if (has(rents, ...by.flatMap((k) => [rent * k, (rent + asked) * k]))) return 'rent';
@@ -528,9 +532,15 @@ function addressIn(pages, match) {
       for (const t of tries) {
         const m = match(t);
         if (!m) continue;
+        // Whose address it says it is: the broker's is not the property's, however often it is printed.
+        const said = `${ci ? l.cells[ci - 1].text : ''} ${t.slice(0, m.index)}`;
+        if (/\b(brokers?|brokerage|contacts?|agents?|(presented|listed|marketed) by|corporate|headquarters)\b/i.test(said)) break;
         const key = squash(m[1] + (m[4] || m[2]));
-        const had = seen.get(key) || { n: 0, street: m[1].trim(), city: m[2].trim(), state: STATE_NAMES[m[3].toLowerCase()] || m[3].toUpperCase(), zip: m[4] || '', where: page.where, page: p, line: li, cell: c, title: '' };
-        had.n += p < 4 ? 2 : 1;
+        const had = seen.get(key) || { n: 0, street: m[1].trim(), city: m[2].trim(), state: STATE_NAMES[m[3].toLowerCase()] || m[3].toUpperCase(), zip: m[4] || '', where: page.where, page: p, line: li, cell: c, title: '', at: new Set() };
+        // A footer, the same place on page after page, counts once.
+        const at = Math.round(l.y / 4), again = !page.grid && li >= page.lines.length - 3 && had.at.has(at);
+        had.at.add(at);
+        had.n += (again ? 0 : p < 4 ? 2 : 1) + (/\b(property|subject|site|building)( street)? (address|location)\b/i.test(said) ? 1000 : 0);
         // The property's name is the line set just above its address.
         const above = page.lines[li - 1];
         const over = above && !page.grid && l.y - above.y < 4 * Math.max(above.h, l.h) && above.cells.find((x) => Math.abs(x.x0 - c.x0) < 12 || Math.abs(mid(x) - mid(c)) < 12);
@@ -609,6 +619,15 @@ function expenses(pages, size, units, now, roll) {
           else if (/noi|netoperating/.test(squash(col[i].c.text))) break;
           // With no total to end on, the lines straight below go on being expenses.
           else if (col[i].values.length && i === to + 1 && !NOT_EXPENSE.test(squash(col[i].c.text)) && !/^(price|cost|rent|per|cap|year|size|units?|building|lot|land|parking)/.test(squash(col[i].c.text)) && col[i].l.y - col[to].l.y < 2.2 * Math.max(col[i].l.h, col[to].l.h)) to = i;
+        }
+        // Lines the app has no name for, straight above the first it knows: under a plain
+        // heading of the table, or where the total is only right with them.
+        let lead = from;
+        while (lead > start && col[lead - 1].values.length && !col[lead - 1].total && !NOT_EXPENSE.test(squash(col[lead - 1].c.text)) && !/rent/.test(squash(col[lead - 1].c.text)) && col[lead].li - col[lead - 1].li < 3) lead -= 1;
+        if (lead < from) {
+          const adds = (i, v) => near(sum(col.slice(i, to).filter((x) => !NOT_EXPENSE.test(squash(x.c.text))), (x) => (x.values.find((w) => Math.min(w.x1, v.x1) - Math.max(w.x0, v.x0) >= 0) || { v: 0 }).v), v.v, 0.002);
+          const headed = lead > 0 && !col[lead - 1].values.length && /^(description|categor(y|ies)|account(name)?|(line)?items?|type)$/.test(squash(col[lead - 1].c.text));
+          if (headed || (col[to].total && col[to].values.some((v) => adds(lead, v) && !adds(from, v)))) from = lead;
         }
         const inside = col.slice(from, to + 1).filter((r) => r.values.length || r.key), last = inside[inside.length - 1];
         const heads = page.lines.slice(Math.max(above, inside[0].li - 6), inside[0].li);
