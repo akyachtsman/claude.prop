@@ -221,7 +221,7 @@ export function renderTargets(container, ctx) {
         onclick: (e) => act(r, e.currentTarget, ctx.add, `${name} added to your properties.`),
       });
       const set = {
-        new: () => [to('kept', 'Keep', 'kept'), to('dismissed', 'Dismiss', 'dismissed')],
+        new: () => [add('Add to my properties'), to('kept', 'Keep', 'kept'), to('dismissed', 'Dismiss', 'dismissed')],
         kept: () => [add('Add to my properties'), to('dismissed', 'Dismiss', 'dismissed')],
         dismissed: () => [to('new', 'Restore', 'restored to New')],
         added: () => [ctx.hasDeal(p.property_id)
