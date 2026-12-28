@@ -416,7 +416,7 @@ export function renderDashboard(container, ctx) {
     focusAt('.expense-name', document.querySelectorAll('.expense-name').length - 1);
   });
   // A row came or went: save it, then draw the page again.
-  function redraw() { ctx.onCommit(); ctx.redraw(); }
+  function redraw() { ctx.onCommit(); clearTimeout(timer); ctx.redraw(); }   // an edit just before must not repaint the old page
   // The × on a row that can be taken away.
   function removeButton(label, onRemove) {
     const btn = el('button', { class: 'row-remove', type: 'button', 'data-writes': '', 'aria-label': label, title: label }, [window.House.icon('x')]);

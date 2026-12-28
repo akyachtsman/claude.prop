@@ -512,6 +512,7 @@ test('S72 More than four tenants — add, count in the rent, remove, undo; four 
 });
 
 test('S72 A long tenant list scrolls inside its card — one screen, totals and the row being typed in stay in view', async ({ page }) => {
+  const errors = watchErrors(page);
   await installSignedIn(page, { seed: [withTenants(20)] });
   await page.goto('./#/analysis', { waitUntil: 'load' });
   await expect(page.locator('.tenant-row')).toHaveCount(20);
@@ -534,7 +535,14 @@ test('S72 A long tenant list scrolls inside its card — one screen, totals and 
   await page.click('button:has-text("+ Add tenant")');
   await expect(page.locator('input[aria-label="Tenant name"]').nth(20)).toBeFocused();
   await expect.poll(() => seen(20)).toEqual({ onePage: true, totals: true, head: true, row: true });
+  // Straight from a field to the button: the edit's delayed repaint belongs to a page already drawn again.
+  await page.locator('input[aria-label="Rent/mo"]').nth(20).fill('1000');
+  await page.click('button:has-text("+ Add tenant")');
+  await expect(page.locator('.rent-totals--gross')).toContainText('$21,000');
+  await page.locator('input[aria-label="Tenant name"]').nth(21).fill('Suite 22');
   await page.click('button[aria-label="Remove Suite 12"]');
+  await page.waitForTimeout(300);   // past the repaint's delay
+  expect(errors).toEqual([]);
   await expect(page.locator('button[aria-label="Remove Suite 13"]')).toBeFocused();
   await expect.poll(async () => (await seen(11)).row).toBe(true);
 });
