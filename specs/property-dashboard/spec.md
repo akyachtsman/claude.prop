@@ -313,6 +313,15 @@ Every figure is typed in by the person; nothing is fetched (NG-2 stands).
   from the browser. Share a link stores that page as it is and gives an address anyone can open without signing in,
   for 30 days or until it is switched off; later changes to the deal do not show, and nothing else of the account does.
 
+### Comps (added 2026-12-28)
+- **FR-58** A deal can be held against comparable buildings, from its Deal checks; nothing is added
+  to the deal's own page. Sales (price and SF, or CAP) and rents (a month per SF, or per unit or
+  home) are typed in or pasted from a spreadsheet; asking prices are the listings already in
+  Targets of the same Type, half to twice the size, seen in the last year, each of which can be
+  left out. The middle price per SF and CAP each say what the building is worth, beside the offer,
+  with sold and asking kept apart and fewer than three sales called a hint. No comp is fetched
+  from outside, and none changes a KPI, a deal check or the verdict.
+
 ### Methodology & content
 - **FR-22** A methodology panel explains WACC, IRR, NPV, the NPV=0 break-even,
   and the discounting factor — carried **verbatim from the workbook notes**
@@ -347,7 +356,7 @@ Every figure is typed in by the person; nothing is fetched (NG-2 stands).
 ## Non-goals (v1)
 - **NG-1** No backend / multi-device sync in v1 (local-first; Supabase is a
   planned later phase per the owner decision — data.md governs it then).
-- **NG-2** (except FR-29, owner 2026-12-25) No listing/MLS/comps/rent-estimate data import (paid APIs; out of
+- **NG-2** (except FR-29, owner 2026-12-25, and FR-58, owner 2026-12-28) No listing/MLS/comps/rent-estimate data import (paid APIs; out of
   static-tier scope).
 - **NG-3** Lifted by FR-56 (owner 2026-12-28): a shareable report link and a printed report.
 - **NG-4** (except FR-53 and FR-54, owner 2026-12-28) No sensitivity sliders / scenario A-B / "profit if sold in year N"

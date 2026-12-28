@@ -110,6 +110,9 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
   market rules M1 to M11 with every threshold in `MARKET_BARS`, and a market's Look / Watch / Skip. Saved under
   the settings record's `market` key; `router()` loads it with `setMarketData()`. A deal points at its market
   with `prop.marketId`. Everything is typed in; nothing is fetched (NG-2). Unit-tested in `tests/markets.test.mjs`.
+- `js/comps.js` — pure: a deal's comparable sales and rents (`prop.comps`, absent until saved), the Targets listings like
+  it (`similarListings()`), what they make it worth, and `parseComps()` for pasted rows (FR-58). The dialog is
+  `js/views/dashboard-comps.js`, opened from Deal checks, never from the dashboard itself.
 - `js/leases.js`, `js/lender.js`, `js/csv.js` — pure: lease figures (also behind the lease checks), the
   lender's view, CSV text.
 - `js/format.js` — number/date/rate formatting (editorial rules).
