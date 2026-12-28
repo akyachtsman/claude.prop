@@ -920,6 +920,7 @@ body.is-readonly .topbar [data-writes] { opacity: 0.55; pointer-events: none; }
 /* Comps, at the top of Deal checks: what they say, and the way to them. */
 .comps-lines { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); }
 .comps-lines .btn { flex: none; }
+.comps-lines h3 { margin: 0 0 var(--space-1); font-size: var(--font-base); }
 .comps-lines p { margin: 0; }
 .comps-modal .aftertax-answer > p { margin: 0; }
 .comps-table small { display: block; font-size: var(--font-xs); color: var(--color-text-secondary); }

@@ -30,7 +30,7 @@ export function compsLines(prop, open) {
   const { rows } = compsOf(prop), s = compsSummary(prop, compute(prop), rows);
   const said = verdictLine(prop, s) || (rows.length ? `${plural(rows.length, 'comp')} kept with this deal.` : 'What similar buildings sold for, ask and rent for.');
   return el('div', { class: 'comps-lines' }, [
-    el('div', {}, [el('h3', { class: 'check-group', text: 'Comparable buildings' }), el('p', { class: 'view-note', text: said })]),
+    el('div', {}, [el('h3', { text: 'Comparable buildings' }), el('p', { class: 'view-note', text: said })]),
     el('button', { class: 'btn', type: 'button', 'aria-haspopup': 'dialog', text: rows.length ? `Comps (${rows.length})` : 'Comps', onclick: open }),
   ]);
 }
