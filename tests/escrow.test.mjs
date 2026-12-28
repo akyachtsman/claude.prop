@@ -15,8 +15,8 @@ test('escrowOf — a deal without one is blank, and the parts keep one order how
 test('openDeadlines — a date that was met is dropped, and the deposit names its amount', () => {
   const p = deal('Under contract', { deposit: 25000, dates, met: { inspection: true } });
   assert.deepEqual(openDeadlines(p), [
-    { text: 'Last day to get the $25,000 deposit back', date: '2026-03-10' },
-    { text: 'Closing date', date: '2026-03-30' },
+    { key: 'refundable', text: 'Last day to get the $25,000 deposit back', date: '2026-03-10' },
+    { key: 'closing', text: 'Closing date', date: '2026-03-30' },
   ]);
 });
 

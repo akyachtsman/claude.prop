@@ -146,7 +146,7 @@ test('updateFromListing — refreshes the listing, keeps the work', () => {
 
 test('nextStep and isLate — blank when not set, late only once the day has passed', () => {
   assert.deepEqual(nextStep({}), { text: '', date: '' });
-  assert.deepEqual(nextStep({ track: { next: ' Call ', nextDate: '2026-03-01' } }), { text: 'Call', date: '2026-03-01' });
+  assert.deepEqual(nextStep({ track: { next: ' Call ', nextDate: '2026-03-01' } }), { key: 'next', text: 'Call', date: '2026-03-01' });
   const now = new Date(2026, 2, 1, 23, 0);
   assert.deepEqual(['2026-02-28', '2026-03-01', '2026-03-02', ''].map((d) => isLate(d, now)), [true, false, false, false]);
 });

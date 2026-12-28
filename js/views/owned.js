@@ -9,6 +9,7 @@ import { boughtOn, portfolio } from '../owned.js';
 import { backLink, prospect } from './compare.js';
 import { facts } from './dashboard-dialogs.js';
 import { leaseTable } from './dashboard-rollover.js';
+import { headWithCalendar } from './home.js';
 import { unchanged } from './markets.js';
 
 const nameOf = (p) => p.name || 'Untitled property';
@@ -114,7 +115,7 @@ export function renderOwned(container, ctx) {
     waiting ? note(`${waiting === 1 ? '1 property has' : `${waiting} properties have`} no actual rent and expenses yet. Press Update to enter the last 12 months.`)
       : null,
     known.length ? note("The plan is the deal's own page. Keep the numbers you bought it on there.") : null,
-    el('h2', { class: 'home-head', text: 'Loans coming due' }),
+    headWithCalendar('Loans coming due', deals),
     all.loansDue.length ? table(['Year', 'Loan', 'Balance owed then'], 2, all.loansDue.map((d) => el('tr', {}, [
       el('th', { scope: 'row', class: d.past ? 'neg' : null, text: `${d.year}${d.past ? ' (past)' : ''}` }),
       el('td', { text: `${nameOf(d.p)}, Loan ${d.loan}` }), numCell(fmt.money(d.balance)),

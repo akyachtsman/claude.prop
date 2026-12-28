@@ -23,7 +23,7 @@ const sum = (rows, of) => rows.reduce((s, r) => s + of(r), 0);
  *  dscr     on the actual rent and expenses when both are typed in, else the plan
  *  plan     { rent, expenses, income, dscr } as the deal's page has it, every loan paying
  *  actual   the same from what was typed in, or null
- *  loansDue [{ loan, year, balance, past }], none without the day it was bought */
+ *  loansDue [{ loan, due, year, balance, past }], `due` a Date, none without the day it was bought */
 export function ownedProperty(p, now = new Date()) {
   const m = compute(p), o = p.owned || {};
   const start = boughtOn(p) ? new Date(boughtOn(p)) : null;
@@ -41,7 +41,7 @@ export function ownedProperty(p, now = new Date()) {
     p, start, value, debt, equity: value - debt, debtService, income, afterDebt: income - debtService, dscr: share(income, debtService), plan, actual,
     loansDue: !start ? [] : m.loans.map((l, i) => ({ l, loan: i + 1 })).filter(({ l }) => l.hasBalloon).map(({ l, loan }) => {
       const due = monthsOn(start, Math.round(l.maturityYears * 12));
-      return { loan, year: due.getUTCFullYear(), balance: l.balloon, past: due < now };
+      return { loan, due, year: due.getUTCFullYear(), balance: l.balloon, past: due < now };
     }),
     undatedLoans: start ? 0 : m.loans.filter((l) => l.hasBalloon).length,
   };

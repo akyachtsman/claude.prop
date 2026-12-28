@@ -133,7 +133,7 @@ export const inEscrow = (p) => stageOf(p) === 'Under contract';
  *  it and, while it is under contract, each escrow date still to meet. */
 export function nextSteps(p) {
   const { next, nextDate } = p.track || {};
-  const typed = { text: (next || '').trim(), date: nextDate || '' };
+  const typed = { key: 'next', text: (next || '').trim(), date: nextDate || '' };
   return [...(typed.text || typed.date ? [typed] : []), ...(inEscrow(p) ? openDeadlines(p) : [])]
     .sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999'));
 }

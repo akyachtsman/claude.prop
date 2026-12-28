@@ -35,11 +35,11 @@ export function escrowOf(p) {
   return { deposit: Number(e.deposit) || 0, dates: pick(DEADLINES, e.dates), met: pick(DEADLINES, e.met), papers: pick(DOCUMENTS, e.papers) };
 }
 
-/** The dates still to meet, as next steps: { text, date }. */
+/** The dates still to meet, as next steps: { key, text, date }. */
 export function openDeadlines(p) {
   const { deposit, dates, met } = escrowOf(p);
   return DEADLINES.filter(([key]) => dates[key] && !met[key]).map(([key, , step]) => ({
-    text: key === 'refundable' && deposit > 0 ? `Last day to get the ${fmt.money(deposit)} deposit back` : step,
+    key, text: key === 'refundable' && deposit > 0 ? `Last day to get the ${fmt.money(deposit)} deposit back` : step,
     date: dates[key],
   }));
 }
