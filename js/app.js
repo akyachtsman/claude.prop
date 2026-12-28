@@ -12,6 +12,8 @@ import { renderList, firstRun } from './views/list.js';
 import { renderCompare } from './views/compare.js';
 import { renderArchive } from './views/archive.js';
 import { renderOwned } from './views/owned.js';
+import { renderReport } from './views/report.js';
+import { startingPicks } from './report.js';
 import { renderMarkets } from './views/markets.js';
 import { renderTargets } from './views/targets.js';
 import { renderMap } from './views/map.js';
@@ -65,6 +67,7 @@ function parseHash() {
     const ids = new URLSearchParams(q).get('ids');
     return { route: 'compare', ids: ids ? ids.split(',') : null };
   }
+  if (h.startsWith('report/')) return { route: 'report', id: decodeURIComponent(h.slice(7)) };
   if (h.startsWith('archive')) return { route: 'archive' };
   if (h.startsWith('owned')) return { route: 'owned' };
   if (h.startsWith('markets')) return { route: 'markets' };
@@ -77,11 +80,11 @@ function parseHash() {
 
 function navigate(hash) { location.hash = hash; }
 
-const HOUSE_ROUTES = new Set(['home', 'analysis', 'list', 'compare', 'archive', 'owned', 'markets', 'targets', 'map']);
+const HOUSE_ROUTES = new Set(['home', 'analysis', 'list', 'compare', 'archive', 'owned', 'markets', 'targets', 'map', 'report']);
 
 // The top bar's links are the app's five places. The one you are in is marked;
-// a deal's page is Analysis, and Compare, Archive, Owned and Map are inside Properties.
-const PLACES = { home: 'nav-home', analysis: 'nav-analysis', dashboard: 'nav-analysis', list: 'nav-properties', targets: 'nav-targets', markets: 'nav-markets' };
+// a deal's page and its report are Analysis, and Compare, Archive, Owned and Map are inside Properties.
+const PLACES = { home: 'nav-home', analysis: 'nav-analysis', dashboard: 'nav-analysis', report: 'nav-analysis', list: 'nav-properties', targets: 'nav-targets', markets: 'nav-markets' };
 function markPlace(route) {
   const here = PLACES[route] || PLACES.list;
   for (const id of Object.values(PLACES)) {
@@ -101,6 +104,7 @@ function router(opts = {}) {
   // works rather than showing a dead gate.
   if (account && account.needsAuthScreen()) {
     document.body.classList.add('is-gated');
+    reportPicks = null;   // whoever signs in next starts a report over
     view.className = 'page';   // the sign-in wall is on the house style
     clear(center);
     return account.renderAuthScreen(view);
@@ -116,8 +120,10 @@ function router(opts = {}) {
   // Resetting the class also drops a dashboard's .is-locked, which the
   // dashboard re-applies itself.
   view.className = HOUSE_ROUTES.has(r.route) ? 'page' : 'dash-page';
+  if (r.route !== 'report') reportPicks = null;
   clear(center);   // only the dashboard fills the top bar's centre
   if (r.route === 'dashboard') return showDashboard(r.id, { refresh: opts.refresh });
+  if (r.route === 'report') return showReport(r.id);
   if (r.route === 'compare') return showCompare(r.ids);
   if (r.route === 'archive') return showArchive();
   if (r.route === 'owned') return showOwned();
@@ -313,6 +319,19 @@ function showMap() {
   });
 }
 
+// A deal's report (#/report/<id>). What is ticked lasts while the page is open, a
+// refresh from another device included, and starts over the next time.
+let reportPicks = null;
+function showReport(id) {
+  const saved = store.get(id);
+  if (!saved) { toast('That property no longer exists.', { error: true }); goList(); return; }
+  if (!reportPicks || reportPicks.id !== id) reportPicks = { id, picks: startingPicks() };
+  const property = deepCopy(saved);
+  normalizeLoans(property);
+  rememberDeal(id);
+  renderReport(view, { property, picks: reportPicks.picks, back: () => openProperty(id) });
+}
+
 function showCompare(ids) {
   renderCompare(view, {
     list: activeDeals, compareIds: ids,   // archived deals excluded from Compare
@@ -444,6 +463,7 @@ function showDashboard(id, opts = {}) {
     setLocked: (on) => { unlockedId = on ? null : id; },
     setHeaderVerdict: (m) => paintVerdict(verdictHost, m),
     redraw: () => showDashboard(id, { refresh: true }),
+    openReport: () => navigate('#/report/' + encodeURIComponent(id)),
     // Returns whether it was saved: the dashboard then says so beside the cell.
     onCommit: () => commitWorking() === 'saved',
   });
