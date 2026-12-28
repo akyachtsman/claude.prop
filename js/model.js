@@ -5,6 +5,7 @@
 // No DOM, no storage, no globals. compute(property) → metrics.
 
 import { feesTotal } from './cash.js';
+import { billedBack, ownGrowth } from './lease-terms.js';
 
 const HOLD_YEARS = 5;
 const MAX_YEARS = 10;
@@ -115,8 +116,12 @@ export function compute(property) {
   // Expenses
   const includedExpense = expenses.reduce((s, e) => s + (e.included ? num(e.amount) : 0), 0);
   const allExpense = expenses.reduce((s, e) => s + num(e.amount), 0);
-  const noi = totalRent - includedExpense;
-  const noiLessCollection = rentLessCollection - includedExpense;
+  // What tenants pay back of those expenses, on leases that say so (else 0); a
+  // tenant that does not pay its rent does not pay its bill either.
+  const billed = billedBack(property).reduce((s, v) => s + v, 0);
+  const billedLessCollection = billed * (1 - collectionLoss);
+  const noi = totalRent + billed - includedExpense;
+  const noiLessCollection = rentLessCollection + billedLessCollection - includedExpense;
   const expensePctOfNoi = expenses.map((e) => div(num(e.amount), noi));
 
   // Headline metrics
@@ -133,10 +138,10 @@ export function compute(property) {
   // only measures NOI's cushion over debt; this measures cushion over debt
   // AND opex together, i.e. how far collections can fall before cash flow
   // goes negative).
-  const breakevenOccupancy = div(includedExpense + annualDebt, totalRent);
+  const breakevenOccupancy = div(includedExpense + annualDebt, totalRent + billed);
   // Total expense ratio: included expenses as a share of gross income — the
   // headline counterpart to the per-line expensePctOfNoi breakdown below.
-  const expenseRatio = div(includedExpense, totalRent);
+  const expenseRatio = div(includedExpense, totalRent + billed);
   // Price per rentable SF — the standard broker comp metric; uses the
   // property's total rentable SF (not just currently-leased tenant SF), so it
   // stays meaningful even on a partly-vacant building.
@@ -149,8 +154,9 @@ export function compute(property) {
   const cfAppr = num(a.cashflowAppr), capAppr = num(a.capitalAppr);
   // Operating cashflow (no equity return) and appreciation, per year 1..MAX_YEARS.
   const operating = [];
-  { let ob = totalRent - includedExpense - annualDebt;
-    for (let t = 1; t <= MAX_YEARS; t++) { operating.push(ob); ob = ob * (1 + cfAppr); } }
+  // A lease with its own yearly increase grows at that instead of the deal's rate.
+  { let ob = noi - annualDebt;
+    for (let t = 1; t <= MAX_YEARS; t++) { operating.push(ob + ownGrowth(property, t, cfAppr)); ob = ob * (1 + cfAppr); } }
   const apprYear = [];
   { let acc = 0;
     for (let t = 1; t <= MAX_YEARS; t++) { const inc = (offerPrice + acc) * capAppr; apprYear.push(inc); acc += inc; } }
@@ -177,7 +183,7 @@ export function compute(property) {
     totalMonthlyRent, totalRent, totalTenantSF, avgRentPerSF, rentLessCollection,
     tenantRentPerSF,
     // expenses
-    includedExpense, allExpense, expensePctOfNoi,
+    includedExpense, allExpense, expensePctOfNoi, billed, billedLessCollection,
     // headline (the 5-year hold: KPI strip, EXPECTED, S5 fidelity)
     noi, noiLessCollection, cap, dscr, noiDebtService, cashOnCash, returnOnCost,
     onePctRule, wacc, irr: h5.irr, npv: h5.npv, totalReturn: h5.totalReturn,

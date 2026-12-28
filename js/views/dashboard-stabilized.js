@@ -19,7 +19,7 @@ function table(m, s) {
     el('tbody', {}, [
       row('Rent a year', m.totalRent, s.rent, fmt.money),
       row('Held empty', null, 0 - s.held, fmt.money),
-      row('Expenses', 0 - m.includedExpense, 0 - m.includedExpense, fmt.money),
+      row(m.billed > 0 ? 'Expenses you pay' : 'Expenses', m.billed - m.includedExpense, m.billed - m.includedExpense, fmt.money),
       row('NOI', m.noi, s.noi, fmt.money),
       row('DSCR', m.dscr, s.dscr, fmt.ratio),
       row('Cash on cash', m.cashOnCash, s.cashOnCash, fmt.percent2),

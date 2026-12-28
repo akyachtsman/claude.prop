@@ -4,12 +4,14 @@
 // Each minimum is a straight line in the offer price: loans scale with it, and so
 // does property tax while its "use default" is on, while rent and the other
 // expenses stand still. So each one's limit comes from two compute() results, and
-// the lowest limit is the answer. The deal is then judged at that price by the
+// the lowest limit is the answer. A cap on what a tenant can be billed bends the
+// line, so those deals are searched instead. The deal is then judged at that price by the
 // same verdict() every screen uses, so the two can never disagree.
 
 import { compute } from './model.js';
 import { criteria, verdict } from './criteria.js';
 import { applyEstimates } from './property.js';
+import { paysShare } from './lease-terms.js';
 
 const STEP = 100;            // the answer is rounded down to a price a person would write
 const FAR = 1e6;             // any second price: the lines are straight
@@ -28,6 +30,15 @@ const SURPLUS = [
   { min: 'minIrr', label: 'IRR', left: (m, min) => presentValue(m.proforma.h5.combined, min) },
 ];
 
+// The price at which a falling line that may bend reaches zero; null if it never does.
+function searched(left) {
+  let low = 0, high = FAR;
+  while (left(high) > 0 && high < 1e12) high *= 4;
+  if (left(high) > 0) return null;
+  for (let i = 0; i < 50; i += 1) { const mid = (low + high) / 2; if (left(mid) > 0) low = mid; else high = mid; }
+  return low;
+}
+
 const none = (missing) => ({ price: null, limit: '', missing });
 
 /** { price, limit, missing }: the highest offer that meets the criteria, rounded
@@ -38,11 +49,13 @@ export function mostToPay(p) {
   if (!set.length) return none('Set a minimum in Buying criteria.');
   const near = compute(atOffer(p, 0)), far = compute(atOffer(p, FAR));
   if (!(near.totalRent > 0)) return none('Add rent to see it.');
+  const bends = (p.tenants || []).some((t) => paysShare(t) && t.billCap > 0);
   let lowest = null;
   for (const { min, label, left } of set) {
     const start = left(near, criteria()[min], 0), fall = (start - left(far, criteria()[min], FAR)) / FAR;
     if (!(fall > 0)) continue;   // paying more never breaks this one
-    if (!lowest || start / fall < lowest.at) lowest = { at: start / fall, label };
+    const at = bends ? searched((price) => left(compute(atOffer(p, price)), criteria()[min], price)) : start / fall;
+    if (at !== null && (!lowest || at < lowest.at)) lowest = { at, label };
   }
   if (!lowest) return none('No price breaks your minimums.');
   // Tax is a whole dollar amount, so the exact limit can miss by a few dollars.

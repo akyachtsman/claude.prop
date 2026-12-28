@@ -59,7 +59,7 @@ export function stabilized(p, m, terms = stabilizedTerms(p)) {
   const full = fullRent(p, terms.rent);
   if (typeof full === 'string') return { missing: full };
   const rent = 12 * (full.let + full.filled), held = rent * Math.min(1, terms.vacancy);
-  const noi = rent - held - m.includedExpense;
+  const noi = rent - held + m.billed - m.includedExpense;
   const cost = m.allInCost + m.loans.reduce((s, l) => s + l.amount, 0) + terms.spend;
   const cash = m.allInCost + terms.spend, value = terms.cap > 0 && noi > 0 ? noi / terms.cap : null;
   return {
