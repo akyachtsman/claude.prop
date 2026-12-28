@@ -635,8 +635,9 @@ function openImport() {
   upload.addEventListener('dragleave', over(null));
   upload.addEventListener('drop', (e) => { over(false)(e); fromFile(e.dataTransfer.files[0]); });
   // A file let go beside the box must not open in place of the app.
-  d.box.addEventListener('dragover', (e) => e.preventDefault());
-  d.box.addEventListener('drop', (e) => e.preventDefault());
+  const noFile = (e) => { if ([...e.dataTransfer.types].includes('Files')) e.preventDefault(); };
+  d.box.addEventListener('dragover', noFile);
+  d.box.addEventListener('drop', noFile);
 
   async function doImport() {
     const raw = input.value.trim();

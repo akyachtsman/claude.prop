@@ -535,3 +535,38 @@ test('a lease that is not net shares nothing', () => {
   const r = table('Tenant,SF,Monthly Rent,Lease Type\nA,1000,2000,Non-NNN\nB,900,1500,NNN\nC,900,1500,Not net');
   assert.deepEqual(r.tenants.map((t) => t.tenant.pays), [undefined, 'share', undefined]);
 });
+
+test('costs under a short rent roll are not by its month', () => {
+  const roll = 'Tenant,Monthly Rent,SF\nAlpha,2000,1000\nBeta,2000,1000\nTotal,4000,2000\n';
+  for (const title of ['\nAnnual Expenses\n', 'Annual Expenses\n', '\nExpenses\n']) {
+    assert.deepEqual(table(`${roll}${title}Property Taxes,12000\nInsurance,3000\nUtilities,2400`).expenses.map((e) => e.amount), [12000, 3000, 2400], title);
+  }
+  assert.deepEqual(table(`${roll}\nMonthly Expenses\nProperty Taxes,1000\nInsurance,250\nUtilities,200`).expenses.map((e) => e.amount), [12000, 3000, 2400]);
+});
+
+test('the headings a rent roll may give its lease ends, tenants and options', () => {
+  for (const h of ['Lease Exp', 'Exp. Date', 'Lease Exp Date', 'Expires', 'Lease Thru', 'Term Ending', 'Lease Maturity']) {
+    assert.equal(table(`Tenant,SF,Monthly Rent,${h}\nAlpha,1000,2000,5/31/2030\nBeta,900,1500,6/30/2031`).tenants[0].tenant.leaseExpires, '2030-05-31', h);
+  }
+  for (const h of ['Company', 'Business Name', 'DBA', 'Customer']) assert.equal(table(`${h},SF,Monthly Rent\nAlpha,1000,2000\nBeta,900,1500`).tenants[0].tenant.name, 'Alpha', h);
+  assert.ok(table('Tenant,SF,Monthly Rent,Remaining Options\nAlpha,1000,2000,2 x 5\nBeta,900,1500,').tenants[0].tenant.leaseOptions);
+});
+
+test('a rent the document leaves blank is said, and the deal keeps its own', () => {
+  const r = table('Tenant,SF,Monthly Rent\nAlpha,1000,\nBeta,1000,2000');
+  assert.match(said(r, /no rent for/).text, /Alpha/);
+  const deal = { ...newProperty({ id: 'x' }), tenants: [{ name: 'Alpha', sf: 1000, monthlyIncome: 1800, leaseExpires: '', leaseOptions: '' }] };
+  assert.deepEqual(applyReading(deal, r).tenants.map((t) => t.monthlyIncome), [1800, 2000]);
+});
+
+test('a name stands for an address only where there is none, and as whole words', () => {
+  const at = (name, address) => !!dealAt([{ id: 'a', name, info: { address } }], { info: [{ key: 'address', value: '12 Main St', also: {} }] });
+  assert.deepEqual([at('12 Main St', ''), at('12 Main St - Retail', ''), at('12 Main St', '900 Oak Ave'), at('12 Main Stage Plaza', '')], [true, true, false, false]);
+});
+
+test('the short names costs go by', () => {
+  for (const [label, key] of [['Mgmt. (4%)', 'management'], ['Ins.', 'insurance'], ['Lawn Care', 'landscaping'], ['Waste', 'utilities'], ['G&A', 'misc']]) {
+    const r = table(`Operating Expenses,Annual\nReal Estate Taxes,12000\n${label},5000\nTotal Expenses,17000`);
+    assert.deepEqual(r.expenses.map((e) => e.key), ['taxes', key], label);
+  }
+});

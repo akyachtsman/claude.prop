@@ -47,9 +47,9 @@ async function pdfPages(data, onPage) {
       page.cleanup();
     }
   } finally { task.destroy(); }
-  const letters = pages.reduce((s, p) => s + p.lines.reduce((a, l) => a + l.cells.reduce((b, c) => b + c.text.length, 0), 0), 0);
+  const on = pages.map((p) => p.lines.reduce((a, l) => a + l.cells.reduce((b, c) => b + c.text.length, 0), 0)), letters = on.reduce((a, b) => a + b, 0);
   // A scan has no words in it, or only a stamp on each page.
-  if (letters < 40 * Math.min(pages.length, 5)) refuse('This PDF is pictures of pages, with no words to read. Ask the broker for the Excel file, or for a PDF saved from it.');
+  if (letters < 40 * Math.min(pages.length, 5) || on.every((n) => n < 40)) refuse('This PDF is pictures of pages, with no words to read. Ask the broker for the Excel file, or for a PDF saved from it.');
   pages.of = doc.numPages;
   return pages;
 }

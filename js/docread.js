@@ -76,17 +76,18 @@ const paysShare = (t) => !/\b(non|not)\b[\s-]*(a |an )?(n{1,3}\b|net\b|triple)/i
 const HEADER_WORDS = new Set(('tenant tenants name unit suite ste space apt bay no number rent rents rental rate price base current monthly annual month months year years yr mo per sf rsf psf sq ft feet foot square footage gla nra area size leased rentable '
   + 'lease expiration expires expiry exp end ends ending start commence commencement commenced date dates term terms remaining type structure recovery recoveries reimb reimbursement reimbursements ann increase increases incr escalation escalations '
   + 'bump bumps amount amounts options option renewal renewals market pro forma proforma approx approximate bldg building additional total totals share rata status bd ba br bed beds bath baths floor sales tax scheduled actual in place deposit security other charges cam nnn notation notes of occupancy '
-  + 'occupied potential from to move out resident lessee occupant annualized or and the s annually leases building gross net').split(' '));
+  + 'thru through maturity dt opts occupied potential from to move out resident lessee occupant annualized or and the s annually leases building gross net').split(' '));
 const headerCell = (t) => { if (/\d/.test(t)) return false; const w = t.toLowerCase().replace(/[^a-z]+/g, ' ').trim(); return w ? w.split(' ').every((x) => HEADER_WORDS.has(x)) : /^[#%$/ ]+$/.test(t); };
 const isTitle = (t) => /^(rentroll|rentdetails|tenantsummary|leasesummary|scheduleofleases|rentschedule|commercialrentroll)$/.test(squash(t));
 
 const UNIT = /^(unit|suite|ste|space|apt|bay)(#|no|number|name|s)?(or(unit|suite)#?)?$|^#$|^(unit\/suite|suite\/unit)#?$/;
 function kindOf(label) {
   const k = squash(label);
-  if (/^(recovery|reimbursements?|expenserecovery|recovery\/?(lease)?type|leasetype|leasestructure|type|structure|expensestructure)$/.test(k)) return { kind: 'pays' };
+  if (/^(recovery|recoveries|reimbursements?|reimbursement(type|structure)|expenserecovery|recovery\/?(lease)?type|leasetype|leasestructure|type|structure|expensestructure)$/.test(k)) return { kind: 'pays' };
+  if (/^(remaining)?(options?|opts?|extensions?)(remaining)?$/.test(k)) return { kind: 'options' };
   if (/reimb|recover|charges|deposit|prorata|share|notation|%of|salestax$|remaining/.test(k)) return { kind: '' };
   if (/increase|escalat|bump|incr/.test(k) && /option|date/.test(k)) return { kind: '' };
-  if (/expir|leaseend|termends?$|^lxp$|^lxd$|enddate|^ends?$|leaseto|^to$|termination|moveout|^exp$/.test(k)) return { kind: 'end' };
+  if (/expir|(^|lease|term|rent)exp(s|d|dt|date|on)?$|^(current)?(lease|term)?(thru|through|maturity|ending)(date)?$|leaseend|termends?$|^lxp$|^lxd$|enddate|^ends?$|leaseto|^to$|termination|moveout|^exp$/.test(k)) return { kind: 'end' };
   if (/commenc|start|movein|leasefrom|^from$/.test(k)) return { kind: 'start' };
   if (/increase|escalat|bump|incr/.test(k)) return { kind: 'increase' };
   if (/option|renewal/.test(k)) return { kind: 'options' };
@@ -97,12 +98,12 @@ function kindOf(label) {
   const period = yearly === monthly ? '' : yearly ? 'yr' : 'mo';
   const guess = /market|proforma|potential/.test(k);
   if (/rent|rate|price|base|\$/.test(k) && /psf|\/r?sf|persf|persq|\/sq/.test(k)) return guess ? { kind: '' } : { kind: 'psf', period, rank: /total|gross/.test(k) ? 0 : /base/.test(k) ? 2 : 1 };
-  if (/rent|^(monthly|annual|annually|permonth|peryear|monthlyamount|annualamount)$/.test(k) && !/rentable/.test(k)) {
+  if (/rent|^(monthly|annual|annually|permonth|peryear|monthlyamount|annualamount|monthlyincome|annualincome|leaseamount)$/.test(k) && !/rentable/.test(k)) {
     return guess ? { kind: '' } : { kind: 'rent', period, rank: /base/.test(k) ? 2 : /total|gross/.test(k) ? 0 : 1 };
   }
   if (k === 'total') return { kind: 'rent', period: '', rank: -1 };   // an apartment rent roll's rent and charges
   if (/sqft|squaref|footage|sf|gla|nra|area|^size$|unitsize/.test(k)) return { kind: 'sf' };
-  if (/tenant|lessee|occupant|resident|^name$/.test(k) && !/total/.test(k)) return { kind: 'name' };
+  if (/tenant|lessee|occupant|resident|^leasee(name)?$|^name$|^(company|business|customer|dba)(name)?$|^(trade|lease)name$/.test(k) && !/total/.test(k)) return { kind: 'name' };
   if (/^bd|^br$|bed/.test(k)) return { kind: 'beds' };
   return { kind: '' };
 }
@@ -331,7 +332,7 @@ function tenantsFrom(rows, cols) {
     const increase = empty ? undefined : readIncrease(r.of(at.increase) + each);
     if (increase !== undefined) t.increase = increase;
     if (!empty && paysShare(r.of(at.pays))) t.pays = 'share';
-    return { tenant: t, empty, asking: empty ? Math.round(month * 100) / 100 : 0, said: { end: !!r.of(at.end), options: !!r.of(at.options), pays: leaseType(r.of(at.pays)) } };
+    return { tenant: t, empty, asking: empty ? Math.round(month * 100) / 100 : 0, said: { rent: !!from || (x.psf !== null && x.sf > 0), end: !!r.of(at.end), options: !!r.of(at.options), pays: leaseType(r.of(at.pays)) } };
   }).filter((x) => x.empty || x.tenant.monthlyIncome > 0 || x.tenant.sf > 0);
   const byRent = byFeet ? undefined : at.mo >= 0 !== at.yr >= 0 ? at.mo >= 0 : at.mo < 0 && at.rent >= 0 ? !rentIsYearly : undefined;
   return { list: tenants, at, monthly: byRent, byFeet, assumed: !spoken && (byFeet || paid[0]?.[0] === 'rent' || (at.mo < 0 && at.yr < 0)) && (at.rent >= 0 && !byFeet ? (rentIsYearly ? 'yr' : 'mo') : at.psf >= 0 && !cols[at.psf].period ? (psfIsYearly ? 'yr' : 'mo') : '') };
@@ -573,9 +574,9 @@ function typeOf(pages) {
 // ── expenses ─────────────────────────────────────────────────────────────
 const NOT_EXPENSE = /total|netoperating|^noi|vacan|debt|income|revenue|effective|cashflow|reimb|(^|[^n]|[^o]n|[^n]on)recover|perunit|caprate|^net|gross|principal|mortgage|loan|price|capital/;
 const LINES = [
-  ['management', /manage/], ['insurance', /insur/], ['taxes', /tax/], ['landscaping', /landscap|gardener|groundskeep/],
+  ['management', /manage|mgmt|^pmfee/], ['insurance', /insur|^ins(exp\w*)?$/], ['taxes', /tax|^ret$/], ['landscaping', /landscap|^garden(er|ing)|^grounds|^lawn/],
   ['cleaning', /janitor|cleaning|sweeping/], ['cam', /^cam|commonarea/], ['hoa', /^hoa|association/],
-  ['utilities', /utilit|electric|water|sewer|trash|garbage|refuse|^gas|power/], ['maintenance', /maint|repair/], ['misc', /misc|^other(expenses?)?$|admin|generalexp/],
+  ['utilities', /utilit|electric|water|sewer|trash|garbage|refuse|^waste|^gas|power/], ['maintenance', /maint|repair/], ['misc', /misc|^other(expenses?)?$|admin|generalexp/],
 ];
 const inFull = (text) => text.replace(/\b(r\s*(&|and|\/)\s*m|m\s*&\s*r)\b/i, 'repairs').replace(/\bg\s*&\s*a\b/i, 'administrative');   // "R&M", "G&A"
 const lineKey = (said) => { const text = inFull(said), k = squash(text.replace(/\(.*$/, '')) || squash(text); return NOT_EXPENSE.test(k) || k.length > 45 ? null : (LINES.find(([, re]) => re.test(k)) || [null])[0]; };
@@ -637,7 +638,13 @@ function expenses(pages, size, units, now, roll) {
           if (headed || (col[to].total && col[to].values.some((v) => adds(lead, v) && !adds(from, v)))) from = lead;
         }
         const inside = col.slice(from, to + 1).filter((r) => r.values.length || r.key), last = inside[inside.length - 1];
-        const heads = page.lines.slice(Math.max(above, inside[0].li - 6), inside[0].li);
+        // A rent roll just above has headings of its own, "Monthly Rent" say: they are not these costs'.
+        let under = Math.max(above, inside[0].li - 6);
+        for (let i = under; i < inside[0].li; i += 1) {
+          const t = tenants.get(`${page.where} ${page.lines[i].y}`), h = !t && headerAt(page, i), at = inside[0].c;
+          if (t ? at.x1 > t.from - 40 && at.x0 < t.to : h && at.x1 > h.cols[0].x0 - 40 && at.x0 < h.cols[h.cols.length - 1].x1) under = t ? i + 1 : Math.min(h.to + 1, inside[0].li);
+        }
+        const heads = page.lines.slice(under, inside[0].li);
         const keys = new Set(inside.map((r) => r.key).filter(Boolean));
         const titled = heads.some((l) => l.cells.some((c) => /expenses?$/.test(squash(c.text).replace(/\(.*$/, ''))));
         const guess = heads.some((l) => l.cells.some((c) => /proforma/.test(squash(c.text)))) || (!above && /proforma/.test(pageWords(page)));
@@ -721,7 +728,7 @@ function expenses(pages, size, units, now, roll) {
 // A single-tenant offering lists its lease as labels, and its rent by lease years.
 const RENT_LABEL = /(annual|yearly|monthly)(base|minimum|contract|net)*rent|^((base|minimum|contract|net)*rent)(annual|annually|yearly|monthly|peryear|permonth)$|^monthly$/, YEARLY = /annual|year/;
 function oneTenant(pages) {
-  const at = { name: /^(tenant(trade)?names?|tenant|lessee)$/, end: /^(lease|rent)?expir(ation|es)?(date)?$|^leaseexpirationdate$|^leaseend(date)?$/, pays: /^(leasetype|leasestructure)$/, options: /^(renewal)?options?(periods?|terms?)?$/, increase: /^(rent(al)?)?(increases?|escalations?)$/ };
+  const at = { name: /^(tenant(trade)?names?|tenant|lessee)$/, end: /^(lease|rent|term)?exp(ir(ation|es|y|e))?(date)?$|^leaseexpirationdate$|^leaseend(date)?$/, pays: /^(leasetype|leasestructure)$/, options: /^(renewal)?options?(periods?|terms?)?$/, increase: /^(rent(al)?)?(increases?|escalations?)$/ };
   const got = {}; let rent = null, where = '';
   for (const page of pages) {
     if (isComps(page)) continue;
@@ -760,7 +767,7 @@ function oneTenant(pages) {
   const increase = readIncrease(got.increase || '');
   if (increase !== undefined) t.increase = increase;
   if (paysShare(got.pays || '')) t.pays = 'share';
-  return { list: [{ tenant: t, empty: false, asking: 0, said: { end: !!got.end, options: !!got.options, pays: leaseType(got.pays || '') } }], where, assumed: '', totals: [], cols: [], rows: [] };
+  return { list: [{ tenant: t, empty: false, asking: 0, said: { rent: true, end: !!got.end, options: !!got.options, pays: leaseType(got.pays || '') } }], where, assumed: '', totals: [], cols: [], rows: [] };
 }
 
 // ── the whole document ───────────────────────────────────────────────────
@@ -819,6 +826,8 @@ export function readDocument(pages, now = new Date()) {
 
   const area = info.find((i) => i.key === 'rentableSF')?.value || 0, units = top.units ? top.units.v : 0, spent = expenses(pages, area, units, now, roll);
   if (spent && spent.rated && spent.list.length) notes.push({ ok: false, text: `The document gives expenses by the ${spent.rated === 'SF' ? 'square foot' : 'unit'}. They are worked out on ${(spent.rated === 'SF' ? area : units).toLocaleString('en-US')} ${spent.rated}.` });
+  const unpaid = tenants.filter((t) => t.said && !t.said.rent && !t.empty).map((t) => t.tenant.name);
+  if (unpaid.length) notes.push({ ok: false, text: `The document gives no rent for ${unpaid.slice(0, 3).join(', ')}${unpaid.length > 3 ? ` and ${unpaid.length - 3} more` : ''}.` });
   if (spent && spent.blank.length && spent.list.length) notes.push({ ok: false, text: `The expenses are read from one column, which has no figure for ${spent.blank.join(', ')}.` });
   const costs = spent ? spent.list.map((e) => ({ key: e.key || '', label: e.key ? e.labels.join(', ') : e.label, amount: e.amount, where: spent.where })) : [];
   if (spent && spent.total) {
@@ -835,7 +844,9 @@ export function readDocument(pages, now = new Date()) {
 export const readSomething = (r) => r.tenants.length > 0 || r.expenses.length > 0 || r.info.some((i) => i.key !== 'propertyType');
 
 // ── onto a deal ──────────────────────────────────────────────────────────
-/** The deal in `deals` at the address that was read, or null. */
+const inWords = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+/** The deal in `deals` at the address that was read, or null. The name counts only for a
+ *  deal with no address. */
 export function dealAt(deals, reading) {
   const at = reading.info.find((i) => i.key === 'address');
   if (!at || !squash(at.value)) return null;
@@ -843,13 +854,14 @@ export function dealAt(deals, reading) {
   // Another ZIP is another building, and so is another city or state where a ZIP is missing;
   // the same ZIP is surer than none, and the address than the name.
   const could = deals.filter(({ info: i }) => (zip && i.zip ? !other(zip, i.zip) : !other(city, i.city) && !other(state, i.state))), there = could.filter((d) => squash(d.info.address || '') === street);
-  return there.find((d) => zip && d.info.zip) || there[0] || could.find((d) => squash(d.name || '').startsWith(street)) || null;
+  return there.find((d) => zip && d.info.zip) || there[0]
+    || could.find((d) => !squash(d.info.address || '') && `${inWords(d.name)} `.startsWith(`${inWords(at.value)} `)) || null;
 }
 
 /** The deal's own row for the document's expense `c`, if it has one. */
 export const costRow = (deal, c) => (c.key && deal.expenses.find((e) => e.key === c.key)) || deal.expenses.find((e) => e.custom && squash(e.label) === squash(c.label));
 
-/** The tenants read, with what the document leaves unsaid about a lease (its end, options,
+/** The tenants read, with what the document leaves unsaid about a lease (its rent, end, options,
  *  increase, share of the expenses) as the deal has it for the tenant of the same name.
  *  Each comes back with `kept`, whether anything was, and is then left as it is. */
 export function keepTerms(deal, tenants) {
@@ -865,6 +877,7 @@ export function keepTerms(deal, tenants) {
     used.add(had);
     const said = x.said || {}, tenant = { ...had, ...x.tenant };
     if (!x.tenant.sf) tenant.sf = had.sf;
+    if (said.rent === false) tenant.monthlyIncome = had.monthlyIncome;
     if (!said.end && !x.tenant.leaseExpires) tenant.leaseExpires = had.leaseExpires;
     if (!said.options && !x.tenant.leaseOptions) tenant.leaseOptions = had.leaseOptions;
     const { pays, billCap, ...rest } = tenant;   // for a lease type that shares nothing
