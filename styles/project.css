@@ -676,6 +676,8 @@ body.is-readonly .topbar [data-writes] { opacity: 0.55; pointer-events: none; }
     width: 44px; height: 44px; margin: -6px -10px -6px 0; border: 0; background: none;
     font: inherit; font-size: var(--font-base); color: var(--color-text-secondary); cursor: pointer;
   }
+  /* Three buttons and the arrow outgrow a phone in wide fonts: the buttons take a second line. */
+  .dash-card__head-actions { flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; min-width: 0; }
   .dash-card--folded :is(.dash-card__body, .dash-card__head-actions) { display: none; }
   .dash-card--folded .dash-fold { margin-left: auto; }
   .dash-card--folded .dash-card__head { margin-bottom: 0; }
