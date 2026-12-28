@@ -8,6 +8,7 @@ import { checksCard } from './dashboard-checks.js';
 import { lenderButton } from './dashboard-dialogs.js';
 import { rolloverButton } from './dashboard-rollover.js';
 import { escrowButton } from './dashboard-escrow.js';
+import { afterTaxButton } from './dashboard-aftertax.js';
 import { cashButton } from './dashboard-cash.js';
 import { logButton } from './dashboard-log.js';
 import { kpiStrip } from './kpi-strip.js';
@@ -503,7 +504,7 @@ export function renderDashboard(container, ctx) {
   const assumeCard = card('Assumptions', '', [
     el('div', { class: 'form-grid' }, assumeDefs.map(([label, key]) =>
       labeledField(label, fieldPercent(prop.assumptions[key], (v) => { prop.assumptions[key] = v; onEdit(); }, label)))),
-  ]);
+  ], { actions: [afterTaxButton({ prop, onEdit })] });
   const methodCard = el('section', { class: 'dash-card notes', 'aria-label': 'Methodology' }, [
     el('details', {}, [
       el('summary', { text: 'Methodology: definitions and rules' }),
