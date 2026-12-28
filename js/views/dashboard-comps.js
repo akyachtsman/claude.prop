@@ -60,8 +60,8 @@ function answer(p, m, s) {
   ];
 }
 
-const details = (c, per) => (c.kind === 'rent'
-  ? [`${rentText(c.rent, per)} a month per ${per}`, c.sf > 0 && `${fmt.integer(c.sf)} SF`]
+const details = (c) => (c.kind === 'rent'
+  ? [`${rentText(c.rent, c.per)} a month per ${c.per}`, c.sf > 0 && `${fmt.integer(c.sf)} SF`]
   : [c.price > 0 && fmt.money(c.price), c.sf > 0 && `${fmt.integer(c.sf)} SF`, c.price > 0 && c.sf > 0 && `${perSF(c.price / c.sf)} per SF`, c.cap > 0 && `CAP ${fmt.percent2(c.cap)}`])
   .filter(Boolean).join(' · ');
 
@@ -77,7 +77,7 @@ export function openComps({ prop, onEdit, loadListings }, opener) {
     render(list, rows.map((c) => {
       const name = c.name || (c.kind === 'rent' ? 'A rental' : 'A sale'), label = `Remove ${name}`;
       return el('li', {}, [
-        el('div', { class: 'log-entry' }, [el('strong', { text: `${name}, ${c.kind === 'rent' ? 'rented' : 'sold'}${c.on ? ` ${fmt.shortDate(c.on)}` : ''}` }), el('span', { text: details(c, per) })]),
+        el('div', { class: 'log-entry' }, [el('strong', { text: `${name}, ${c.kind === 'rent' ? 'rented' : 'sold'}${c.on ? ` ${fmt.shortDate(c.on)}` : ''}` }), el('span', { text: details(c) })]),
         el('button', { class: 'btn btn-icon log-remove', type: 'button', 'aria-label': label, title: label, onclick: () => { rows = rows.filter((x) => x !== c); changed(); address.focus(); } }, [window.House.icon('x')]),
       ]);
     }));
@@ -102,7 +102,7 @@ export function openComps({ prop, onEdit, loadListings }, opener) {
       el('ul', { class: 'log-list' }, similar.map((l) => {
         const tick = el('input', { type: 'checkbox', class: 'checkbox', checked: !skip.includes(l.id) });
         tick.addEventListener('change', () => { skip = tick.checked ? skip.filter((id) => id !== l.id) : [...skip, l.id]; count(); changed(); });
-        return el('li', {}, [el('label', { class: 'escrow-tick' }, [tick, el('span', {}, [l.city ? `${l.name}, ${l.city}` : l.name, el('small', { text: `${details(listingComp(l), per)} · seen ${fmt.shortDate(l.last_seen)}` })])])]);
+        return el('li', {}, [el('label', { class: 'escrow-tick' }, [tick, el('span', {}, [l.city ? `${l.name}, ${l.city}` : l.name, el('small', { text: `${details(listingComp(l))} · seen ${fmt.shortDate(l.last_seen)}` })])])]);
       }))])]);
     viewOnlyOffline(d);
   }
@@ -119,7 +119,7 @@ export function openComps({ prop, onEdit, loadListings }, opener) {
   const typedBoxes = () => [address, on, sf.input, ...(kind.value === 'rent' ? [rent.input] : [price.input, cap.input])];
   const typed = () => typedBoxes().some((n) => n.value.trim() !== '');
   function addTyped() {
-    const row = compsOf({ comps: { rows: [{ kind: kind.value, name: address.value.trim(), on: on.value, price: price.value(), sf: sf.value(), cap: cap.value(), rent: rent.value() }] } }).rows[0];
+    const row = compsOf({ comps: { rows: [{ kind: kind.value, name: address.value.trim(), on: on.value, price: price.value(), sf: sf.value(), cap: cap.value(), rent: rent.value(), per }] } }).rows[0];
     const why = compProblem(row), at = kind.value === 'rent' ? rent.input : row.price > 0 ? sf.input : price.input;
     if (why) { window.House.message(at, why); at.focus(); return false; }
     rows = [row, ...rows];
@@ -133,7 +133,7 @@ export function openComps({ prop, onEdit, loadListings }, opener) {
   const paste = el('textarea', { class: 'input', rows: '4', placeholder: 'Address\tDate sold\tPrice\tSF\tCAP' });
   const pasteNote = el('p', { class: 'view-note', role: 'status' });
   function addPasted() {
-    const got = parseComps(paste.value);
+    const got = parseComps(paste.value, per);
     if (!got.rows.length) { window.House.message(paste, 'No row there has a price and SF, a CAP or a rent.'); paste.focus(); return false; }
     rows = [...rows, ...got.rows];
     paste.value = '';
@@ -155,7 +155,7 @@ export function openComps({ prop, onEdit, loadListings }, opener) {
       add('Add comp', addTyped),
       el('details', {}, [
         el('summary', { text: 'Paste rows from a spreadsheet' }),
-        el('p', { class: 'view-note', text: 'Copy the rows with their headings: address, date, price, SF, CAP, or rent. A yearly rent is turned into a monthly one when its heading says year.' }),
+        el('p', { class: 'view-note', text: `Copy the rows with their headings: address, date, price, SF, CAP, or rent. Rents are turned into a month per ${per} where the headings and the SF allow it.` }),
         field('Rows', paste), add('Add these rows', addPasted), pasteNote,
       ]),
       el('p', { class: 'view-note', text: 'The middle comp is used, so one odd sale does not move it. None of this is in CAP, DSCR, IRR, the deal checks or the verdict.' }),

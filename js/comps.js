@@ -14,20 +14,20 @@ export const KINDS = [['sale', 'Sold'], ['rent', 'Rented']];
 export const ENOUGH = 3;
 const SIZE_BAND = 2;          // a listing from half to twice the deal's size is like it…
 const LISTING_DAYS = 365;     // …and was seen within a year
-const RENT_LIMIT = 100;       // a month per SF; above it the number is something else
+const RENT_LIMIT = 100;       // a month: no more than this is a rent per SF, above it a whole space's
 
 const amount = (v) => Math.max(0, Number(v) || 0);
 
 /** The deal's comps with every part present: { rows: [{ kind, name, on, price, sf,
- *  cap, rent }], newest first, skip: [ids of the listings left out] }. A rent is a
- *  month, per rentPer() (SF, unit or home). */
+ *  cap, rent, per }], newest first, skip: [ids of the listings left out] }. A rent is a
+ *  month, for one `per`: rentPer() (SF, unit or home) when it was added. */
 export function compsOf(p) {
   const { rows = [], skip = [] } = p.comps || {};
   return {
     rows: rows.map((r) => {
       const isRent = r.kind === 'rent';
       return { kind: isRent ? 'rent' : 'sale', name: r.name || '', on: r.on || '', price: isRent ? 0 : amount(r.price), sf: amount(r.sf),
-        cap: isRent ? 0 : amount(r.cap), rent: isRent ? amount(r.rent) : 0 };
+        cap: isRent ? 0 : amount(r.cap), rent: isRent ? amount(r.rent) : 0, per: isRent ? r.per || rentPer(p) : '' };
     }).sort((a, b) => b.on.localeCompare(a.on)),
     skip: [...skip].sort(),
   };
@@ -35,7 +35,7 @@ export function compsOf(p) {
 
 /** Why a row says nothing, or '' when it counts. */
 export function compProblem(r) {
-  if (r.kind === 'rent') return r.rent > 0 ? '' : 'Enter the rent.';
+  if (r.kind === 'rent') return !(r.rent > 0) ? 'Enter the rent.' : r.per === 'SF' && r.rent > RENT_LIMIT ? 'Enter the rent for one SF, not for the whole space.' : '';
   if (r.cap > 0 || (r.price > 0 && r.sf > 0)) return '';
   return r.price > 0 ? 'Enter its SF, or its CAP.' : 'Enter the price and SF, or the CAP.';
 }
@@ -55,7 +55,7 @@ export function similarListings(p, listings, now = new Date()) {
     .sort((a, b) => apart(a) - apart(b) || a.id.localeCompare(b.id));
 }
 /** A listing in a comp's words. */
-export const listingComp = (l) => ({ kind: 'sale', name: l.name, on: l.last_seen, price: amount(l.price), sf: amount(l.size_sf), cap: amount(l.cap_rate), rent: 0 });
+export const listingComp = (l) => ({ kind: 'sale', name: l.name, on: l.last_seen, price: amount(l.price), sf: amount(l.size_sf), cap: amount(l.cap_rate), rent: 0, per: '' });
 
 // The middle one, so a single odd sale does not move it: { mid, n }, mid null with none.
 function middle(values) {
@@ -81,12 +81,14 @@ function rentNow(p, m) {
 }
 
 /** `m` is compute(p), `listings` the ones that count. { sold, asked: { rows, perSF:
- *  { mid, n }, cap: { mid, n }, bySF, byCap }, rent: { mid, n, now } } */
+ *  { mid, n }, cap: { mid, n }, bySF, byCap }, rent: { mid, n, now } }. A rent kept
+ *  for another `per` (the deal's Type was changed since) is not compared. */
 export function compsSummary(p, m, rows, listings = []) {
+  const per = rentPer(p);
   return {
     sold: against(p, m, rows.filter((r) => r.kind === 'sale')),
     asked: against(p, m, listings.map(listingComp)),
-    rent: { ...middle(rows.filter((r) => r.kind === 'rent').map((r) => r.rent)), now: rentNow(p, m) },
+    rent: { ...middle(rows.filter((r) => r.kind === 'rent' && r.per === per).map((r) => r.rent)), now: rentNow(p, m) },
   };
 }
 
@@ -123,9 +125,10 @@ const capOf = (text) => { const v = num(text); return v >= 1 || /%/.test(text) ?
 
 /** Rows copied from a spreadsheet: { rows, skipped }. The first line may name the
  *  columns, in any order; without one they are address, date sold, price, SF, CAP.
- *  A row with a rent is a rent, a yearly one is turned into a month, and a row that
- *  says nothing is counted in `skipped`. */
-export function parseComps(text) {
+ *  A row with a rent is a rent: a yearly one becomes a month, and one for the whole
+ *  space becomes one for `per` (or the other way round) by its SF. A row that says
+ *  nothing, or whose rent cannot be turned into that, is counted in `skipped`. */
+export function parseComps(text, per = 'SF') {
   const lines = String(text || '').split(/\r?\n/).filter((l) => l.replace(/[\s,]/g, ''));
   if (!lines.length) return { rows: [], skipped: 0 };
   const first = cells(lines[0]), named = first.map((h) => (COLUMNS.find(([, re]) => re.test(h)) || [''])[0]);
@@ -134,11 +137,17 @@ export function parseComps(text) {
   const columns = hasHead ? named : USUAL;
   const at = (row, key) => { const i = columns.indexOf(key); return i < 0 ? '' : row[i] || ''; };
   const rentHead = hasHead ? first[columns.indexOf('rent')] || '' : '', yearly = YEARLY.test(rentHead), perSF = /\bsf\b|sq/i.test(rentHead);
+  // The rent for one `per`, or 0. A heading may not say what it is for, but the size of the number does.
+  const rentFor = (typed, sf) => {
+    if (perSF && typed > RENT_LIMIT) return 0;
+    const isPerSF = perSF || typed <= RENT_LIMIT;
+    return isPerSF === (per === 'SF') ? typed : isPerSF ? typed * sf : sf > 0 ? typed / sf : 0;
+  };
   const all = lines.slice(hasHead ? 1 : 0).map(cells).map((row) => {
-    const rent = num(at(row, 'rent')) / (yearly ? 12 : 1), isRent = rent > 0 && !(num(at(row, 'price')) > 0);
-    return { kind: isRent ? 'rent' : 'sale', name: at(row, 'name'), on: dayOf(at(row, 'on')), price: isRent ? 0 : num(at(row, 'price')), sf: num(at(row, 'sf')),
-      cap: isRent ? 0 : capOf(at(row, 'cap')), rent: isRent ? rent : 0 };
+    const typed = num(at(row, 'rent')) / (yearly ? 12 : 1), sf = num(at(row, 'sf')), isRent = typed > 0 && !(num(at(row, 'price')) > 0);
+    return { kind: isRent ? 'rent' : 'sale', name: at(row, 'name'), on: dayOf(at(row, 'on')), price: isRent ? 0 : num(at(row, 'price')), sf,
+      cap: isRent ? 0 : capOf(at(row, 'cap')), rent: isRent ? rentFor(typed, sf) : 0, per: isRent ? per : '' };
   });
-  const rows = all.filter((r) => !compProblem(r) && !(perSF && r.rent > RENT_LIMIT));
+  const rows = all.filter((r) => !compProblem(r));
   return { rows, skipped: all.length - rows.length };
 }

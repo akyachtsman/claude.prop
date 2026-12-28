@@ -5,8 +5,8 @@ import { sampleProperty } from '../js/sample.js';
 import { compute } from '../js/model.js';
 import { compsOf, compProblem, compsSummary, dayOf, parseComps, similarListings } from '../js/comps.js';
 
-const sale = (price, sf, cap = 0) => ({ kind: 'sale', name: 'x', on: '2026-01-01', price, sf, cap, rent: 0 });
-const rental = (rent) => ({ kind: 'rent', name: 'y', on: '', price: 0, sf: 0, cap: 0, rent });
+const sale = (price, sf, cap = 0) => ({ kind: 'sale', name: 'x', on: '2026-01-01', price, sf, cap, rent: 0, per: '' });
+const rental = (rent) => ({ kind: 'rent', name: 'y', on: '', price: 0, sf: 0, cap: 0, rent, per: 'SF' });
 const deal = (over = {}) => ({ ...sampleProperty(), ...over });
 
 test('a deal without comps reads as empty, and rows come back whole, newest first', () => {
@@ -23,6 +23,8 @@ test('a row counts with a price and SF, a CAP, or a rent', () => {
   assert.match(compProblem(sale(100, 0)), /SF/);
   assert.match(compProblem(sale(0, 10)), /price/);
   assert.match(compProblem(rental(0)), /rent/);
+  assert.match(compProblem(rental(1500)), /one SF/);
+  assert.equal(compProblem({ ...rental(1500), per: 'unit' }), '');
 });
 
 test('the middle comp sets the worth, by price per SF and by CAP', () => {
@@ -69,7 +71,7 @@ test('similar listings: same Type, half to twice the size, seen within a year, c
 test('pasted rows: headings in any order, a price per SF and the lot left alone', () => {
   const { rows, skipped } = parseComps('Property Type\tCap Rate\tSale Price\tPrice/SF\tLot SF\tBldg SF\tAddress\tSale Date\n'
     + 'Retail\t6.5%\t$1,300,000\t$130\t40,000\t10,000\t100 Main St\t3/15/2026\nRetail\t\t$900,000\t\t\t\tNo size\t');
-  assert.deepEqual(rows, [{ kind: 'sale', name: '100 Main St', on: '2026-03-15', price: 1300000, sf: 10000, cap: 0.065, rent: 0 }]);
+  assert.deepEqual(rows, [{ kind: 'sale', name: '100 Main St', on: '2026-03-15', price: 1300000, sf: 10000, cap: 0.065, rent: 0, per: '' }]);
   assert.equal(skipped, 1);
 });
 
@@ -83,8 +85,25 @@ test('pasted rents: a yearly rent becomes a month, and one that is no rent per S
   assert.deepEqual([year.rows[0].kind, year.rows[0].rent, year.rows[0].sf], ['rent', 1.5, 1000]);
   assert.equal(parseComps('Address\tRent / SF\n1 A St\t1.45').rows[0].rent, 1.45);
   assert.deepEqual(parseComps('Address\tRent / SF\n1 A St\t2,500'), { rows: [], skipped: 1 });
-  assert.equal(parseComps('Unit address\tMonthly rent\n1 A St\t1,900').rows[0].rent, 1900);
+  assert.equal(parseComps('Unit address\tMonthly rent\n1 A St\t1,900', 'unit').rows[0].rent, 1900);
   assert.deepEqual(parseComps('  \n'), { rows: [], skipped: 0 });
+});
+
+test('pasted rents for the whole space are worked out per SF, and the other way round for a unit', () => {
+  const whole = 'Address\tSF\tMonthly rent\n1 A St\t1,000\t1,500\n2 A St\t\t1,500';
+  const got = parseComps(whole);
+  assert.deepEqual([got.rows.map((r) => r.rent), got.skipped], [[1.5], 1]);        // no SF to divide by
+  assert.equal(parseComps('Address\tSF\tAnnual rent\n1 A St\t1,000\t$18,000').rows[0].rent, 1.5);
+  assert.deepEqual(parseComps(whole, 'unit').rows.map((r) => [r.rent, r.per]), [[1500, 'unit'], [1500, 'unit']]);
+  assert.equal(parseComps('Address\tSF\tRent/SF\n1 A St\t800\t2', 'unit').rows[0].rent, 1600);
+  assert.equal(parseComps('Address\tRent/SF\n1 A St\t2', 'unit').skipped, 1);
+});
+
+test('a rent kept per SF is not compared with a deal since changed to apartments', () => {
+  const p = deal();
+  assert.equal(compsSummary(p, compute(p), [rental(1.5)]).rent.n, 1);
+  p.info = { ...p.info, propertyType: 'Multifamily' };
+  assert.equal(compsSummary(p, compute(p), compsOf({ ...p, comps: { rows: [rental(1.5)] } }).rows).rent.n, 0);
 });
 
 test('dates: US, ISO, two-digit years and words; nonsense is no date', () => {
