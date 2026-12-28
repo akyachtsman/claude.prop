@@ -82,6 +82,9 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
   `js/views/dashboard-stabilized.js`, from the Income card.
 - `js/aftertax.js` — pure: `afterTax()`, each year of the hold after income tax (FR-48), from `proforma.operating`; the
   typed terms are `prop.tax`, absent until saved. The dialog is `js/views/dashboard-aftertax.js`, from the Assumptions card.
+- `js/exit.js` — pure: `sale()` at the end of each year 1 to 10, and `refinance()` in the chosen one (FR-53), from
+  `proforma.operating` and `remainingBalance()`; the typed terms are `prop.exit`, only what differs from `usualExit()`.
+  The dialog is `js/views/dashboard-exit.js`, from the Pro-Forma card.
 - `js/cash.js` — pure: the fees line by line (`offer.feeLines`, absent until filled in; `offer.fees` is the "Other" line),
   `feesTotal()` for `compute()`, `cashNeeded()` and `cashFit()` against the criteria's `cashToInvest` (FR-47). The dialog
   is `js/views/dashboard-cash.js`, from the deal strip.
