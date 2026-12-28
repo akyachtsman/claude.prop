@@ -6,7 +6,7 @@
 import { el, render, houseDialog, scrollWrap, field, cancelButton, primaryButton, viewOnlyOffline } from '../dom.js';
 import * as fmt from '../format.js';
 import { compute } from '../model.js';
-import { applyReading, infoLabel } from '../docread.js';
+import { applyReading, costRow, infoLabel, keepTerms } from '../docread.js';
 import { leaseSummary } from '../leases.js';
 
 const MONEY = new Set(['askingPrice']), COUNT = new Set(['rentableSF', 'units']);
@@ -25,14 +25,15 @@ export function dealAt(deals, reading) {
 
 /** Ask what to take. Resolves to null (cancelled) or { deal, name, taken }: `deal` is
  *  null for a new property, `taken` holds the ticked rows for applyReading(). `into` is
- *  the id of the deal to start on; without it, the one at the address that was read. */
+ *  the id of the deal to start on, '' for a new property; without it, the one at the
+ *  address that was read. */
 export function reviewReading({ reading, fileName, deals, blank, into: chosen }) {
-  const { info, tenants, expenses, stated, notes } = reading;
+  const { info, expenses, stated, notes } = reading;
   const into = el('select', { class: 'input' }, [
     el('option', { value: '', text: 'A new property' }),
     ...deals.map((d) => el('option', { value: d.id, text: d.name || 'Unnamed property' })),
   ]);
-  const same = deals.find((d) => d.id === chosen) || dealAt(deals, reading);
+  const same = chosen === undefined ? dealAt(deals, reading) : deals.find((d) => d.id === chosen);
   into.value = same ? same.id : '';
   const name = el('input', { class: 'input', type: 'text', autocomplete: 'off', placeholder: 'e.g. 715 Plumas St' });
   name.value = reading.name || fileName.replace(/\.\w{2,5}$/, '').replace(/[_-]+/g, ' ').replace(/\b(om|offering memorandum|rent roll|final|copy|v?\d)\b/gi, ' ').replace(/\s+/g, ' ').trim();
@@ -71,7 +72,7 @@ export function reviewReading({ reading, fileName, deals, blank, into: chosen })
   };
 
   function paint() {
-    const deal = target();
+    const deal = target(), tenants = deal ? keepTerms(deal, reading.tenants) : reading.tenants;
     nameField.hidden = !!deal;
     save.textContent = deal ? 'Update property' : 'Add property';
     const now = (v) => (deal ? [v()] : []), nowHead = deal ? [['On the deal now', true]] : [];
@@ -80,10 +81,10 @@ export function reviewReading({ reading, fileName, deals, blank, into: chosen })
     const empties = tenants.filter((t) => t.empty).length;
     const anyUp = tenants.some((t) => t.tenant.increase !== undefined), anyPays = tenants.some((t) => t.tenant.pays), anyOptions = tenants.some((t) => t.tenant.leaseOptions), anyEnd = tenants.some((t) => t.tenant.leaseExpires);
     const held = deal ? deal.tenants.filter((t) => t.name || t.monthlyIncome > 0).length : 0;
-    const costNow = (e) => { const had = deal.expenses.find((x) => (e.key ? x.key === e.key : x.custom && squash(x.label) === squash(e.label))); return had ? fmt.money(had.amount) : '—'; };
+    const costNow = (e) => { const had = costRow(deal, e); return had ? fmt.money(had.amount) : '—'; };
     render(body, [
       part('tenants', `Tenants: ${tenants.length - empties}${empties ? `, and ${empties} empty ${empties === 1 ? 'space' : 'spaces'}` : ''}`,
-        `Found on ${(tenants[0] || {}).where}.${held ? ` The ticked rows replace the ${held === 1 ? 'tenant' : `${held} tenants`} on the deal now.` : ''}`, tenants,
+        `Found on ${(tenants[0] || {}).where}.${held ? ` The ticked rows replace the ${held === 1 ? 'tenant' : `${held} tenants`} on the deal now.${tenants.some((t) => t.kept) ? ' Lease terms the document does not give stay as they are.' : ''}` : ''}`, tenants,
         [['Tenant'], ['SF', true], ['Rent / mo', true], ...(anyEnd ? [['Lease ends']] : []), ...(anyOptions ? [['Options']] : []), ...(anyUp ? [['Yearly increase', true]] : []), ...(anyPays ? [['Shared expenses']] : [])],
         ({ tenant: t, empty: vacant }) => [t.name, show('rentableSF', t.sf), vacant ? '$0' : fmt.moneyCents(t.monthlyIncome).replace(/\.00$/, ''),
           ...(anyEnd ? [fmt.shortDate(t.leaseExpires)] : []), ...(anyOptions ? [t.leaseOptions || '—'] : []),

@@ -179,6 +179,10 @@ function partOnly(page, i) {
 }
 const SUBTOTAL = /[a-z] totals?\W*$/i;   // one part's total, with more rows after it
 const EMPTY = /^\s*(vacant|available|vacancy)\b|\bvacant\b|^\s*to be leased/i;
+// A tenant's name may hold the word ("The Vacant Lot Cafe"): with rent paid, and words an empty
+// space would not have, it is one. "Vacant - north end" and "formerly Acme" are still empty.
+const NO_ONE = /\b(vacant|vacancy|available|to be leased|spaces?|suites?|ste|units?|bays?|floors?|leas(e|es|ing)|for|now|immediately|currently|office|retail|warehouse|industrial|medical|restaurant|shell|spec|end ?cap|inline|market|asking|pro ?forma|rents?|projected|the|is|and|at|as of|sf)\b|\b(former|prev|was)[\s\S]*|[^a-z\s]+/gi;
+const emptyName = (t, rent) => EMPTY.test(t) && !(rent > 0 && !/\b(vacant|vacancy|available|leased)\s*[-–—:(,/]/i.test(t) && /[a-z]{2}/i.test(t.replace(NO_ONE, ' ')));
 const isDateish = (t) => !!readDate(t) || isNothing(t) || /^(mtm|m-t-m|month[- ]to[- ]month|vacant)/i.test(t);
 
 function fits(col, text) {
@@ -308,7 +312,7 @@ function tenantsFrom(rows, cols) {
   const byFeet = at.psf >= 0 && cols[at.psf].rank === 2 && paid.length > 0 && cols[at[paid[0][0]]].rank <= 0;
   const tenants = read.map((x) => {
     const { r } = x;
-    const empty = EMPTY.test(x.name) || EMPTY.test(r.of(at.status)) || (!x.name && EMPTY.test(r.of(at.end))) || ['mo', 'yr', 'rent'].some((k) => at[k] >= 0 && EMPTY.test(r.own.get(at[k]) ?? ''))
+    const empty = emptyName(x.name, Math.max(x.mo || 0, x.yr || 0, x.rent || 0, x.psf || 0)) || EMPTY.test(r.of(at.status)) || (!x.name && EMPTY.test(r.of(at.end))) || ['mo', 'yr', 'rent'].some((k) => at[k] >= 0 && EMPTY.test(r.own.get(at[k]) ?? ''))
       || (at.name >= 0 && at.unit >= 0 && !x.name && x.sf > 0 && ![x.mo, x.yr, x.rent, x.psf].some((v) => v > 0));   // no name and no rent
     const from = byFeet && x.psf !== null && x.sf ? null : paid.find(([k]) => x[k] !== null);
     const own = timesAYear(byFoot(r.own.get(from ? at[from[0]] : at.psf) ?? ''));
@@ -325,7 +329,7 @@ function tenantsFrom(rows, cols) {
     const increase = empty ? undefined : readIncrease(r.of(at.increase) + each);
     if (increase !== undefined) t.increase = increase;
     if (!empty && paysShare(r.of(at.pays))) t.pays = 'share';
-    return { tenant: t, empty, asking: empty ? Math.round(month * 100) / 100 : 0 };
+    return { tenant: t, empty, asking: empty ? Math.round(month * 100) / 100 : 0, said: { end: !!r.of(at.end), options: !!r.of(at.options), pays: !!r.of(at.pays) } };
   }).filter((x) => x.empty || x.tenant.monthlyIncome > 0 || x.tenant.sf > 0);
   const byRent = byFeet ? undefined : at.mo >= 0 !== at.yr >= 0 ? at.mo >= 0 : at.mo < 0 && at.rent >= 0 ? !rentIsYearly : undefined;
   return { list: tenants, at, monthly: byRent, byFeet, assumed: !spoken && (byFeet || paid[0]?.[0] === 'rent' || (at.mo < 0 && at.yr < 0)) && (at.rent >= 0 && !byFeet ? (rentIsYearly ? 'yr' : 'mo') : at.psf >= 0 && !cols[at.psf].period ? (psfIsYearly ? 'yr' : 'mo') : '') };
@@ -753,7 +757,7 @@ function oneTenant(pages) {
   const increase = readIncrease(got.increase || '');
   if (increase !== undefined) t.increase = increase;
   if (paysShare(got.pays || '')) t.pays = 'share';
-  return { list: [{ tenant: t, empty: false, asking: 0 }], where, assumed: '', totals: [], cols: [], rows: [] };
+  return { list: [{ tenant: t, empty: false, asking: 0, said: { end: !!got.end, options: !!got.options, pays: !!got.pays } }], where, assumed: '', totals: [], cols: [], rows: [] };
 }
 
 // ── the whole document ───────────────────────────────────────────────────
@@ -828,8 +832,29 @@ export function readDocument(pages, now = new Date()) {
 export const readSomething = (r) => r.tenants.length > 0 || r.expenses.length > 0 || r.info.some((i) => i.key !== 'propertyType');
 
 // ── onto a deal ──────────────────────────────────────────────────────────
+/** The deal's own row for the document's expense `c`, if it has one. */
+export const costRow = (deal, c) => deal.expenses.find((e) => (c.key ? e.key === c.key : e.custom && squash(e.label) === squash(c.label)));
+
+/** The tenants read, with what the document leaves unsaid about a lease (its end, options,
+ *  increase, share of the expenses) as the deal has it for the tenant of the same name. */
+export function keepTerms(deal, tenants) {
+  const used = new Set();
+  return tenants.map((x) => {
+    if (x.empty || x.kept) return x;
+    const same = deal.tenants.filter((t) => squash(t.name) && !used.has(t) && squash(t.name) === squash(x.tenant.name)), had = same.find((t) => near(t.sf, x.tenant.sf, 0.01)) || same[0];
+    if (!had) return x;
+    used.add(had);
+    const said = x.said || {}, tenant = { ...had, ...x.tenant };
+    if (!x.tenant.sf) tenant.sf = had.sf;
+    if (!said.end && !x.tenant.leaseExpires) tenant.leaseExpires = had.leaseExpires;
+    if (!said.options && !x.tenant.leaseOptions) tenant.leaseOptions = had.leaseOptions;
+    const { pays, billCap, ...rest } = tenant;
+    return { ...x, tenant: said.pays && !x.tenant.pays ? rest : tenant, kept: true };
+  });
+}
+
 /** `deal` with what was taken from the document: { info, tenants, expenses } hold only
- *  the ticked rows. Ticked tenants replace the deal's; each ticked expense replaces
+ *  the ticked rows. Ticked tenants replace the deal's, but for keepTerms(); each ticked expense replaces
  *  its row's amount, counts in NOI and turns "use default" off; the rest stays, but for
  *  the default estimates, which follow the new price and size: what is shown before
  *  saving is what is saved. */
@@ -838,9 +863,9 @@ export function applyReading(deal, { info = [], tenants = [], expenses: costs = 
   for (const { key, value, also } of info) Object.assign(next.info, { [key]: value }, Object.fromEntries(Object.entries(also || {}).filter(([, v]) => v)));
   const price = info.find((i) => i.key === 'askingPrice');
   if (price && offerToo) next.offer.offerPrice = price.value;
-  if (tenants.length) next.tenants = tenants.map((x) => ({ ...x.tenant }));
+  if (tenants.length) next.tenants = keepTerms(deal, tenants).map((x) => ({ ...x.tenant }));
   costs.forEach((c, i) => {
-    const had = next.expenses.find((e) => (c.key ? e.key === c.key : e.custom && squash(e.label) === squash(c.label)));
+    const had = costRow(next, c);
     if (had) { had.amount = c.amount; had.included = true; if (had.useDefault) had.useDefault = false; }
     else next.expenses.push({ ...customExpense(`custom-doc-${Date.now().toString(36)}-${i}`), label: c.label, amount: c.amount });
   });

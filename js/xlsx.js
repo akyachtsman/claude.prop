@@ -56,15 +56,17 @@ const attr = (tag, name) => { const m = new RegExp(`\\s(?:\\w+:)?${name}="([^"]*
 const all = (xml, name) => [...xml.matchAll(new RegExp(`<(?:\\w+:)?${name}(\\s[^>]*?)?(?:/>|>([\\s\\S]*?)</(?:\\w+:)?${name}>)`, 'g'))].map((m) => ({ tag: m[1] || '', body: m[2] || '' }));
 const words = (xml) => all(xml.replace(/<(?:\w+:)?rPh[\s\S]*?<\/(?:\w+:)?rPh>/g, ''), 't').map((t) => plain(t.body)).join('');
 
-// Which cell styles show a date or a percentage: Excel stores both as bare numbers.
+// Which cell styles show a date, a percentage or dollars: Excel stores them all as bare numbers.
 export function shownAs(styles) {
   const custom = new Map(all(styles, 'numFmt').map((f) => [attr(f.tag, 'numFmtId'), attr(f.tag, 'formatCode')]));
   const xfs = (/<(?:\w+:)?cellXfs[\s\S]*?<\/(?:\w+:)?cellXfs>/.exec(styles) || [''])[0];
   return [...xfs.matchAll(/<(?:\w+:)?xf(?=[\s/>])([^>]*)/g)].map((m) => {
     const id = attr(m[1], 'numFmtId'), n = Number(id);
-    const code = (custom.get(id) || '').replace(/"[^"]*"|\[[^\]]*\]|\\./g, '');
+    const own = custom.get(id) || '', code = own.replace(/"[^"]*"|\[[^\]]*\]|\\./g, '');
     if ((n >= 14 && n <= 17) || n === 22 || /[dy]/i.test(code)) return 'date';
-    return n === 9 || n === 10 || code.includes('%') ? 'percent' : '';
+    if (n === 9 || n === 10 || code.includes('%')) return 'percent';
+    // "[$-409]" is a language, not a dollar.
+    return (n >= 5 && n <= 8) || n === 42 || n === 44 || /\$/.test(own.replace(/\[\$(?!\$)[^\]]*\]/g, '')) ? 'dollar' : '';
   });
 }
 function show(value, as, from1904) {
@@ -75,6 +77,7 @@ function show(value, as, from1904) {
     return `${d.getUTCMonth() + 1}/${d.getUTCDate()}/${d.getUTCFullYear()}`;
   }
   const round = (x) => String(Math.round(x * 1e6) / 1e6);
+  if (as === 'dollar') return `${n < 0 ? '-' : ''}$${round(Math.abs(n))}`;
   return as === 'percent' ? round(n * 100) + '%' : round(n);
 }
 const columnOf = (ref) => [...ref.replace(/[^A-Z]/g, '')].reduce((c, ch) => c * 26 + ch.charCodeAt(0) - 64, 0) - 1;

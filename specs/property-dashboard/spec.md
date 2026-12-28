@@ -118,7 +118,8 @@ read-only, later phase.
   it pays its share of the expenses) and the yearly expenses, each with a tick, beside what the
   deal holds now. The person chooses a new property or one of their deals (the one with the
   same address is offered first) and what to take; unticked and unread values leave the deal as
-  it is. Tenants are taken as the whole building: the ticked rows replace the deal's tenants.
+  it is. Tenants are taken as the whole building: the ticked rows replace the deal's tenants,
+  and lease terms the document does not give are kept from the deal's tenant of the same name.
   Rent given by the year, or by the SF and year, is turned into rent a month. An expense line
   the app has no row for is added as a line of its own. The seller's own NOI, cap rate and
   occupancy are shown beside what the deal works out to from what was read, and change no

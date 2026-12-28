@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { gridPage, parseDelimited, piecesPage } from '../js/doclines.js';
 import { readWorkbook, shownAs } from '../js/xlsx.js';
-import { applyReading, readDate, readDocument, readIncrease, readNumber, readSomething } from '../js/docread.js';
+import { applyReading, costRow, keepTerms, readDate, readDocument, readIncrease, readNumber, readSomething } from '../js/docread.js';
 import { newProperty } from '../js/property.js';
 
 // Every document here is invented. A line of a PDF: [y, [x, text], [x, text] …], 5 wide a letter.
@@ -417,4 +417,30 @@ test('the broker\u2019s address on every page is not the property\u2019s', () =>
   const plain = (y) => [y, [40, 'Acme Realty | 200 Broker Ave, Dallas, TX 75201']];
   const q = readDocument([pdf('page 1', [60, [40, '100 Main St']], [72, [40, 'Fairview, TX 75069']], plain(700)), pdf('page 2', plain(700)), pdf('page 3', plain(700))]);
   assert.equal(q.info.find((i) => i.key === 'address').value, '100 Main St');
+});
+
+test('an update keeps the lease terms the document does not give', () => {
+  const deal = { ...newProperty({ id: 'x' }), tenants: [{ name: 'Alpha', sf: 1000, monthlyIncome: 1500, leaseExpires: '2030-01-31', leaseOptions: '2 x 5', pays: 'share', billCap: 5000, increase: 0.03 }] };
+  const plain = applyReading(deal, table('Tenant,SF,Monthly Rent\nAlpha,1000,2000\nBeta,900,1500')).tenants;
+  assert.deepEqual(plain[0], { ...deal.tenants[0], monthlyIncome: 2000 });
+  assert.equal(plain[1].pays, undefined);
+  // What it does say goes before the deal's.
+  const [a] = applyReading(deal, table('Tenant,SF,Monthly Rent,Lease End,Lease Type\nAlpha,1000,2000,12/31/2031,Gross\nBeta,900,1500,12/31/2028,NNN')).tenants;
+  assert.equal(a.leaseExpires, '2031-12-31');
+  assert.equal('pays' in a || 'billCap' in a, false);
+  assert.equal(a.increase, 0.03);
+  const once = keepTerms(deal, table('Tenant,SF,Monthly Rent\nAlpha,1000,2000\nBeta,900,1500').tenants);
+  assert.deepEqual(keepTerms(deal, once), once);
+});
+
+test('a tenant with the word vacant in its name', () => {
+  const names = (...rows) => table(`Unit,Tenant,SF,Monthly Rent\n${rows.join('\n')}`).tenants.map((t) => [t.empty, t.tenant.monthlyIncome]);
+  assert.deepEqual(names('1,The Vacant Lot Cafe,1000,2000', '2,Available Light Studio,900,1500', '3,Beta,900,1500'), [[false, 2000], [false, 1500], [false, 1500]]);
+  assert.deepEqual(names('1,Vacant,1000,2000', '2,Vacant - North End,900,1500', '3,Vacant Retail Space,900,1500', '4,Vacant formerly Acme,900,1500', '5,Beta,900,1500').map((x) => x[0]), [true, true, true, true, false]);
+});
+
+test('a dollar style is a dollar, and one row matches a cost for showing and saving', () => {
+  assert.deepEqual(shownAs('<styleSheet><numFmts><numFmt numFmtId="170" formatCode="&quot;$&quot;#,##0"/><numFmt numFmtId="171" formatCode="[$-409]0.0"/></numFmts><cellXfs><xf numFmtId="44"/><xf numFmtId="170"/><xf numFmtId="171"/><xf numFmtId="3"/></cellXfs></styleSheet>'), ['dollar', 'dollar', '', '']);
+  const deal = { expenses: [{ key: 'c1', custom: true, label: 'Snow, ice', amount: 100 }] };
+  assert.equal(costRow(deal, { key: '', label: 'Snow ice' }), deal.expenses[0]);
 });

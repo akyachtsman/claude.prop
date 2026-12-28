@@ -643,7 +643,7 @@ function openImport() {
     const kind = classifyImportInput(raw);
     if (kind === 'empty') { say('Choose a file, or paste a listing URL, page source or table first.'); return; }
     say(''); busy(true);
-    if (kind === 'table') { fromPages(input, '', () => textPages(raw)); return; }
+    if (kind === 'table') { fromPages(input, '', () => textPages(input.value)); return; }
     const res = kind === 'url' ? await fromUrl(raw)
       : kind === 'html' ? parseLoopNetHtml(raw)
       : { ok: false, error: "That doesn't look like a listing URL, page source or table. Paste a Crexi URL, the LoopNet page source, or cells copied from a spreadsheet." };
@@ -661,7 +661,7 @@ async function takeReading(reading, fileName, into) {
   if (!choice) return;
   if (!choice.deal) {
     const p = saveNew({ ...applyReading(blank(), choice.taken, { offerToo: true }), name: choice.name || 'New property' });
-    if (p) { toast('Property added.'); openProperty(p.id); }
+    if (p) { toast('Property added.'); openProperty(p.id); } else takeReading(reading, fileName, '');   // not saved: what was read is not lost
     return;
   }
   const id = choice.deal.id, held = store.get(id);
@@ -675,7 +675,7 @@ async function takeReading(reading, fileName, into) {
   const before = deepCopy(held);
   normalizeLoans(before);
   const saved = store.save(applyReading(before, choice.taken));
-  if (!saved) return;                                  // offline reject (store toasts)
+  if (!saved) { takeReading(reading, fileName, id); return; }   // offline reject (store toasts): what was read is not lost
   // One change, so Undo on the deal's page takes the whole reading back.
   const sameHistory = historyId === id && committedState && committedState.updatedAt === held.updatedAt;
   undoStack = [...(sameHistory ? undoStack : []), before];
