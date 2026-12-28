@@ -282,6 +282,8 @@ Every figure is typed in by the person; nothing is fetched (NG-2 stands).
   their number, opening to all of them. No address leaves the
   app until a button that says what is sent, and to whom, is pressed; each is sent once. An
   address not found, or a deal with none, is listed under the map.
+
+### Loan quotes (added 2026-12-28)
 - **FR-54** From Lender view, up to four lenders' quotes are typed beside the deal's own Loan 1
   (loan to value, rate, amortization, maturity, type, points, lender fees), and each shows the
   loan, payment, DSCR, cash needed, cash on cash, the rate with its points and fees counted
@@ -297,6 +299,8 @@ Every figure is typed in by the person; nothing is fetched (NG-2 stands).
   be left out. Their own view (the verdict, the most to pay, the deal checks) starts unticked every time.
   Expenses the deal does not count are named, with their amounts. It prints on its own, or saves as a PDF
   from the browser. Nothing is stored or sent.
+
+### Comps (added 2026-12-28)
 - **FR-58** A deal can be held against comparable buildings, from its Deal checks; nothing is added
   to the deal's own page. Sales (price and SF, or CAP) and rents (a month per SF, or per unit or
   home) are typed in or pasted from a spreadsheet; asking prices are the listings already in
@@ -304,8 +308,6 @@ Every figure is typed in by the person; nothing is fetched (NG-2 stands).
   left out. The middle price per SF and CAP each say what the building is worth, beside the offer,
   with sold and asking kept apart and fewer than three sales called a hint. No comp is fetched
   from outside, and none changes a KPI, a deal check or the verdict.
-
-### Loan quotes (added 2026-12-28)
 
 ### Methodology & content
 - **FR-22** A methodology panel explains WACC, IRR, NPV, the NPV=0 break-even,
