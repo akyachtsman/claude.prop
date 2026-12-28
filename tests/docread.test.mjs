@@ -669,3 +669,31 @@ test('a column with no heading beside the figures is not part of them', () => {
   // The heading over the "$", the figures beside it.
   assert.deepEqual(rents('Tenant,SF,Monthly Rent,,Lease End\nAlpha,1000,$,2000,\nBeta,900,$,1500,'), plain);
 });
+
+test('a month and a day are not a month and its year', () => {
+  for (const t of ['December 15', 'Mar 31', 'Jun 30', 'through May 31']) assert.equal(readDate(t), '', t);
+  for (const [t, want] of [['Dec-31', '2031-12-31'], ['Dec \u201931', '2031-12-31'], ["Jun '30", '2030-06-30'], ['December 15, 2030', '2030-12-15'], ['Jun 2030', '2030-06-30']]) assert.equal(readDate(t), want, t);
+});
+
+test('the parts of a cost are not added to it again', () => {
+  const costs = (rows) => table(`Item,Amount\n${rows.replaceAll(';', '\n')}`).expenses.map((e) => [e.key || e.label, e.amount]);
+  const right = [['taxes', 12000], ['utilities', 5000], ['insurance', 3000]];
+  assert.deepEqual(costs('Taxes,12000;Utilities,5000;Water,2000;Electric,3000;Insurance,3000;Total Expenses,20000'), right);
+  assert.deepEqual(costs('Taxes,12000;Water,2000;Electric,3000;Utilities,5000;Insurance,3000'), right);
+  assert.deepEqual(costs('Taxes,12000;Utilities,5000;Water,2000;Hot tub,3000;Insurance,3000;Total Expenses,20000'), right);
+  // Round figures that only happen to add up stay, by the document's total or by their names.
+  const all = [['taxes', 5000], ['insurance', 3000], ['utilities', 2000]];
+  assert.deepEqual(costs('Taxes,5000;Insurance,3000;Utilities,2000;Total Expenses,10000'), all);
+  assert.deepEqual(costs('Taxes,5000;Insurance,3000;Utilities,2000'), all);
+  assert.deepEqual(costs('Taxes,5000;Water,1000;Electric,2000;Insurance,900'), [['taxes', 5000], ['utilities', 3000], ['insurance', 900]]);
+});
+
+test('a name on a sheet that starts with a number keeps it', () => {
+  assert.deepEqual(table('Suite,Tenant,SF,Monthly Rent\n,24 Hour Fitness,900,1500\n101,99 Cents Only,900,1500\n,3 Amigos,900,1500').tenants.map((t) => t.tenant.name), ['24 Hour Fitness', '99 Cents Only', '3 Amigos']);
+});
+
+test('the other period works from the figure itself, not from its rounding', () => {
+  const read = table('Tenant,SF,Rent\nAlpha,2000,15000\nBeta,1000,7000');
+  assert.equal(read.assumed, 'yr');
+  assert.deepEqual(rentsBy(read, 'mo').map((t) => t.tenant.monthlyIncome), [15000, 7000]);
+});

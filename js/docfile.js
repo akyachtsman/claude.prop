@@ -69,6 +69,7 @@ export async function readFile(file, onPage) {
     try { sheets = await readWorkbook(bytes); }
     catch (e) {
       if (e.message === 'old browser') refuse('This browser is too old to open Excel files. Copy the cells and paste them here, or save the sheet as CSV.');
+      if (e.message === 'too big') refuse('This workbook is too large to open here. Copy the sheet with the rent roll into a file of its own and choose that.');
       refuse(/not a workbook/.test(e.message) ? 'This is not a PDF, an Excel workbook or a CSV file.' : 'This workbook could not be opened. Save it again in Excel and try that copy.');
     }
     const pages = sheets.map((s) => gridPage(s.rows, `sheet ${s.name}`)).filter((p) => p.lines.length);

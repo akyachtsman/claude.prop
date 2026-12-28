@@ -49,8 +49,10 @@ export function readDate(text) {
     const month = monthOf(m[2]);
     if (month) { add(m, isoDate(fullYear(m[3]), month, +m[1])); days.push([m.index, m.index + m[0].length]); }
   }
-  for (const m of t.matchAll(/\b([a-z]{3,})\.?[\s-]+(?:(\d{1,2})(?:st|nd|rd|th)?,?\s+)?'?(\d{4}|\d{2})\b/gi)) {
+  for (const m of t.matchAll(/\b([a-z]{3,})\.?[\s-]+(?:(\d{1,2})(?:st|nd|rd|th)?,?\s+)?['’]?(\d{4}|\d{2})\b/gi)) {
     const month = monthOf(m[1]);
+    // "June 30" is a day with no year; "Jun-30" and "Jun '30" are a month and its year.
+    if (!m[2] && m[3].length === 2 && +m[3] <= 31 && !/['’-]/.test(m[0])) continue;
     // "Jan-2025" within "01-Jan-2025" is not a date of its own.
     if (month && !days.some(([from, to]) => m.index >= from && m.index < to)) add(m, isoDate(fullYear(m[3]), month, m[2] ? +m[2] : 0));
   }
@@ -297,7 +299,7 @@ function readRows(page, head, start) {
     const kept = k === marks && all.length > 1 ? all.filter((t) => !/^[\d*†]{1,2}$/.test(t)) : all;
     return kept.join(' ').trim();
   };
-  return { ...best, rows: rows.map((r) => ({ at: `${page.where} ${r.y}`, from: Math.min(...head.cols.map((c) => c.x0)), to: Math.max(...head.cols.map((c) => c.x1)), own: r.own, of: (k) => (k < 0 ? '' : text(r, k)) })) };
+  return { ...best, rows: rows.map((r) => ({ ran: !page.grid, at: `${page.where} ${r.y}`, from: Math.min(...head.cols.map((c) => c.x0)), to: Math.max(...head.cols.map((c) => c.x1)), own: r.own, of: (k) => (k < 0 ? '' : text(r, k)) })) };
 }
 
 // A column's words, given to the rows they belong to. Lines set close together are
@@ -335,8 +337,8 @@ function tenantsFrom(rows, cols) {
   const num = (r, k) => { const n = k < 0 ? null : readNumber(String(r.own.get(k) ?? '').replace(/\s*(sf|sq\.?\s*ft\.?)$/i, '')); return n ? n.v : null; };
   const read = rows.map((r) => {
     let name = r.of(at.name), unit = r.of(at.unit);
-    const lead = /^(\d{1,4}[a-z]?)\s+(?=\D)/i.exec(name);
-    if (at.unit >= 0 && !unit && lead) { unit = lead[1]; name = name.slice(lead[0].length); }   // the two columns ran together
+    const lead = r.ran && /^(\d{1,4}[a-z]?)\s+(?=\D)(?!(hours?|hrs?|cents?|days?|eleven|dollars?)\b)/i.exec(name);   // a PDF may run the two columns together
+    if (at.unit >= 0 && !unit && lead) { unit = lead[1]; name = name.slice(lead[0].length); }
     return { r, name, unit, sf: num(r, at.sf) || 0, mo: num(r, at.mo), yr: num(r, at.yr), rent: num(r, at.rent), psf: at.psf < 0 ? null : readNumber(byFoot(r.own.get(at.psf) ?? ''))?.v ?? null };
   });
   // Rent with no "month" or "year" in its header: over $6 a square foot is a year's.
@@ -371,7 +373,7 @@ function tenantsFrom(rows, cols) {
     if (!empty && paysShare(r.of(at.pays))) t.pays = 'share';
     // Whether its rent rests on the guess below about months and years.
     const loose = !own && (from ? from[0] === 'rent' && !spoken : x.psf !== null && !cols[at.psf].period);
-    return { tenant: t, empty, loose, asking: empty ? Math.round(month * 100) / 100 : 0, said: { rent: !!from || (x.psf !== null && x.sf > 0), ...endOf(r.of(at.end)), options: says(r.of(at.options)) || /^none\W*$/i.test(r.of(at.options)), pays: leaseType(r.of(at.pays)) } };
+    return { tenant: t, empty, loose, exact: empty ? 0 : month, asking: empty ? Math.round(month * 100) / 100 : 0, said: { rent: !!from || (x.psf !== null && x.sf > 0), ...endOf(r.of(at.end)), options: says(r.of(at.options)) || /^none\W*$/i.test(r.of(at.options)), pays: leaseType(r.of(at.pays)) } };
   }).filter((x) => x.empty || x.tenant.monthlyIncome > 0 || x.tenant.sf > 0);
   const byRent = byFeet ? undefined : at.mo >= 0 !== at.yr >= 0 ? at.mo >= 0 : at.mo < 0 && at.rent >= 0 ? !rentIsYearly : undefined;
   return { list: tenants, at, monthly: byRent, byFeet, assumed: !spoken && (byFeet || paid[0]?.[0] === 'rent' || (at.mo < 0 && at.yr < 0)) && (at.rent >= 0 && !byFeet ? (rentIsYearly ? 'yr' : 'mo') : at.psf >= 0 && !cols[at.psf].period ? (psfIsYearly ? 'yr' : 'mo') : '') };
@@ -755,7 +757,7 @@ function expenses(pages, size, units, now, roll) {
   // Costs may all be written as negatives; one of the other sign is a refund.
   const usually = best.inside.flatMap((r) => r.values).reduce((s, v) => s + v.sign, 0) < 0 ? -1 : 1;
   let rated = '';
-  const out = [], blank = [];
+  const read = [], blank = [];
   for (const r of best.inside) {
     if (!r.values.length || r.total) continue;
     const label = (r.text || r.c.text).replace(/^[*•\s]+|[*:\s]+$/g, '').replace(/^estimated\s+/i, '').slice(0, 40);
@@ -763,10 +765,35 @@ function expenses(pages, size, units, now, roll) {
     const amount = pick(r);
     if (amount === null && r.key && other(r.values[0]) && !blank.includes(label)) blank.push(label);
     if (amount === null || (!amount && !r.key)) continue;   // a $0 matters only on a row the deal has
-    const had = out.find((x) => (r.key ? x.key === r.key : !x.key && squash(x.label) === squash(label)));
-    if (had) { had.amount += amount; had.labels.push(label); } else out.push({ key: r.key, amount, labels: [label], label });
+    read.push({ key: r.key, amount, label });
   }
-  return { list: out, where: best.page.where, total: best.closed ? pick(best.closed) : null, rated, blank };
+  const total = best.closed ? pick(best.closed) : null, out = [];
+  for (const { key, amount, label } of withoutParts(read, total)) {
+    const had = out.find((x) => (key ? x.key === key : !x.key && squash(x.label) === squash(label)));
+    if (had) { had.amount += amount; had.labels.push(label); } else out.push({ key, amount, labels: [label], label });
+  }
+  return { list: out, where: best.page.where, total, rated, blank };
+}
+
+// "Utilities 5,000", then "Water 2,000" and "Electric 3,000": the parts of a line are left
+// out. The document's own total decides; without one, only lines of the same cost are parts.
+function withoutParts(lines, total) {
+  const drop = (like) => {
+    const parts = new Set();
+    lines.forEach((whole, i) => {
+      for (const step of [1, -1]) {
+        if (parts.has(i)) return;
+        for (let j = i + step, s = 0; lines[j] && !parts.has(j) && lines[j].amount > 0 && like(whole, lines[j]); j += step) {
+          s += lines[j].amount;
+          if (Math.abs(j - i) > 1 && near(s, whole.amount, 0.001)) { for (let n = j; n !== i; n -= step) parts.add(n); break; }
+          if (s > whole.amount) break;
+        }
+      }
+    });
+    return lines.filter((_, i) => !parts.has(i));
+  };
+  const same = drop((a, b) => a.key && a.key === b.key);
+  return (total && [lines, same, drop(() => true)].find((list) => near(sum(list, (x) => x.amount), total, 0.002))) || same;
 }
 
 // ── one tenant, no table ─────────────────────────────────────────────────
@@ -894,7 +921,7 @@ export function readDocument(pages, now = new Date()) {
 /** The tenants read, with the rents the document gives no period for taken as by the
  *  `period` ('mo' or 'yr') instead of the one `reading.assumed`. */
 export const rentsBy = (reading, period) => (!reading.assumed || period === reading.assumed ? reading.tenants
-  : reading.tenants.map((x) => (x.loose ? { ...x, tenant: { ...x.tenant, monthlyIncome: Math.round(x.tenant.monthlyIncome * (period === 'yr' ? 1 / 12 : 12) * 100) / 100 } } : x)));
+  : reading.tenants.map((x) => (x.loose ? { ...x, tenant: { ...x.tenant, monthlyIncome: Math.round(x.exact * (period === 'yr' ? 1 / 12 : 12) * 100) / 100 } } : x)));
 
 /** Whether anything worth showing was read. */
 export const readSomething = (r) => r.tenants.length > 0 || r.expenses.length > 0 || r.info.some((i) => i.key !== 'propertyType');

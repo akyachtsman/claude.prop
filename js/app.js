@@ -640,7 +640,7 @@ function openImport() {
     const raw = input.value.trim();
     const kind = classifyImportInput(raw);
     if (kind === 'empty') { say('Choose a file, or paste a listing URL, page source or table first.'); return; }
-    say(''); busy(true);
+    window.House.message(upload, ''); say(''); busy(true);
     if (kind === 'table') { fromPages(input, '', () => textPages(input.value)); return; }
     const res = kind === 'url' ? await fromUrl(raw)
       : kind === 'html' ? parseLoopNetHtml(raw)
