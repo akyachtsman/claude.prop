@@ -2082,10 +2082,19 @@ test('S55 Targets — Keep, Dismiss and Restore move a listing, Add to my proper
   expect(deal.offer.offerPrice).toBe(1000000);
   expect(prospectRows.get('100-high-sacramento')).toMatchObject({ status: 'added', property_id: 'target-100-high-sacramento' });
 
+  // Straight from New, without keeping it first.
+  await tab('New').click();
+  await page.click('button[aria-label="Add to my properties: 200 Low St"]');
+  await expect(page.locator('.toast', { hasText: '200 Low St added to your properties.' })).toBeVisible();
+  await expect(tab('New')).toHaveText('New (2)');
+  await expect(tab('Kept')).toHaveText('Kept (0)');
+  await expect.poll(() => rows.size).toBe(2);
+  expect([...prospectRows.values()].filter((p) => p.status === 'added')).toHaveLength(2);
+
   // A fresh load reads it all back from the account.
   await page.goto('./#/targets', { waitUntil: 'load' });
   await page.reload({ waitUntil: 'load' });
-  await expect(tab('Added')).toHaveText('Added (1)');
+  await expect(tab('Added')).toHaveText('Added (2)');
   await tab('Added').click();
   await page.click('button[aria-label="Open Corner Shops"]');
   await page.waitForSelector('.kpi-strip');
