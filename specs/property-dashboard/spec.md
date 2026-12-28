@@ -210,7 +210,7 @@ Every figure is typed in by the person; nothing is fetched (NG-2 stands).
   year with the balance owed then; leases ending by year across buildings. The owner types in
   the day bought, today's value, and the last 12 months' rent and expenses; with both of
   those a property is shown against its plan, which is the deal's own page. Until then the
-  plan is what is added up, and it says so.
+  plan is what is added up, and it says so. A loan that has paid itself off costs nothing more.
 
 ### Methodology & content
 - **FR-22** A methodology panel explains WACC, IRR, NPV, the NPV=0 break-even,

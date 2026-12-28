@@ -18,9 +18,10 @@ const share = (a, b) => (b > 0 ? a / b : null);
 const sum = (rows, of) => rows.reduce((s, r) => s + of(r), 0);
 
 /** One owned property. Income is after collection loss and expenses, before the loans.
- *  value, debt (still owed today), equity, debtService (a year), income, afterDebt,
+ *  value, debt (still owed today), equity, debtService (a year, on the loans not
+ *  yet paid off), income, afterDebt,
  *  dscr     on the actual rent and expenses when both are typed in, else the plan
- *  plan     { rent, expenses, income, dscr } as the deal's page has it
+ *  plan     { rent, expenses, income, dscr } as the deal's page has it, every loan paying
  *  actual   the same from what was typed in, or null
  *  loansDue [{ loan, year, balance, past }], none without the day it was bought */
 export function ownedProperty(p, now = new Date()) {
@@ -28,14 +29,16 @@ export function ownedProperty(p, now = new Date()) {
   const start = boughtOn(p) ? new Date(boughtOn(p)) : null;
   const months = start ? wholeMonths(start, now) : 0;
   const typed = Number.isFinite(o.rent) && Number.isFinite(o.expenses);
-  const sheet = (rent, expenses) => ({ rent, expenses, income: rent - expenses, dscr: share(rent - expenses, m.annualDebt) });
-  const plan = sheet(m.rentLessCollection, m.includedExpense);
-  const actual = typed ? sheet(o.rent, o.expenses) : null;
+  const owed = m.loans.map((l) => remainingBalance(l, months));
+  const debt = owed.reduce((s, v) => s + v, 0);
+  const debtService = m.loans.reduce((s, l, i) => s + (owed[i] > 0 ? (l.payment || 0) * 12 : 0), 0);
+  const sheet = (rent, expenses, loans) => ({ rent, expenses, income: rent - expenses, dscr: share(rent - expenses, loans) });
+  const plan = sheet(m.rentLessCollection, m.includedExpense, m.annualDebt);
+  const actual = typed ? sheet(o.rent, o.expenses, debtService) : null;
   const value = o.valueToday > 0 ? o.valueToday : Number(p.offer.offerPrice) || 0;
-  const debt = sum(m.loans, (l) => remainingBalance(l, months));
-  const { income, dscr } = actual || plan;
+  const { income } = actual || plan;
   return {
-    p, start, value, debt, equity: value - debt, debtService: m.annualDebt, income, afterDebt: income - m.annualDebt, dscr, plan, actual,
+    p, start, value, debt, equity: value - debt, debtService, income, afterDebt: income - debtService, dscr: share(income, debtService), plan, actual,
     loansDue: !start ? [] : m.loans.map((l, i) => ({ l, loan: i + 1 })).filter(({ l }) => l.hasBalloon).map(({ l, loan }) => {
       const due = monthsOn(start, Math.round(l.maturityYears * 12));
       return { loan, year: due.getUTCFullYear(), balance: l.balloon, past: due < now };

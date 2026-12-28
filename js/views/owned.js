@@ -9,6 +9,7 @@ import { boughtOn, portfolio } from '../owned.js';
 import { backLink, prospect } from './compare.js';
 import { facts } from './dashboard-dialogs.js';
 import { leaseTable } from './dashboard-rollover.js';
+import { unchanged } from './markets.js';
 
 const nameOf = (p) => p.name || 'Untitled property';
 
@@ -22,7 +23,7 @@ function table(heads, words, rows) {
 const numCell = (text, { bad = false, sub = '' } = {}) => el('td', { class: 'num' + (bad ? ' neg' : '') }, [text, sub ? el('span', { class: 'targets-sub', text: sub }) : null]);
 
 /** The four numbers only the owner knows. Nothing is stored until Save. */
-function openUpdate(p, opener, save) {
+function openUpdate(p, opener, ctx) {
   const o = p.owned || {};
   const money = (v) => el('input', { class: 'input', type: 'text', inputmode: 'decimal', autocomplete: 'off', value: Number.isFinite(v) ? fmt.numberField(v) : '' });
   const day = el('input', { class: 'input', type: 'date', value: boughtOn(p) });
@@ -49,7 +50,9 @@ function openUpdate(p, opener, save) {
       blank.focus();
       return;
     }
-    if (save(next)) d.close();
+    const now = ctx.current(p);
+    if (!unchanged(p.owned, now ? now.owned : null, day)) return;
+    if (ctx.save(now, next)) d.close();
   });
 }
 
@@ -63,7 +66,7 @@ function propertiesTable(rows, ctx) {
       numCell(fmt.money(r.afterDebt), { bad: r.afterDebt < 0, sub: r.actual ? 'actual' : 'as planned' }),
       numCell(fmt.ratio(r.dscr)),
       el('td', { class: 'owned-actions' }, [el('div', { class: 'row-actions' }, [
-        el('button', { class: 'btn', type: 'button', 'data-writes': '', 'aria-label': label, onclick: (e) => openUpdate(r.p, e.currentTarget, (owned) => ctx.save(r.p, owned)), text: 'Update' }),
+        el('button', { class: 'btn', type: 'button', 'data-writes': '', 'aria-label': label, onclick: (e) => openUpdate(r.p, e.currentTarget, ctx), text: 'Update' }),
       ])]),
     ]);
   }));

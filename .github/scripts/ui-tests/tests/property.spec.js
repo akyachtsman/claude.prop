@@ -2355,7 +2355,7 @@ test('S61 Owned — closed deals added together, loans and leases by year, and e
   test.setTimeout(90_000);   // about as long as S59: see S31's budget
   const errors = watchErrors(page);
   const deal = (id, name, over = {}) => ({ ...sampleProperty(), id, name, ...over });
-  await installSignedIn(page, { seed: [
+  const { rows } = await installSignedIn(page, { seed: [
     deal('a', 'Alpha', { track: { stage: 'Closed', next: '', nextDate: '' }, escrow: { dates: { closing: '2026-06-01' } } }),
     deal('b', 'Bravo', { track: { stage: 'Closed', next: '', nextDate: '' } }),
     deal('c', 'Charlie'),
@@ -2390,10 +2390,25 @@ test('S61 Owned — closed deals added together, loans and leases by year, and e
   await expect(totals.last()).toHaveText('0.96');                                       // (62,127 + 80,000) over two years of payments
   await expect(page.locator('.owned-table').nth(1).locator('tbody tr')).toHaveText([/Bravo.*\$100,000planned \$85,500.*\$20,000planned \$23,373.*\$80,000planned \$62,127.*1\.08planned 0\.84/]);
 
+  // Changed on another device while the box is open here: refused, and the newer one kept.
+  await expect.poll(() => rows.get('b').data.owned?.rent).toBe(100000);
+  await page.click('button[aria-label="Update Bravo"]');
+  await box.getByLabel('Rent collected $').fill('1');
+  const row = rows.get('b');
+  rows.set('b', { ...row, data: { ...row.data, updatedAt: 'v9', owned: { ...row.data.owned, valueToday: 1600000 } } });
+  const fetched = page.waitForResponse((r) => r.url().includes('rest/v1/properties') && r.request().method() === 'GET');
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await fetched;
+  await box.locator('.btn-primary').click();
+  await expect(box).toContainText('changed on another device');
+  await box.locator('button:has-text("Cancel")').click();
+  await expect(totals.first()).toHaveText('$2,900,000');
+  expect(rows.get('b').data.owned).toMatchObject({ rent: 100000, valueToday: 1600000 });
+
   // Kept with the account, and the deal's own page has not moved.
   await page.evaluate(() => localStorage.clear());
   await page.reload({ waitUntil: 'load' });
-  await expect(totals.first()).toHaveText('$2,800,000');
+  await expect(totals.first()).toHaveText('$2,900,000');
   await props.locator('.row-open', { hasText: 'Bravo' }).click();
   await expect(page.locator('.kpi-strip')).toContainText('5.13%');
   await page.goBack();

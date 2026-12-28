@@ -41,7 +41,7 @@ function readAll(figures) {
 // A form saves over the record it opened. If another device changed that record
 // meanwhile, nothing is saved and this says so at `box`; closing the form shows
 // the newer one. Returns whether it is safe to save.
-function unchanged(before, now, box) {
+export function unchanged(before, now, box) {
   if (sameRecord(before, now)) return true;
   window.House.message(box, 'This was changed on another device while it was open here. Close it and open it again to see the latest.');
   box.focus();

@@ -222,11 +222,11 @@ function showOwned() {
     owned: ownedDeals,
     open: openProperty,
     goList,
-    // What was typed in goes on the deal as it is now, not as it was drawn.
+    current: (p) => store.get(p.id),
+    // `now` is the deal as it is at the moment of saving, not as it was drawn.
     // Returns false when refused (the store says why).
-    save: (p, owned) => {
-      const now = store.get(p.id);
-      if (!now || !store.save({ ...now, owned })) return false;
+    save: (now, owned) => {
+      if (!store.save({ ...now, owned })) return false;
       toast(`${now.name || 'Property'} updated.`);
       showOwned();
       return true;

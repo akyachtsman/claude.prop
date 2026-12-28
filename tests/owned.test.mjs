@@ -32,6 +32,19 @@ test('one property: what is owed after two years, the loan due, and the plan unt
   assert.deepEqual([bare.loansDue.length, bare.undatedLoans], [0, 1]);
 });
 
+test('a loan that has paid itself off costs nothing more; the plan keeps the payments it was bought on', () => {
+  const [first] = sampleProperty().loans;
+  const p = deal({ loans: [{ ...first, termYears: 1, maturityYears: 0 }, { ...first, ltv: 0.1, termYears: 25, maturityYears: 0 }], owned: { boughtOn: '2020-01-01', rent: 96000, expenses: 20000 } });
+  const m = compute(p), r = ownedProperty(p, NOW);
+  assert.ok(r.debt > 0 && r.debt < m.loans[1].amount);   // only the second is still owed
+  near(r.debtService, m.loans[1].payment * 12);
+  near(r.afterDebt, 76000 - r.debtService);
+  near(r.dscr, 76000 / r.debtService);
+  near(r.plan.dscr, m.dscr);
+  const clear = ownedProperty({ ...p, loans: [p.loans[0]] }, NOW);
+  assert.deepEqual([clear.debt, clear.debtService, clear.afterDebt, clear.dscr], [0, 0, 76000, null]);
+});
+
 test('actual rent and expenses take over, and need both', () => {
   const r = ownedProperty(deal({ owned: { rent: 96000, expenses: 20000, valueToday: 1500000 } }), NOW);
   assert.equal(r.actual.income, 76000);
