@@ -307,7 +307,7 @@ body {
 .is-locked .input-pct__sign { font-weight: 600; color: var(--color-text-primary); }
 .is-locked .dash-input::-webkit-calendar-picker-indicator { display: none; }
 .is-locked .dash-input[data-empty]::-webkit-datetime-edit { visibility: hidden; }
-.is-locked .edit-only, .is-locked .expense-remove,
+.is-locked .edit-only, .is-locked .row-remove,
 .is-locked .deal-cell--target-combo, .is-locked .tenant-row--unused { display: none; }
 .is-locked .deal-strip { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 @media (max-width: 760px) { .is-locked .deal-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -342,16 +342,16 @@ body {
 }
 .check-row label { flex: 1; cursor: pointer; min-width: 0; line-height: 1.2; overflow-wrap: break-word; }
 .check-row--off label, .check-row--off .dash-input.dash-input { color: var(--color-text-secondary); -webkit-text-fill-color: currentColor; font-weight: 400; }
-/* A line of the person's own: its name is a field, and × takes it away. */
+/* A line of the person's own: its name is a field, and × (also on a long tenant list) takes it away. */
 .check-row .expense-name { flex: 1; min-width: 0; }
-.expense-remove {
+.row-remove {
   flex: none; width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--radius-sm);
   display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
   background: transparent; color: var(--color-text-secondary);
 }
-.expense-remove svg { width: 14px; height: 14px; }
-.expense-remove:hover, .expense-remove:focus-visible { color: var(--color-danger); background: var(--color-danger-bg); }
-@media (pointer: coarse) { .expense-remove { width: 44px; height: 44px; } }
+.row-remove svg { width: 14px; height: 14px; }
+.row-remove:hover, .row-remove:focus-visible { color: var(--color-danger); background: var(--color-danger-bg); }
+@media (pointer: coarse) { .row-remove { width: 44px; height: 44px; } }
 .pct { font-size: 11px; color: var(--color-text-secondary); font-weight: 600; margin-left: 2px; }
 .check-grid .exp-cell { min-width: 0; display: flex; flex-direction: column; }
 /* "use default" toggle under tax/insurance — checked pre-fills the formula estimate,
@@ -447,8 +447,21 @@ body {
 .data-table--dense.income-table th.num, .data-table--dense.income-table td.num:not(:has(input)) { padding-right: calc(var(--space-1) + var(--space-2) + 1px); }
 .is-locked .income-table td:not(.num) .dash-input.dash-input { padding-left: 0; }
 .income-table td .dash-input { min-width: 0; }
+.tenant-name { display: flex; align-items: center; }
+/* More tenants than fit beside the other cards: on a laptop the rows scroll and
+   the headings and totals stay, so the page keeps to one screen (S11). The rows
+   take the height the card is given and never ask for more. On touch the page
+   scrolls anyway, so the list is simply longer. */
+@media (min-width: 1101px) and (pointer: fine) {
+  .dash-card:has(.income-table--long) { display: flex; flex-direction: column; }
+  .dash-card:has(.income-table--long) .dash-card__body { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+  .dash-table-wrap:has(> .income-table--long) { flex: 1 1 0; min-height: 200px; overflow-y: auto; padding-bottom: 0; scroll-padding: 28px 0 80px; }
+  .income-table--long :is(thead, tfoot) { position: sticky; z-index: 1; background: var(--color-surface); }
+  .income-table--long thead { top: 0; }
+  .income-table--long tfoot { bottom: 0; box-shadow: 0 -6px 8px -6px var(--color-border-hover); }
+}
 @media (max-width: 760px) {
-  .income-table, .income-table tbody { display: block; }
+  .income-table, .income-table :is(tbody, tfoot) { display: block; }
   .income-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .income-table .tenant-row {
     display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--space-1) var(--space-2);
