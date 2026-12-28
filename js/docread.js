@@ -589,24 +589,32 @@ function expenses(pages, size, units, now, roll) {
       col.forEach((r, i) => { const last = col[i - 1]; if (last && r.values.length && !last.values.length && lineKey(last.c.text) && /\([^)]*$/.test(last.c.text) && /^[^(]*\)/.test(r.c.text)) Object.assign(r, { key: lineKey(last.c.text), text: last.c.text.replace(/[\s,]*\([^)]*$/, '') }); });
       // Expenses come after the income: nothing above its total is one.
       const cost = col.filter((r) => r.key && r.values.length && !col.some((x) => x.income && x.li > r.li && !col.some((t) => t.total && t.li > r.li && t.li < x.li) && col.some((y) => y.key && y.values.length && y.li > x.li && y.li < x.li + 12)));
-      if (!cost.length) continue;
-      let from = col.indexOf(cost[0]), to = from;
-      // Lines the app has no name for may come first, under the "Expenses" title.
-      const title = col.findLastIndex((r, i) => i < from && !r.values.length && /expenses?$/.test(squash(r.c.text)));
-      if (title >= 0 && cost[0].li - col[title].li < 8) from = title + 1;
-      for (let i = from; i < col.length; i += 1) {
-        if (col[i].total && col[i].values.length) { to = i; break; }
-        if (col[i].key && col[i].values.length && (i === from || col[i].li - col[to].li < 8)) to = i;
-        else if (/noi|netoperating/.test(squash(col[i].c.text))) break;
-        // With no total to end on, the lines straight below go on being expenses.
-        else if (col[i].values.length && i === to + 1 && !NOT_EXPENSE.test(squash(col[i].c.text)) && !/^(price|cost|rent|per|cap|year|size|units?|building|lot|land|parking)/.test(squash(col[i].c.text)) && col[i].l.y - col[to].l.y < 2.2 * Math.max(col[i].l.h, col[to].l.h)) to = i;
+      // One statement may stand under another in the same column: each is a block of its own.
+      for (let start = 0, above = 0; ;) {
+        const first = cost.find((r) => col.indexOf(r) >= start);
+        if (!first) break;
+        let from = col.indexOf(first), to = from;
+        // Lines the app has no name for may come first, under the "Expenses" title.
+        const title = col.findLastIndex((r, i) => i >= start && i < from && !r.values.length && /expenses?$/.test(squash(r.c.text)));
+        if (title >= 0 && first.li - col[title].li < 8) from = title + 1;
+        for (let i = from; i < col.length; i += 1) {
+          // The same line again, under a heading of its own, begins the next statement.
+          if (col[i].key && col[i].values.length && col.slice(from, i).some((r) => r.values.length && squash(r.c.text) === squash(col[i].c.text))
+            && page.lines.slice(col[to].li + 1, col[i].li).some((l) => l.cells.some((c) => /expenses?$|^(actual|proforma)/.test(squash(c.text))))) break;
+          if (col[i].total && col[i].values.length) { to = i; break; }
+          if (col[i].key && col[i].values.length && (i === from || col[i].li - col[to].li < 8)) to = i;
+          else if (/noi|netoperating/.test(squash(col[i].c.text))) break;
+          // With no total to end on, the lines straight below go on being expenses.
+          else if (col[i].values.length && i === to + 1 && !NOT_EXPENSE.test(squash(col[i].c.text)) && !/^(price|cost|rent|per|cap|year|size|units?|building|lot|land|parking)/.test(squash(col[i].c.text)) && col[i].l.y - col[to].l.y < 2.2 * Math.max(col[i].l.h, col[to].l.h)) to = i;
+        }
+        const inside = col.slice(from, to + 1).filter((r) => r.values.length || r.key), last = inside[inside.length - 1];
+        const heads = page.lines.slice(Math.max(above, inside[0].li - 6), inside[0].li);
+        const keys = new Set(inside.map((r) => r.key).filter(Boolean));
+        const titled = heads.some((l) => l.cells.some((c) => /expenses?$/.test(squash(c.text).replace(/\(.*$/, ''))));
+        const guess = heads.some((l) => l.cells.some((c) => /proforma/.test(squash(c.text)))) || (!above && /proforma/.test(pageWords(page)));
+        if (keys.size) blocks.push({ p, page, inside, heads, keys, closed: last.total ? last : null, score: keys.size + (last.total ? 2 : 0) + (titled ? 1 : 0) - (guess ? 1 : 0) });
+        start = to + 1; above = last.li + 1;
       }
-      const inside = col.slice(from, to + 1).filter((r) => r.values.length || r.key), last = inside[inside.length - 1];
-      const heads = page.lines.slice(Math.max(0, inside[0].li - 6), inside[0].li);
-      const keys = new Set(inside.map((r) => r.key).filter(Boolean));
-      const titled = heads.some((l) => l.cells.some((c) => /expenses?$/.test(squash(c.text).replace(/\(.*$/, ''))));
-      const guess = heads.some((l) => l.cells.some((c) => /proforma/.test(squash(c.text)))) || /proforma/.test(pageWords(page));
-      if (keys.size) blocks.push({ p, page, inside, heads, keys, closed: last.total ? last : null, score: keys.size + (last.total ? 2 : 0) + (titled ? 1 : 0) - (guess ? 1 : 0) });
     }
   });
   // A statement that runs on to the next page: the same labels' edge, other costs, and the total at last.
@@ -690,7 +698,7 @@ function oneTenant(pages) {
         const next = l.cells.slice(ci + 1).find((x) => /[a-z0-9]/i.test(x.text));
         const inline = /^([^:|]{4,30}?)\s*(?:[:|]|\s[–—-])\s*(.+)$/.exec(c.text);
         for (const [k, re] of Object.entries(at)) if (!got[k] && inline && re.test(squash(inline[1]))) { got[k] = inline[2]; where = where || page.where; }
-        for (const [k, re] of Object.entries(at)) if (!got[k] && next && !headerCell(next.text) && re.test(squash(c.text))) { got[k] = next.text; where = where || page.where; }
+        for (const [k, re] of Object.entries(at)) if (!got[k] && next && (!headerCell(next.text) || (k === 'pays' && /^(n{1,3}|((absolute|triple|double|single|modified|full)*(net|gross)(lease)?))$/.test(squash(next.text)))) && re.test(squash(c.text))) { got[k] = next.text; where = where || page.where; }
       });
       const labels = l.cells.filter((c) => RENT_LABEL.test(squash(c.text)));
       // The rent beside its label, or after it in the same words.

@@ -355,3 +355,14 @@ test('expenses that run on to the next page, and two lines of one name', () => {
   const twice = table('Expense,Annual Amount\nProperty Taxes,12000\nInsurance,4000\nPest Control,700\nPest Control,300\nTotal Expenses,17000');
   assert.deepEqual(twice.expenses.map((e) => e.amount), [12000, 4000, 1000]);
 });
+
+test('of two expense statements in one column, the one that happened', () => {
+  const two = (end) => table(`Pro Forma Expenses,Annual\nProperty Taxes,12000\nInsurance,4000${end(16000)}\nActual Expenses,Annual\nProperty Taxes,18000\nInsurance,6000${end(24000)}`);
+  for (const r of [two((n) => `\nTotal Expenses,${n}`), two(() => '')]) assert.deepEqual(r.expenses.map((e) => e.amount), [18000, 6000]);
+});
+
+test('a lease type in a cell of its own', () => {
+  const r = table('Tenant,Corner Cafe\nLease Type,NNN\nBuilding Size,1000\nAnnual Rent,60000\nProperty Taxes,12000\nInsurance,4000');
+  assert.equal(r.tenants.length, 1);
+  assert.equal(r.tenants[0].tenant.pays, 'share');
+});
