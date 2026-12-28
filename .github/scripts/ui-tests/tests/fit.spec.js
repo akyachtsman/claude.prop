@@ -113,6 +113,11 @@ async function walkOverlays(page) {
   await page.click('.rollover-modal button:has-text("Cancel")');
   await expect(page.locator('.rollover-modal')).toHaveCount(0);
 
+  await page.click('button[aria-label="Letter of intent"]');
+  await expectFits(page, 'dialog.letter-modal[open]');
+  await page.click('.letter-modal button:has-text("Cancel")');
+  await expect(page.locator('.letter-modal')).toHaveCount(0);
+
   await page.selectOption('select[aria-label="Stage"]', 'Under contract');
   await page.click('button:has-text("Add escrow dates")');
   await expectFits(page, 'dialog.escrow-modal[open]');

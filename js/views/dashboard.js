@@ -11,6 +11,7 @@ import { stabilizedButton } from './dashboard-stabilized.js';
 import { escrowButton } from './dashboard-escrow.js';
 import { afterTaxButton } from './dashboard-aftertax.js';
 import { cashButton } from './dashboard-cash.js';
+import { letterButton } from './dashboard-letter.js';
 import { logButton } from './dashboard-log.js';
 import { kpiStrip } from './kpi-strip.js';
 import { proformaCard } from './proforma.js';
@@ -316,14 +317,15 @@ export function renderDashboard(container, ctx) {
   ]);
   // Where the deal stands and what happens next (the Properties page filters by it).
   const track = () => (prop.track = prop.track || { stage: STAGES[0], next: '', nextDate: '' });
-  const setTrack = (key) => (v) => { track()[key] = v; escrow.paint(); onEdit(); };
+  const setTrack = (key) => (v) => { track()[key] = v; escrow.paint(); letter.paint(); onEdit(); };
   const escrow = escrowButton({ prop, onEdit });   // there while the deal is under contract
+  const letter = letterButton({ prop, onEdit });   // there before that
   const tracked = prop.track || {};
   const progressCard = card('Progress', '', [el('div', { class: 'progress-fields' }, [
     labeledField('Stage', fieldSelect(stageOf(prop), STAGES, setTrack('stage'), 'Stage')),
     labeledField('Next step', fieldText(tracked.next, setTrack('next'), 'Next step')),
     labeledField('By', fieldDate(tracked.nextDate, setTrack('nextDate'), 'Next step by')),
-  ])], { actions: [escrow.button, logButton({ prop, onEdit }).button] });
+  ])], { actions: [escrow.button, letter.button, logButton({ prop, onEdit }).button] });
   const infoCard = card('Property Info', 'col-3', [
     ...infoGroups.map(([title, defs]) => fieldGroup(title, defs.map(([label, key, kind]) => labeledField(label, infoField[kind](label, key))))),
   ], { actions: [listingBtn, photosBtn] });

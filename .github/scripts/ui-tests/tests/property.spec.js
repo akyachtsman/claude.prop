@@ -2686,3 +2686,48 @@ test('S66 Once full — today beside the building full at market rent, from the 
   await expect(box.getByLabel('Market rent')).toHaveValue('1.25');
   expect(errors).toEqual([]);
 });
+
+test('S67 Letter of intent — written from the deal, edited by hand, printed on its own and kept with the account', async ({ page }) => {
+  const errors = watchErrors(page);
+  await installSignedIn(page, { seed: [{ ...sampleProperty(), id: 'a', name: 'Alpha' }] });
+  const button = page.locator('button[aria-label="Letter of intent"]'), box = page.locator('.letter-modal'), words = box.getByLabel('The letter');
+  await page.goto('./#/analysis', { waitUntil: 'load' });
+  await button.click();
+  await expect(box).toContainText('not legal advice');
+  await expect(words).toHaveValue(/1\. Price\. \$1,300,000, paid in full/);
+  await box.getByLabel('Buyer').fill('Blue Door LLC');
+  await box.getByLabel('Deposit').fill('25,000');
+  await expect(words).toHaveValue(/Blue Door LLC would like to buy[\s\S]*Deposit\. \$25,000/);
+  await box.getByLabel('The purchase depends on a loan').uncheck();
+  await expect(words).toHaveValue(/does not depend on a loan/);
+  await expect(box.locator('button:has-text("Write it again")')).toBeHidden();
+
+  // My own words stay when a number changes, until I ask for the letter again.
+  await words.fill('Dear owner,\nmy own offer.');
+  await box.getByLabel('Closing, days').fill('90');
+  await expect(words).toHaveValue('Dear owner,\nmy own offer.');
+  await page.evaluate(() => { window.print = () => { window.printed = [...document.body.children].filter((n) => getComputedStyle(n).display !== 'none').map((n) => n.textContent); }; });
+  await page.emulateMedia({ media: 'print' });
+  await box.evaluate((d) => [...d.querySelectorAll('button')].find((b) => b.textContent === 'Print').click());
+  expect(await page.evaluate(() => window.printed)).toEqual(['Dear owner,\nmy own offer.']);
+  await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+  await page.emulateMedia({ media: null });
+  await expect(page.locator('.letter-print')).toHaveCount(0);
+  await box.locator('.btn-primary').click();
+  await expect(box).toHaveCount(0);
+
+  await page.evaluate(() => localStorage.clear());
+  await page.goto('./', { waitUntil: 'load' });
+  await page.click('#home-analysis');
+  await button.click();
+  await expect(words).toHaveValue('Dear owner,\nmy own offer.');
+  await box.locator('button:has-text("Write it again")').click();
+  await expect(words).toHaveValue(/Blue Door LLC would like[\s\S]*Within 90 days/);
+  await box.locator('button:has-text("Cancel")').click();
+  await expect(box).toHaveCount(0);
+
+  await page.click('button:has-text("Edit")');
+  await page.selectOption('select[aria-label="Stage"]', 'Under contract');
+  await expect(button).toBeHidden();
+  expect(errors).toEqual([]);
+});
