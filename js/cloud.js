@@ -60,11 +60,11 @@ export const cloudOps = {
   },
 };
 
-// The Targets page's listings (supabase/migrations/0005_prospects.sql). The app
+// The Targets page's listings (supabase/migrations/0005_prospects.sql, 0006_prospects_history.sql). The app
 // only reads them and changes a row's status; the weekly load adds them. The API
 // answers at most 1,000 rows at a time, so the read goes page by page.
 const PAGE = 1000;
-const PROSPECT_COLUMNS = 'id, name, address, city, state, zip, property_type, price, size_sf, cap_rate, year_built, broker, note, links, status, property_id, first_seen, last_seen';
+const PROSPECT_COLUMNS = 'id, name, address, city, state, zip, property_type, price, size_sf, cap_rate, year_built, broker, note, links, status, property_id, first_seen, last_seen, history';
 
 export const prospectOps = {
   async fetchAll() {

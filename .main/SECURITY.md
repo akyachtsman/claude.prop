@@ -40,5 +40,8 @@
   (impersonated, rolled back). `public.prospects` (migration `0005_prospects`) on 2026-12-25: another
   signed-in user reads 0 rows, updates 0 and cannot insert for someone else; signed out is refused.
   Both default-grant checks were re-run after it: `anon` has nothing.
+  Migration `0006_prospects_history` (version `20261228071212`, one column) on 2026-12-28: every other
+  field of all 103 rows unchanged (same fingerprint before and after), grants, policies and both
+  default-grant checks as before, security advisor clear.
 - The password-reset email round-trip: manual. The user sets Auth Site URL + Redirect URLs to the
   Pages URL and `http://localhost:8099`.

@@ -1976,6 +1976,12 @@ test('S55 Targets — listings are scored, ranked by loan coverage, searchable a
   await expect(targetRow(page, 'The Plaza').locator('td').nth(4)).toHaveText('—');
   await expect(page.locator('.targets-table')).not.toContainText(/NaN|undefined|null|Infinity/);
 
+  // A price cut and a return, from what the weekly load kept.
+  const cut = targetRow(page, '200 Low St');
+  await expect(cut.locator('.targets-cut')).toHaveText('Down $100,000 (6%) since Jun 4');
+  await expect(cut.locator('.targets-back')).toHaveText('Back Aug 10, last seen Jun 11');
+  await expect(page.locator('.targets-cut')).toHaveCount(1);
+
   // On two sites at two prices: both links, both prices.
   const two = targetRow(page, '300 Two Prices Rd');
   await expect(two.locator('.targets-links a')).toHaveText(['LoopNet ↗', 'Crexi ↗']);

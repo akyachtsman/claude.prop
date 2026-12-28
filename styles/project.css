@@ -789,6 +789,8 @@ body.is-readonly .topbar [data-writes] { opacity: 0.55; pointer-events: none; }
 }
 .targets-listing { display: flex; flex-direction: column; }
 .targets-sub { display: block; font-size: var(--font-xs); color: var(--color-text-secondary); }
+.targets-cut { font-weight: 600; color: var(--color-success); }
+.targets-back { margin: var(--space-1) 0; }
 .targets-links { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); }
 .targets-table .targets-links .link-action { padding: 0; }
 .targets-table .row-actions .btn { white-space: nowrap; }

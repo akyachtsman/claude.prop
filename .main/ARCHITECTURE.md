@@ -46,7 +46,8 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
   Unit-tested in `tests/prospects.test.mjs`.
 - `.github/scripts/prospects-sql.mjs` — run by hand or by the weekly run, never by the app or CI:
   turns listings (JSON, kept out of this public repo) into the one SQL statement that loads
-  `public.prospects`. A listing already there keeps its status, its deal and its first-seen date.
+  `public.prospects`. A listing already there keeps its status, its deal and its first-seen date. A new price, and a
+  return after three weeks unseen, is added to its `history`.
 - `js/model.js` — **pure calc engine** (the fidelity core): `compute(property)` → every KPI +
   5-year pro-forma. Mirrors `specs/property-dashboard/workbook-model.md` with the two
   user-approved corrections, and `offerForTarget()` (the Target CAP/DSCR goal-seek, over both loans).

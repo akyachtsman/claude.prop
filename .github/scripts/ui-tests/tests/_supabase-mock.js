@@ -138,11 +138,12 @@ export async function installSignedIn(page, { email = 'tester@example.com', seed
 export function sampleProspects() {
   const row = (id, name, over) => ({
     id, name, address: name, city: 'Sacramento', state: 'CA', zip: '95800', property_type: 'Storefront', price: null, size_sf: null,
-    cap_rate: null, year_built: null, broker: null, note: null, status: 'new', property_id: null, first_seen: '2026-06-04', last_seen: '2026-06-04',
+    cap_rate: null, year_built: null, broker: null, note: null, status: 'new', property_id: null, first_seen: '2026-06-04', last_seen: '2026-06-04', history: [],
     links: [{ source: 'loopnet', listingId: '1', url: `https://www.loopnet.com/Listing/${id}/` }], ...over,
   });
   return [
-    row('200-low-sacramento', '200 Low St', { price: 1500000, size_sf: 3000, cap_rate: 0.06 }),
+    row('200-low-sacramento', '200 Low St', { price: 1500000, size_sf: 3000, cap_rate: 0.06, history: [
+      { on: '2026-06-04', price: 1600000 }, { on: '2026-08-10', price: 1500000, back: '2026-06-11' }] }),
     row('100-high-sacramento', 'Corner Shops', { address: '100 High St', price: 1000000, size_sf: 5000, cap_rate: 0.1, year_built: 1960, broker: 'A Broker' }),
     row('300-two-roseville', '300 Two Prices Rd', { city: 'Roseville', price: 515000, size_sf: 5500, links: [
       { source: 'loopnet', listingId: '3', url: 'https://www.loopnet.com/Listing/3/', price: 515000 },
