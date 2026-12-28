@@ -634,7 +634,7 @@ async function takeReading(reading, fileName) {
   const choice = await reviewReading({ reading, fileName, deals: activeDeals(), blank });
   if (!choice) return;
   if (!choice.deal) {
-    const p = saveNew(applyEstimates({ ...applyReading(blank(), choice.taken, { offerToo: true }), name: choice.name || 'New property' }));
+    const p = saveNew({ ...applyReading(blank(), choice.taken, { offerToo: true }), name: choice.name || 'New property' });
     if (p) { toast('Property added.'); openProperty(p.id); }
     return;
   }
@@ -642,7 +642,7 @@ async function takeReading(reading, fileName) {
   if (!held) { toast('That property no longer exists.', { error: true }); return; }
   const before = deepCopy(held);
   normalizeLoans(before);
-  const saved = store.save(applyEstimates(applyReading(before, choice.taken)));
+  const saved = store.save(applyReading(before, choice.taken));
   if (!saved) return;                                  // offline reject (store toasts)
   // One change, so Undo on the deal's page takes the whole reading back.
   const sameHistory = historyId === id && committedState && committedState.updatedAt === held.updatedAt;

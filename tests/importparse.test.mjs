@@ -14,6 +14,9 @@ test('classifyImportInput distinguishes url, html, empty', () => {
   assert.equal(classifyImportInput(''), 'empty');
   assert.equal(classifyImportInput('just some words'), 'unknown');
   assert.equal(classifyImportInput('Tenant\tSF\tRent\nSample A\t1,000\t2,000'), 'table');
+  assert.equal(classifyImportInput('Expense\tAnnual Amount\nTaxes\t12000\nInsurance\t4000'), 'table');
+  assert.equal(classifyImportInput('Expense,Annual Amount\nTaxes,12000\nInsurance,"4,000"'), 'table');
+  assert.equal(classifyImportInput('Asking $1,200,000\nIncome $90,000'), 'unknown');
   assert.equal(classifyImportInput('Rent is $1,000, or so.\nAsk for more, later.'), 'unknown');
 });
 

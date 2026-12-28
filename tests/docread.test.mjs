@@ -21,6 +21,7 @@ test('one value: numbers, dates, yearly increases', () => {
   assert.equal(readDate('15-Nov-2024'), '2024-11-15');
   assert.equal(readDate('Feb 2028'), '2028-02-29');           // a month with no day is its last
   assert.equal(readDate('1/1/2023 - 12/31/2027'), '2027-12-31');
+  assert.equal(readDate('01-Jan-2025 - 31-Dec-2030'), '2030-12-31');
   assert.equal(readDate('2/30/2028'), '');
   assert.equal(readDate('month to month'), '');
   assert.equal(readIncrease('3% annually'), 0.03);
@@ -44,6 +45,22 @@ test('the document\u2019s own total is the check, in the period of its rents', (
   assert.equal(said(roll('2900'), /rents read/).ok, true);
   assert.equal(said(roll('3400'), /rents read/).ok, false);
   assert.equal(said(roll('34800'), /rents read/).ok, false);  // twelve times out is not a match
+  const same = (total) => table(`Tenant,SF,Monthly Rent\nSample A,1000,1000\nSample B,1000,1000\nTotal,2000,${total}`);
+  assert.equal(said(same('2500'), /rents read/).ok, false);   // the size happens to equal the rents added up
+  assert.equal(said(same('1500'), /rents read/).ok, false);
+  assert.equal(said(same('2000'), /rents read/).ok, true);
+});
+
+test('a roll of rents hoped for is kept apart from the one of rents paid', () => {
+  const now = 'Tenant,SF,Monthly Rent\nSample A,1000,2000', paid = [['Sample A', 1000, 2000]];
+  assert.deepEqual(rows(table(`${now}\nPro Forma\nTenant,SF,Annual Rent\nSample A,1000,30000`)), paid);
+  assert.deepEqual(rows(table(`${now}\nPro Forma Rent Roll\nTenant,SF,Monthly Rent\nSample A,1000,2500`)), paid);
+  assert.deepEqual(rows(table(`${now}\n\nTenant,SF,Annual Rent\nSample A,1000,30000`)), paid);
+  assert.deepEqual(rows(table(`Pro Forma Rent Roll\nTenant,SF,Monthly Rent\nSample A,1000,2500\nCurrent Rent Roll\n${now}`)), paid);
+  const head = (y) => [y, [40, 'Tenant'], [200, 'SF'], [300, 'Monthly Rent']], line = (y, name, rent) => [y, [40, name], [200, '1,000'], [300, rent]];
+  const page = readDocument([pdf('page 1', head(80), line(100, 'Sample A', '$2,000'), line(120, 'Sample B', '$2,100'),
+    [160, [40, 'Pro Forma Rent Roll']], head(180), line(200, 'Sample A', '$2,500'), line(220, 'Sample B', '$2,600'))]);
+  assert.deepEqual(rows(page), [['Sample A', 1000, 2000], ['Sample B', 1000, 2100]]);
 });
 
 test('empty space comes in at $0, its asking rent left out', () => {
@@ -155,4 +172,8 @@ test('applyReading: only what was ticked, tenants as a whole, the rest untouched
   assert.deepEqual(next.expenses.filter((e) => e.custom && e.label === 'Pest control').map((e) => e.amount), [700]);
   assert.equal(applyReading(deal, { info: [{ key: 'askingPrice', value: 500000 }] }, { offerToo: true }).offer.offerPrice, 500000);
   assert.deepEqual(applyReading(deal, {}).tenants, deal.tenants);
+  // The default estimates follow the new price and size, so what is shown before saving is what is saved.
+  const fresh = applyReading(newProperty({ id: 'n' }), { info: [{ key: 'askingPrice', value: 1000000 }, { key: 'rentableSF', value: 5000 }] }, { offerToo: true });
+  assert.equal(fresh.expenses.find((e) => e.key === 'taxes').amount, 12000);
+  assert.equal(fresh.expenses.find((e) => e.key === 'insurance').amount, 4000);
 });

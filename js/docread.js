@@ -7,7 +7,7 @@
 // set l i k e  t h i s. So words are compared squashed, and a table's columns are
 // placed four ways and the way whose cells fit best is kept.
 
-import { INSURANCE_RATE, customExpense } from './property.js';
+import { INSURANCE_RATE, applyEstimates, customExpense } from './property.js';
 
 const squash = (s) => String(s).toLowerCase().replace(/[^a-z0-9#%$/]/g, '');
 const sum = (list, of) => list.reduce((s, x) => s + (of(x) || 0), 0);
@@ -34,18 +34,19 @@ function isoDate(y, m, d) {
 }
 /** The last date in `text` as YYYY-MM-DD, or ''. A month with no day is its last day. */
 export function readDate(text) {
-  const t = String(text), found = [];
+  const t = String(text), found = [], days = [];
   const add = (m, iso) => { if (iso) found.push([m.index, iso]); };
   for (const m of t.matchAll(/\b(\d{4})-(\d{1,2})-(\d{1,2})\b/g)) add(m, isoDate(+m[1], +m[2], +m[3]));
   for (const m of t.matchAll(/\b(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})\b/g)) add(m, isoDate(fullYear(m[3]), +m[1], +m[2]));
   for (const m of t.matchAll(/(^|[^\d/])(\d{1,2})\/(\d{4})\b/g)) add(m, isoDate(+m[3], +m[2]));
   for (const m of t.matchAll(/\b(\d{1,2})[\s-]([a-z]{3})[a-z]*\.?[\s-](\d{4}|\d{2})\b/gi)) {
     const month = MONTHS.indexOf(m[2].toLowerCase()) + 1;
-    if (month) return isoDate(fullYear(m[3]), month, +m[1]);
+    if (month) { add(m, isoDate(fullYear(m[3]), month, +m[1])); days.push([m.index, m.index + m[0].length]); }
   }
   for (const m of t.matchAll(/\b([a-z]{3})[a-z]*\.?[\s-]+(?:(\d{1,2})(?:st|nd|rd|th)?,?\s+)?'?(\d{4}|\d{2})\b/gi)) {
     const month = MONTHS.indexOf(m[1].toLowerCase()) + 1;
-    if (month) add(m, isoDate(fullYear(m[3]), month, m[2] ? +m[2] : 0));
+    // "Jan-2025" within "01-Jan-2025" is not a date of its own.
+    if (month && !days.some(([from, to]) => m.index >= from && m.index < to)) add(m, isoDate(fullYear(m[3]), month, m[2] ? +m[2] : 0));
   }
   return found.sort((a, b) => a[0] - b[0]).pop()?.[1] || '';
 }
@@ -163,16 +164,20 @@ function fits(col, text) {
 function rowsUnder(page, head, start, placing) {
   const place = PLACINGS[placing](head.cols), { cols } = head;
   const lines = [], totals = [];
+  // A total's bare figures belong to the column they stand in; one with words says itself what it is.
+  const total = (l) => totals.push(l.cells.map((c) => ({ text: c.text, kind: readNumber(c.text) ? cols[place(c)].kind : '' })));
   let score = 0, end = page.lines.length, closed = false;
   for (let i = start; i < page.lines.length; i += 1) {
     const l = page.lines[i], first = l.cells[0].text;
     if (TOTAL.test(first)) {
       closed = true; end = i;
-      for (let j = i; j < Math.min(page.lines.length, i + 6); j += 1) if (TOTAL.test(page.lines[j].cells[0].text) || j <= i + (l.cells.length > 1 ? 0 : 2)) totals.push(page.lines[j]);
+      for (let j = i; j < Math.min(page.lines.length, i + 6); j += 1) if (TOTAL.test(page.lines[j].cells[0].text) || j <= i + (l.cells.length > 1 ? 0 : 2)) total(page.lines[j]);
       break;
     }
+    // The next table's heading is not the end of the last tenant's name.
+    if (i > start && l.cells.length === 1 && /rentroll|rentschedule|proforma|stabilized/.test(squash(first)) && [1, 2, 3].some((n) => i + n < page.lines.length && headerAt(page, i + n))) { end = i; break; }
     if (/^(expenses|income|operating expenses|notes?:?$|notations|gross income)/i.test(first) || (i > start && headerAt(page, i))) { end = i; break; }
-    if (l.cells.length > 1 && l.cells.slice(0, 2).some((c) => SUBTOTAL.test(c.text))) { totals.push(l); continue; }
+    if (l.cells.length > 1 && l.cells.slice(0, 2).some((c) => SUBTOTAL.test(c.text))) { total(l); continue; }
     const at = new Map();
     let clash = 0;
     for (const c of l.cells) {
@@ -292,6 +297,16 @@ function sideBySide(page) {
 // "names" give it away.
 const LEASE_WORDS = /^(original )?(lease (type|term|guarant|commence|expir|start|end)|rent (commence|expir)|building size|options?$|(rental )?increases?$|property tax|type of ownership|roof|landlord resp)/i;
 
+// What a table of rents is headed, above its header or as the top line of it: the
+// rents hoped for, the rents now, or nothing said.
+const HOPED = /proforma|stabilized|projected/, NOW = /current|inplace|actual|existing/;
+function headed(page, head) {
+  const first = head.cols[0], text = page.lines.slice(Math.max(0, head.from - 2), head.to + 1)
+    .filter((l, i) => i + Math.max(0, head.from - 2) < head.from || (l.cells.length === 1 && l.cells[0].x0 <= first.x1))
+    .flatMap((l) => l.cells.map((c) => squash(c.text))).join(' ');
+  return HOPED.test(text) ? 'hoped' : NOW.test(text) ? 'now' : '';
+}
+
 function rentRolls(pages) {
   const found = [];
   pages.forEach((whole, p) => { if (!isComps(whole)) sideBySide(whole).forEach((page, half) => {
@@ -311,13 +326,14 @@ function rentRolls(pages) {
       const head = headerAt(page, i);
       if (!head) continue;
       const got = readRows(page, head, head.to + 1);
-      const before = page.lines.slice(Math.max(0, head.from - 2), head.from).flatMap((l) => l.cells.map((c) => squash(c.text))).join(' ');
-      const signature = head.cols.map((c) => c.kind).join();
+      const label = headed(page, head), signature = head.cols.map((c) => `${c.kind}${c.period || ''}`).join();
       const last = found[found.length - 1];
-      if (last && last.signature === signature && (half ? last.page === p : !last.closed && last.page >= p - 1)) {
+      // The same columns again are the same roll, unless they are headed as another.
+      const apart = last && (label === 'hoped' ? !last.guess : label === 'now' && last.guess);
+      if (last && !apart && last.signature === signature && (half ? last.page === p : !last.closed && last.page >= p - 1)) {
         last.rows.push(...got.rows); last.page = p; last.closed = got.closed || !!half; last.totals = [...(half ? last.totals : []), ...got.totals];
       } else if (got.rows.length && got.score > 0) {
-        found.push({ page: p, where: page.where, cols: head.cols, signature, rows: got.rows, totals: got.totals, closed: got.closed, guess: /proforma|stabilized|projected/.test(before) });
+        found.push({ page: p, where: page.where, cols: head.cols, signature, rows: got.rows, totals: got.totals, closed: got.closed, guess: label === 'hoped' });
       }
       i = Math.max(i, got.end - 1, head.to);
     }
@@ -330,13 +346,15 @@ function rentRolls(pages) {
 // 'no' when they disagree, '' when it has no total.
 function checked(roll) {
   const rent = sum(roll.list, (x) => x.tenant.monthlyIncome), asked = sum(roll.list, (x) => x.asking), size = sum(roll.list, (x) => x.tenant.sf);
-  const said = roll.totals.flatMap((l) => l.cells.flatMap((c) => [...c.text.matchAll(/(\$?)\s*(\d[\d,]*(?:\.\d+)?)(?![\d%])/g)].map((m) => ({ dollar: !!m[1], v: Number(m[2].replace(/,/g, '')) })))).filter((n) => n.v > 0);
-  const has = (...sums) => said.some((n) => sums.some((v) => v > 0 && near(n.v, v, 0.005)));
+  const said = roll.totals.flatMap((l) => l.flatMap((c) => [...c.text.matchAll(/(\$?)\s*(\d[\d,]*(?:\.\d+)?)(?![\d%])/g)].map((m) => ({ kind: c.kind, dollar: !!m[1], v: Number(m[2].replace(/,/g, '')) })))).filter((n) => n.v > 0);
+  const has = (list, ...sums) => list.some((n) => sums.some((v) => v > 0 && near(n.v, v, 0.005)));
+  // Rents against what stands under the rents; where nothing does, against anything but the size.
+  const under = said.filter((n) => n.kind === 'rent'), rents = under.length ? under : said.filter((n) => !(n.kind === 'sf' && has([n], size)));
   // By the period its rents are in, so that a year's rent never passes for a month's.
   const by = roll.monthly === undefined ? [1, 12] : [roll.monthly ? 1 : 12];
-  if (has(...by.flatMap((k) => [rent * k, (rent + asked) * k]))) return 'rent';
+  if (has(rents, ...by.flatMap((k) => [rent * k, (rent + asked) * k]))) return 'rent';
   if (roll.list.length < 2 || !said.length) return '';
-  return !said.some((n) => n.dollar || n.v > size * 1.01) && has(size) ? 'size' : 'no';
+  return !under.length && !said.some((n) => n.dollar || n.v > size * 1.01) && has(said, size) ? 'size' : 'no';
 }
 
 // ── labels and their values ──────────────────────────────────────────────
@@ -671,7 +689,9 @@ export const readSomething = (r) => r.tenants.length > 0 || r.expenses.length > 
 // ── onto a deal ──────────────────────────────────────────────────────────
 /** `deal` with what was taken from the document: { info, tenants, expenses } hold only
  *  the ticked rows. Ticked tenants replace the deal's; each ticked expense replaces
- *  its row's amount, counts in NOI and turns "use default" off; the rest stays. */
+ *  its row's amount, counts in NOI and turns "use default" off; the rest stays, but for
+ *  the default estimates, which follow the new price and size: what is shown before
+ *  saving is what is saved. */
 export function applyReading(deal, { info = [], tenants = [], expenses: costs = [] }, { offerToo = false } = {}) {
   const next = JSON.parse(JSON.stringify(deal));
   for (const { key, value, also } of info) Object.assign(next.info, { [key]: value }, Object.fromEntries(Object.entries(also || {}).filter(([, v]) => v)));
@@ -683,5 +703,5 @@ export function applyReading(deal, { info = [], tenants = [], expenses: costs = 
     if (had) { had.amount = c.amount; had.included = true; if (had.useDefault) had.useDefault = false; }
     else next.expenses.push({ ...customExpense(`custom-doc-${Date.now().toString(36)}-${i}`), label: c.label, amount: c.amount });
   });
-  return next;
+  return applyEstimates(next);
 }
