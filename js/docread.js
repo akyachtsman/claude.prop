@@ -253,7 +253,7 @@ function readRows(page, head, start) {
     const kept = k === marks && all.length > 1 ? all.filter((t) => !/^[\d*†]{1,2}$/.test(t)) : all;
     return kept.join(' ').trim();
   };
-  return { ...best, rows: rows.map((r) => ({ at: `${page.where} ${r.y}`, own: r.own, of: (k) => (k < 0 ? '' : text(r, k)) })) };
+  return { ...best, rows: rows.map((r) => ({ at: `${page.where} ${r.y}`, from: Math.min(...head.cols.map((c) => c.x0)), to: Math.max(...head.cols.map((c) => c.x1)), own: r.own, of: (k) => (k < 0 ? '' : text(r, k)) })) };
 }
 
 // A column's words, given to the rows they belong to. Lines set close together are
@@ -563,12 +563,13 @@ const lineKey = (text) => { const k = squash(text.replace(/\(.*$/, '')) || squas
 // `size` and `units` are the building's, for a table that gives its costs only by the
 // square foot or by the unit.
 function expenses(pages, size, units, now, roll) {
-  const blocks = [], tenants = new Set(roll ? roll.rows.map((r) => r.at) : []);   // lines that are a tenant's
+  const blocks = [], tenants = new Map((roll ? roll.rows : []).map((r) => [r.at, r]));   // lines that are a tenant's
   pages.forEach((page, p) => {
     if (isComps(page)) return;
     const rows = [];
     page.lines.forEach((l, li) => l.cells.forEach((c, ci) => {
-      if (readNumber(c.text) || !/[a-z]/i.test(c.text) || (page.grid && tenants.has(`${page.where} ${l.y}`))) return;
+      const t = tenants.get(`${page.where} ${l.y}`);
+      if (readNumber(c.text) || !/[a-z]/i.test(c.text) || (t && c.x1 > t.from - 40 && c.x0 < t.to)) return;
       const values = [];
       for (const x of l.cells.slice(ci + 1)) {
         const n = readNumber(x.text);
@@ -605,10 +606,15 @@ function expenses(pages, size, units, now, roll) {
       const keys = new Set(inside.map((r) => r.key).filter(Boolean));
       const titled = heads.some((l) => l.cells.some((c) => /expenses?$/.test(squash(c.text).replace(/\(.*$/, ''))));
       const guess = heads.some((l) => l.cells.some((c) => /proforma/.test(squash(c.text)))) || /proforma/.test(pageWords(page));
-      if (keys.size >= 2) blocks.push({ p, page, inside, heads, closed: last.total ? last : null, score: keys.size + (last.total ? 2 : 0) + (titled ? 1 : 0) - (guess ? 1 : 0) });
+      if (keys.size) blocks.push({ p, page, inside, heads, keys, closed: last.total ? last : null, score: keys.size + (last.total ? 2 : 0) + (titled ? 1 : 0) - (guess ? 1 : 0) });
     }
   });
-  const best = blocks.reduce((a, b) => (!a || b.score > a.score ? b : a), null);
+  // A statement that runs on to the next page: the same labels' edge, other costs, and the total at last.
+  for (const a of [...blocks].reverse()) {
+    const b = !a.closed && !a.page.grid && blocks.find((x) => x.p === a.p + 1 && x.closed && Math.abs(x.inside[0].c.x0 - a.inside[0].c.x0) < 14 && ![...x.keys].some((k) => a.keys.has(k)));
+    if (b) Object.assign(a, { inside: [...a.inside, ...b.inside], closed: b.closed, keys: new Set([...a.keys, ...b.keys]), score: a.score + b.score });
+  }
+  const best = blocks.filter((b) => b.keys.size >= 2).reduce((a, b) => (!a || b.score > a.score ? b : a), null);
   if (!best || (best.score < 3)) return null;
   // Several figures on a line (a year, a month, a square foot): the year's.
   // What makes a figure a year's: "Trailing 12 Months" is one already.
@@ -665,7 +671,7 @@ function expenses(pages, size, units, now, roll) {
     if (!r.key && NOT_EXPENSE.test(squash(label))) continue;
     const amount = pick(r);
     if (amount === null || (!amount && !r.key)) continue;   // a $0 matters only on a row the deal has
-    const had = r.key && out.find((x) => x.key === r.key);
+    const had = out.find((x) => (r.key ? x.key === r.key : !x.key && squash(x.label) === squash(label)));
     if (had) { had.amount += amount; had.labels.push(label); } else out.push({ key: r.key, amount, labels: [label], label });
   }
   return { list: out, where: best.page.where, total: best.closed ? pick(best.closed) : null, rated };

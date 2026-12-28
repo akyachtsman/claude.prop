@@ -338,3 +338,20 @@ test('a refund among the expenses comes off them, whichever sign the costs have'
     assert.equal(said(r, /expenses read/).ok, true);
   }
 });
+
+test('a PDF\u2019s tenants called after a cost are not costs', () => {
+  const r = readDocument([pdf('page 1', [80, [40, 'Tenant'], [200, 'SF'], [300, 'Monthly Rent']],
+    [100, [40, 'Acme Insurance'], [200, '1,000'], [300, '$2,000']], [120, [40, 'Tax Services'], [200, '1,000'], [300, '$2,500']], [140, [40, 'Total'], [200, '2,000'], [300, '$4,500']])]);
+  assert.equal(r.tenants.length, 2);
+  assert.deepEqual(r.expenses, []);
+});
+
+test('expenses that run on to the next page, and two lines of one name', () => {
+  const line = (y, name, amount) => [y, [40, name], [300, amount]];
+  const r = readDocument([pdf('page 1', [60, [40, 'Operating Expenses'], [300, 'Annual']], line(80, 'Real Estate Taxes', '$12,000'), line(100, 'Insurance', '$4,000'), line(120, 'Management', '$2,000'), line(140, 'Cleaning', '$1,000')),
+    pdf('page 2', line(60, 'Utilities', '$3,000'), line(80, 'Repairs', '$5,000'), line(100, 'Total Expenses', '$27,000'))]);
+  assert.equal(r.expenses.reduce((s, e) => s + e.amount, 0), 27000);
+  assert.equal(said(r, /expenses read/).ok, true);
+  const twice = table('Expense,Annual Amount\nProperty Taxes,12000\nInsurance,4000\nPest Control,700\nPest Control,300\nTotal Expenses,17000');
+  assert.deepEqual(twice.expenses.map((e) => e.amount), [12000, 4000, 1000]);
+});

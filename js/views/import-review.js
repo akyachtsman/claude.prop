@@ -18,7 +18,9 @@ const squash = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 export function dealAt(deals, reading) {
   const at = reading.info.find((i) => i.key === 'address') || {}, street = squash(at.value), zip = squash(at.also && at.also.zip);
   if (!street) return null;
-  return deals.find((d) => (squash(d.info.address) === street && (!zip || !d.info.zip || squash(d.info.zip) === zip)) || squash(d.name).startsWith(street)) || null;
+  // Another ZIP is another building; the same ZIP is surer than none, and the address than the name.
+  const could = deals.filter((d) => !zip || !d.info.zip || squash(d.info.zip) === zip), there = could.filter((d) => squash(d.info.address) === street);
+  return there.find((d) => zip && squash(d.info.zip) === zip) || there[0] || could.find((d) => squash(d.name).startsWith(street)) || null;
 }
 
 /** Ask what to take. Resolves to null (cancelled) or { deal, name, taken }: `deal` is
