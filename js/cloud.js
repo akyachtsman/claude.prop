@@ -1,6 +1,6 @@
 // cloud.js — Supabase read/write ops for the `properties` table, shaped for the
 // store's cloud backend (js/store.js setSession), and for `prospects`, the
-// listings on the Targets page. The full property object lives
+// listings on the Targets page, and `shared_reports`, the report links. The full property object lives
 // in the `data` jsonb column; `user_id` defaults to auth.uid() server-side, so the
 // client never sends it and RLS scopes every row to the signed-in user.
 
@@ -89,5 +89,32 @@ export const prospectOps = {
     const { data, error } = await supabase.from('prospects').update({ ...patch, updated_at: new Date().toISOString() }).eq('id', id).select('id');
     if (error) throw asCloudError(error);
     if (!data.length) throw new Error('That listing is no longer in your account.');
+  },
+};
+
+// A report behind a link (supabase/migrations/0007_shared_reports.sql). The owner
+// makes, lists and removes their own; a visitor's one way in is `read`, by its token.
+export const shareOps = {
+  /** The deal's links that still work, newest first: [{ token, created_at, expires_at }]. */
+  async list(dealId) {
+    const { data, error } = await supabase.from('shared_reports').select('token, created_at, expires_at')
+      .eq('deal_id', dealId).gt('expires_at', new Date().toISOString()).order('created_at', { ascending: false });
+    if (error) throw asCloudError(error);
+    return data;
+  },
+  async create(dealId, report) {
+    const { data, error } = await supabase.from('shared_reports').insert({ deal_id: dealId, report }).select('token, created_at, expires_at');
+    if (error) throw asCloudError(error);
+    return data[0];
+  },
+  async remove(token) {
+    const { error } = await supabase.from('shared_reports').delete().eq('token', token);
+    if (error) throw asCloudError(error);
+  },
+  /** { report, until }, or null when the link is wrong, ended or switched off. */
+  async read(token) {
+    const { data, error } = await supabase.rpc('read_shared_report', { link: token });
+    if (error) throw asCloudError(error);
+    return data;
   },
 };

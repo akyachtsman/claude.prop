@@ -310,7 +310,8 @@ Every figure is typed in by the person; nothing is fetched (NG-2 stands).
   flow, and the next 5 years, all the deal's own figures. The person ticks what goes in; tenant names can
   be left out. Their own view (the verdict, the most to pay, the deal checks) starts unticked every time.
   Expenses the deal does not count are named, with their amounts. It prints on its own, or saves as a PDF
-  from the browser. Nothing is stored or sent.
+  from the browser. Share a link stores that page as it is and gives an address anyone can open without signing in,
+  for 30 days or until it is switched off; later changes to the deal do not show, and nothing else of the account does.
 
 ### Methodology & content
 - **FR-22** A methodology panel explains WACC, IRR, NPV, the NPV=0 break-even,
@@ -348,8 +349,7 @@ Every figure is typed in by the person; nothing is fetched (NG-2 stands).
   planned later phase per the owner decision — data.md governs it then).
 - **NG-2** (except FR-29, owner 2026-12-25) No listing/MLS/comps/rent-estimate data import (paid APIs; out of
   static-tier scope).
-- **NG-3** (except FR-56, owner 2026-12-28) No shareable public report link in v1
-  (later differentiator).
+- **NG-3** Lifted by FR-56 (owner 2026-12-28): a shareable report link and a printed report.
 - **NG-4** (except FR-53 and FR-54, owner 2026-12-28) No sensitivity sliders / scenario A-B / "profit if sold in year N"
   in v1 (deferred per research.md §5; would deviate from exact-workbook math).
 - **NG-5** No authentication / multi-user in v1.

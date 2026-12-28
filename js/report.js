@@ -14,12 +14,12 @@ import { lenderView } from './lender.js';
 import { verdict } from './criteria.js';
 import { mostToPay } from './most.js';
 import { dealChecks } from './checks.js';
-import { normalizeMedia } from './media.js';
+import { normalizeMedia, safeImageUrl } from './media.js';
 import { hasLeaseTerms, hasOwnIncrease, paysShare } from './lease-terms.js';
 
 const known = (v) => ![undefined, null, '', '—', 0, '0'].includes(typeof v === 'string' ? v.trim() : v);
 const total = (...cells) => ({ cells, total: true });
-const line = (...cells) => ({ cells });
+const line = (...cells) => ({ cells, total: false });
 
 // The headline numbers a lender or partner asks about, named as on the deal's page
 // or, where that needs the note under it, in full.
@@ -166,5 +166,25 @@ export function buildReport(p, picks = startingPicks(), now = new Date()) {
     asOf: now.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }),
     sections: partsFor(p).filter((x) => x.build && picks[x.key]).map((x) => ({ key: x.key, heading: x.label, made: x.build(p, m, picks) }))
       .filter((s) => s.made).map(({ key, heading, made }) => ({ key, heading, facts: made.facts || [], table: made.table || null, notes: made.notes || [] })),
+  };
+}
+
+const text = (v) => (typeof v === 'string' || typeof v === 'number' ? String(v) : '');
+const list = (v) => (Array.isArray(v) ? v : []);
+/** A report that came from a link, taken apart and put back together: only the
+ *  shape buildReport() makes, all of it text, whatever was sent. Null when it is not one. */
+export function readReport(raw) {
+  if (!raw || typeof raw !== 'object' || !text(raw.title)) return null;
+  return {
+    title: text(raw.title), place: text(raw.place), asOf: text(raw.asOf), photo: safeImageUrl(text(raw.photo)) || '',
+    sections: list(raw.sections).filter((s) => s && typeof s === 'object').map((s) => ({
+      key: text(s.key).replace(/[^a-z]/g, ''), heading: text(s.heading),
+      facts: list(s.facts).filter(Array.isArray).map(([label, value]) => [text(label), text(value)]),
+      table: s.table && typeof s.table === 'object' ? {
+        heads: list(s.table.heads).map(text), words: Number(s.table.words) || 0,
+        rows: list(s.table.rows).filter((r) => r && typeof r === 'object').map((r) => ({ cells: list(r.cells).map(text), total: r.total === true })),
+      } : null,
+      notes: list(s.notes).map(text),
+    })),
   };
 }

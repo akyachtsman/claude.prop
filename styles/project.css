@@ -969,6 +969,16 @@ body.is-readonly .topbar [data-writes] { opacity: 0.55; pointer-events: none; }
 .report-table .report-total td { font-weight: 700; border-top: 1px solid var(--color-text-secondary); }
 .report-note { font-size: var(--font-sm); color: var(--color-text-secondary); white-space: pre-line; }
 .report .report-end { margin-top: var(--space-6); padding-top: var(--space-3); border-top: 1px solid var(--color-border); }
+/* A link to it: the dialog, and the page a visitor sees, with no way into the app. */
+.report-acts, .share-row { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.share-modal { width: min(620px, 94vw); }
+.share-links { display: grid; gap: var(--space-3); margin: var(--space-3) 0 0; padding: 0; list-style: none; }
+.share-links li > span { display: block; margin-bottom: var(--space-1); font-size: var(--font-sm); }
+.share-links:empty { display: none; }
+.share-row .input { flex: 1 1 220px; width: auto; min-width: 0; }
+.report-controls--shared { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-3); }
+.report-controls--shared .view-note { margin: 0; }
+body.is-shared :is(.topbar__nav, .topbar__menu, .topbar__center, .offline-banner) { display: none; }
 @media (max-width: 599px) {
   .report { padding: var(--space-4); }
   .report-head { flex-direction: column; }

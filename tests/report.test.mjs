@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildReport, partsFor, startingPicks } from '../js/report.js';
+import { buildReport, partsFor, readReport, startingPicks } from '../js/report.js';
 import { compute } from '../js/model.js';
 import { newProperty, normalizeLoans } from '../js/property.js';
 import { sampleProperty } from '../js/sample.js';
@@ -79,4 +79,17 @@ test('a cash deal, an empty deal and a bad photo link all make a clean page', ()
   assert.equal(section(r, 'rent'), undefined);
   assert.doesNotMatch(JSON.stringify(r), /undefined|NaN|Infinity|\bfalse,|"null"/);
   assert.ok(!partsFor(blank).some((x) => ['photo', 'names', 'listing'].includes(x.key)));
+});
+
+test('a report survives the trip through a link unchanged', () => {
+  const r = make(deal((p) => { p.media = { photos: ['https://ex.com/a.jpg'] }; }), Object.fromEntries(Object.keys(startingPicks()).map((k) => [k, true])));
+  assert.deepEqual(readReport(JSON.parse(JSON.stringify(r))), r);
+});
+
+test('whatever a link holds, only plain text in the report\'s shape comes out', () => {
+  for (const bad of [null, undefined, 'x', 7, [], {}, { title: {} }]) assert.equal(readReport(bad), null);
+  const r = readReport({ title: 'T', photo: 'javascript:alert(1)', place: { a: 1 }, extra: 'gone', sections: [null, 'x', { key: 'a" onload=', heading: ['h'],
+    facts: ['no', ['Label', { x: 1 }]], table: { heads: 'no', words: 'x', rows: [null, { cells: [1, null, 'b'], total: 'yes' }] }, notes: 'no' }] });
+  assert.deepEqual(r, { title: 'T', place: '', asOf: '', photo: '', sections: [{ key: 'aonload', heading: '', facts: [['Label', '']],
+    table: { heads: [], words: 0, rows: [{ cells: ['1', '', 'b'], total: false }] }, notes: [] }] });
 });

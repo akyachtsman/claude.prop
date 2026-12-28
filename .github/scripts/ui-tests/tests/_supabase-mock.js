@@ -102,6 +102,8 @@ export async function installSignedIn(page, { email = 'tester@example.com', seed
     return answer([]);
   });
 
+  const shares = await installShares(page);
+
   // import-listing Edge Function — returns a canned property for a Crexi URL,
   // 400 for anything else (so the URL-import flow is exercised without network).
   await page.route('**/functions/v1/import-listing', (route) => {
@@ -130,7 +132,29 @@ export async function installSignedIn(page, { email = 'tester@example.com', seed
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ property }) });
   });
 
-  return { rows, prospectRows };
+  return { rows, prospectRows, shares };
+}
+
+/** The report links (shared_reports) and read_shared_report(). Pass the Map another
+ *  page returned and a visitor with no session reads what the owner's page made. */
+export async function installShares(page, shares = new Map()) {
+  await page.route('**/rest/v1/shared_reports**', (route) => {
+    const req = route.request(), { searchParams } = new URL(req.url());
+    const answer = (status, body) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+    if (req.method() === 'POST') {
+      const now = Date.now(), token = `00000000-0000-4000-8000-${String(shares.size + 1).padStart(12, '0')}`;
+      const row = { ...JSON.parse(req.postData()), token, created_at: new Date(now + shares.size).toISOString(), expires_at: new Date(now + 30 * 864e5).toISOString() };
+      shares.set(token, row);
+      return answer(201, [row]);
+    }
+    if (req.method() === 'DELETE') { shares.delete(searchParams.get('token').replace(/^eq\./, '')); return route.fulfill({ status: 204, body: '' }); }
+    return answer(200, [...shares.values()].filter((r) => 'eq.' + r.deal_id === searchParams.get('deal_id')).reverse());
+  });
+  await page.route('**/rest/v1/rpc/read_shared_report', (route) => {
+    const row = shares.get(JSON.parse(route.request().postData()).link);
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(row ? { report: row.report, until: row.expires_at } : null) });
+  });
+  return shares;
 }
 
 /** Rows of the prospects table (invented listings) for the Targets scenarios:
