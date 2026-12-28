@@ -282,6 +282,13 @@ Every figure is typed in by the person; nothing is fetched (NG-2 stands).
   their number, opening to all of them. No address leaves the
   app until a button that says what is sent, and to whom, is pressed; each is sent once. An
   address not found, or a deal with none, is listed under the map.
+- **FR-58** A deal can be held against comparable buildings, from its Deal checks; nothing is added
+  to the deal's own page. Sales (price and SF, or CAP) and rents (a month per SF, or per unit or
+  home) are typed in or pasted from a spreadsheet; asking prices are the listings already in
+  Targets of the same Type, half to twice the size, seen in the last year, each of which can be
+  left out. The middle price per SF and CAP each say what the building is worth, beside the offer,
+  with sold and asking kept apart and fewer than three sales called a hint. No comp is fetched
+  from outside, and none changes a KPI, a deal check or the verdict.
 
 ### Methodology & content
 - **FR-22** A methodology panel explains WACC, IRR, NPV, the NPV=0 break-even,
@@ -317,7 +324,7 @@ Every figure is typed in by the person; nothing is fetched (NG-2 stands).
 ## Non-goals (v1)
 - **NG-1** No backend / multi-device sync in v1 (local-first; Supabase is a
   planned later phase per the owner decision — data.md governs it then).
-- **NG-2** (except FR-29, owner 2026-12-25) No listing/MLS/comps/rent-estimate data import (paid APIs; out of
+- **NG-2** (except FR-29, owner 2026-12-25, and FR-58, owner 2026-12-28) No listing/MLS/comps/rent-estimate data import (paid APIs; out of
   static-tier scope).
 - **NG-3** No shareable public report link or lender-grade PDF export in v1
   (later differentiator).

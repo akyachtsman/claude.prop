@@ -78,6 +78,9 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
   `js/views/dashboard-stabilized.js`, from the Income card.
 - `js/aftertax.js` — pure: `afterTax()`, each year of the hold after income tax (FR-48), from `proforma.operating`; the
   typed terms are `prop.tax`, absent until saved. The dialog is `js/views/dashboard-aftertax.js`, from the Assumptions card.
+- `js/comps.js` — pure: a deal's comparable sales and rents (`prop.comps`, absent until saved), the Targets listings like
+  it (`similarListings()`), what they make it worth, and `parseComps()` for pasted rows (FR-58). The dialog is
+  `js/views/dashboard-comps.js`, opened from Deal checks, never from the dashboard itself.
 - `js/cash.js` — pure: the fees line by line (`offer.feeLines`, absent until filled in; `offer.fees` is the "Other" line),
   `feesTotal()` for `compute()`, `cashNeeded()` and `cashFit()` against the criteria's `cashToInvest` (FR-47). The dialog
   is `js/views/dashboard-cash.js`, from the deal strip.

@@ -105,8 +105,11 @@ async function walkOverlays(page) {
 
   await page.click('.checks-btn');
   await expectFits(page, 'dialog.checks-modal[open]');
-  await page.click('.checks-modal button[aria-label="Close"]');
+  await page.click('.checks-modal .comps-lines button');
   await expect(page.locator('.checks-modal')).toHaveCount(0);
+  await expectFits(page, 'dialog.comps-modal[open]');
+  await page.click('.comps-modal button:has-text("Cancel")');
+  await expect(page.locator('.comps-modal')).toHaveCount(0);
 
   await page.click('button[aria-label="Lease rollover"]');
   await expectFits(page, 'dialog.rollover-modal[open]');

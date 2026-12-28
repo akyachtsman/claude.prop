@@ -444,6 +444,7 @@ function showDashboard(id, opts = {}) {
     setLocked: (on) => { unlockedId = on ? null : id; },
     setHeaderVerdict: (m) => paintVerdict(verdictHost, m),
     redraw: () => showDashboard(id, { refresh: true }),
+    loadListings: signedIn() ? () => account.prospects.fetchAll() : null,   // asking prices for the deal's comps
     // Returns whether it was saved: the dashboard then says so beside the cell.
     onCommit: () => commitWorking() === 'saved',
   });
