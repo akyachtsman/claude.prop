@@ -549,7 +549,7 @@ export function renderDashboard(container, ctx) {
       ...NOTES.map((n) => el('div', {}, [el('h3', { text: n.title }), el('p', { text: n.body })])),
     ]),
   ]);
-  const checks = checksCard(prop);
+  const checks = checksCard({ prop, onEdit, loadListings: ctx.loadListings });
   const rightStack = el('div', { class: 'col-3 stack' }, [assumeCard, checks.card, methodCard]);
 
   // Actions — rendered into the top bar (keeps the dashboard one-screen) ----

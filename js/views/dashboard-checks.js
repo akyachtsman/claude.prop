@@ -8,6 +8,7 @@ import { compute } from '../model.js';
 import { dealChecks, checkTally } from '../checks.js';
 import { conditionsAge, marketData, marketOf } from '../markets.js';
 import { ruleList } from './rule-list.js';
+import { compsLines, openComps } from './dashboard-comps.js';
 
 // The three groups, each under a heading that says what it is judged against.
 function groups(prop, checks) {
@@ -23,14 +24,17 @@ function groups(prop, checks) {
 }
 
 /** { card, paint(m) }: the card, and the refresh the dashboard calls with each
- *  new compute() result. */
-export function checksCard(prop) {
+ *  new compute() result. The dialog also leads to the deal's comps, which take its place. */
+export function checksCard({ prop, onEdit, loadListings }) {
   const btn = el('button', { class: 'photos-btn checks-btn', type: 'button', 'aria-haspopup': 'dialog' });
-  btn.addEventListener('click', () => houseDialog({
-    title: 'Deal checks', className: 'checks-modal', opener: btn,
-    // worked out now: this press may be what commits an edit, before the page repaints
-    body: groups(prop, dealChecks(prop, compute(prop))),
-  }));
+  btn.addEventListener('click', () => {
+    const toComps = async () => { d.close(); await d.done; openComps({ prop, onEdit, loadListings }, btn); };
+    const d = houseDialog({
+      title: 'Deal checks', className: 'checks-modal', opener: btn,
+      // worked out now: this press may be what commits an edit, before the page repaints
+      body: [compsLines(prop, toComps), ...groups(prop, dealChecks(prop, compute(prop)))],
+    });
+  });
   const card = el('section', { class: 'dash-card', 'aria-label': 'Deal checks' }, [
     el('div', { class: 'dash-card__head checks-head' }, [el('span', { class: 'eyebrow', text: 'Deal checks' }), btn]),
   ]);
