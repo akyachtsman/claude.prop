@@ -609,7 +609,10 @@ test('S13 KPI formula popup — hovering a metric reveals its formula, clamped t
   await capLabel.focus();
   await expect(tip).toHaveText('NOI ÷ Offer Price');
   await expect(tip).toBeVisible();
-  // A pointer crossing another tile hands it back; after Escape it does not return.
+  // Reached by Tab, a pointer crossing another tile hands it back; after Escape it does not return.
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Shift+Tab');
+  await expect(capLabel).toBeFocused();
   await page.locator('.kpi--info').last().hover();
   await expect(tip).not.toHaveText('NOI ÷ Offer Price');
   await page.mouse.move(0, 0);
@@ -621,12 +624,13 @@ test('S13 KPI formula popup — hovering a metric reveals its formula, clamped t
   await expect(tip).toBeVisible();
   await page.mouse.move(0, 0);
   await expect(tip).toBeHidden();
-  // Opened with a click, it goes when the pointer does.
-  await capLabel.blur();
-  await capLabel.click();
-  await expect(tip).toBeVisible();
-  await page.mouse.move(0, 0);
-  await expect(tip).toBeHidden();
+  // Opened with a click, it goes when the pointer does, whichever label had the focus before.
+  for (const label of [capLabel, page.locator('.kpi__info').last(), capLabel]) {
+    await label.click();
+    await expect(tip).toBeVisible();
+    await page.mouse.move(0, 0);
+    await expect(tip).toBeHidden();
+  }
 });
 
 test('S14 pro-forma horizon — slider extends to 10 years with a boundary and 10-yr stats', async ({ page }) => {

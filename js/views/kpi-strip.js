@@ -21,8 +21,8 @@ export function kpiStrip(onChanged) {
   const hideTip = () => tip.classList.remove('kpi-tip--on');
   // The formula the keyboard opened stays while its label has the focus, whatever the
   // pointer does: scrolling to that label can slide another tile out from under a still mouse.
-  let held = null, pressed = false;
-  const release = () => { held = null; pressed = false; hideTip(); };
+  let held = null;
+  const release = () => { held = null; hideTip(); };
 
   const tiles = KPIS.map(({ label, formula }, i) => {
     const value = el('div', { class: 'kpi__value' });
@@ -37,10 +37,10 @@ export function kpiStrip(onChanged) {
     ]);
     tile.addEventListener('mouseenter', () => showTip(tile, formula));
     tile.addEventListener('mouseleave', () => (held ? held() : hideTip()));
-    labelBtn.addEventListener('pointerdown', () => { held = null; pressed = true; });
+    labelBtn.addEventListener('pointerdown', () => { held = null; });   // from here it follows the pointer
     labelBtn.addEventListener('focus', () => {
       const open = () => showTip(tile, formula);
-      if (!pressed) held = open;
+      if (labelBtn.matches(':focus-visible')) held = open;
       open();
     });
     labelBtn.addEventListener('blur', release);
