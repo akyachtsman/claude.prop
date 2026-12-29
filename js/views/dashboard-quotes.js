@@ -7,7 +7,7 @@ import { el, houseDialog, cancelButton, primaryButton, toast, viewOnlyOffline } 
 import * as fmt from '../format.js';
 import { meets } from '../criteria.js';
 import { MAX_QUOTES, quotesOf, loanToday, sameTerms, onQuote, quoteFigures, bestOf } from '../quotes.js';
-import { numberInput } from './criteria-form.js';
+import { exactInput } from './criteria-form.js';
 
 // [key, label, kind, blank when 0, how the deal's own shows]
 const TERMS = [
@@ -36,10 +36,9 @@ function quoteColumn(start, isNew) {
   lender.value = start.lender;
   const type = el('select', { class: 'dash-input' }, ['CONV', 'IO'].map((t) => el('option', { value: t, text: t, selected: t === start.type ? true : null })));
   const boxes = Object.fromEntries(TERMS.filter(([key]) => key !== 'type').map(([key, , kind, blank]) => {
-    const n = numberInput(kind, start[key], blank), shown = n.input.value;
-    n.input.className = 'dash-input';
-    // Left alone, a number stays exact: the box may show it rounded.
-    return [key, { input: n.input, value: () => (n.input.value === shown ? start[key] : n.value()) }];
+    const box = exactInput(kind, start[key], blank);
+    box.input.className = 'dash-input';
+    return [key, box];
   }));
   boxes.type = { input: type, value: () => type.value };
   const value = () => ({ lender: lender.value.trim(), ...Object.fromEntries(Object.entries(boxes).map(([k, b]) => [k, b.value()])) });
