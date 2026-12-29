@@ -4,7 +4,7 @@
 // FEMA's flood map and the Census Bureau's map. All three are free and need no key.
 
 import { findPlaces } from './geocode.js';
-import { floodUrl, peopleUrl, readFlood, readPeople, waysToAsk } from './around.js';
+import { firstOfRange, floodUrl, peopleUrl, readFlood, readPeople } from './around.js';
 
 const WAIT_MS = 10000;
 
@@ -19,8 +19,8 @@ async function ask(url) {
 
 // FEMA's service drops about one connection in four (30 asked, 2026-12-28), so each
 // question is put again after a short wait before it counts as not answered. One that
-// hangs is not waited for past ENOUGH_MS, since the other's answer waits with it.
-const PAUSES_MS = [300, 900, 1800], ENOUGH_MS = 15000;
+// hangs is not put again, since the other service's answer waits with it.
+const PAUSES_MS = [300, 900, 1800], ENOUGH_MS = 9000;
 async function askUntil(url, read) {
   const start = Date.now();
   for (let i = 0; ; i++) {
@@ -36,12 +36,11 @@ async function askUntil(url, read) {
  *  when more than one fits; { place: 'unknown' } when none does; { place: 'failed' }
  *  when the address finder did not answer. */
 export async function lookAround(address) {
-  let hits = [];
-  for (const way of waysToAsk(address)) {
-    hits = (await findPlaces([way], { every: true }))[way];
-    if (!hits) return { place: 'failed' };
-    if (hits.length) break;
-  }
+  const find = async (a) => (await findPlaces([a], { every: true }))[a];
+  let hits = await find(address);
+  const first = hits && firstOfRange(address, hits.map((h) => h.name));
+  if (first) { const one = await find(first); if (!one || one.length) hits = one; }
+  if (!hits) return { place: 'failed' };
   if (!hits.length) return { place: 'unknown' };
   const names = [...new Set(hits.map((h) => h.name))], { at, name } = hits[0];
   if (names.length > 1) return { place: 'several', names };

@@ -36,8 +36,8 @@
   address, alone and once, to the US Census Bureau's address finder (`js/geocode.js`); the answers are
   kept in the account's settings as `places`.
 - The finder answers a browser only as a script, so it runs in an `<iframe sandbox="allow-scripts">`: an
-  opaque origin with no reach into the page, its storage or the session. The two numbers it posts back are
-  checked. Never add `allow-same-origin` to it.
+  opaque origin with no reach into the page, its storage or the session. Each match it posts back, a spot
+  and its address as text, is checked and only ever shown as text. Never add `allow-same-origin` to it.
 - Map pictures load from `tile.openstreetmap.org`, which sees the area viewed and the site's address, once
   something is on the map. Its credit stays visible (their tile policy).
 

@@ -17,11 +17,14 @@ export function aroundAddress({ info = {} }) {
   const one = String(info.state || '').trim() ? lookupAddress(info) : '', all = String(info.address || '').trim().match(/^\d+[a-z]?(?:\s*[-–&]\s*\d+[a-z]?)+(?=\s)/i);
   return one && all ? one.replace(/^\S+/, all[0].replace(/\s*[-–&]\s*/g, '-')) : one;
 }
-/** What to ask the address finder, in order. "37-12 Prince St" is one house in Queens;
- *  "100-110 Main St" is a range, and the finder may know only its first number. */
-export function waysToAsk(address) {
-  const [first, ...rest] = address.split(/\s/, 1)[0].split('-').map((n) => parseInt(n, 10)), last = rest.at(-1);
-  return last > first && (last - first) % 2 === 0 ? [address, address.replace(/^(\w+)\S*/, '$1')] : [address];
+/** "100-110 Main St" is a range, placed by its first number as on the map; "37-12 Prince
+ *  St" is one house in Queens. Given the addresses the finder matched to the whole, the
+ *  address to ask for instead, or '' to take them: it knew the number whole, or it knew
+ *  nothing and the number does not read as a range. */
+export function firstOfRange(address, matched) {
+  const whole = address.split(' ', 1)[0], [first, ...rest] = whole.split('-').map((n) => parseInt(n, 10)), last = rest.at(-1);
+  if (!rest.length || matched.some((name) => name.toUpperCase().startsWith(`${whole.toUpperCase()} `))) return '';
+  return matched.length || (last > first && (last - first) % 2 === 0) ? address.replace(/^(\w+)\S*/, '$1') : '';
 }
 
 const isCount = (v) => Number.isFinite(v) && v >= 0;
