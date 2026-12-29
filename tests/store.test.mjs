@@ -281,6 +281,22 @@ test('a failed save is taken back even when the reload fails too, and the next o
   assert.equal(ops.held.get('a').n, 2);
 });
 
+test('a failed save takes back only its own edit, not what another tab put in the shared cache', async () => {
+  reset();
+  const ops = versionedOps([{ ...deal('a'), updatedAt: 'v1' }]);
+  store.setSession(session('u1'), ops, {});
+  await store.fetchAll();
+  let fail;
+  ops.upsert = () => new Promise((_, no) => { fail = no; });
+  store.save({ ...store.get('a'), n: 1 });
+  await wait();
+  mem.set('propanalytics.cloud.u1', JSON.stringify([{ ...deal('a'), n: 2, updatedAt: 'v9' }]));   // the other tab
+  ops.fetchAll = async () => { throw new Error('down'); };
+  fail(new Error('down'));
+  assert.equal(await store.landed('a'), false);
+  assert.equal(store.get('a').updatedAt, 'v9');
+});
+
 test('once the account changes, nothing still queued for it is sent, and it says so once', async () => {
   for (const change of [() => store.forgetAccounts(), () => store.setSession(session('u2'), mockOps())]) {
     reset();

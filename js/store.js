@@ -174,6 +174,7 @@ function makeCloudBackend(uid, ops, hooks) {
   const chains = new Map();   // id -> Promise: serialize write-through per id
   const landing = new Map();  // id -> Promise<boolean>: whether its latest write reached the account
   const failed = new Map();   // id -> how many of its writes failed (later queued ones are dropped)
+  const shown = new Map();    // id -> the version this tab last saved: only that one is taken back
   let writes = 0;             // writes queued so far: tells pull() whether one started meanwhile
 
   let closed = false;         // the account is no longer the one signed in: nothing more is sent
@@ -240,13 +241,14 @@ function makeCloudBackend(uid, ops, hooks) {
     const base = held && (held.updatedAt || null);
     const at = failed.get(rec.id) || 0;
     writes++;
+    shown.set(rec.id, rec.updatedAt);
     const done = enqueue(rec.id, async () => {
       if (closed || (failed.get(rec.id) || 0) !== at) throw dropped();
       try { await ops.upsert(rec, base); }
       catch (e) {
         failed.set(rec.id, at + 1);
         // A new deal that never reached the account is not kept here either.
-        if (held) cache.write(cache.read().map((p) => (p.id === rec.id ? held : p)));
+        if (held) cache.write(cache.read().map((p) => (p.id === rec.id && p.updatedAt === shown.get(rec.id) ? held : p)));
         else if (!e.isStale) cache.write(cache.read().filter((p) => p.id !== rec.id));
         throw e;
       }
