@@ -282,6 +282,12 @@ Every figure is typed in by the person, except the rates FR-68 keeps current; th
   first seen.
 - **FR-44** A listing keeps the prices it was seen at. Its price says how far it has moved
   since the first one, and a listing seen again after three weeks or more is marked back.
+- **FR-60** A kept listing whose asking price, on any site it is on, is at or under its most to pay (FR-39)
+  is marked "At your price" in the Kept tab, and Home's Targets card counts them. It takes a cap rate:
+  the income is that cap rate at the price it was quoted with, so a price cut that states no new
+  one leaves the most to pay where it was. A cap rate stated without a price goes with the price its site was
+  last seen at, else the property's. A listing none of whose sites states a cap rate now is never marked,
+  one listed again under a new number without it included.
 
 ### Calendar file (added 2026-12-28)
 - **FR-45** The dates can be downloaded as one calendar file: every open next step and escrow

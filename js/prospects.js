@@ -51,15 +51,34 @@ function yearlyPayments() {
   return 12 * loanPayment({ amount: ltv, rate, termYears, type: 'CONV' });
 }
 
+// The yearly income the seller advertises: the cap rate times the price it was
+// quoted at, which is its own site's. The weekly load keeps that price as the
+// link's `capPrice`, so a cut that states no new cap rate leaves the income alone.
+function advertisedIncome({ price, cap_rate: capRate, links }) {
+  const from = (links || []).find((l) => l.capRate > 0);
+  return Number((from && (from.capPrice || from.price)) || price) * Number(capRate);
+}
+
 /** The most to pay for a listing: the price at which the income the seller
- *  advertises (cap rate x price) would still meet the minimum CAP and DSCR.
+ *  advertises would still meet the minimum CAP and DSCR.
  *  Rounded down to $100; null without a price, a cap rate or a minimum. A deal's
  *  own answer, from its rents and expenses, is mostToPay() in js/most.js. */
-export function mostForListing({ price, cap_rate: capRate }) {
-  const income = Number(price) * Number(capRate);
+export function mostForListing(p) {
+  const income = advertisedIncome(p);
   const { minCap, minDscr } = criteria();
   const lowest = Math.max(minCap, minDscr * yearlyPayments());   // income needed per dollar of price
-  return income > 0 && lowest > 0 ? Math.floor(income / lowest / 100) * 100 : null;
+  return income > 0 && lowest > 0 ? Math.floor(income / lowest / 100 + 1e-6) * 100 : null;   // 0.07 / 0.07 can land a hair under
+}
+
+/** "At your price" when a listing asks the most to pay or less, "At your price on
+ *  Crexi" when only that site does; '' otherwise, and always unless one of its links
+ *  states a cap rate (a listing that was replaced can leave its own on the row). */
+export function atYourPrice(p) {
+  const most = mostForListing(p), meets = (price) => Number(price) > 0 && Number(price) <= most;
+  if (most === null || !(p.links || []).some((l) => l.capRate > 0)) return '';
+  if (meets(p.price)) return 'At your price';
+  const link = (p.links || []).find((l) => meets(l.price));
+  return link ? `At your price on ${sourceName(link.source)}` : '';
 }
 
 /** The cash a listing takes at its price, on the criteria's loan and before fees;
