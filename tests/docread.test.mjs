@@ -1018,10 +1018,17 @@ test('figures a CSV file writes its own way: "1.500", and "$2,000" with no quote
   assert.deepEqual([await told('Tenant,SF,Monthly Rent\nA Co,1500,950,100\nB Co,1800,975,125'), await told('Tenant,SF,Monthly Rent\nA Co,1000,$2,000\nB Co,900,$3,000'), await told('Tenant,Monthly Rent,SF,Lease End\nA Co,$25,500,900\nB Co,$950,500,6/30/2028')], [true, false, true]);
   assert.deepEqual([await told('Expense,Annual,Notes\nTaxes,$12,500\nInsurance,$3,500'), await told('Tenant,Monthly Rent,SF\nAlpha,$25,500'), await told('Tenant,Monthly Rent,SF\nAlpha,$950,500\nBeta,$1200,900')], [true, true, false]);
   assert.deepEqual(await rents('Tenant,SF,Monthly Rent\nAlpha,1000,950\nBeta,900,975,\nGamma,800,900'), [[1000, 950], [900, 975], [800, 900]]);
+  assert.deepEqual([await told('Tenant,SF,Monthly Rent,Notes\nAlpha,800,25,000\nBeta,900,975,ok'), await told('Tenant,SF,Monthly Rent,Notes\nAlpha,25,000,950\nBeta,900,975,ok'), await told('Tenant,SF,Monthly Rent\nAlpha,800,950,\nBeta,900,975,')], [true, true, false]);
+  // A cell with no heading, or a row of words, moves nothing.
+  assert.deepEqual(await rents('Tenant,SF,Monthly Rent\nAlpha,800,950,MTM\nBeta,900,975,MTM'), [[800, 950], [900, 975]]);
+  assert.deepEqual((await rents('Tenant,SF,Monthly Rent,Lease End\nAlpha,800,950,6/30/2028\nVacant Suite 4,Available for Lease\nGamma,900,975\nDelta,700,875')).slice(-2), [[900, 975], [700, 875]]);
   const roll = 'Tenant,SF,Monthly Rent\nA Co,1000,2000\nB Co,900,1500\n\n', costs = async (text) => (await read(text)).expenses.map((e) => e.amount);
   assert.deepEqual(await costs(`${roll}Operating Expenses,Annual\nTaxes,$12,500\nInsurance,$3,500\nUtilities,$2,400`), [12500, 3500, 2400]);
   assert.deepEqual(await costs(`${roll}Operating Expenses\nTaxes,$12,500\nInsurance,$3,500\nUtilities,$2,400`), [12500, 3500, 2400]);
   assert.deepEqual(await costs('Tenant;SF;Annual Rent/SF\nAlpha;1.000,00;24,00\nBeta;900;24,00\n\nOperating Expenses\nTaxes;;12.000\nInsurance;;3.000'), [12000, 3000]);
+  assert.deepEqual(await costs('Tenant;Rent/SF;SF;Monthly Rent\nAlpha;1,50;800;1.200,00\nBeta;1,25;900;1.125,00\nRunning costs\nTaxes;12.000\nInsurance;3.500'), [12000, 3500]);
+  assert.deepEqual(await costs('Taxes,12,000\nInsurance,3,500\nUtilities,950'), [12000, 3500, 950]);
+  assert.ok(await told('Taxes,12,000\nInsurance,3,500\nUtilities,950'));
   assert.deepEqual((await read('Unit;Tenant;SF;Monthly Rent\n1;J.C. Penney No. 12;600;1.500\n2;Bldg 2.1 Cafe;700;1.800')).tenants.map((t) => [t.tenant.name, t.tenant.monthlyIncome]), [['J.C. Penney No. 12', 1500], ['Bldg 2.1 Cafe', 1800]]);
   // Headings with a year in them still say how many cells a row has, and a unit "001" is no part of the rent before it.
   assert.deepEqual(await rents('Tenant,2026 Monthly Rent,SF\nAlpha,$950,500\nBeta,$975,900'), [[500, 950], [900, 975]]);

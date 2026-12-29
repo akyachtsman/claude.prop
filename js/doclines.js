@@ -23,6 +23,7 @@ export function gridPage(rows, where) {
 // certain the review says so. A row that has as many cells as the headings stays as it came. `quotes` says which cells stood in quotes: those are
 // whole. `rows.over` counts the rows that can be read two ways.
 const HEADING = /tenant|name|rent|unit|suite|\bsf\b|\bsq|area|size|lease|amount|month|annual|year|total|expense|category|account|\b(19|20)\d\d\b/i;
+const AMOUNT = /rent(?!able)|amount|annual|month|year|total|cost|budget|actual|\bsf\b|\bsq|area|size|\b(19|20)\d\d\b/i;   // headings that figures stand under
 const CODE = /^\W*(unit|suite|ste|space|apt|bay|no|number|id|code|bldg|building|floor)\b|#/i;   // their "001" is no part of a figure
 const figure = (c) => /\d/.test(c) && (/\$/.test(c) || !/[a-z]/i.test(c)) && !/^\s*(19|20)\d\d\s*$/.test(c);
 const named = (r) => r.filter((c) => HEADING.test(c)).length > 1;
@@ -36,15 +37,19 @@ function rejoin(rows, quotes) {
     const n = full(r);
     if (costsBegin(r)) head = null;
     // Headings may take a few rows, of which the longest counts; "Beta,Vacant,MTM" is none.
-    else if (n >= 2 && isHead(r) && (!head || (band ? r.length > head.length : named(r)) || (n > 2 && full(head) < 3))) head = r;
+    else if (n >= 2 && isHead(r) && (!head || (band ? r.length > head.length : named(r) && r.some((c) => AMOUNT.test(c)) && !/vacant|available/i.test(r.join(' '))) || (n > 2 && full(head) < 3))) head = r;
     band = n > 0 && !costsBegin(r) && !r.some(figure);
     return head;
   });
   // A row as long as its headings, or a longer one that is filled to its end, says that no
   // comma is left over at the ends of the lines: there the count of cells can be trusted.
   const exact = rows.some((r, i) => heads[i] && r !== heads[i] && r.some(figure) && r.length >= heads[i].length && (r.length === heads[i].length || r[r.length - 1].trim()));
-  // "$1200", or "$1,200" in quotes, says that whoever wrote the file kept commas out of its figures.
-  const kempt = rows.some((r, i) => r.some((c, k) => /^\s*\(?-?\$\s?(\d{4,}|\d{1,3}(,\d{3})+)/.test(c) && (quotes[i][k] || !c.includes(','))));
+  // "$1200", or "$1,200" in quotes, in a column says that whoever wrote the file kept bare commas out of it.
+  const seen = new Map();
+  const neat = (top, k) => {
+    if (!seen.has(top)) seen.set(top, new Set(rows.flatMap((r, i) => (heads[i] === top && r.length >= top.length ? r.flatMap((c, j) => (/^\s*\(?-?\$?\s?(\d{4,}|\d{1,3}(,\d{3})+)(\.\d+)?\)?\s*$/.test(c) && (quotes[i][j] || !c.includes(',')) ? [j] : [])) : []))));
+    return seen.get(top).has(k);
+  };
   const mended = rows.map((row, i) => {
     const top = heads[i];
     if (row === top || !row.some(figure)) return row;
@@ -54,13 +59,15 @@ function rejoin(rows, quotes) {
     const zero = (k, col) => /^000/.test(row[k]) || (/^0/.test(row[k]) && !(top && CODE.test(top[col] || '')));
     const loose = row.some((c, k) => fits(k) && cash(row[k - 1]));   // a "$950" with three digits after it
     const done = (out) => { if (out.some((c) => !row.includes(c) && !/^[^,]+(,000)+(\.\d+)?\)?\s*$/.test(c))) over += 1; return out; };
-    if (top && row.length === top.length) {
-      // It stays, but "$950" before three digits in a file that is not known to quote its figures, dollars under "SF" or a bare "900" under "Lease End" say that a comma may have moved them.
+    // A row that fills its headings stays, but a comma may still have moved its cells where the last
+    // one could be missing, or where dollars stand under "SF" or a bare "900" under "Lease End".
+    const doubt = () => {
+      const ends = AMOUNT.test(top[full(top) - 1]);
       const off = (c, k) => (cash(c) && /\bsf\b|\bsq|area|size|tenant|name|unit|suite/i.test(top[k]) && !/rent|rate|price|psf|\bper\b|[$/]/i.test(top[k]))
         || (/^\s*\d{1,3}(\.\d+)?\s*$/.test(c) && /\b(end|ends|expir\w*|start|commence\w*|dates?|until|through|thru)\b/i.test(top[k]));
-      if ((loose && !kempt) || row.some((c, k) => fits(k) && cash(row[k - 1]) && /^000/.test(c)) || (row.some((_, k) => fits(k)) && row.some(off))) over += 1;
-      return row;
-    }
+      return row.some((c, k) => fits(k) && (/^000/.test(c) || ((cash(row[k - 1]) || !ends) && !neat(top, k - 1)))) || (row.some((_, k) => fits(k)) && row.some(off));
+    };
+    if (top && row.length === top.length) { if (doubt()) over += 1; return row; }
     // Only what has to be one figure: "$2" before "000", and what stands between them in "$1,250,000".
     let last = 0;
     const kept = row.reduce((out, c, k) => {
@@ -70,7 +77,9 @@ function rejoin(rows, quotes) {
     }, []);
     if (!top) {
       // No headings to count by, as in a plain list of costs: a "$12" before three digits is taken as one figure.
-      const whole = row.reduce((out, c, k) => { if (fits(k) && cash(out[out.length - 1])) out[out.length - 1] += `,${c.trim()}`; else out.push(c); return out; }, []);
+      // So is a "12" where the row holds nothing else.
+      const two = full(row) === 3 && fits(2);
+      const whole = row.reduce((out, c, k) => { if (fits(k) && (two || cash(out[out.length - 1]))) out[out.length - 1] += `,${c.trim()}`; else out.push(c); return out; }, []);
       return done(whole);
     }
     if (kept.length === top.length) return done(kept);
@@ -85,12 +94,14 @@ function rejoin(rows, quotes) {
         }).filter(([out]) => out.length <= to && out.length + n - k - 1 >= to).slice(0, 500);
       }
       const best = Math.min(...ways.map(([, left]) => left)), at = ways.filter(([, left]) => left === best);
-      return at.length === 1 ? at[0][0] : null;
+      // Words under "Monthly Rent" say that the row has a cell with no heading instead.
+      const words = (c, k) => /[a-z]{2}/i.test(c) && !/\d/.test(c) && AMOUNT.test(top[k] || '') && !/vacant|available/i.test(c);
+      return at.length === 1 && !at[0][0].some(words) ? at[0][0] : null;
     };
     const long = full(kept) > full(top);
     const more = kept.length > top.length, way = exact && more && (long || loose) ? back(row.length, top.length) : long ? back(full(row), full(top)) : null;
     if (way) return done(way);
-    if (long || loose || (more && row.some((_, k) => fits(k)))) over += 1;
+    if (long || loose || (more && doubt())) over += 1;
     return done(kept);
   });
   return Object.assign(mended, { over });
@@ -141,12 +152,13 @@ export function parseDelimited(text) {
     }
     return small;
   });
-  const own = (c, k, i) => smalls[i].has(k) || /%|\d\s*(k|m|mm|mn|mil|million|thousand)(?![\w²])/i.test(c);
+  const sure = rows.some((r) => r.some((c) => /\d\.\d{3},\d{2}\b/.test(c)));   // a price per SF has its comma there too
+  const own = (c, k, i) => (!sure && smalls[i].has(k)) || /%|\d\s*(k|m|mm|mn|mil|million|thousand)(?![\w²])/i.test(c);
   const any = (re) => rows.some((r, i) => r.some((c, k) => !own(c, k, i) && re.test(c.trim())));
-  const sure = any(/\d\.\d{3},\d{2}\b/), maybe = !sure && any(/^[\s($€£-]*[1-9]\d{0,2}(\.\d{3})+\D*$/), guess = maybe && !any(/^[\s($€£-]*\d+\.\d{1,2}\D*$|\d,\d{3}\b/);
+  const maybe = !sure && any(/^[\s($€£-]*[1-9]\d{0,2}(\.\d{3})+\D*$/), guess = maybe && !any(/^[\s($€£-]*\d+\.\d{1,2}\D*$|\d,\d{3}\b/);
   if (sep === ';' && (sure || guess)) {
     const out = rows.map((r, i) => r.map((c, k) => (own(c, k, i) && !/\d\.\d{3},\d/.test(c) ? c.replace(/^(\D*\d+),(\d+\D*)$/, '$1.$2') : /^\D*\d{1,3}(\.\d{3})*(,\d+)?\D*$/.test(c) ? c.replace(/\d{1,3}(\.\d{3})*(,\d+)?/, (v) => v.replace(/\./g, '').replace(',', '.')).replace(/[€£]/g, '') : c)));
-    return Object.assign(out, { guess: guess ? '1,500' : '' });   // the review tells of a guess
+    return Object.assign(out, { guess: !guess ? '' : rows.some((r, i) => r.some((c, k) => smalls[i].has(k) && /^\D*\d{1,3}\.\d{3}\D*$/.test(c))) ? '1,500, and as 1.5 in a price per SF' : '1,500' });   // the review tells of a guess
   }
   return Object.assign(rows, { guess: sep === ';' && maybe ? '1.5' : '' });
 }
