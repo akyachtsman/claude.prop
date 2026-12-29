@@ -12,6 +12,8 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
   `#/analysis` is replaced by the address of the deal looked at last (`lastDeal()`, kept on the device).
   `router()` gives `#view` the house `page` class on `HOUSE_ROUTES` and the sign-in wall, and
   `dash-page` on the dashboard.
+- `js/views/import.js` — `importer(app)`: the Import box, saving what was read, and a listing that is here already. The app hands it
+  what is its own (`saveNew`, `openChanged`, the Undo step). `js/views/backup.js` — Backup and Load backup.
 - `js/views/home.js` — Home, where the app opens: a house card for each place with what is in it now, then the active
   deals' next steps (`nextSteps()` in `js/property.js`), soonest first. The Targets count is `account.prospects.countNew()`.
   With no deals it shows `firstRun()` from `list.js`.
@@ -167,9 +169,9 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
   `js/doclines.js` (pure) makes them from a PDF's words or a sheet's rows, `js/xlsx.js` (pure) unzips a workbook, and
   `js/docfile.js` picks by the file's own first bytes and gives the reason when it cannot. PDFs go through pdf.js 6.5.438
   (`js/vendor/pdf.min.mjs`, `pdf.worker.min.mjs`, npm's `legacy/build` unchanged), loaded only when one is chosen.
-  Nothing is saved before `js/views/import-review.js`; `takeReading()` in `js/app.js` saves it.
+  Nothing is saved before `js/views/import-review.js`; `takeReading()` in `js/views/import.js` saves it.
 - `js/views/papers.js` — the file box Import uses (`docDrop()`), and `askForPapers()`, the step that asks for a rent roll
-  once a listing is a deal (FR-59). `offerPapers()` in `js/app.js` runs it, for Import and Targets, on a deal with no tenant yet.
+  once a listing is a deal (FR-59). `offerPapers()` in `js/views/import.js` runs it, for Import and Targets, on a deal with no tenant yet.
 - `js/supabase.js` — the Supabase client (from `./vendor/supabase-js.js`), auth
   (`signIn` / `signUp` / `resetPassword` / `updatePassword`; the gate has sign-in, create-account
   (only while `SIGN_UPS_OPEN`) and forgot modes plus a recovery form) and `importListing(url)`, which calls
