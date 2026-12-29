@@ -162,7 +162,8 @@ test('S79 Around this address — an old answer keeps its own day, and a refused
   test.setTimeout(60_000);
   renderWitness();
   await installMapServices(page, { [ADDRESS]: AT });
-  await installAround(page, { flood: FAILED, people: PEOPLE });
+  const say = { flood: FAILED, people: PEOPLE };
+  await installAround(page, say);
   const { rows } = await installSignedIn(page, { seed: [{ ...deal(), around: { address: ADDRESS, flood: { zone: 'AE', kind: 'high', on: '2026-12-01' }, people: null } }] });
   const box = page.locator('.around-modal'), press = box.locator('.btn-primary');
   const open = async () => { await page.locator('.checks-btn').click(); await page.locator('.checks-modal .around-lines button').click(); };
@@ -182,6 +183,7 @@ test('S79 Around this address — an old answer keeps its own day, and a refused
     const key = Object.keys(localStorage).find((k) => k.startsWith('propanalytics.cloud.'));
     localStorage.setItem(key, JSON.stringify(JSON.parse(localStorage.getItem(key)).map((d) => ({ ...d, name: 'From the other tab', updatedAt: 'v9' }))));
   });
+  say.flood = LOW;                             // a new answer, so there is something to save
   await press.click();
   await expect(box).toHaveCount(0, { timeout: 15000 });
   await expect(page.locator('.toast')).toContainText('changed somewhere else');
