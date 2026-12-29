@@ -29,7 +29,7 @@ export function renderReport(container, { property, picks, back, shares }) {
         el('div', { class: 'report-acts' }, [
           el('button', { class: 'btn btn-primary', type: 'button', text: 'Print or save as PDF', onclick: () => printReport(shown) }),
           shares ? el('button', { class: 'btn', type: 'button', 'aria-haspopup': 'dialog', text: 'Share a link', onclick: (e) => openShare(e.currentTarget, {
-            shares, dealId: property.id, report: forLink(shown, property), noPhoto: !!shown.photo && !forLink(shown, property).photo, own: parts.filter((x) => x.own && picks[x.key]).map((x) => x.label) }) }) : null,
+            shares, dealId: property.id, report: forLink(shown, property), otherPhoto: forLink(shown, property).photo !== shown.photo, own: parts.filter((x) => x.own && picks[x.key]).map((x) => x.label) }) }) : null,
         ]),
       ]),
     ]),

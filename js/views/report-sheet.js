@@ -33,11 +33,16 @@ export function reportSheet(r) {
 }
 
 // The browser names the PDF after the page's title.
+let waiting = false;
 export async function printReport(r) {
+  if (waiting) return;
   // An uploaded photo's address is asked for first: wait for it to show, but not for long.
   const photo = document.querySelector('.report-photo');
   if (photo && !photo.naturalWidth) {
+    waiting = true;
     await new Promise((done) => { ['load', 'error'].forEach((type) => photo.addEventListener(type, done, { once: true })); setTimeout(done, 5000); });
+    waiting = false;
+    if (!document.querySelector('.report')) return;   // another page is up
   }
   const was = document.title;
   document.title = `${r.title} - Deal report`;

@@ -298,7 +298,11 @@ function showArchive() {
       // Both can have changed while its files went: the page that is up, and the deal.
       const still = store.get(p.id);
       if (still && !isArchived(still)) { toast(`${name} was restored meanwhile, so it is still here, without its files.`, { error: true }); redraw(); return; }
-      if (!store.remove(p.id)) return;   // offline reject (store toasts) — leave the row
+      if (!store.remove(p.id)) {   // offline reject (store toasts) — leave the row
+        if (pathsOf(now).length) toast(`The files of ${name} are deleted, but it is still here. Delete it again once you're back online.`, { error: true });
+        redraw();
+        return;
+      }
       toast(`${p.name || 'Property'} deleted.`);
       redraw();
     },
@@ -537,17 +541,9 @@ function stepHistory(id, from, to) {
   if (!from.length) return;
   // An older state, saved over the version now held.
   const was = from[from.length - 1], left = sinceDeleted(was);
-  const back = { ...left, updatedAt: committedState.updatedAt };
-  // Only a file's deletion lies between them, and that is for good. (`plan` is the store's to keep: js/plan.js.)
-  const same = (a, b) => JSON.stringify({ ...a, plan: null }) === JSON.stringify({ ...b, plan: null });
-  if (left !== was && same(back, committedState)) {
-    from.pop();
-    toast("A deleted file can't be brought back.");
-    showDashboard(id, { refresh: true });
-    return;
-  }
-  const rec = store.save(back);
+  const rec = store.save({ ...left, updatedAt: committedState.updatedAt });
   if (!rec) return;
+  if (left !== was) toast("A deleted file can't be brought back.");   // the step named one
   from.pop();
   to.push(committedState);
   committedState = rec;

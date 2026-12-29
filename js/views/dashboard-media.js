@@ -84,7 +84,7 @@ function openGallery() {
       grid.appendChild(el('figure', { class: 'gallery__cell' }, [view, del]));
     });
   }
-  const picture = (ref) => { const img = el('img', { class: 'gallery__img', loading: 'lazy', alt: '' }); showPhoto(img, ref); return img; };
+  const picture = (ref) => { const img = el('img', { class: 'gallery__img', loading: 'lazy', alt: '' }); img.addEventListener('error', () => { img.alt = "This photo can't be shown."; }); showPhoto(img, ref); return img; };
   const upload = uploadBox({ takes: PICTURES, words: 'Drag photos here', onChange: () => d.setDirty(true) });
   const ta = el('textarea', { class: 'input gallery__ta', rows: '2', 'aria-label': 'Add photo links', placeholder: 'e.g. https://example.com/front.jpg, one per line' });
   const addBtn = el('button', { class: 'btn', type: 'button', text: 'Add photos' });
@@ -138,6 +138,7 @@ function openGallery() {
 function openLightbox(photos, start, opener) {
   let idx = start;
   const img = el('img', { class: 'lightbox__img', alt: '' });
+  img.addEventListener('error', () => { img.alt = "This photo can't be shown."; });
   const prev = el('button', { class: 'btn', type: 'button', text: 'Previous' });
   const next = el('button', { class: 'btn', type: 'button', text: 'Next' });
   const d = houseDialog({

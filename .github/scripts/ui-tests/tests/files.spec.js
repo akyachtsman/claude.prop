@@ -401,3 +401,29 @@ test('S82 An upload that stops moving is given up, and what arrived of it is tak
   await expect.poll(() => (deal().log || { files: [] }).files.length).toBe(2);
   await expect.poll(() => [...files.stored.keys()].sort()).toEqual(deal().log.files.map((f) => f.path).sort());
 });
+
+test('S82 What cannot be shown or brought back is said: an undone delete, a photo that is gone, another photo on a link', async ({ page }) => {
+  const path = (n, kind) => `${TEST_UID}/a/${String(n).repeat(8)}-1111-4111-8111-111111111111.${kind}`;
+  const lease = path(1, 'pdf');
+  const { files } = await openDeal(page, {
+    log: { files: [{ on: '2026-12-28', name: 'Lease.pdf', path: lease, size: 1000 }], links: [], notes: [] },   // in the order the account returns it
+    media: { photos: [`file:${path(2, 'jpg')}`, 'https://example.com/front.jpg'] },
+  });
+  await page.route('https://example.com/front.jpg', (route) => route.fulfill({ contentType: 'image/png', body: PNG.buffer }));
+  files.stored.set(lease, 'application/pdf');
+  const log = page.locator('.escrow-btn', { hasText: 'Log' }), box = page.locator('.log-modal');
+  await log.click();
+  await box.locator('button[aria-label="Remove Lease.pdf"]').click();
+  await box.locator('.dialog-footer .btn-primary').click();
+  await page.locator('dialog.dialog[open]').last().locator('.btn-delete').click();
+  await expect(log).toHaveText('Log');
+  await page.locator('button[aria-label="Undo last change"]').click();
+  await expect(page.locator('.toast', { hasText: "A deleted file can't be brought back." })).toBeVisible();
+
+  await page.locator('.photos-btn', { hasText: 'Photos' }).click();
+  await expect(page.locator('.gallery__img').first()).toHaveAttribute('alt', "This photo can't be shown.");
+  await page.locator('.gallery-modal button:has-text("Cancel")').click();
+  await page.goto('./#/report/a');
+  await page.locator('button:has-text("Share a link")').click();
+  await expect(page.locator('.share-modal')).toContainText('shows the first of your photo links instead');
+});
