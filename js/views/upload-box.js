@@ -103,7 +103,8 @@ export function uploadBox({ takes, words, onChange }) {
  *  sent, or null with the dialog as it was. Nothing is deleted yet: settle() does that. */
 export async function saveFiles({ dialog, save, upload, dealId, off }) {
   const was = save.textContent;
-  const busy = (text) => { dialog.setBusy(!!text); save.disabled = !!text; save.textContent = text || was; };
+  // Nothing in the dialog can be changed meanwhile: what is saved is what was there when Save was pressed.
+  const busy = (text) => { dialog.setBusy(!!text); dialog.box.querySelector('.dialog-body').inert = !!text; save.disabled = !!text; save.textContent = text || was; };
   if (upload.reading()) {   // what was chosen is meant to be kept
     busy('Reading…');
     const all = await upload.reading();

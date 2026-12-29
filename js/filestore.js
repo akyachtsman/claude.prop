@@ -54,7 +54,7 @@ export async function tidy(paths) {
 /** Call straight after saving a deal, refused or not. A file is deleted only once the
  *  account's own record does not name it: `off` (taken off the deal) when the save has
  *  reached the account, `kept` (sent for it) when it was refused there or here.
- *  Throws when a file taken off could not be deleted. */
+ *  Throws when a file taken off could not be deleted, or may not have been. */
 export async function settleFiles(dealId, { kept = [], off = [] }) {
   if (!canKeep() || !(kept.length + off.length)) return;
   const unnamed = (paths) => { const deal = deals.get(dealId), held = new Set(deal ? pathsOf(deal) : []); return paths.filter((p) => !held.has(p)); };
@@ -64,7 +64,9 @@ export async function settleFiles(dealId, { kept = [], off = [] }) {
   leaving.forEach((p) => gone.delete(p));
   // The answer may have been lost and not the save, so ask what the account holds.
   try { await deals.refresh(); } catch (e) { return; }
-  if (deals.isOnline()) await tidy(unnamed(kept));
+  if (!deals.isOnline()) return;
+  await tidy(unnamed(kept));
+  if (deals.get(dealId) && unnamed(off).length) throw new Error('The save landed, but its answer did not');
 }
 /** Delete everything kept for a deal, whatever its record names. */
 export const deleteFilesOf = (dealId) => ops.removeAll(uidNow(), dealId);

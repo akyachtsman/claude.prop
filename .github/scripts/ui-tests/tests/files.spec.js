@@ -219,6 +219,7 @@ test('S82 A file is deleted only once the deal without it is saved, and one sent
   await page.route('**/storage/v1/object/deal-files/**', async (route) => { await held; return route.fallback(); });
   await swap();
   await expect(save).toHaveText('Uploading…');
+  await expect(box.locator('.dialog-body')).toHaveAttribute('inert');   // nothing can be taken off once Save was pressed
   await page.evaluate(() => { location.hash = '#/properties'; });
   await expect(page.locator('.lcard')).toHaveCount(1);
   letGo();
@@ -233,15 +234,36 @@ test('S82 A file is deleted only once the deal without it is saved, and one sent
   await expect.poll(names).toEqual([SHEET.name]);
   await expect.poll(() => [...files.stored.keys()]).toEqual([deal().log.files[0].path]);
 
-  // One that will not go says so. It goes with the deal, though nothing names it any more.
-  files.fail = 'remove';
+  // The save landed and its answer was lost: nothing the deal still names is touched, and it says so.
+  let lost = false;
+  await page.route('**/rest/v1/properties**', async (route) => {
+    if (route.request().method() !== 'PATCH' || lost) return route.fallback();
+    lost = true;
+    rows.set('a', { ...rows.get('a'), ...route.request().postDataJSON() });
+    return route.abort();
+  });
+  const [stays] = deal().log.files;
   await log.click();
   await box.locator(`button[aria-label="Remove ${SHEET.name}"]`).click();
   await save.click();
   await page.locator('dialog.dialog[open]').last().locator('.btn-delete').click();
   await expect(page.locator('.toast.err', { hasText: `${SHEET.name} could not be deleted` })).toBeVisible();
+  expect([...files.stored.keys()]).toEqual([stays.path]);
+  await expect(log).toHaveText('Log');
+  await log.click();
+  await box.locator('input[type=file]').setInputFiles(PDF);
+  await save.click();
+  await expect.poll(names).toEqual([PDF.name]);
+
+  // One that will not go says so. It goes with the deal, though nothing names it any more.
+  files.fail = 'remove';
+  await log.click();
+  await box.locator(`button[aria-label="Remove ${PDF.name}"]`).click();
+  await save.click();
+  await page.locator('dialog.dialog[open]').last().locator('.btn-delete').click();
+  await expect(page.locator('.toast.err', { hasText: `${PDF.name} could not be deleted` })).toBeVisible();
   await expect.poll(names).toEqual([]);
-  expect(files.stored.size).toBe(1);
+  expect(files.stored.size).toBe(2);
   files.fail = null;
   await page.goto('./#/properties');
   await page.locator('button[aria-label^="Archive "]').click();
@@ -274,4 +296,39 @@ test('S82 Save waits for files still being read, and a file dropped beside the b
   await expect(box).toHaveCount(0);
   await expect(button).toHaveText('Photos (1)');
   expect(files.stored.size).toBe(1);
+});
+
+test('S82 Deleting a deal permanently holds what changed while its files went: the page that is up, and the deal', async ({ page }) => {
+  const { files, rows } = await openDeal(page, { archived: true });
+  let letGo;
+  await page.route('**/storage/v1/object/list/**', async (route) => { await new Promise((done) => { letGo = done; }); return route.fallback(); });
+  const ask = async () => {
+    letGo = null;
+    await page.locator('.archive-del').click();
+    await page.locator('dialog.dialog[open] .btn-delete').click();
+    await expect.poll(() => !!letGo).toBe(true);
+  };
+  await page.goto('./#/archive');
+  await ask();
+  const archive = (on) => page.evaluate((archived) => {
+    const key = Object.keys(localStorage).find((k) => k.startsWith('propanalytics.cloud.'));
+    localStorage.setItem(key, JSON.stringify(JSON.parse(localStorage.getItem(key)).map((p) => (p.id === 'a' ? { ...p, archived } : p))));
+  }, on);
+  await archive(false);   // restored in another tab
+  letGo();
+  await expect(page.locator('.toast.err')).toContainText('Alpha was restored meanwhile');
+  expect(rows.size).toBe(1);
+
+  await archive(true);
+  await page.goto('./#/properties');
+  await page.goto('./#/archive');
+  await ask();
+  await page.goto('./#/properties');
+  letGo();
+  await expect.poll(() => rows.size).toBe(0);
+  await expect(page.locator('.toast', { hasText: 'Alpha deleted.' })).toBeVisible();
+  await expect(page.locator('#nav-archive')).toBeAttached();
+  await expect(page).toHaveURL(/#\/properties$/);
+  await expect(page.locator('h1')).toHaveText('Properties');
+  expect(files.stored.size).toBe(0);
 });

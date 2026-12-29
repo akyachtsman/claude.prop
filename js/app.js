@@ -287,9 +287,13 @@ function showArchive() {
         try { await deleteFilesOf(p.id); }
         catch (e) { toast(`Couldn't delete the files of ${name}, so it is still here. Try again.`, { error: true }); return; }
       }
+      // Both can have changed while its files went: the page that is up, and the deal.
+      const redraw = () => { if (parseHash().route === 'archive') showArchive(); };
+      const still = store.get(p.id);
+      if (still && !isArchived(still)) { toast(`${name} was restored meanwhile, so it is still here, without its files.`, { error: true }); redraw(); return; }
       if (!store.remove(p.id)) return;   // offline reject (store toasts) — leave the row
       toast(`${p.name || 'Property'} deleted.`);
-      showArchive();
+      redraw();
     },
   });
 }
