@@ -3,13 +3,12 @@
 // with a ×, and are sent only on Save, so Cancel leaves nothing behind.
 
 import { el, render, toast } from '../dom.js';
-import { acceptOf, judge, sizeText } from '../dealfiles.js';
+import { PICTURES, acceptOf, judge, sizeText } from '../dealfiles.js';
 import { canKeep, keepFile, readyPhoto, settleFiles, tidy } from '../filestore.js';
 
 /** `takes` is DOCUMENTS or PICTURES (js/dealfiles.js); `words` say what to drag here;
  *  `onChange` runs when a file is added or taken off. */
 export function uploadBox({ takes, words, onChange }) {
-  const photosOnly = !takes.kinds.includes('pdf');
   let waiting = [];   // [{ name, kind, blob, picture }]
   let reading = null;   // while chosen files are read: whether all of them could be
   const picker = el('input', { type: 'file', accept: acceptOf(takes), multiple: true, hidden: true, 'aria-label': words });
@@ -47,9 +46,8 @@ export function uploadBox({ takes, words, onChange }) {
         // Only the start is read here: enough to tell what it is.
         const { kind, why } = judge(new Uint8Array(await file.slice(0, 4096).arrayBuffer()), file, takes);
         if (!kind) { refused.push(why); continue; }
-        const blob = photosOnly ? await readyPhoto(file) : file;
-        const isPhoto = photosOnly || ['jpg', 'png', 'webp'].includes(kind);
-        waiting.push({ name: file.name, kind: photosOnly ? 'jpg' : kind, blob, picture: isPhoto ? URL.createObjectURL(blob) : null });
+        const isPhoto = PICTURES.kinds.includes(kind), blob = isPhoto ? await readyPhoto(file) : file;
+        waiting.push({ name: file.name, kind: isPhoto ? 'jpg' : kind, blob, picture: isPhoto ? URL.createObjectURL(blob) : null });
       } catch (e) { refused.push(`${file.name} could not be read. Try saving it again.`); }
     }
     choose.disabled = false; choose.textContent = 'Choose file';

@@ -179,6 +179,15 @@ test('S82 Import — the document read stays with its deal, or not when unticked
   expect(made.log.files[0].path).toContain(`${TEST_UID}/${made.id}/`);
   expect([...files.stored.keys()]).toEqual([made.log.files[0].path]);
 
+  // Text with no .csv on its name can be read but not kept, so keeping it is not offered.
+  await page.goto('./#/properties');
+  await page.locator('.toolbar button', { hasText: 'Import' }).first().click();
+  await page.locator('.import-modal input[type=file]').setInputFiles({ ...roll, name: 'roll' });
+  await expect(review).toBeVisible();
+  await expect(review.getByLabel(/^Keep roll/)).toHaveCount(0);
+  await review.locator('button:has-text("Cancel")').click();
+  await expect(review).toHaveCount(0);
+
   await read();
   await review.getByLabel('Put it in').selectOption('a');
   await keep.uncheck();
@@ -331,4 +340,29 @@ test('S82 Deleting a deal permanently holds what changed while its files went: t
   await expect(page).toHaveURL(/#\/properties$/);
   await expect(page.locator('h1')).toHaveText('Properties');
   expect(files.stored.size).toBe(0);
+});
+
+test('S82 An upload that stops moving is given up, and what arrived of it is taken back once it can be', async ({ page }) => {
+  await page.clock.install();
+  const { files } = await openDeal(page);
+  const box = page.locator('.log-modal'), save = box.locator('.dialog-footer .btn-primary');
+  let sent = 0;
+  await page.route('**/storage/v1/object/deal-files/**', (route) => {   // it arrives; no answer comes
+    files.stored.set(decodeURIComponent(route.request().url().split('deal-files/')[1]), 'x');
+    sent += 1;
+  });
+  await page.locator('.escrow-btn', { hasText: 'Log' }).click();
+  await box.locator('input[type=file]').setInputFiles({ ...PNG, name: 'Receipt.png' });
+  await expect(box.locator('.upload-list li')).toHaveCount(1);
+  files.fail = 'remove';
+  await save.click();
+  await expect.poll(() => sent).toBe(1);
+  expect([...files.stored.keys()][0]).toMatch(/\.jpg$/);   // a photo is redrawn here too, so it says nothing of where it was taken
+  await page.clock.fastForward(61000);
+  await expect(box.getByRole('alert')).toContainText('Receipt.png could not be uploaded');
+  await expect(save).toBeEnabled();
+  expect(files.stored.size).toBe(1);
+  files.fail = null;
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect.poll(() => files.stored.size).toBe(0);
 });

@@ -35,7 +35,8 @@ export function showPhoto(img, ref) {
 /** Send one file into the deal's folder: { path, name, size, on }, what the deal keeps. */
 export async function keepFile(dealId, { blob, kind, name }, onPart) {
   const path = pathFor(uidNow(), dealId, kind);
-  await ops.send(path, blob, TYPES[kind], onPart);
+  try { await ops.send(path, blob, TYPES[kind], onPart); }
+  catch (e) { tidy([path]); throw e; }   // it may have arrived and only the answer been lost
   return { path, name, size: blob.size, on: new Date().toLocaleDateString('en-CA') };
 }
 
@@ -47,9 +48,10 @@ export async function deleteFiles(paths) {
   paths.forEach((p) => { gone.add(p); known.delete(p); });
 }
 /** Take back files sent for a change that was not saved. Nothing names them, so one
- *  that will not go does no harm: it goes when the deal is deleted. */
+ *  that will not go does no harm. It is tried again once the connection is back. */
 export async function tidy(paths) {
-  try { await deleteFiles(paths); } catch (e) { console.warn('Unused files left in storage', e); }
+  try { await deleteFiles(paths); }
+  catch (e) { console.warn('Unused files left in storage', e); window.addEventListener('online', () => tidy(paths), { once: true }); }
 }
 /** Call straight after saving a deal, refused or not. A file is deleted only once the
  *  account's own record does not name it: `off` (taken off the deal) when the save has

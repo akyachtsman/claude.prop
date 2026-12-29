@@ -670,19 +670,16 @@ function openImport() {
 // `was` is an earlier answer that could not be saved, to start from. `file` is the
 // document itself, kept with the deal when that is ticked (FR-65); each answer that
 // is not saved takes its copy back, and the next one sends it again.
-async function takeReading(reading, fileName, into, was, file) {
-  const newId = store.newId();
+async function takeReading(reading, fileName, into, was, file, newId = store.newId()) {
   const blank = () => applyDefaults(newProperty({ id: newId }));
-  const keep = file && canKeep() ? async (id, onPart) => {
-    const { kind, why } = judge(new Uint8Array(await file.slice(0, 4096).arrayBuffer()), file, DOCUMENTS);
-    if (!kind) throw new Error(why);
-    return keepFile(id || newId, { blob: file, kind, name: file.name }, onPart);
-  } : null;
+  // One that can be read but not kept (text with no .csv on its name) is not offered.
+  const { kind } = file && canKeep() ? judge(new Uint8Array(await file.slice(0, 4096).arrayBuffer()), file, DOCUMENTS) : {};
+  const keep = kind ? (id, onPart) => keepFile(id || newId, { blob: file, kind, name: file.name }, onPart) : null;
   const choice = await reviewReading({ reading, fileName, deals: activeDeals(), blank, into, was, keep });
   if (!choice) return;
   const { kept } = choice, withKept = (p) => (kept ? withFile(p, kept) : p);
   const settle = (dealId) => { if (kept) settleFiles(dealId, { kept: [kept.path] }); };   // a save the account refuses takes its file back
-  const again = (target, answer) => { if (kept) tidy([kept.path]); takeReading(reading, fileName, target, answer, file); };
+  const again = (target, answer) => { if (kept) tidy([kept.path]); takeReading(reading, fileName, target, answer, file, newId); };
   if (!choice.deal) {
     const p = saveNew({ ...withKept(applyReading(blank(), choice.taken, { offerToo: true })), name: choice.name || 'New property' });
     if (p) { settle(p.id); if (store.isStorageOK()) toast('Property added.'); else warnStorage(); openProperty(p.id); } else again('', choice);   // not saved: what was read is not lost

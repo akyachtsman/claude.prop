@@ -40,7 +40,7 @@
 - The 5 GB is a guard, not an exact limit: each file is held against what was stored before it, so several sent at once can all pass.
 - A file added and then undone stays in the account, so that Redo can bring it back; it goes when the deal is deleted permanently.
 - A file is judged by its own first bytes, never its name. HTML and SVG are not kept, so nothing kept can run as a page.
-- An uploaded photo is redrawn as a JPG first, which leaves out where it was taken.
+- An uploaded photo, in Photos or in the Deal log, is redrawn as a JPG first, which leaves out where it was taken.
 - Taking a file off a deal deletes it for good, after a confirmation, and so does deleting the deal permanently. Undo never
   brings one back. It is deleted only after the deal without it has reached the account (`settleFiles()`). A backup holds the files' names, not the files.
 - A report's link never carries a kept photo or its path (`forLink()`).

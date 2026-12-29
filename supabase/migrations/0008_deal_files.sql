@@ -15,8 +15,8 @@
 --
 -- Limits, held by the database and not only by the page: 50 MB a file (what Import
 -- already takes), the kinds listed, and 5 GB an account (sign-ups are open, so one
--- account cannot fill the storage). The 5 GB is checked before a file is added, so
--- an account can end one file over it. A policy on storage.objects cannot read
+-- account cannot fill the storage). The 5 GB is a guard, not an exact limit: each file
+-- is held against what was stored before it, so several sent at once can all pass. A policy on storage.objects cannot read
 -- storage.objects itself (Postgres refuses the loop), so the total comes from
 -- private.deal_files_bytes(): it answers only for the caller's own files, and lives in
 -- a schema the Data API does not expose, so it is no endpoint of its own.

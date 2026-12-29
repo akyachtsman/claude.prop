@@ -125,6 +125,7 @@ export const shareOps = {
 // bucket where an account reaches only the folder named after its own id.
 const BUCKET = 'deal-files';
 const HOUR = 3600;
+const STALLED = 60 * 1000;   // an upload that has not moved for this long is given up
 const files = () => supabase.storage.from(BUCKET);
 // Storage says in `statusCode` what PostgREST says in `status`.
 // Its only refusal of a file in the account's own folder is the 5 GB an account may hold.
@@ -144,7 +145,11 @@ export const fileOps = {
       x.setRequestHeader('apikey', SUPABASE_PUBLISHABLE_KEY);
       x.setRequestHeader('Content-Type', type);
       x.setRequestHeader('x-upsert', 'false');
-      x.upload.addEventListener('progress', (e) => { if (e.lengthComputable) onPart(e.loaded / e.total); });
+      let still;
+      const moved = () => { clearTimeout(still); still = setTimeout(() => x.abort(), STALLED); };
+      x.upload.addEventListener('progress', (e) => { moved(); if (e.lengthComputable) onPart(e.loaded / e.total); });
+      x.addEventListener('loadend', () => clearTimeout(still));
+      x.addEventListener('abort', () => fail(new Error('The upload stopped moving')));
       x.addEventListener('load', () => {
         if (x.status >= 200 && x.status < 300) { done(); return; }
         let said = {};
@@ -152,6 +157,7 @@ export const fileOps = {
         fail(asFileError({ message: said.message || 'The file was refused', statusCode: said.statusCode || x.status, error: said.error }));
       });
       x.addEventListener('error', () => fail(new Error('The connection was lost')));
+      moved();
       x.send(blob);
     });
   },
