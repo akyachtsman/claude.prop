@@ -3,7 +3,7 @@
 // fetch, and the offline read-only state. Everything routes through store's
 // stable interface; views are untouched.
 
-import { signIn, signUp, resetPassword, updatePassword, signOut, getSession, onAuthChange } from './supabase.js';
+import { signIn, signUp, resetPassword, updatePassword, signOut, onAuthChange } from './supabase.js';
 import { SIGN_UPS_OPEN } from './config.js';
 import { cloudOps, prospectOps, shareOps } from './cloud.js';
 import * as store from './store.js';
@@ -15,8 +15,6 @@ const slot = document.getElementById('topbar-account');
 const banner = document.getElementById('offline-banner');
 let rerender = () => {};      // set by init() — re-renders the current view
 let recovering = false;       // true while a password-reset link is being completed
-// This tab was opened by an emailed link (read before the auth library takes ?code off the address).
-let fromLink = new URLSearchParams(location.search).has('code');
 
 // ── first-sign-in reconcile (D6 fixed order: upload wins, then gap-seed) ────
 function fixtures() { return [sampleProperty(), ...demoProperties()]; }
@@ -191,6 +189,7 @@ function renderGate(host) {
       if (!r.ok) { done(); say(submitBtn, r.error || 'Could not sign in.'); }
       // success → onAuthChange(SIGNED_IN) renders the app
     } else if (mode === 'signup') {
+      if (password.value.length < MIN_PASSWORD) { say(password, `Use at least ${MIN_PASSWORD} characters.`); password.focus(); return; }
       const done = H.busy(submitBtn, 'Creating account…');
       const r = await signUp(addr, password.value);
       if (!r.ok) { done(); say(submitBtn, r.error || 'Could not create the account.'); }
@@ -225,12 +224,7 @@ function renderRecover(host) {
     const done = H.busy(btn, 'Saving…');
     const r = await updatePassword(password.value);
     if (!r.ok) { done(); H.message(btn, r.error || 'Could not set the password.'); return; }
-    recovering = false;                         // now a full session → load the account + show the app
-    const session = await getSession();
-    await applySession(session);
-    renderControl(session);
-    refreshOnline();
-    rerender();
+    // success → onAuthChange(USER_UPDATED) opens the account
   };
   btn.addEventListener('click', submit);
   password.addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); });
@@ -333,17 +327,20 @@ export async function initAccount({ rerender: rr }) {
     };
     onAuthChange(async (event, sess) => {
       // A reset link sends PASSWORD_RECOVERY, then INITIAL_SESSION and PASSWORD_RECOVERY again in either
-      // order, and tells every open tab. Only the link's own tab asks for the password: its form is drawn
-      // once and stays until that is saved. For any other tab it is a sign-in.
-      if (event === 'PASSWORD_RECOVERY' && fromLink) {
-        fromLink = false;
-        recovering = true;
-        rerender();
+      // order, and every open tab hears it and what follows. The form is drawn once and stays until the
+      // password is saved, in whichever tab: USER_UPDATED then opens the account in all of them.
+      if (event === 'PASSWORD_RECOVERY') {
+        if (!recovering) { recovering = true; rerender(); }
         done();
         return;
       }
+      if (recovering && event === 'USER_UPDATED') {
+        recovering = false;
+        // Not awaited: the library is still saving, and loading the deals waits for it to finish.
+        applyAndRender(sess).then(() => { if (!recovering) rerender(); });
+        return;
+      }
       if (recovering && event !== 'SIGNED_OUT') return;
-      if (event === 'PASSWORD_RECOVERY') event = 'SIGNED_IN';
       // Supabase repeats SIGNED_IN every time the tab is looked at again. The
       // account is already applied then: only look for edits made elsewhere.
       if (event === 'SIGNED_IN' && booted && sess && sess.user.id === store.sessionUid()) { pickUpChanges(); return; }

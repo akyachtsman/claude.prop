@@ -3,7 +3,7 @@
 --
 -- It leaves nothing behind: it works on a made-up deal of its own, never reads a real
 -- one's contents, and ALWAYS ends in an error, which undoes all of it. The error's text is the result:
---   "ACCESS CHECK PASSED: 19 of 19 ..."  or  "ACCESS CHECK FAILED: <which one>".
+--   "ACCESS CHECK PASSED: 20 of 20 ..."  or  "ACCESS CHECK FAILED: <which one>".
 -- Run it whole, after any change to a policy, a grant or read_shared_report(). It deletes nothing: who may delete is
 -- read from the rules themselves, and what a deleted link or deal does was proven on a scratch database (.main/SECURITY.md).
 do $check$
@@ -22,10 +22,15 @@ declare
 begin
   if owner_id is null then raise exception 'ACCESS CHECK FAILED: no account has a deal to check with'; end if;
 
-  -- The rules as written: every one on these tables is for the row's own account, and a visitor holds no right to any.
+  -- The rules as written: they bind both roles, every one is for the row's own account, a visitor holds no right to a
+  -- table, a signed-in person none beyond their rows, and both may open a link.
   select count(*) into n from pg_class c where c.relnamespace = 'public'::regnamespace
     and c.relname = any (tables) and c.relrowsecurity;
   if n <> 3 then raise exception 'ACCESS CHECK FAILED: row security is off on one of the tables'; end if;
+  if exists (select 1 from pg_roles r where r.rolname in ('anon', 'authenticated') and (r.rolbypassrls or r.rolsuper or exists (
+      select 1 from pg_class c where c.relnamespace = 'public'::regnamespace and c.relname = any (tables) and pg_has_role(r.oid, c.relowner, 'usage')))) then
+    raise exception 'ACCESS CHECK FAILED: row security does not bind a visitor or a signed-in person';
+  end if;
   select string_agg(p.tablename || ' "' || p.policyname || '"', ', ') into try from pg_policies p
     where p.schemaname = 'public' and p.tablename = any (tables)
       and exists (select 1 from unnest(array[p.qual, p.with_check]) rule
@@ -39,7 +44,15 @@ begin
     foreach try in array array['delete', 'truncate', 'trigger'] loop
       if has_table_privilege('anon', 'public.' || tab, try) then raise exception 'ACCESS CHECK FAILED: a visitor holds % on %', try, tab; end if;
     end loop;
+    foreach try in array array['truncate', 'references', 'trigger'] loop
+      if has_table_privilege('authenticated', 'public.' || tab, try) then raise exception 'ACCESS CHECK FAILED: a signed-in person holds % on %', try, tab; end if;
+    end loop;
   end loop;
+  passed := passed + 1;
+  if not (has_function_privilege('anon', 'public.read_shared_report(uuid)', 'execute')
+      and has_function_privilege('authenticated', 'public.read_shared_report(uuid)', 'execute')) then
+    raise exception 'ACCESS CHECK FAILED: a visitor or a signed-in person cannot open a link';
+  end if;
   passed := passed + 1;
 
   -- The owner: makes a deal and a link to it, and sees that link.
@@ -112,6 +125,6 @@ begin
   set local role anon;
   if public.read_shared_report(link) is not null then raise exception 'ACCESS CHECK FAILED: an ended link still opens'; end if;
   passed := passed + 1;
-  raise exception 'ACCESS CHECK PASSED: % of 19. Everything it made is undone by this error.', passed;
+  raise exception 'ACCESS CHECK PASSED: % of 20. Everything it made is undone by this error.', passed;
 end
 $check$;
