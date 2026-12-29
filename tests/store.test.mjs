@@ -316,6 +316,26 @@ test('a backup carries the markets and conditions; loading adds what is missing 
   assert.equal(store.settings(), null);
 });
 
+test('a backup over rates only the weekly run put here: what was typed into the backup comes back whole', () => {
+  const weekly = { ratesAsOf: '2027-01-04', treasury10: 0.051, commercialLoan: 0.0676, apartmentLoan: 0.0683 };
+  const typed = { asOf: '2026-12-01', treasury10: 0.05, commercialLoan: 0.075, apartmentLoan: null };
+  const load = (conditions) => store.importAll(JSON.stringify({ properties: [deal('a')], market: { conditions, markets: [] } }));
+  reset();
+  store.saveSettings({ market: { conditions: weekly, markets: [] } });
+  load(undefined);
+  assert.deepEqual(store.settings().market.conditions, weekly);
+  load({ ratesAsOf: '2026-12-28', treasury10: 0.05 });                                   // a backup of an earlier run's
+  assert.deepEqual(store.settings().market.conditions, weekly);
+  load(typed);
+  assert.deepEqual(store.settings().market.conditions, typed);
+  store.saveSettings({ market: { conditions: { ...typed, ...weekly }, markets: [] } });   // the run, over typed ones
+  load(typed);
+  assert.deepEqual(store.settings().market.conditions, { ...typed, ...weekly });
+  reset();                                                                               // a fresh browser takes either
+  load(weekly);
+  assert.deepEqual(store.settings().market.conditions, weekly);
+});
+
 test('landed() tells whether a save reached the account, and a new deal that did not is not kept', async () => {
   reset();
   const ops = versionedOps([]);
@@ -330,4 +350,12 @@ test('landed() tells whether a save reached the account, and a new deal that did
   assert.equal(store.get('a').id, 'a');
   store.setSession(null);
   assert.equal(await store.landed('a'), true, 'on the device a save is there at once');
+});
+
+test('a deal stored under a number instead of text is the same deal when its backup is loaded again', () => {
+  reset();
+  mem.set('propanalytics.v1', JSON.stringify([{ ...deal(5), updatedAt: 'v1' }]));
+  assert.equal(store.get('5').id, '5');
+  const backup = JSON.stringify([deal(5)]);
+  assert.deepEqual(store.previewImport(backup), { ok: true, count: 1, replaced: 1, removed: 0 });
 });

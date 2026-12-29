@@ -6,7 +6,7 @@ import { el, houseDialog } from '../dom.js';
 import * as fmt from '../format.js';
 import { compute } from '../model.js';
 import { dealChecks, checkTally } from '../checks.js';
-import { conditionsAge, marketData, marketOf } from '../markets.js';
+import { conditionsAge, marketData, marketOf, ratesDate } from '../markets.js';
 import { ruleList } from './rule-list.js';
 import { compsLines, openComps } from './dashboard-comps.js';
 
@@ -16,8 +16,8 @@ function groups(prop, checks) {
   const of = (g) => checks.filter((x) => x.group === g);
   return [
     ...ruleList("The deal's own numbers", of('deal')),
-    ...ruleList(`Today's rates, entered ${fmt.shortDate(c.asOf)}`, of('rates'),
-      conditionsAge(c).stale ? 'These rates are over 30 days old. Update them in Market conditions on the Markets page.' : ''),
+    ...ruleList(`Today's rates, ${c.ratesAsOf ? 'as of' : 'entered'} ${fmt.shortDate(ratesDate(c))}`, of('rates'),
+      conditionsAge({ asOf: ratesDate(c) }).stale ? 'These rates are over 30 days old. Update them in Market conditions on the Markets page.' : ''),
     ...(market ? ruleList(`Against its market: ${market.name}`, of('market'))
       : ruleList('Against its market', [], 'Choose a market in Details to compare this deal with it.')),
   ];

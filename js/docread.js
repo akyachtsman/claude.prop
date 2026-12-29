@@ -1149,7 +1149,7 @@ export const coveredBy = (deal, costs) => (deal && deal.expenses.some((e) => e.c
  *  its row's amount, counts in NOI and turns "use default" off; the rest stays, but for
  *  the default estimates, which follow the new price and size: what is shown before
  *  saving is what is saved. */
-export function applyReading(deal, { info = [], tenants = [], expenses: costs = [] }, { offerToo = false } = {}) {
+export function applyReading(deal, { info = [], tenants = [], expenses: costs = [] }) {
   const next = JSON.parse(JSON.stringify(deal));
   for (const { key, value, also } of info) {
     // The city, state and ZIP go with the street: a new street does not keep the old one's.
@@ -1157,7 +1157,7 @@ export function applyReading(deal, { info = [], tenants = [], expenses: costs = 
     Object.assign(next.info, { [key]: value }, Object.fromEntries(Object.entries(also || {}).filter(([, v]) => v || !same)));
   }
   const price = info.find((i) => i.key === 'askingPrice');
-  if (price && offerToo) next.offer.offerPrice = price.value;
+  if (price && !(deal.offer.offerPrice > 0)) next.offer.offerPrice = price.value;   // no offer yet: it starts at asking
   if (tenants.length) next.tenants = keepTerms(deal, tenants).map((x) => ({ ...x.tenant }));
   // A roll of all the building's units says how many are rented.
   if (tenants.length && tenants[0].of > 1 && next.info.units === tenants[0].of) next.info.unitsRented = tenants[0].let;

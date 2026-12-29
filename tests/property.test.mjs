@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { newProperty, newTenant, isBlankTenant, USUAL_TENANTS, sameListing, updateFromListing, normalizeLoans, emptyLoan2, applyEstimates, ESTIMATES, STAGES, stageOf, nextStep, isLate, isActive, isArchived } from '../js/property.js';
+import { newProperty, newTenant, isBlankTenant, USUAL_TENANTS, sameListing, updateFromListing, normalizeLoans, wholeDeal, emptyLoan2, applyEstimates, ESTIMATES, STAGES, stageOf, nextStep, isLate, isActive, isArchived } from '../js/property.js';
 import { compute } from '../js/model.js';
 import { afterTax } from '../js/aftertax.js';
 import { offerForTarget, mostToPay } from '../js/most.js';
@@ -207,4 +207,17 @@ test('nextStep and isLate — blank when not set, late only once the day has pas
   assert.deepEqual(nextStep({ track: { next: ' Call ', nextDate: '2026-03-01' } }), { key: 'next', text: 'Call', date: '2026-03-01' });
   const now = new Date(2026, 2, 1, 23, 0);
   assert.deepEqual(['2026-02-28', '2026-03-01', '2026-03-02', ''].map((d) => isLate(d, now)), [true, false, false, false]);
+});
+
+test('wholeDeal fills the parts a deal lacks and leaves a complete one alone', () => {
+  const sample = sampleProperty();
+  assert.equal(wholeDeal(sample), sample);
+  for (const bare of [{ id: 'x', name: 'Old', info: {} }, { id: 'x', name: 'Old', info: null, offer: null, loans: null, tenants: [null], expenses: 'none', assumptions: null }]) {
+    const p = wholeDeal(bare);
+    assert.equal(p.name, 'Old');
+    assert.equal(p.offer.offerPrice, 0);
+    assert.ok(p.expenses.length && p.expenses.every((e) => e.amount === 0 && !e.useDefault));
+    assert.ok(Array.isArray(p.loans) && Array.isArray(p.tenants) && p.tenants.every(Boolean));
+    assert.equal(compute(p).cap, null);
+  }
 });
