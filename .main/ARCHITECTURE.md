@@ -62,7 +62,7 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
   its plan. What the owner typed in is `prop.owned`. The page is `js/views/owned.js` (`#/owned`), from Home and the
   Properties toolbar (`#nav-owned`, hidden at 0).
 - `js/dealfiles.js` — pure: the files kept with a deal (FR-65): what may be kept, its path, and how a deal names one, in
-  `prop.log.files` or as `file:<path>` in `prop.media.photos`. `js/filestore.js` sends, opens and deletes them through
+  `prop.log.files` or as `file:<path>` in `prop.media.photos`. `js/filestore.js` sends, opens and deletes them (`settleFiles()`, straight after a save) through
   `account.files` (`fileOps` in `js/cloud.js`); `showPhoto()` draws any photo, kept or linked. `js/views/upload-box.js` is the box
   and what a dialog's Save does with it. Import's review keeps the document it read the same way.
 - `js/log.js` — pure: a deal's dated notes, kept files and document links (`prop.log`, absent until saved), read through `logOf()`

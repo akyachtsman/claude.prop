@@ -40,7 +40,7 @@
 - A file is judged by its own first bytes, never its name. HTML and SVG are not kept, so nothing kept can run as a page.
 - An uploaded photo is redrawn as a JPG first, which leaves out where it was taken.
 - Taking a file off a deal deletes it for good, after a confirmation, and so does deleting the deal permanently. Undo never
-  brings one back. A backup holds the files' names, not the files.
+  brings one back. It is deleted only after the deal without it has reached the account (`settleFiles()`). A backup holds the files' names, not the files.
 - A report's link never carries a kept photo or its path (`forLink()`).
 
 ## What the map sends (`#/map`, FR-52; the owner's go-ahead, 2026-12-28)
@@ -92,6 +92,10 @@
   the table, `authenticated` `SELECT`, `DELETE` and `INSERT` of `deal_id` and `report` only, default grants as before;
   the advisor names only the two accepted lints. Its behavior (another user, a visitor, a wrong, expired or
   switched-off token, a deleted deal) was proven on a scratch Postgres 16, not on the live database.
+  Migration `0008_deal_files` (version `20261229021433`, the user's decision card) on 2026-12-29: one private bucket, 52428800
+  bytes, 10 kinds; three policies (read, add, remove), each `authenticated` only and on the account's own folder; `anon` can
+  neither use the `private` schema nor run its function; the advisor names only the two lints accepted before. Its behavior
+  (another account, a visitor, another folder, a rename, the 5 GB limit) was proven on a scratch Postgres 16.
 - S77 asks the real database, signed out, after every deploy (`qa-live`): the three tables refuse, an unknown link gets
   nothing. It only reads. What one signed-in account sees of another's is not covered by it.
 - The password-reset email round-trip: manual. The user sets Auth Site URL + Redirect URLs to the
