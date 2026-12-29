@@ -1078,7 +1078,7 @@ export function readDocument(pages, now = new Date()) {
   const by = roll && roll.assumed;
   for (const as of by ? ['mo', 'yr'] : ['']) {
     const times = as === by || !by ? 1 : as === 'mo' ? 12 : 1 / 12;
-    const low = tenants.filter((t) => !t.empty && t.exact > 0 && t.exact * times < 20).map((t) => t.tenant.name);
+    const low = tenants.filter((t) => !t.empty && t.exact > 0 && t.exact * (t.loose ? times : 1) < 20).map((t) => t.tenant.name);
     if (low.length) notes.push({ ok: false, ...(as ? { as } : {}), text: `The rent read for ${few(low)} is under $20 a month. Check it against the document.` });
   }
   if (!roll && !mix) notes.push({ ok: false, text: 'No tenants were found. If the document lists them, type them in on the property\u2019s page.' });

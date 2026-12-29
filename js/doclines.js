@@ -61,6 +61,8 @@ function rejoin(rows, quotes) {
         && (/^\s*\(?-?\$?\s?[1-9]\d{0,2}$/.test(row[k - 1]) || (/^\d{3}$/.test(row[k - 1]) && goes[k - 1])));
     });
     const fits = (k) => goes[k] === true;
+    // "$25" before "000 NNN": one figure with words after it. It is not put back, only pointed out.
+    if (row.some((c, k) => k > 0 && !quotes[i][k] && !quotes[i][k - 1] && /^\d{3}(\.\d+)?\s*[^\d\s.,)]/.test(c) && (/^000/.test(c) ? /^\D*\d{1,3}$/ : /^\s*\(?-?\$\s?\d{1,2}$/).test(row[k - 1]))) over += 1;
     const zero = (k, col) => /^000/.test(row[k]) || (/^0/.test(row[k]) && !(top && CODE.test(top[col] || '')));
     const loose = row.some((c, k) => fits(k) && cash(row[k - 1]));   // a "$950" with three digits after it
     // Words under "Monthly Rent", or dollars under "Notes", say that cells have moved. "Alpha, Inc."
@@ -99,7 +101,7 @@ function rejoin(rows, quotes) {
       // So is a "12" where the row holds nothing else; "900" before "950" may be two years of a cost.
       const pair = full(row) === 3 && fits(2), two = pair && (/^\D*\d{1,2}$/.test(row[1]) || /^000/.test(row[2]));
       const whole = row.reduce((out, c, k) => { if (fits(k) && (two || cash(out[out.length - 1]))) out[out.length - 1] += `,${c.trim()}`; else out.push(c); return out; }, []);
-      if (pair && whole.length === row.length) over += 1;
+      if (row.filter((_, k) => fits(k)).length > row.length - whole.length) over += 1;
       return done(whole);
     }
     if (kept.length === top.length) return done(kept);
