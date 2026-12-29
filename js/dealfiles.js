@@ -31,7 +31,7 @@ export function kindOf(bytes, name = '') {
   if (starts(0x89, 0x50, 0x4e, 0x47)) return 'png';
   if (text(0, 4) === 'RIFF' && text(8, 12) === 'WEBP') return 'webp';
   if (starts(0x50, 0x4b, 0x03, 0x04)) return ['xlsx', 'docx'].includes(ext) ? ext : ext === 'xlsm' ? 'xlsx' : null;
-  if (starts(0xd0, 0xcf, 0x11, 0xe0)) return ['xls', 'doc', 'xlsx', 'docx'].includes(ext) ? ext : null;   // a new one with a password is wrapped like an old one
+  if (starts(0xd0, 0xcf, 0x11, 0xe0)) return ['xls', 'doc', 'xlsx', 'docx'].includes(ext) ? ext : ext === 'xlsm' ? 'xlsx' : null;   // a new one with a password is wrapped like an old one
   if (text(0, 1024).includes('%PDF-')) return 'pdf';   // may start a little way in, so what starts as something else is that
   if (!bytes.length || !['csv', 'tsv', 'txt'].includes(ext)) return null;
   // Excel's "Unicode Text" has zero bytes and says so in its first two.

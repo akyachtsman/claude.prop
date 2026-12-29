@@ -19,7 +19,7 @@ test('kindOf: a file is what its own bytes say, whatever it is called', () => {
   assert.equal(kindOf(bytes('RIFF', [0, 0, 0, 0], 'WEBP')), 'webp');
   const zip = bytes([0x50, 0x4b, 3, 4]), old = bytes([0xd0, 0xcf, 0x11, 0xe0]);
   assert.deepEqual(['a.xlsx', 'a.XLSM', 'a.docx', 'a.zip', 'a'].map((n) => kindOf(zip, n)), ['xlsx', 'xlsx', 'docx', null, null]);
-  assert.deepEqual(['a.xls', 'a.doc', 'a.xlsx', 'a.msi'].map((n) => kindOf(old, n)), ['xls', 'doc', 'xlsx', null]);
+  assert.deepEqual(['a.xls', 'a.doc', 'a.xlsx', 'a.xlsm', 'a.msi'].map((n) => kindOf(old, n)), ['xls', 'doc', 'xlsx', 'xlsx', null]);
   assert.deepEqual(['a.csv', 'a.tsv', 'a.txt', 'a.html', 'a.js'].map((n) => kindOf(bytes('<b>hi</b>'), n)), ['csv', 'txt', 'txt', null, null]);
   assert.equal(kindOf(bytes('MZ', [0, 0]), 'a.csv'), null);   // a program called .csv
   assert.equal(kindOf(bytes([0xff, 0xfe, 0x41, 0]), 'a.csv'), 'csv');   // Excel's Unicode text

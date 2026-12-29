@@ -167,12 +167,14 @@ test('S82 Deleting a deal permanently deletes its files, and a file that is gone
   await expect(page.locator('.log-modal')).toContainText('Lost.pdf: this file is no longer in your account.');
   await page.locator('.log-modal button:has-text("Cancel")').click();
   // Offline the log only opens to look at, also once its files' addresses are known.
-  await page.context().setOffline(true);
+  // Said to the page only: a browser that is really offline does not reach the stand-in either.
+  const connected = (on) => page.evaluate((is) => { Object.defineProperty(navigator, 'onLine', { get: () => is, configurable: true }); window.dispatchEvent(new Event(is ? 'online' : 'offline')); }, on);
+  await connected(false);
   await page.locator('.escrow-btn', { hasText: 'Log (2)' }).click();
   await expect(page.locator('.log-modal a', { hasText: 'Lease.pdf' })).toBeVisible();
   await expect(page.locator('.log-modal .log-remove:enabled')).toHaveCount(0);
   await page.locator('.log-modal button:has-text("Cancel")').click();
-  await page.context().setOffline(false);
+  await connected(true);
 
   await page.goto('./#/properties');
   await page.locator('button[aria-label^="Archive "]').click();
@@ -674,3 +676,30 @@ test('S82 Import \u2014 a save that landed though its answer was lost keeps one 
   expect(rows.size).toBe(2);
   expect([...files.stored.keys()].sort()).toEqual([...rows.values()].map((r) => r.data.log.files[0].path).sort());
 });
+
+for (const how of ['the sign-in ended', 'Sign out was pressed']) {
+  test(`S82 Signed out while a deal is deleted permanently (${how}) \u2014 the sign-in page shows, and nothing is said to be deleted`, async ({ page }) => {
+    const { rows } = await openDeal(page, { archived: true });
+    let letGo = null;
+    await page.route('**/storage/v1/object/list/deal-files', async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      const answer = (status, body) => route.fulfill({ status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body });
+      if (how === 'the sign-in ended') return answer(400, '{"statusCode":"401","error":"Unauthorized","message":"jwt expired"}');
+      await new Promise((done) => { letGo = done; });
+      return answer(200, '[]');   // a visitor's list is empty
+    });
+    await page.goto('./#/archive');
+    await page.locator('.archive-del').click();
+    await page.locator('dialog.dialog[open] .btn-delete').click();
+    if (how === 'Sign out was pressed') {
+      await expect.poll(() => !!letGo).toBe(true);
+      await page.locator('#topbar-account button', { hasText: 'Sign out' }).evaluate((b) => b.click());
+      await expect(page.locator('input[type=password]').first()).toBeVisible();
+      letGo();
+    } else await expect(page.locator('.toast', { hasText: 'Signed out.' })).toBeVisible();
+    await page.waitForTimeout(300);   // what must not come has had its time
+    await expect(page.locator('input[type=password]').first()).toBeVisible();
+    await expect(page.locator('.toast', { hasText: 'delete' })).toHaveCount(0);
+    expect(rows.size).toBe(1);
+  });
+}
