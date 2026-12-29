@@ -10,7 +10,8 @@ import { compute } from '../model.js';
 import { criteria, verdict } from '../criteria.js';
 import { mostToPay, againstAsking } from '../most.js';
 import { cashFit, ownCash } from '../cash.js';
-import { STAGES, stageOf, isOpenOffer, nextStep, isLate } from '../property.js';
+import { STAGES, stageOf, isOpenOffer, isSold, nextStep, isLate } from '../property.js';
+import { openExchanges, replaces } from '../exchange.js';
 import { normalizeMedia } from '../media.js';
 import { verdictPill } from './verdict-pill.js';
 
@@ -74,6 +75,15 @@ function cashLine(prop, m) {
   return fit && el('p', { class: 'lcard__cash' }, [prop.split ? 'Your share of the cash: ' : 'Cash needed: ', el('strong', { text: fmt.money(cash) }), '. ', el('span', { class: fit.ok ? null : 'neg', text: fit.text })]);
 }
 
+// "Large enough for your 1031 exchange", for a deal still being worked on while a
+// 1031 exchange is open. A share in a partnership does not count, whatever the price.
+function replacesLines(prop, exchanges) {
+  if (['Closed', 'Passed'].includes(stageOf(prop)) || !exchanges.length) return [];
+  const said = prop.split ? ['With partners, your share may not count for your 1031 exchange. Ask your tax adviser']
+    : replaces(prop.offer.offerPrice, exchanges);
+  return said.map((text) => el('p', { class: 'lcard__replaces', text: `${text}.` }));
+}
+
 /** What the open offers would take together, against the cash to invest: '' with none open. */
 function committedText(rows) {
   const open = rows.filter(({ p }) => isOpenOffer(p));
@@ -104,10 +114,11 @@ function card(prop, m, ctx) {
       ]),
       el('div', { class: 'card-sub', text: [prop.info.propertyType, `Offer ${fmt.money(prop.offer.offerPrice)}`, `${fmt.integer(prop.info.rentableSF)} SF`].filter(Boolean).join(' · ') }),
     ])]),
-    el('div', { class: 'lcard__status' }, [verdictPill(m), el('span', { class: 'pill lcard__stage', text: stageOf(prop) })]),
+    el('div', { class: 'lcard__status' }, [verdictPill(m), el('span', { class: 'pill lcard__stage', text: isSold(prop) ? 'Sold' : stageOf(prop) })]),
     reason ? el('p', { class: 'lcard__reason', text: reason }) : null,
     mostLine(prop),
     cashLine(prop, m),
+    ...replacesLines(prop, ctx.exchanges),
     // The six headline numbers the owner reads the list by (§1.6), always the
     // same six: format.js renders "—" for anything not computable, so a card's
     // shape never shifts between properties.
@@ -162,6 +173,7 @@ export function renderList(container, ctx) {
   const rows = props.map((p) => ({ p, m: compute(p), text: haystack(p) }));
   const shows = ({ p, m }) => !show || (show === 'meets' ? verdict(m).pass === true : show === 'cash' ? (cashFit(m.allInCost, ownCash(p, m.allInCost)) || {}).ok === true : stageOf(p) === show);
   const committed = committedText(rows);
+  const cards = { ...ctx, exchanges: openExchanges(ctx.sold()) };
   const grid = el('div', { class: 'grid lcard-grid' });
   function draw() {
     const q = query.trim().toLowerCase();
@@ -177,7 +189,7 @@ export function renderList(container, ctx) {
       return;
     }
     grid.classList.remove('lcard-grid--none');
-    render(grid, shown.map(({ p, m }) => card(p, m, ctx)));
+    render(grid, shown.map(({ p, m }) => card(p, m, cards)));
   }
 
   const search = el('input', { class: 'input', type: 'search', placeholder: 'Search properties…', 'aria-label': 'Search properties', value: query });
@@ -197,7 +209,7 @@ export function renderList(container, ctx) {
       el('button', { class: 'btn', type: 'button', id: 'nav-compare', onclick: () => ctx.goCompare(), text: 'Compare' }),
       el('button', { class: 'btn', type: 'button', id: 'nav-map', onclick: () => ctx.goMap(), text: 'Map' }),
       el('button', { class: 'btn', type: 'button', id: 'btn-criteria', 'data-writes': '', onclick: (e) => ctx.openCriteria(e.currentTarget), text: 'Buying criteria' }),
-      ctx.ownedCount() ? el('button', { class: 'btn', type: 'button', id: 'nav-owned', onclick: () => ctx.goOwned(), text: `Owned (${ctx.ownedCount()})` }) : null,
+      ctx.ownedCount() || ctx.sold().length ? el('button', { class: 'btn', type: 'button', id: 'nav-owned', onclick: () => ctx.goOwned(), text: `Owned (${ctx.ownedCount()})` }) : null,
       archivedButton(ctx),
       el('button', { class: 'btn', type: 'button', 'data-writes': '', onclick: () => ctx.importUrl(), text: 'Import listing or rent roll' }),
       el('button', { class: 'btn btn-primary toolbar-add', type: 'button', 'data-writes': '', onclick: () => ctx.newProperty(), text: '+ Add property' }),
