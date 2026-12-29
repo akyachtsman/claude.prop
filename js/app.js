@@ -296,7 +296,9 @@ function showArchive() {
         removing.add(p.id);
         opener.closest('.row-actions').querySelectorAll('.btn').forEach((b) => { b.disabled = true; });
         try { await deleteFilesOf(p.id); emptied = pathsOf(now).length > 0; }
-        catch (e) { toast(`Couldn't delete the files of ${name}, so it is still here. Try again.`, { error: true }); redraw(); return; }
+        catch (e) {   // one that names no file is not held up by it
+          if (pathsOf(now).length) { toast(`Couldn't delete the files of ${name}, so it is still here. Try again.`, { error: true }); redraw(); return; }
+        }
         finally { removing.delete(p.id); }
       }
       // Both can have changed while its files went: the page that is up, and the deal.

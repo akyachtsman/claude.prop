@@ -74,10 +74,11 @@ const unsure = new Map();
  *  asked about or deleted now stays here, and is tried again after the next upload that
  *  works and when the connection comes back, for as long as the page is open. */
 async function sweep() {
-  if (!unsure.size || !canKeep()) return;
-  const asked = [...unsure];
-  // refresh() waits for the saves on their way, so this is what the account holds.
-  if (!await deals.refresh().then(() => deals.isOnline(), () => false)) return;
+  const mine = `${uidNow()}/`, asked = [...unsure].filter(([path]) => path.startsWith(mine));   // another account's wait for it
+  if (!asked.length || !canKeep()) return;
+  // refresh() waits for the saves on their way, so this is what the account holds,
+  // unless more kept coming.
+  if (!await deals.refresh().then(() => deals.isOnline() && !deals.isSaving(), () => false)) return;
   const named = (path, id) => { const deal = deals.get(id); return !!deal && pathsOf(deal).includes(path); };
   const [stay, go] = [true, false].map((on) => asked.filter(([path, id]) => named(path, id) === on).map(([path]) => path));
   stay.forEach((p) => { unsure.delete(p); gone.delete(p); });
