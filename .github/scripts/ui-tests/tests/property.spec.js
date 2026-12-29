@@ -2640,7 +2640,7 @@ test('S61 Owned — closed deals added together, loans and leases by year, and e
   await expect(props.locator('tbody tr')).toHaveText([/Alpha.*Jun 1.*as planned/, /Bravo.*—.*as planned/]);
   await expect(page.locator('main')).toContainText('2 properties have no actual rent and expenses yet');
   await expect(page.locator('main')).toContainText('1 loan is not shown');              // Bravo has no date
-  await expect(page.locator('.owned-table').nth(1)).toContainText('2036Alpha, Loan 1$725,708');
+  await expect(page.locator('.owned-table', { hasText: 'Balance owed then' })).toContainText('2036Alpha, Loan 1$725,708');
   await expect(page.locator('.rollover-table tbody tr').first()).toContainText('perfection (Alpha), perfection (Alpha), perfection (Bravo), perfection (Bravo)');
 
   // Actual figures: both or neither, and they replace the plan in the totals.
@@ -2656,7 +2656,7 @@ test('S61 Owned — closed deals added together, loans and leases by year, and e
   await expect(box).toHaveCount(0);
   await expect(totals.first()).toHaveText('$2,800,000');
   await expect(totals.last()).toHaveText('0.96');                                       // (62,127 + 80,000) over two years of payments
-  await expect(page.locator('.owned-table').nth(1).locator('tbody tr')).toHaveText([/Bravo.*\$100,000planned \$85,500.*\$20,000planned \$23,373.*\$80,000planned \$62,127.*1\.08planned 0\.84/]);
+  await expect(page.locator('.owned-table', { hasText: 'Rent collected' }).locator('tbody tr')).toHaveText([/Bravo.*\$100,000planned \$85,500.*\$20,000planned \$23,373.*\$80,000planned \$62,127.*1\.08planned 0\.84/]);
 
   // Changed on another device while the box is open here: refused, and the newer one kept.
   await expect.poll(() => rows.get('b').data.owned?.rent).toBe(100000);

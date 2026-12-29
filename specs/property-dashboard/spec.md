@@ -240,6 +240,16 @@ Every figure is typed in by the person; nothing is fetched (NG-2 stands).
   those a property is shown against its plan (FR-64). Until then the
   plan is what is added up, and it says so. A loan that has paid itself off costs nothing more.
 
+### Hold, sell or refinance (added 2026-12-28)
+- **FR-63** Owned shows each building three ways, as of today: held, what a year's income after debt is as a
+  share of the equity in it; sold, what is left of its value after the cost of selling and the loans; and
+  refinanced, what a new loan pays out (or asks for) after its costs and the old loans, with the income left
+  after its payments. The value, debt and income are the ones Owned already shows, the last 12 months' where
+  typed in, else the plan. The rate and the years it is paid off over are today's for the property's type, from Market
+  conditions; the cost of selling, share of value and loan costs are those of Sell or refinance (FR-53), the
+  deal's own where it has them. The loan is held to the same DSCR. Before tax, without early-payoff fees.
+  Nothing is typed in or saved for it, and a deal's own page does not change.
+
 ### Targets filters (added 2026-12-28)
 - **FR-43** Targets can be narrowed by lowest cap rate, highest price, type and city, in
   every tab, and stays so on that device until cleared. A listing that does not state the
@@ -391,7 +401,7 @@ Every figure is typed in by the person; nothing is fetched (NG-2 stands).
 - **NG-2** (except FR-29, owner 2026-12-25, and FR-58, owner 2026-12-28) No listing/MLS/comps/rent-estimate data import (paid APIs; out of
   static-tier scope).
 - **NG-3** Lifted by FR-56 (owner 2026-12-28): a shareable report link and a printed report.
-- **NG-4** (except FR-53 and FR-54, owner 2026-12-28) No sensitivity sliders / scenario A-B / "profit if sold in year N"
+- **NG-4** (except FR-53, FR-54 and FR-63, owner 2026-12-28) No sensitivity sliders / scenario A-B / "profit if sold in year N"
   in v1 (deferred per research.md §5; would deviate from exact-workbook math).
 - **NG-5** No authentication / multi-user in v1.
 - **NG-6** No more than 2 loans (matches the workbook).
