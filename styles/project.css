@@ -869,10 +869,26 @@ body.is-readonly .topbar [data-writes] { opacity: 0.55; pointer-events: none; }
 .list-first .empty-act { margin: var(--space-4) var(--space-1) 0; }
 
 /* ── Dialogs on the house shell (design.md §10) ───────────────────────────
-   Listing details, Import a listing and Move your local deals in? use the
+   Listing details, Import and Move your local deals in? use the
    house <dialog class="dialog">; these only widen the two with longer fields
    and lay out their fields. */
 .desc-modal, .import-modal { width: min(620px, 94vw); }
+/* What was read from a document: ticks beside each value (js/views/import-review.js). */
+.review-modal { width: min(860px, 94vw); }
+.import-upload { padding: var(--space-4); }
+.review-parts, .review-parts :is(section, [role="status"]) { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
+.review-parts { gap: var(--space-4); }
+.review-modal h3 { margin: 0; font-size: var(--font-base); }
+.review-modal .view-note { margin: 0; }
+.review-table :is(th, td) { padding: var(--space-2) var(--space-3); }
+.review-table tbody th { min-width: 120px; color: var(--color-text-primary); }
+.review-table td { white-space: nowrap; }
+.review-table .review-wrap { white-space: normal; min-width: 160px; }
+.review-table .num { text-align: right; }
+.review-tick { width: 1%; }
+.review-notes { display: grid; gap: var(--space-1); margin-bottom: 0; padding: 0; list-style: none; font-size: var(--font-sm); }
+.review-notes li { display: grid; grid-template-columns: 1.2em minmax(0, 1fr); color: var(--color-text-secondary); }
+.review-notes .review-notes__look { color: var(--color-text-primary); font-weight: 600; }
 .dialog-body > * + * { margin-top: var(--space-3); }
 .dialog-body > p { margin-bottom: 0; }
 .dialog-body > :first-child { margin-top: 0; }

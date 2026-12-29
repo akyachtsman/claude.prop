@@ -372,7 +372,7 @@ test('S42 Properties page — the house empty state, toolbar and search', async 
   const empty = page.locator('.empty-state');
   await expect(empty.locator('.empty-title')).toHaveText('No properties yet.');
   await expect(empty.locator('.btn-primary')).toHaveText('+ Add property');
-  await expect(empty.locator('button')).toHaveText(['+ Add property', 'Import a listing', 'Load sample deal']);
+  await expect(empty.locator('button')).toHaveText(['+ Add property', 'Import', 'Load sample deal']);
   await expect(page.locator('.toolbar')).toHaveCount(0);
 
   await page.click('button:has-text("Load sample deal")');
@@ -887,8 +887,8 @@ test('S31 import — one box takes a Crexi URL (server) or LoopNet page source (
   // every step still working (b47098d). 90s is about 3x the slow run.
   test.setTimeout(90_000);
   await loadSample(page);                 // boots the signed-in app
-  const box = 'textarea[aria-label="Listing URL or page source"]';
-  const openImport = async () => { await openList(page); await page.waitForSelector('.lcard'); await page.click('button:has-text("Import a listing")'); await expect(page.locator('.import-modal')).toBeVisible(); };
+  const box = 'textarea[aria-label="Listing URL, page source or table"]';
+  const openImport = async () => { await openList(page); await page.waitForSelector('.lcard'); await page.click('.toolbar button:text-is("Import")'); await expect(page.locator('.import-modal')).toBeVisible(); };
 
   // (a) unsupported input surfaces an error, no navigation
   await openImport();
@@ -1981,7 +1981,7 @@ test('DISMISS project overlays — gallery, photo viewer, Listing details, Impor
     await expect(page.locator('.desc-modal')).toHaveCount(0);
   }
 
-  // ── Import a listing (list view), the house dialog: Cancel, ×, Escape, backdrop
+  // ── Import (list view), the house dialog: Cancel, ×, Escape, backdrop
   await openList(page);
   await page.waitForSelector('.lcard');
   for (const dismiss of [
@@ -1990,7 +1990,7 @@ test('DISMISS project overlays — gallery, photo viewer, Listing details, Impor
     async () => page.keyboard.press('Escape'),
     async () => page.mouse.click(5, 5),
   ]) {
-    await page.click('button:has-text("Import a listing")');
+    await page.click('.toolbar button:text-is("Import")');
     await expect(page.locator('dialog.import-modal[open]')).toBeVisible();
     await dismiss();
     await expect(page.locator('.import-modal')).toHaveCount(0);
@@ -2237,7 +2237,7 @@ test('S57 Home — a new account lands on Home with the ways to start and a card
   await expect(page.locator('h1')).toHaveText('Home');
   await expect(page.locator('.topbar__nav a')).toHaveText(['Home', 'Analysis', 'Properties', 'Targets', 'Markets']);
   await expect(place(page)).toHaveText(['Home']);
-  await expect(page.locator('.empty-state button')).toHaveText(['+ Add property', 'Import a listing', 'Load sample deal']);
+  await expect(page.locator('.empty-state button')).toHaveText(['+ Add property', 'Import', 'Load sample deal']);
   await expect(page.locator('.home-card .card-title')).toHaveText(['Analysis', 'Properties', 'Targets', 'Markets', 'Compare', 'Buying criteria']);
   await expect(page.locator('#home-properties')).toContainText('No deals yet');
   await expect(page.locator('#home-targets')).toContainText('No new listings');
@@ -2901,6 +2901,7 @@ test('S70 Sell or refinance — any year of the hold, outside every KPI', async 
 });
 
 test('S71 Loan quotes — lenders beside Loan 1 from Lender view, kept with the deal, and one made Loan 1', async ({ page }) => {
+  test.setTimeout(90_000);   // 22s on CI's iphone, over 30s on a slow one: see S31's budget
   const errors = watchErrors(page);
   const { rows } = await installSignedIn(page, { seed: [{ ...sampleProperty(), id: 'a', name: 'Alpha' }] });
   const lender = page.locator('button[aria-label="Lender view"]'), box = page.locator('.quotes-modal');

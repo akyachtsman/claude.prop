@@ -10,9 +10,17 @@ test('classifyImportInput distinguishes url, html, empty', () => {
   assert.equal(classifyImportInput('https://www.crexi.com/properties/2606773/x'), 'url');
   assert.equal(classifyImportInput('  https://www.loopnet.com/Listing/x/1/  '), 'url');
   assert.equal(classifyImportInput('<!DOCTYPE html><html>…'), 'html');
+  assert.equal(classifyImportInput('Tenant;SF;Rent\nA;1000;2000\nB;900;1500'), 'table');
+  assert.equal(classifyImportInput('Unit,SF,Rent\n101,900,500\n102,850,700'), 'table');
+  assert.equal(classifyImportInput('1,000,000\n2,000,000'), 'unknown');
   assert.equal(classifyImportInput('<section class="x">'), 'html');
   assert.equal(classifyImportInput(''), 'empty');
   assert.equal(classifyImportInput('just some words'), 'unknown');
+  assert.equal(classifyImportInput('Tenant\tSF\tRent\nSample A\t1,000\t2,000'), 'table');
+  assert.equal(classifyImportInput('Expense\tAnnual Amount\nTaxes\t12000\nInsurance\t4000'), 'table');
+  assert.equal(classifyImportInput('Expense,Annual Amount\nTaxes,12000\nInsurance,"4,000"'), 'table');
+  assert.equal(classifyImportInput('Asking $1,200,000\nIncome $90,000'), 'unknown');
+  assert.equal(classifyImportInput('Rent is $1,000, or so.\nAsk for more, later.'), 'unknown');
 });
 
 test('parseLoopNetHtml extracts a property from pasted page source', () => {
@@ -48,4 +56,8 @@ test('parseLoopNetHtml errors clearly when no listing data is present', () => {
   const res = parseLoopNetHtml('<html><body>no structured data here</body></html>');
   assert.equal(res.ok, false);
   assert.match(res.error, /full page source/i);
+});
+
+test('a pasted list of costs written as negatives is a table', () => {
+  assert.equal(classifyImportInput('Expense,Annual\nTaxes,-12000\nInsurance,-$3000\nUtilities,$-1000'), 'table');
 });

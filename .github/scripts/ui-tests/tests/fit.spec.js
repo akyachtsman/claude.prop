@@ -183,13 +183,16 @@ async function walkOverlays(page) {
   await page.click('.checks-modal button[aria-label="Close"]');
   await expect(page.locator('.checks-modal')).toHaveCount(0);
 
-  // ── Import a listing (list view)
+  // ── Import (list view), then what was read
   await openList(page);
   await page.waitForSelector('.lcard');
-  await page.click('button:has-text("Import a listing")');
+  await page.click('.toolbar button:text-is("Import")');
   await expectFits(page, 'dialog.import-modal[open]');
-  await page.locator('.import-modal button[aria-label="Close"]').click();
-  await expect(page.locator('.import-modal')).toHaveCount(0);
+  await page.fill('.import-ta', 'Suite\tTenant\tSF\tMonthly Rent\tLease End\tOptions\n1\tSample A\t1,000\t2,000\t5/31/2030\t2 x 5 years\n2\tSample B\t900\t1,500\t6/30/2029\tNone');
+  await page.click('.import-modal .dialog-footer .btn-primary');
+  await expectFits(page, 'dialog.review-modal[open]');            // what was read
+  await page.locator('.review-modal button', { hasText: 'Cancel' }).click();
+  await expect(page.locator('.review-modal')).toHaveCount(0);
 
   // ── Delete permanently confirmation (the house dialog, Archive rows)
   await page.click('button[aria-label^="Archive 715 Plumas"]');

@@ -1,7 +1,8 @@
 // importparse.js — turn pasted import input into a property. The app's single
-// Import box accepts either:
+// Import box accepts:
 //   • a listing URL (Crexi) — fetched + normalized server-side by the
 //     import-listing Edge Function (the browser can't fetch it cross-origin);
+//   • cells copied from a spreadsheet ('table'), read by js/docread.js;
 //   • pasted page source (LoopNet) — parsed HERE, in the browser, from the
 //     listing's own embedded JSON-LD, so no server (and no bot wall) is involved.
 // No DOM APIs are used, so this unit-tests directly in Node.
@@ -17,6 +18,14 @@ export function classifyImportInput(text) {
   if (!t) return 'empty';
   if (t.includes('<') && /<(?:!doctype|html|script|section|div|meta)\b/i.test(t)) return 'html';
   if (/^https?:\/\/\S+$/i.test(t) || /^www\.\S+$/i.test(t)) return 'url';
+  // Cells copied from a spreadsheet: tabs on more than one line, or a CSV's text (some use semicolons), where
+  // a line with one comma counts when it is a label and a figure ("Taxes,12000").
+  const figure = /(?:\D,|\d,(?!\d{3}\b))\s*"?\(?-?\$?\s*[(-]?\d[\d,]*(?:\.\d+)?\)?"?\s*$/;
+  const rows = t.split(/\r?\n/).filter((l) => /\S.*\t/.test(l) || (l.match(/,(?!\d{3}\b)/g) || []).length >= 2 || (l.match(/;/g) || []).length >= 2 || figure.test(l));
+  if (rows.length >= 2) return 'table';
+  // "101,900,500" could be one number, but not under a heading with as many commas.
+  const commas = (l) => l.split(',').length;
+  if (rows.length && t.split(/\r?\n/).filter((l) => commas(l) >= 3 && commas(l) === commas(rows[0])).length >= 2) return 'table';
   return 'unknown';
 }
 

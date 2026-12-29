@@ -109,6 +109,32 @@ read-only, later phase.
   a file and re-imported (backup / move between devices), with the markets and
   conditions (FR-31, FR-32). Loading never replaces a market already here.
 
+### Reading a rent roll or offering memorandum (added 2026-12-28)
+- **FR-57** Import on Properties also takes a document the person holds: a PDF, an Excel
+  workbook (`.xlsx`), a CSV file, or a table pasted from one. It is read in the browser and
+  never leaves the device. What was read is shown before anything is saved: the property's
+  details (address, type, size, lot, year built, zoning, parking, parcel number, asking price),
+  every tenant (name, SF, rent a month, lease end, options, its own yearly increase and whether
+  it pays its share of the expenses) and the yearly expenses, each with a tick, beside what the
+  deal holds now. The person chooses a new property or one of their deals (the one with the
+  same address is offered first) and what to take; unticked and unread values leave the deal as
+  it is. Tenants are taken as the whole building: the ticked rows replace the deal's tenants,
+  and lease terms the document does not give are kept from the deal's tenant of the same name.
+  Rent given by the year, or by the SF and year, is turned into rent a month. Expenses given
+  for part of a year (a month, a quarter, a year to date) are worked out to a whole one, and
+  the review says so. A ticked expense counts in NOI, even where the deal had it switched off.
+  An expense line the app has no row for is added as a line of its own. The seller's own NOI, cap rate and
+  occupancy are shown beside what the deal works out to from what was read, and change no
+  figure. A PDF that is pictures of pages, a file with nothing readable, and a file that is not
+  one of the four kinds each say so and save nothing. Nothing is added to the property analysis
+  page: on an existing deal the reading is one change, undone by Undo there.
+  **Known limits** (arash, 2026-12-29: live with rare layouts unsupported; the person checks the
+  figures against the document). Shown as a note in the review: a table of unit types gives no
+  tenants; of several rent rolls only the longest is used; a list of tenants with no headings
+  is not found; expenses with no period, or headed "T3", are taken as a year's; rents or
+  expenses that miss the document's own total are flagged, not mended. Not noted: a rare layout
+  may still be misread, so the figures want checking.
+
 ### Comparison
 - **FR-18** Select 2+ saved properties and view them **side by side**: every
   KPI and the key inputs, one property per column.

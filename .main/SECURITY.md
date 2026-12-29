@@ -21,6 +21,13 @@
 - Deploying it stays behind the `ask` gate (`mcp__Supabase__deploy_edge_function` in
   `.claude/settings.json`).
 
+## Documents (`#/properties` → Import, FR-57)
+- A rent roll or offering memorandum is read on the device and sent nowhere; S74 fails on any request to another site.
+  The file itself is not kept, only the figures the person ticks.
+- A file is untrusted: its text is shown through `textContent`, pdf.js runs with `isEvalSupported` and XFA off and
+  no page is drawn, and a workbook that unpacks past 60 MB is refused.
+- They are other people's: tests use invented ones only (`tests/fixtures/`).
+
 ## What the map sends (`#/map`, FR-52; the owner's go-ahead, 2026-12-28)
 - Nothing until **Find … on the map** is pressed, which says what goes where. Then each street
   address, alone and once, to the US Census Bureau's address finder (`js/geocode.js`); the answers are
