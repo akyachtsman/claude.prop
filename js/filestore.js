@@ -79,6 +79,7 @@ async function sweep() {
   // refresh() waits for the saves on their way, so this is what the account holds,
   // unless more kept coming.
   if (!await deals.refresh().then(() => deals.isOnline() && !deals.isSaving(), () => false)) return;
+  if (mine !== `${uidNow()}/`) return;   // signed out meanwhile
   const named = (path, id) => { const deal = deals.get(id); return !!deal && pathsOf(deal).includes(path); };
   const [stay, go] = [true, false].map((on) => asked.filter(([path, id]) => named(path, id) === on).map(([path]) => path));
   stay.forEach((p) => { unsure.delete(p); gone.delete(p); });

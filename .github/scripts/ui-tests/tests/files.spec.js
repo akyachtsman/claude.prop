@@ -259,6 +259,20 @@ test('S82 A file is deleted only once the deal without it is saved, and one sent
   await expect.poll(() => [...files.stored.keys()]).toEqual([path]);
   expect(names()).toEqual(['Lease.pdf']);
 
+  // Back pressed while it asks about the delete: the deal that is left keeps its file, and the page that is up is not touched.
+  await page.goto('./#/p/a');
+  await log.click();
+  await box.locator('button[aria-label="Remove Lease.pdf"]').click();
+  await save.click();
+  await expect(page.locator('dialog.dialog[open] .btn-delete')).toBeVisible();
+  await page.evaluate(() => { location.hash = '#/properties'; });
+  await expect(page.locator('.lcard')).toHaveCount(1);
+  await page.locator('dialog.dialog[open]').last().locator('.btn-delete').click();
+  await expect(box).toHaveCount(0);
+  await expect(page.locator('.toast.err', { hasText: 'You left the deal' }).last()).toBeVisible();
+  expect([...files.stored.keys()]).toEqual([path]);
+  expect(names()).toEqual(['Lease.pdf']);
+
   // This browser's own storage is full, but the account took the save: both are done.
   await page.goto('./#/p/a');
   await page.evaluate(() => { Storage.prototype.setItem = () => { throw new DOMException('full', 'QuotaExceededError'); }; });

@@ -53,11 +53,14 @@ export function logButton({ prop, onEdit }) {
       render(linkList, links.map((l) => row(linkName(l), [
         el('a', { class: 'link-action', href: l.url, target: '_blank', rel: 'noopener noreferrer', 'aria-label': `${linkName(l)}, opens in a new tab`, text: `${linkName(l)} ↗` }),
       ], () => take(() => { links = links.filter((x) => x !== l); }, name))));
+      paintFiles();
+      noteList.hidden = !notes.length;
+      linkList.hidden = !links.length;
+    }
+    function paintFiles() {
       render(fileList, files.map((f) => row(f.name, [el('div', { class: 'log-file' }, [fileLink(f), el('span', { class: 'view-note', text: `${sizeText(f.size)}${f.on ? `, added ${fmt.shortDate(f.on)}` : ''}` })])],
         () => take(() => { files = files.filter((x) => x !== f); }, name))));
       fileList.hidden = !files.length;
-      noteList.hidden = !notes.length;
-      linkList.hidden = !links.length;
     }
     // A file opens at an address made for it when the log is opened.
     function fileLink(f) {
@@ -114,7 +117,7 @@ export function logButton({ prop, onEdit }) {
     noFileDrop(d.box);
     d.done.then(upload.close);
     if (files.length) {
-      addressesOf(files.map((f) => f.path)).then((found) => { at = found; paintLists(); viewOnlyOffline(d); },
+      addressesOf(files.map((f) => f.path)).then((found) => { at = found; paintFiles(); viewOnlyOffline(d); },
         () => window.House.message(fileList, "Your files can't be opened right now. Check your connection, then open the log again."));
     }
     save.addEventListener('click', async () => {
@@ -123,7 +126,7 @@ export function logButton({ prop, onEdit }) {
       const off = before.files.filter((f) => !files.some((x) => x.path === f.path));
       const kept = await saveFiles({ dialog: d, save, upload, dealId: prop.id, off });
       if (!kept) return;
-      if (kept.length && !button.isConnected) {   // Back was pressed while it was uploading: another page is up, or this one anew
+      if (kept.length + off.length && !button.isConnected) {   // Back was pressed while it was uploading or asking: another page is up, or this one anew
         settle(prop.id, kept, []); d.close(); toast('You left the deal, so its log was not saved.', { error: true }); return;
       }
       const next = logOf({ log: { notes, links, files: [...files, ...kept] } });

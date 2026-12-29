@@ -42,6 +42,8 @@
   against what was stored before them, and an upload address signed beforehand (`createSignedUploadUrl`, which the app never uses) is
   not held against it again. Close that before opening sign-ups to strangers.
 - A file added and then undone stays in the account, so that Redo can bring it back; it goes when the deal is deleted permanently.
+- A file sent for a save that failed is taken back as soon as the account answers, while the page is open (`sweep()`). Closed before that, it stays,
+  out of anyone else's reach: until the deal is deleted permanently, or for good when Import never got to save that deal.
 - A file is judged by its own first bytes, never its name. HTML and SVG are not kept, so nothing kept can run as a page.
 - An uploaded photo, in Photos or in the Deal log, is redrawn as a JPG first, which leaves out where it was taken.
 - Taking a file off a deal deletes it for good, after a confirmation, and so does deleting the deal permanently. Undo never
