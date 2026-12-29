@@ -109,7 +109,7 @@ function choicesNotes(rows) {
   const t = usualExit(), c = marketData().conditions;
   const undated = rows.filter((r) => !r.start && r.debt > 0).map((r) => nameOf(r.p));
   return [
-    `Below zero is money to pay in. A sale counts ${fmt.percent(t.selling)} to sell. A new loan is the smaller of ${fmt.percent(t.ltv)} of the value and what the income carries at ${fmt.ratio(lenderNeeds())} DSCR, less ${fmt.percent(t.costs)} in costs. A property with its own numbers for these in Sell or refinance uses those.`,
+    `Below zero is money to pay in. A sale counts ${fmt.percent(t.selling)} to sell. A new loan is the smaller of ${fmt.percent(t.ltv)} of the value and what the income carries at ${fmt.ratio(lenderNeeds())} DSCR, less ${fmt.percent(t.costs)} in costs. A property with its own percentages in Sell or refinance uses those.`,
     `Loan rates are the ones on Markets, entered ${fmt.shortDate(c.asOf)}.${conditionsAge(c).stale ? ' They are over 30 days old: update them there first.' : ''} Before tax, without any fee for paying a loan off early.`,
     undated.length ? `The whole loan counts as still owed on ${undated.join(', ')}: press Update to enter the day you bought it.` : null,
   ].filter(Boolean);

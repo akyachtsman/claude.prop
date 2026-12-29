@@ -240,7 +240,7 @@ Every figure is typed in by the person; nothing is fetched (NG-2 stands).
   those a property is shown against its plan, which is the deal's own page. Until then the
   plan is what is added up, and it says so. A loan that has paid itself off costs nothing more.
 
-### Hold, sell or refinance (added 2026-12-29)
+### Hold, sell or refinance (added 2026-12-28)
 - **FR-63** Owned shows each building three ways, as of today: held, what a year's income after debt is as a
   share of the equity in it; sold, what is left of its value after the cost of selling and the loans; and
   refinanced, what a new loan pays out (or asks for) after its costs and the old loans, with the income left
