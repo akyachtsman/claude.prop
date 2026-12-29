@@ -108,6 +108,10 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
 - `js/cash.js` — pure: the fees line by line (`offer.feeLines`, absent until filled in; `offer.fees` is the "Other" line),
   `feesTotal()` for `compute()`, `cashNeeded()` and `cashFit()` against the criteria's `cashToInvest` (FR-47). The dialog
   is `js/views/dashboard-cash.js`, from the deal strip.
+- `js/split.js` — pure: `splitDeal()`, the pro-forma's cash and Sell or refinance's sale split with partners: a preferred
+  return, then a share of the rest (FR-66), kept as `prop.split`, absent until saved. `ownCash()` in `js/cash.js` is your part of
+  the cash, what `cashFit()` is asked about. The window is `js/views/dashboard-split.js`, opened from Cash to close and above it;
+  `splitReport()` is its part of the report.
 - `js/quotes.js` — pure: lenders' quotes for Loan 1 (`prop.quotes`, absent until saved), the deal's figures on each through
   `compute()`, and `onQuote()`, the deal with one as its Loan 1 (FR-54). The dialog is `js/views/dashboard-quotes.js`, opened
   from Lender view, so the page has no button for it.
