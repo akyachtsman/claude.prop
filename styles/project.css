@@ -851,11 +851,10 @@ body.is-readonly .topbar [data-writes] { opacity: 0.55; pointer-events: none; }
 .list-toolbar { margin: 0 0 var(--space-4); }
 .list-under { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); margin-top: var(--space-2); }
 .list-select { flex: 0 1 auto; width: auto; }
-/* The search and the lists give way first, so the buttons stay on one row on a small laptop. */
+/* The search may narrow to its own hint, so the buttons fit one row on a small laptop. */
 @media (min-width: 601px) {
-  .list-toolbar .search { flex-basis: 190px; }
-  .list-toolbar .search .input { padding-right: var(--space-2); text-overflow: ellipsis; }
-  .list-toolbar .list-select { flex: 1 1 150px; min-width: 0; max-width: max-content; }
+  .list-toolbar .search { flex-basis: 198px; }
+  .list-toolbar .search .input { padding-right: var(--space-1); }
 }
 @media (max-width: 600px) { .list-select { flex: 1 1 130px; min-width: 0; } }
 .lcard .card-sub { margin-top: var(--space-1); }
