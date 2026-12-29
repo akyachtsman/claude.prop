@@ -117,12 +117,16 @@ export function logButton({ prop, onEdit }) {
     noFileDrop(d.box);
     d.done.then(upload.close);
     if (files.length) {
-      addressesOf(files.map((f) => f.path)).then((found) => {
+      const askAddresses = () => addressesOf(files.map((f) => f.path)).then((found) => {
+        if (at && files.every((f) => at.get(f.path) === found.get(f.path))) return;
         const removes = () => [...fileList.querySelectorAll('.log-remove')], held = removes().indexOf(document.activeElement);
+        if (!at) window.House.message(fileList, '');
         at = found; paintFiles(); viewOnlyOffline(d);
         if (held >= 0) removes()[held].focus();
-      },
-        () => window.House.message(fileList, "Your files can't be opened right now. Check your connection, then open the log again."));
+      }, () => { if (!at) window.House.message(fileList, "Your files can't be opened right now. Check your connection, then open the log again."); });
+      askAddresses();
+      const again = setInterval(askAddresses, 5 * 60 * 1000);   // an address dies after an hour; the log may stay open longer
+      d.done.then(() => clearInterval(again));
     }
     save.addEventListener('click', async () => {
       // Something typed and not added yet is meant to be kept.
