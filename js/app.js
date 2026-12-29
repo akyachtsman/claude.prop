@@ -536,9 +536,11 @@ function paintVerdict(host, m) {
 function stepHistory(id, from, to) {
   if (!from.length) return;
   // An older state, saved over the version now held.
-  const back = { ...sinceDeleted(from[from.length - 1]), updatedAt: committedState.updatedAt };
-  // Only a file's deletion lies between them, and that is for good.
-  if (JSON.stringify(back) === JSON.stringify(committedState)) {
+  const was = from[from.length - 1], left = sinceDeleted(was);
+  const back = { ...left, updatedAt: committedState.updatedAt };
+  // Only a file's deletion lies between them, and that is for good. (`plan` is the store's to keep: js/plan.js.)
+  const same = (a, b) => JSON.stringify({ ...a, plan: null }) === JSON.stringify({ ...b, plan: null });
+  if (left !== was && same(back, committedState)) {
     from.pop();
     toast("A deleted file can't be brought back.");
     showDashboard(id, { refresh: true });

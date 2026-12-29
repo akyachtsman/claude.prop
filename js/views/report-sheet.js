@@ -33,7 +33,12 @@ export function reportSheet(r) {
 }
 
 // The browser names the PDF after the page's title.
-export function printReport(r) {
+export async function printReport(r) {
+  // An uploaded photo's address is asked for first: wait for it to show, but not for long.
+  const photo = document.querySelector('.report-photo');
+  if (photo && !photo.naturalWidth) {
+    await new Promise((done) => { ['load', 'error'].forEach((type) => photo.addEventListener(type, done, { once: true })); setTimeout(done, 5000); });
+  }
   const was = document.title;
   document.title = `${r.title} - Deal report`;
   window.addEventListener('afterprint', () => { document.title = was; }, { once: true });

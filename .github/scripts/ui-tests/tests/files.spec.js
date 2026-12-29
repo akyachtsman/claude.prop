@@ -116,7 +116,17 @@ test('S82 Photos — uploaded photos sit beside links, show on the card and the 
 
   await page.goto('./#/properties');
   await expect(page.locator('.lcard__photo')).toHaveAttribute('src', /object\/sign\/deal-files/);
+  // Printed at once, the report still has the photo on it.
   await page.goto('./#/report/a');
+  let letGo;
+  await page.route('**/storage/v1/object/sign/**', async (route) => { await new Promise((done) => { letGo = done; }); return route.fallback(); });
+  await page.reload();   // its address is not known yet
+  await expect(page.locator('.report-photo')).toBeAttached();
+  await page.evaluate(() => { window.print = () => { window.printed = document.querySelector('.report-photo').naturalWidth; }; });
+  await page.locator('button:has-text("Print or save as PDF")').click();
+  expect(await page.evaluate(() => window.printed)).toBeUndefined();
+  await expect.poll(() => { if (letGo) letGo(); return page.evaluate(() => window.printed || 0); }).toBeGreaterThan(0);
+  await page.unroute('**/storage/v1/object/sign/**');
   await expect(page.locator('.report-photo')).toHaveAttribute('src', /object\/sign\/deal-files/);
   await page.locator('button:has-text("Share a link")').click();
   await expect(page.locator('.share-modal')).toContainText('the link leaves it out');
