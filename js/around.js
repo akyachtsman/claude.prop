@@ -30,6 +30,7 @@ const CODES = { ...STATE_NAMES, alaska: 'AK', hawaii: 'HI', 'district of columbi
 const stateOf = (t) => { const s = t.replace(/[\d.-]/g, '').trim(); return CODES[s.toLowerCase()] || s.toUpperCase(); };
 const numberOf = (street) => street.trim().split(' ', 1)[0].toUpperCase();
 const plain = (t) => t.toUpperCase().replace(/['.’]/g, '').split(/[^A-Z0-9]+/).filter(Boolean).map((w, i, all) => (SIDE.test(all.slice(i + 1).join(' ')) && TYPES[w]) || w).join(' ');
+const partly = (address) => address.split(',').map(plain).join();   // a street type ends its own part
 
 /** Whether the finder's match is, word for word, the address asked for. It answers "100
  *  Main St" with 100 MAIN AVE, and "200 N Spring St" with 200 S SPRING ST, when it knows no
@@ -52,7 +53,7 @@ const isCount = (v) => Number.isFinite(v) && v >= 0;
  *  another address says nothing about this one. */
 export function aroundOf(p) {
   const a = p.around;
-  if (!a || !a.address || plain(a.address) !== plain(aroundAddress(p))) return null;   // "Main St." is still "main st"
+  if (!a || !a.address || partly(a.address) !== partly(aroundAddress(p))) return null;   // "Main Street" is still "main st."
   const f = a.flood, n = a.people, i = a.income;
   return {
     place: String(a.place || ''),

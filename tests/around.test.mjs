@@ -104,6 +104,7 @@ test('what was found belongs to the address it was found for', () => {
   assert.deepEqual([aroundOf(deal(found())).flood.on, aroundOf(deal(found())).people.on], ['2026-12-28', '2026-12-01']);
   assert.equal(aroundOf(deal(found(), { address: '1 Other St' })), null);
   assert.equal(aroundOf(deal(found(), { address: '1600 pennsylvania ave. NW', city: 'WASHINGTON' })).people[3], 30000);
+  assert.equal(aroundOf(deal(found(), { address: '1600 Pennsylvania Avenue NW' })).people[3], 30000);
   assert.equal(aroundOf(deal(found(), { address: '1600-1602 Pennsylvania Ave NW' })), null);
   assert.equal(aroundOf(deal(found(), { address: '', city: '' })), null);
   const odd = aroundOf(deal(found({ flood: { zone: 'X', kind: 'nonsense' }, people: { 1: 5 } })));

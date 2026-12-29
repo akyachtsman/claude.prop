@@ -112,6 +112,11 @@ export function openAround({ prop, onEdit, censusKey }, opener) {
   }
   // Each press: false when the window was closed, or the page behind it changed, while waiting.
   function start(text) {
+    if (!opener.isConnected) {                   // the page was left (Back) before the press: nothing is sent
+      d.close();
+      toast('The page changed, so nothing was looked up. Open the deal again to look its address up.', { error: true });
+      return null;
+    }
     if (!navigator.onLine) { say("You're offline. Reconnect to look it up.", true); return null; }
     render(pick, []);
     say(text);
@@ -167,7 +172,7 @@ export function openAround({ prop, onEdit, censusKey }, opener) {
     // What one service did not answer this time keeps what it said before of this same place, and its day.
     const held = aroundOf(prop), before = held && [name, ''].includes(held.place) ? held : {}, on = today();
     const flood = got.flood ? { ...got.flood, on } : before.flood || null, n = got.people ? { ...got.people, on } : before.people || null;
-    const told = got.income && RINGS.some((r) => got.income[r] !== null), income = told ? { ...got.income, on } : before.income || null;
+    const told = got.income && RINGS.some((r) => got.income[r] !== null), income = got.income ? (told ? { ...got.income, on } : null) : before.income || null;
     const noIncome = !key || told || !got.people ? '' : got.income ? 'The Census Bureau has no income figures for this place.' : got.income === undefined ? 'No income came back. Try again in a few minutes.' : 'No income came back. Try again in a few minutes. If it happens again, check your Census key.';
     const why = [missed(got.flood, got.people), noIncome].filter(Boolean).join(' ');
     if (!got.flood && !got.people && offered) choose(offered);

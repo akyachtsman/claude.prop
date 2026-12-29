@@ -3,6 +3,7 @@
 // sandboxed frame inside the stubs, so no run asks the real service.
 
 import { test, expect } from './lib/fixtures.js';
+import { fitProblems } from './lib/fit.js';
 import { installSignedIn, installMapServices } from './_supabase-mock.js';
 import { sampleProperty } from '../../../../js/sample.js';
 
@@ -392,4 +393,52 @@ test('S79 Around this address — signed out while saving the key: the window cl
   await expect(page.locator('input[type=password]').first()).toBeVisible();
   await expect(box).toHaveCount(0);
   expect(await page.evaluate(() => localStorage.getItem('propanalytics.v1') || '')).not.toContain(KEY);
+});
+
+for (const short of [false, true]) {
+  test(`S41 overlays fit — Around this address with places to pick, then filled in with income${short ? ' on a short screen' : ''}`, async ({ page, renderWitness }) => {
+    renderWitness();
+    if (short) await page.setViewportSize({ width: page.viewportSize().width, height: 340 });   // fit.spec.js's short screen
+    await installMapServices(page, { [ADDRESS]: ['N', 'S', 'E', 'W'].map((side) => [...AT, `715 ${side} PLUMAS ST, YUBA CITY, CA, 95991`]) });
+    await installAround(page, { flood: LOW, people: { features: PEOPLE.features.map(({ attributes }) => ({ attributes: { ...attributes, GEOID: '061010505001001' } })) } });
+    await page.route('https://api.census.gov/**', (route) => route.fulfill({ contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify([['B19025_001E', 'B11001_001E', 'state', 'county', 'tract', 'block group'], ['84000000', '1000', '06', '101', '050500', '1']]) }));
+    await installSignedIn(page, { seed: [deal()] });
+    const box = page.locator('.around-modal');
+    const fits = async () => {
+      await expect.poll(() => page.evaluate(() => document.getAnimations().length)).toBe(0);
+      expect(await fitProblems(box, { timeout: 10000 })).toEqual([]);
+    };
+    await page.goto('./#/p/a', { waitUntil: 'load' });
+    await page.locator('.checks-btn').click();
+    await page.locator('.checks-modal .around-lines button').click();
+    await fits();
+    await box.locator('.btn-primary').click();
+    await expect(box.locator('.around-pick button')).toHaveCount(4);
+    await fits();
+    await box.getByLabel('Census key').fill('0123456789abcdef0123456789abcdef01234567');
+    await box.locator('.around-pick button').first().click();
+    await expect(box.locator('thead th')).toHaveCount(3);
+    await fits();
+  });
+}
+
+test('S79 Around this address — the page left before the press: nothing is sent', async ({ page, renderWitness }) => {
+  renderWitness();
+  const asked = [];
+  page.on('request', (r) => { if (/geocoding\.geo|hazards\.fema|tigerweb/.test(r.url())) asked.push(r.url()); });
+  await installMapServices(page, { [ADDRESS]: AT });
+  await installAround(page, { flood: LOW, people: PEOPLE });
+  await installSignedIn(page, { seed: [deal(), { ...deal(), id: 'b', name: 'Second building' }] });
+  await page.goto('./#/p/b', { waitUntil: 'load' });
+  await expect(page.locator('.checks-btn')).toBeVisible();
+  await page.evaluate(() => { location.hash = '#/p/a'; });
+  await expect(page.locator('.switcher__title')).not.toContainText('Second building');
+  await page.locator('.checks-btn').click();
+  await page.locator('.checks-modal .around-lines button').click();
+  await page.goBack();
+  await expect(page.locator('.switcher__title')).toContainText('Second building');
+  await page.locator('.around-modal .btn-primary').click();
+  await expect(page.locator('.toast', { hasText: 'nothing was looked up' })).toBeVisible();
+  await expect(page.locator('.around-modal')).toHaveCount(0);
+  expect(asked).toEqual([]);
 });
