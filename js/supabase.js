@@ -89,7 +89,15 @@ export async function openLink() {
 
 /** Set a new password (used during a recovery session, or any signed-in user). */
 export async function updatePassword(password) {
-  return outcome(await supabase.auth.updateUser({ password }));
+  // When the answer comes the library keeps the sign-in again, even one ended meanwhile, here or
+  // in another tab. That one is ended again.
+  let ended = false;
+  const { data } = supabase.auth.onAuthStateChange((event) => { if (event === 'SIGNED_OUT') ended = true; });
+  try { return outcome(await supabase.auth.updateUser({ password })); }
+  finally {
+    data.subscription.unsubscribe();
+    if (ended && heldSession()) await signOut();
+  }
 }
 
 /** Sign out here, in every open tab and at the account service. The library refuses when it cannot

@@ -607,3 +607,37 @@ test('S91 start — signing out and straight back in during a slow first load se
   await expect.poll(() => sent.length).toBeGreaterThan(0);
   expect(sent.filter((loads) => loads < 2)).toEqual([]);   // not on the first load's answer, which was from before the sign-out
 });
+
+test('S91 sign out — a password save still on its way does not sign anyone in again', async ({ context }) => {
+  const service = await standIn(context);
+  const tab = await openLink(context);
+  await onForm(tab);
+  service.slowSave = 4000;
+  const answer = tab.waitForResponse((r) => r.request().method() === 'PUT', { timeout: 15_000 });
+  await box(tab).fill('a brand new one');
+  await save(tab).click();
+  await notNow(tab).click();
+  await inApp(tab);
+  await signOut(tab);
+  await atGate(tab);
+  await answer;
+  await tab.waitForTimeout(500);
+  expect(await tab.evaluate((k) => localStorage.getItem(k), SESSION)).toBeNull();
+  await tab.reload({ waitUntil: 'load' });
+  await atGate(tab);
+});
+
+test('S91 reset link — a dead one is explained though the tab is looked at again while the deals load', async ({ context }) => {
+  const service = await standIn(context);
+  const tab = await open(context);
+  await signIn(tab);
+  await inApp(tab);
+  await tab.goto('./js/config.js', { waitUntil: 'load' });
+  service.slow = 2000;
+  const asked = tab.waitForRequest((r) => r.url().includes('rest/v1/properties'));
+  await tab.goto('./?error_code=otp_expired', { waitUntil: 'load' });
+  await asked;
+  await tab.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); });
+  await inApp(tab);
+  await expect(tab.locator('.toast.err')).toContainText('That link no longer works');
+});

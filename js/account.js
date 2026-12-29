@@ -416,12 +416,11 @@ export async function initAccount({ rerender: rr }) {
   // resolves null before the persisted session hydrates and the INITIAL_SESSION
   // that carries it gets dropped (which stranded the user on the gate). Boot
   // waits on that first event so the session is applied before the first render.
-  let booted = false, settled = false;   // settled: the library has said whom this tab opened with
+  let booted = false;
+  let openedWith;   // the account this tab opened with, null for none or once signed out; undefined until the library says
   await new Promise((resolve) => {
     const done = () => { if (!booted) { booted = true; resolve(); } };
     const onEvent = async (event, sess) => {
-      const opening = !settled;
-      if (event === 'INITIAL_SESSION') settled = true;
       if (event === 'INITIAL_SESSION' && !sess) {
         // Also what the library says first when it could not renew a sign-in. A tab with the
         // form, or let past it by Not now, is on that account already and stays there.
@@ -429,6 +428,7 @@ export async function initAccount({ rerender: rr }) {
         if (held && held.user.id === here) sess = held;
       }
       const uid = sess && sess.user ? sess.user.id : null;
+      if (event === 'INITIAL_SESSION' || event === 'SIGNED_OUT') openedWith = uid;
       if (event === 'SIGNED_OUT') endEveryReset();
       if (resetting && uid === resetting) {
         // Whatever is said again about this account, the form stays. A saved password ends it,
@@ -450,7 +450,7 @@ export async function initAccount({ rerender: rr }) {
         if (formEnds && booted) rerender();    // the form goes at once, however slow the deals are
         if (!await ready) { done(); return; }
         if (sess && linkFailed) {              // a sign-in made since then needs no other link
-          if (opening) toast(`${linkFailed} To get a new one, sign out and choose Forgot password?`, { error: true });
+          if (openedWith === undefined || openedWith === uid) toast(`${linkFailed} To get a new one, sign out and choose Forgot password?`, { error: true });
           linkFailed = null;
         }
         if (!booted) done();
