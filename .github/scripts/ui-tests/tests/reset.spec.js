@@ -288,6 +288,15 @@ test('S91 reset link — a slow link still ends on the form, and Not now works w
   await notNow(refused).click();
   await inApp(refused);
   await expect(refused.locator('.toast.err')).toHaveText(new RegExp('^Your password was not changed. New password should be different'));
+  // The same when the refusal comes while the deals are still on their way.
+  await refused.close();
+  const waiting = await openLink(context, 'three');
+  await onForm(waiting);
+  service.slow = 2500;
+  await box(waiting).fill('a brand new one');
+  await save(waiting).click();
+  await notNow(waiting).click();
+  await expect(waiting.locator('.toast.err')).toContainText('Your password was not changed.');
 });
 
 test('S91 reset link — with no connection and the sign-in due for renewal, the deals on this device are kept and Not now opens them', async ({ context }) => {
@@ -329,6 +338,17 @@ test('S91 reset link — with no connection and the sign-in due for renewal, the
   await notNow(late).click();
   await inApp(late);
   await expect(late.locator('#view')).toContainText('Alpha');
+  // An upload that cannot be sent now does not sign anyone out; Sign out does, in every tab, connection or not.
+  const said = await late.evaluate(async () => {
+    const { files } = await import(new URL('js/account.js', document.baseURI).href);
+    return files.send('x/y', new Blob(['1']), 'text/plain').then(() => 'sent', (e) => e.message);
+  });
+  expect(said).toContain('check your connection');
+  await inApp(late);
+  await late.click('#topbar-menu');
+  await late.locator('#topbar-account button', { hasText: 'Sign out' }).click();
+  for (const t of [late, early, direct, tab]) await atGate(t);
+  expect(await late.evaluate(([k, id]) => [localStorage.getItem(k), localStorage.getItem('propanalytics.cloud.' + id)], [SESSION, TEST_UID])).toEqual([null, null]);
   expect(service.saved).toEqual([]);
 });
 
@@ -392,4 +412,28 @@ test('S91 reset link — one that could not be opened says why, and a dead one l
   await save(tab).click();
   await inApp(tab);
   expect(service.saved).toEqual([[TEST_UID, 'a brand new one']]);
+  // The link was good, but this browser had no room to keep the sign-in.
+  service.linkDead = false;
+  await context.addInitScript((k) => {
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) { if (key === k) throw new Error('The storage is full.'); return set.call(this, key, value); };
+  }, SESSION);
+  const full = await openLink(context, 'three');
+  await expect(full.locator('.toast.err, .authgate .inline-msg.err')).toContainText('could not be opened, and it works only once. The storage is full.');
+});
+
+test('S91 sign out — with no connection and the sign-in due for renewal, it is done within seconds in every tab', async ({ context }) => {
+  const service = await standIn(context);
+  const tab = await open(context), other = await open(context);
+  await signIn(tab);
+  await inApp(tab);
+  await inApp(other);
+  service.down = true;
+  await tab.evaluate((k) => { const s = JSON.parse(localStorage.getItem(k)); s.expires_at = 1; localStorage.setItem(k, JSON.stringify(s)); }, SESSION);
+  await tab.click('#topbar-menu');
+  await tab.locator('#topbar-account button', { hasText: 'Sign out' }).click();
+  await atGate(tab);
+  await atGate(other);
+  await tab.reload({ waitUntil: 'load' });
+  await atGate(tab);
 });

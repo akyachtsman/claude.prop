@@ -60,14 +60,15 @@ export async function openLink() {
   const here = new URL(window.location.href);
   const code = here.searchParams.get('code');
   if (!code && !here.searchParams.has('error_code') && !here.hash.startsWith('#error=')) return null;
-  let answer = {};
-  try { if (code) answer = await supabase.auth.exchangeCodeForSession(code); } catch (e) { /* failed, below */ }
+  let answer = {}, broke = null;      // broke: the answer came but could not be kept, as when this browser's storage is full
+  try { if (code) answer = await supabase.auth.exchangeCodeForSession(code); } catch (e) { broke = e; }
   const url = new URL(window.location.href);
   ['code', 'error', 'error_code', 'error_description'].forEach((k) => url.searchParams.delete(k));
   if (url.hash.startsWith('#error=')) url.hash = '';
   window.history.replaceState(window.history.state, '', url);
   const { session, redirectType } = answer.data || {};
   if (!session) {
+    if (broke) return { failed: `That link could not be opened, and it works only once. ${broke.message}` };
     return { failed: !retryable(answer.error) ? 'That link no longer works: it was used, has expired, or was opened in another browser.'
       : `That link could not be opened, and it works only once. ${outcome(answer).error}` };
   }
@@ -79,7 +80,11 @@ export async function updatePassword(password) {
   return outcome(await supabase.auth.updateUser({ password }));
 }
 
+/** Sign out here and in every open tab. The library refuses while it cannot renew the sign-in,
+ *  so then, or after 3 seconds, the sign-in is taken out of this browser first. */
 export async function signOut() {
+  const { trouble } = await Promise.race([getSession(), new Promise((r) => setTimeout(r, 3000, { trouble: 'slow' }))]);
+  if (trouble) { try { localStorage.removeItem(supabase.auth.storageKey); } catch (e) { /* nothing is kept here */ } }
   return outcome(await supabase.auth.signOut());
 }
 

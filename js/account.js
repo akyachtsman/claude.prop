@@ -281,7 +281,7 @@ function renderReset(host) {
       : { error: trouble || 'Your sign-in has ended. Choose Not now, then Forgot password? to get a new link.' };
     if (!r.ok) {
       const why = r.error || 'Could not set the password.';
-      if (!btn.isConnected) { toast(`Your password was not changed. ${why}`, { error: true }); return; }   // left by Not now meanwhile
+      if (resetting !== uid) { toast(`Your password was not changed. ${why}`, { error: true }); return; }   // left by Not now meanwhile
       done(); H.message(btn, why); return;
     }
     endEveryReset();
