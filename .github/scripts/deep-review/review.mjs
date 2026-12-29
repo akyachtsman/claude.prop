@@ -94,7 +94,9 @@ export async function runStage({ client, count, stage, source, only = [], togeth
     // With no answer to check, the question itself is asked once more.
     const said = found.stop === 'refusal' ? '' : found.text;
     const next = !said ? text : said.length < 200 && said.includes(NOTHING) ? AGAIN(text) : CHECK(text, said);
-    if (!stopped) await put({ id, kind: 'checked' }, next);
+    // Cut off before its first word: the same question would most likely end the same way, at the same price.
+    const cut = found.stop === 'max_tokens' && !said;
+    if (!stopped && !cut) await put({ id, kind: 'checked' }, next);
   }
 
   // The first one alone, so the others read the source from the cache instead of each paying to write it.

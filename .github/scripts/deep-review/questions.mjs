@@ -7,13 +7,13 @@ const ask = (id, text) => ({ id, text });
 export const STAGES = {
   trial: {
     files: [/^js\/(mathinput|media|format)\.js$/],
-    maxTokens: 8000,
+    maxTokens: 20_000,   // thinking counts too, so a low limit can end before the answer starts
     runCap: 2_000_000,
     questions: [ask('t1', 'Do the number entry and link handling do what their comments say for every input a person could type or paste?')],
   },
   full: {
     files: APP,
-    maxTokens: 40_000,
+    maxTokens: 64_000,
     runCap: Infinity,
     questions: [
       ask('q01', 'Access: can one account, or a visitor who is not signed in, see or change anything of another account? Follow every table, policy, function, storage rule and shared report from the SQL to the code that uses it.'),
