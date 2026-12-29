@@ -61,6 +61,8 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
 - `js/owned.js` — pure: `portfolio()`, the Closed deals added together (FR-42), and `ownedProperty()`, one of them against
   its plan. What the owner typed in is `prop.owned`. The page is `js/views/owned.js` (`#/owned`), from Home and the
   Properties toolbar (`#nav-owned`, hidden at 0).
+- `js/plan.js` — pure: `keepPlan()`, the copy of a Closed deal's inputs (`prop.plan`), taken by the store's `save()` whichever
+  screen it came from, and `planned()`, the deal on that copy, for `compute()` (FR-64). Owned alone reads it.
 - `js/log.js` — pure: a deal's dated notes and document links (`prop.log`, absent until saved), read through `logOf()`
   (FR-46). The dialog is `js/views/dashboard-log.js`, from the Progress card.
 - `js/views/map.js` — the map (`#/map`), from Properties (`#nav-map`) and Targets (`#targets-map`): Leaflet 1.9.4
