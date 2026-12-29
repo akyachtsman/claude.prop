@@ -12,8 +12,8 @@
 // The helpers and the fixtures live in tests/lib/ (fixtures.js, auth.js) and
 // are imported below. This file holds the scenarios: add a project's S5+ here.
 
+import { test } from './_site.js';
 import {
-  test,
   attachJson,
   IDLE_MS,
   LOAD_SETTLE_MS,

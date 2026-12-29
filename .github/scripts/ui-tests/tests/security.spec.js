@@ -2,7 +2,7 @@
 // ended or were mistyped. S77: what the real database answers someone who is not signed in.
 // S89: what Import says when the sign-in has ended.
 
-import { test, expect } from './lib/fixtures.js';
+import { test, expect } from './_site.js';
 import { installSignedIn, installShares, CLOUD_KEY } from './_supabase-mock.js';
 import { sampleProperty } from '../../../../js/sample.js';
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from '../../../../js/config.js';

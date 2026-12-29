@@ -11,8 +11,8 @@
     },
     ".github/scripts/ui-tests/tests/app.spec.js": {
       "blob": "e0e84eac8d78a742ea7db54302bc8997c9a28708",
-      "local": "ef2b5c39446f6f4f7b2f9f8bdf4b578514b63474",
-      "reason": "TWO deliberate PROJECT-SPECIFIC hunks kept, both marked in-file: (1) import { installSignedIn } from './_supabase-mock.js'; (2) test.beforeEach(async ({ page }) => { await installSignedIn(page); }). The app is gated behind login, so the generic exploration must boot signed-in against the stubbed Supabase; the logged-out gate states live in auth.spec.js S23-S28. Everything else is the head template: the d23c822 DISMISS fit check (lib/fit.js) was taken by refresh-merge.sh with 0 conflicts (2026-10-25)."
+      "local": "e591bcc170a0f5bc062e80c8a217335c3d1aebe6",
+      "reason": "A third hunk since 2026-12-28: `test` comes from ./_site.js, so a live run stays under GitHub Pages' rate limit (.main/TESTING.md). TWO deliberate PROJECT-SPECIFIC hunks kept, both marked in-file: (1) import { installSignedIn } from './_supabase-mock.js'; (2) test.beforeEach(async ({ page }) => { await installSignedIn(page); }). The app is gated behind login, so the generic exploration must boot signed-in against the stubbed Supabase; the logged-out gate states live in auth.spec.js S23-S28. Everything else is the head template: the d23c822 DISMISS fit check (lib/fit.js) was taken by refresh-merge.sh with 0 conflicts (2026-10-25)."
     },
     ".github/scripts/ui-tests/playwright.config.js": {
       "blob": "05cb0212a82247b0b3366505152b50152edd1715",

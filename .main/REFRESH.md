@@ -18,7 +18,7 @@ follow the command file and scripts from claude.directives at the pin.
 |---|---|
 | `.github/scripts/check-contrast.js` | The four `// PROJECT-SPECIFIC` pairs ([CODING.md](CODING.md)) |
 | `.github/scripts/ui-tests/playwright.config.js` | The `baseURL` fill-in at the template's own `REPLACE_WITH_YOUR_APP_URL` placeholder; no marker |
-| `.github/scripts/ui-tests/tests/app.spec.js` | The `installSignedIn` boot, marked `PROJECT-SPECIFIC` |
+| `.github/scripts/ui-tests/tests/app.spec.js` | The `installSignedIn` boot, marked `PROJECT-SPECIFIC`, and `test` from `./_site.js` |
 
 - A record is `{blob, local, reason}`: `blob` is the TEMPLATE's at the head, `local` the installed
   copy's (`git hash-object --no-filters -- <path>`). Without `local` it binds nothing. A refusal

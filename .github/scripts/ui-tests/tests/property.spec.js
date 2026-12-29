@@ -2,7 +2,7 @@
 // Property Analytics dashboard (spec.md SC-1..SC-7). Client-side only: no backend,
 // so these run fully against the local server. Desktop viewport (laptop-first app).
 
-import { test, expect } from '@playwright/test';
+import { test, expect } from './_site.js';
 import { readFileSync } from 'fs';
 import { installSignedIn, installShares, sampleProspects, CLOUD_KEY, TEST_UID } from './_supabase-mock.js';
 import { sampleProperty } from '../../../../js/sample.js';

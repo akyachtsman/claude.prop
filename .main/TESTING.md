@@ -111,6 +111,12 @@ context), `auth.spec.js` (S23–S28, the S40 account prompt) and `fit.spec.js` (
 | S89 | Import after the sign-in ended | The importer's refusal (401) reads "Your sign-in has ended. Choose Sign out, then sign in again to import." under the box, and the link typed stays; with no session left it reads "Sign in again to import a listing." In `security.spec.js` | Another message, or the link lost |
 | S81 | Plan at closing | Setting **Stage** to Closed keeps the deal's numbers as `prop.plan` (`js/plan.js`, in the store's `save()`); on Owned the planned figures, what was paid and the loans come from it while the page is edited on. A move off Closed drops it, Undo brings it back. Rules in `tests/plan.test.mjs`; scenario in `plan.spec.js` | A planned figure, the price paid or what is owed that moves with the page, a deal closed earlier whose copy already holds the new edit, or an Undo that takes a new copy |
 
+## Live runs and GitHub's rate limit
+- GitHub Pages answers `429 Rate limit exceeded` to one address that asks for too much, for minutes. A run that fails
+  nearly every scenario and then recovers is that: the failure's picture says so. Visitors are not affected.
+- So every spec takes `test` from `tests/_site.js`: on the deployed site each worker asks for a file once and answers from
+  memory after that (one project: 18,944 requests before, 462 after). A new spec imports it from there too.
+
 ## Signed-in boot and auth stubs
 - Because of the login gate, **all UI scenarios run signed-in**: `property.spec.js` and the
   generic `app.spec.js` boot via `tests/_supabase-mock.js` `installSignedIn()`. It injects a

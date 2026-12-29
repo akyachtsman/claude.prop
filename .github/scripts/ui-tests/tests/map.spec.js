@@ -6,7 +6,7 @@
 // runs and none with the setting below. A missed one asks the real service, so
 // the scenario failed now and then. The setting needs its own browser, hence file scope.
 
-import { test, expect } from './lib/fixtures.js';
+import { test, expect } from './_site.js';
 import { installSignedIn, sampleProspects, installMapServices } from './_supabase-mock.js';
 import { sampleProperty } from '../../../../js/sample.js';
 
