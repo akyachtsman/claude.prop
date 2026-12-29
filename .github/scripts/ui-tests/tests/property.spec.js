@@ -10,7 +10,9 @@ import { sampleProperty } from '../../../../js/sample.js';
 // Laptop-first functional tests: force a desktop, fine-pointer context so the
 // one-screen and 44px-touch behaviours are tested in their intended mode.
 // (The generic app.spec.js covers the mobile/touch viewports.)
-test.use({ viewport: { width: 1440, height: 900 }, isMobile: false, hasTouch: false });
+// Density 1 goes with the laptop size: kept at the iPhone's 3, WebKit painted 4320x2700 a
+// frame, and as a click waits for frames, each took 3 to 7s on a slow CI runner.
+test.use({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, isMobile: false, hasTouch: false });
 // ⚠️ THE FILE-SCOPE `test.use({ viewport })` ABOVE REPLACES EVERY PROJECT'S WIDTH,
 // so these scenarios run at 1440x900 in the tablet and phone projects too —
 // verified: S11 ("fits 1440x900, no vertical scroll") passes under
