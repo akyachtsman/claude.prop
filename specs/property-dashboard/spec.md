@@ -240,6 +240,16 @@ Every figure is typed in by the person; nothing is fetched (NG-2 stands).
   those a property is shown against its plan, which is the deal's own page. Until then the
   plan is what is added up, and it says so. A loan that has paid itself off costs nothing more.
 
+### Hold, sell or refinance (added 2026-12-29)
+- **FR-63** Owned shows each building three ways, as of today: held, what a year's income after debt is as a
+  share of the equity in it; sold, what is left of its value after the cost of selling and the loans; and
+  refinanced, what a new loan pays out (or asks for) after its costs and the old loans, with the income left
+  after its payments. The value, debt and income are the ones Owned already shows, the last 12 months' where
+  typed in, else the plan. The rate and the years it is paid off over are today's for the property's type, from Market
+  conditions; the cost of selling, share of value and loan costs are those of Sell or refinance (FR-53), the
+  deal's own where it has them. The loan is held to the same DSCR. Before tax, without early-payoff fees.
+  Nothing is typed in or saved for it, and a deal's own page does not change.
+
 ### Targets filters (added 2026-12-28)
 - **FR-43** Targets can be narrowed by lowest cap rate, highest price, type and city, in
   every tab, and stays so on that device until cleared. A listing that does not state the
@@ -348,16 +358,6 @@ Every figure is typed in by the person; nothing is fetched (NG-2 stands).
   left out. The middle price per SF and CAP each say what the building is worth, beside the offer,
   with sold and asking kept apart and fewer than three sales called a hint. No comp is fetched
   from outside, and none changes a KPI, a deal check or the verdict.
-
-### Hold, sell or refinance (added 2026-12-29)
-- **FR-63** Owned shows each building three ways, as of today: held, what a year's income after debt is as a
-  share of the equity in it; sold, what is left of its value after the cost of selling and the loans; and
-  refinanced, what a new loan pays out (or asks for) after its costs and the old loans, with the income left
-  after its payments. The value, debt and income are the ones Owned already shows, the last 12 months' where
-  typed in, else the plan. The rate and the years it is paid off over are today's for the property's type, from Market
-  conditions; the cost of selling, share of value and loan costs are those of Sell or refinance (FR-53), the
-  deal's own where it has them. The loan is held to the same DSCR. Before tax, without early-payoff fees.
-  Nothing is typed in or saved for it, and a deal's own page does not change.
 
 ### Methodology & content
 - **FR-22** A methodology panel explains WACC, IRR, NPV, the NPV=0 break-even,

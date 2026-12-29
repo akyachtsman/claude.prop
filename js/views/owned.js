@@ -96,7 +96,7 @@ function choicesTable(rows) {
     const { earns, sell, refi } = choices(r);
     return el('tr', {}, [
       el('th', { scope: 'row', text: nameOf(r.p) }),
-      earns === null ? none('no equity') : numCell(fmt.percent2(earns), { bad: earns < 0, sub: `${fmt.money(r.afterDebt)} a year${r.actual ? '' : ' as planned'}` }),
+      earns === null ? none(sell ? 'no equity' : 'no value yet') : numCell(fmt.percent2(earns), { bad: earns < 0, sub: `${fmt.money(r.afterDebt)} a year${r.actual ? '' : ' as planned'}` }),
       sell ? numCell(fmt.money(sell.net), { bad: sell.net < 0, sub: `after ${fmt.money(sell.costs)} to sell` }) : none('no value yet'),
       ...(refi ? [
         numCell(fmt.money(refi.out), { bad: refi.out < 0, sub: refi.loan > 0 ? `${fmt.money(refi.loan)} loan at ${fmt.percent2(refi.rate)}` : refi.sizedBy === 'income' ? 'no income to carry a loan' : 'no new loan' }),
@@ -139,9 +139,6 @@ export function renderOwned(container, ctx) {
     ])]),
     el('h2', { class: 'home-head', text: 'Properties' }),
     propertiesTable(all.rows, ctx),
-    el('h2', { class: 'home-head', text: 'Hold, sell or refinance' }),
-    choicesTable(all.rows),
-    ...choicesNotes(all.rows).map(note),
     el('h2', { class: 'home-head', text: 'Against the plan' }),
     known.length ? planTable(known) : null,
     waiting ? note(`${waiting === 1 ? '1 property has' : `${waiting} properties have`} no actual rent and expenses yet. Press Update to enter the last 12 months.`)
@@ -153,6 +150,9 @@ export function renderOwned(container, ctx) {
       el('td', { text: `${nameOf(d.p)}, Loan ${d.loan}` }), numCell(fmt.money(d.balance)),
     ]))) : (all.undatedLoans ? null : note('No loan comes due before it is paid off.')),
     all.undatedLoans ? note(`${all.undatedLoans === 1 ? '1 loan is' : `${all.undatedLoans} loans are`} not shown: enter the day you bought the property to date ${all.undatedLoans === 1 ? 'it' : 'them'}.`) : null,
+    el('h2', { class: 'home-head', text: 'Hold, sell or refinance' }),
+    choicesTable(all.rows),
+    ...choicesNotes(all.rows).map(note),
     el('h2', { class: 'home-head', text: 'Leases ending' }),
     all.leases.length ? scrollWrap('table-wrap', leaseTable(all.leases)) : note('No tenant pays rent yet.'),
   ]);
