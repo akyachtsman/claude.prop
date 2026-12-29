@@ -60,11 +60,22 @@ function confirmUpload(n) {
 }
 
 // ── apply a session to the store (initial fetch + reconcile) ────────────────
+// A sign-in made in another tab can be told here a moment before this tab can read it from
+// the browser's storage, where every request looks for it. Wait for it, a second at most.
+async function readable(uid) {
+  for (let i = 0; i < 20; i += 1) {
+    const held = heldSession();
+    if (held && held.user.id === uid) return;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+}
 async function applySession(session) {
   if (!session || !session.user) { store.setSession(null); return; }
   store.setSession(session, cloudOps, { notify: toast, onAuthLost, onResync });
   const gone = () => store.sessionUid() !== session.user.id;   // signed out, or another account in, meanwhile
   try {
+    await readable(session.user.id);
+    if (gone()) return;
     await store.fetchAll();                 // initial cloud pull → cache
     if (gone()) return;
   } catch (e) {
