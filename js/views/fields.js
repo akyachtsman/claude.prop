@@ -3,13 +3,38 @@
 // keystroke, so the dashboard recomputes once a field is finished and each edit
 // is one atomic, undoable step.
 
-import { el, scrollWrap } from '../dom.js';
+import { el, scrollWrap, toast } from '../dom.js';
 import * as fmt from '../format.js';
 import { commitNumericInput } from '../mathinput.js';
 
+const unreadText = (typed) => `\u201c${typed.trim()}\u201d is not a number, so the box was left as it was.`;
+
+/** A number's box in a window: what cannot be read is put back, and said so, as in a
+ *  dashboard field, and Save waits for a second press, so it is never stored as 0. `money` as in js/mathinput.js. Returns the box. */
+export function keepNumber(input, money = false) {
+  let before = input.value;
+  input.addEventListener('focus', () => { before = input.value; });
+  // Cleared by typing, not on leaving: Save must not move under the press that leaves.
+  input.addEventListener('input', () => window.House.message(input, ''));
+  input.addEventListener('change', () => {
+    if (!commitNumericInput(input.value, { money }).unread) { before = input.value; return; }
+    const why = unreadText(input.value), box = input.closest('dialog');
+    input.value = before;
+    input.dispatchEvent(new Event('input', { bubbles: true }));   // a total worked out while typing
+    window.House.message(input, why, { after: input });
+    // When a press of Save (or Add) left the box, that press does nothing: the message
+    // would go with the window. The next one acts.
+    const hold = (e) => { if (e.target.closest('button:not([data-dialog-close])')) e.stopImmediatePropagation(); };
+    box?.addEventListener('click', hold, true);
+    ['pointerdown', 'keydown'].forEach((next) => box?.addEventListener(next, () => box.removeEventListener('click', hold, true), { once: true, capture: true }));
+  });
+  return input;
+}
+
 function fieldInput(type, value, label, onCommit) {
   const input = el('input', { class: 'dash-input', type, value: value ?? '', 'aria-label': label || '', placeholder: '—' });
-  input.addEventListener('change', () => onCommit(input));
+  // Committed, so no longer being typed in: another tab's save may be drawn (js/account.js).
+  input.addEventListener('change', () => { onCommit(input); input.defaultValue = input.value; });
   return input;
 }
 
@@ -20,10 +45,11 @@ function fieldInput(type, value, label, onCommit) {
 // number formatted by `show` ($1,300,000); while it is being edited, the bare
 // number. `toValue` maps the typed number to the stored one. `setNumber(v)` is
 // how the page changes it from outside.
-function numericInput(value, label, onChange, { toValue = (v) => v, show = String } = {}) {
+function numericInput(value, label, onChange, { toValue = (v) => v, show = String, money = false } = {}) {
   let bare = String(value ?? '');
   const input = fieldInput('text', show(bare), label, () => {
-    const { value: v, display } = commitNumericInput(input.value);
+    const typed = input.value, { value: v, display, unread } = commitNumericInput(typed, { money });
+    if (unread) { input.setNumber(bare); toast(unreadText(typed), { error: true }); return; }
     input.setNumber(display);
     onChange(display === '' ? 0 : toValue(v));
   });
@@ -32,12 +58,12 @@ function numericInput(value, label, onChange, { toValue = (v) => v, show = Strin
   const editing = () => document.activeElement === input && !input.readOnly;
   input.setNumber = (v) => { bare = String(v ?? ''); input.value = editing() ? bare : show(bare); };
   // Selected, as tabbing into a field does, so typing replaces the number.
-  input.addEventListener('focus', () => { if (!input.readOnly) { input.value = bare; input.select(); } });
+  input.addEventListener('focus', () => { if (!input.readOnly) { input.value = input.defaultValue = bare; input.select(); } });
   input.addEventListener('blur', () => { input.value = show(bare); });
   return input;
 }
 export const fieldNum = (value, onChange, label) => numericInput(value, label, onChange);
-export const fieldMoney = (value, onChange, label) => numericInput(value, label, onChange, { show: fmt.moneyField });
+export const fieldMoney = (value, onChange, label) => numericInput(value, label, onChange, { show: fmt.moneyField, money: true });
 export const fieldCount = (value, onChange, label) => numericInput(value, label, onChange, { show: fmt.numberField });
 export const fieldText = (value, onChange, label) => fieldInput('text', value, label, (input) => onChange(input.value));
 

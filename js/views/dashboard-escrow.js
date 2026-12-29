@@ -9,6 +9,7 @@ import { commitNumericInput } from '../mathinput.js';
 import { inEscrow, isLate } from '../property.js';
 import { DEADLINES, DOCUMENTS, escrowOf, openDeadlines, papersIn } from '../escrow.js';
 import { cardButton } from './dashboard-dialogs.js';
+import { keepNumber } from './fields.js';
 
 const DAY = 864e5;
 // "in 12 days", "today", "3 days late"; days are counted on this device's clock.
@@ -38,7 +39,7 @@ export function escrowButton({ prop, onEdit }) {
 
   function open(opener) {
     const now = escrowOf(prop);
-    const deposit = el('input', { class: 'input', type: 'text', inputmode: 'decimal', autocomplete: 'off', placeholder: 'e.g. 25,000', value: now.deposit ? fmt.numberField(now.deposit) : '' });
+    const deposit = keepNumber(el('input', { class: 'input', type: 'text', inputmode: 'decimal', autocomplete: 'off', placeholder: 'e.g. 25,000', value: now.deposit ? fmt.numberField(now.deposit) : '' }), true);
     const dates = DEADLINES.map(([key, label]) => {
       const input = el('input', { class: 'input', type: 'date', value: now.dates[key] || '' });
       // Closing is done when the stage says Closed.
@@ -72,7 +73,7 @@ export function escrowButton({ prop, onEdit }) {
     save.addEventListener('click', () => {
       const ticked = (list) => Object.fromEntries(list.filter((x) => x.box.checked).map((x) => [x.key, true]));
       const next = {
-        deposit: Math.max(0, commitNumericInput(deposit.value).value),
+        deposit: Math.max(0, commitNumericInput(deposit.value, { money: true }).value),
         dates: Object.fromEntries(dates.filter((x) => x.input.value).map((x) => [x.key, x.input.value])),
         met: ticked(dates.filter((x) => x.met).map((x) => ({ key: x.key, box: x.met.box }))),
         papers: ticked(papers),
