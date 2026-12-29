@@ -78,4 +78,6 @@ test('S77 Live access — signed out, the real database gives nothing away', asy
   // The importer answers a signed-in person only. The address is no listing, so nothing is fetched either way.
   const imported = await request.post(`${SUPABASE_URL}/functions/v1/import-listing`, { headers, data: { url: 'https://example.com/' } });
   expect(imported.status()).toBe(401);
+  const auth = await (await request.get(`${SUPABASE_URL}/auth/v1/settings`, { headers })).json();
+  expect(auth.disable_signup, 'new accounts are closed').toBe(true);
 });

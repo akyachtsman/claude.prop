@@ -3,7 +3,7 @@
 // fetch, and the offline read-only state. Everything routes through store's
 // stable interface; views are untouched.
 
-import { signIn, signUp, resetPassword, updatePassword, signOut, getSession, onAuthChange } from './supabase.js';
+import { signIn, resetPassword, updatePassword, signOut, getSession, onAuthChange } from './supabase.js';
 import { cloudOps, prospectOps, shareOps } from './cloud.js';
 import * as store from './store.js';
 import { el, clear, toast, houseDialog, field, cancelButton, primaryButton } from './dom.js';
@@ -119,20 +119,14 @@ function authCard(host, children) {
   ]));
 }
 
-// The gate's three modes: the words, the password field's autocomplete (none:
+// The gate's two modes: the words, the password field's autocomplete (none:
 // the field is hidden) and the links to the other modes.
 const GATE_MODES = {
   signin: {
     title: 'Sign in to your portfolio',
     sub: 'Enter your email and password to reach your deals on any device.',
     autocomplete: 'current-password', button: 'Sign in',
-    links: [['Create an account', 'signup'], ['Forgot password?', 'forgot']],
-  },
-  signup: {
-    title: 'Create your account',
-    sub: 'Choose an email and a password (at least 6 characters). Your deals sync to this account.',
-    autocomplete: 'new-password', button: 'Create account',
-    links: [['Have an account? Sign in', 'signin']],
+    links: [['Forgot password?', 'forgot']],
   },
   forgot: {
     title: 'Reset your password',
@@ -142,7 +136,7 @@ const GATE_MODES = {
   },
 };
 
-// Email + password gate with three modes: sign in / create account / forgot.
+// Email + password gate with two modes: sign in / forgot. New accounts are closed (.main/SECURITY.md).
 // House form (design.md §12): each field's label sits above it; an error sits
 // under the field it is about, and the result of a send under the button (§18);
 // the button says what it is doing while it works (§4).
@@ -185,12 +179,6 @@ function renderGate(host) {
       const r = await signIn(addr, password.value);
       if (!r.ok) { done(); say(submitBtn, r.error || 'Could not sign in.'); }
       // success → onAuthChange(SIGNED_IN) renders the app
-    } else if (mode === 'signup') {
-      const done = H.busy(submitBtn, 'Creating account…');
-      const r = await signUp(addr, password.value);
-      if (!r.ok) { done(); say(submitBtn, r.error || 'Could not create the account.'); }
-      else if (r.needsConfirm) { done(); say(submitBtn, `Almost there: confirm your email (${addr}), then sign in.`, 'ok'); }
-      // else success → onAuthChange(SIGNED_IN) renders the app
     } else {
       const done = H.busy(submitBtn, 'Sending…');
       const r = await resetPassword(addr);
@@ -207,6 +195,8 @@ function renderGate(host) {
   email.focus();
 }
 
+const MIN_PASSWORD = 12;   // as in Supabase's Email provider settings
+
 // Set-new-password form, shown after the user follows a reset link (recovery).
 function renderRecover(host) {
   const H = window.House;
@@ -215,7 +205,7 @@ function renderRecover(host) {
   const submit = async () => {
     if (btn.disabled) return;
     H.message(btn, '');
-    if (!password.value || password.value.length < 6) { H.message(password, 'Use at least 6 characters.'); password.focus(); return; }
+    if (!password.value || password.value.length < MIN_PASSWORD) { H.message(password, `Use at least ${MIN_PASSWORD} characters.`); password.focus(); return; }
     H.message(password, '');
     const done = H.busy(btn, 'Saving…');
     const r = await updatePassword(password.value);
@@ -231,7 +221,7 @@ function renderRecover(host) {
   password.addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); });
   authCard(host, [
     el('h1', { class: 'authgate__title', text: 'Set a new password' }),
-    el('p', { class: 'authgate__sub', text: 'Choose a new password for your account (at least 6 characters).' }),
+    el('p', { class: 'authgate__sub', text: `Choose a new password for your account (at least ${MIN_PASSWORD} characters).` }),
     field('New password', password),
     btn,
   ]);

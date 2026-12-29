@@ -4,7 +4,7 @@
 // leak), a working password sign-in, the forgot-password send state, the
 // signed-in chrome, offline read-only, and the first-sign-in account seed.
 import { test, expect } from '@playwright/test';
-import { installSignedIn, seedLocalDealForReconcile } from './_supabase-mock.js';
+import { installSignedIn, seedLocalDealForReconcile, PROJECT_REF } from './_supabase-mock.js';
 
 test.use({ viewport: { width: 1440, height: 900 }, isMobile: false, hasTouch: false });
 // ⚠️ THE FILE-SCOPE `test.use({ viewport })` ABOVE REPLACES EVERY PROJECT'S WIDTH,
@@ -61,7 +61,7 @@ test('S23 auth gate — logged out shows only the sign-in wall (email+password);
   await expect(page.locator('.authgate input[type="email"]')).toBeVisible();
   await expect(page.locator('.authgate input[type="password"]')).toBeVisible();
   await expect(page.locator('.authgate__link', { hasText: 'Forgot password?' })).toBeVisible();
-  await expect(page.locator('.authgate__link', { hasText: 'Create an account' })).toBeVisible();
+  await expect(page.locator('.authgate__link')).toHaveText(['Forgot password?']);   // no way to make an account
   // §12: each field's label sits above it and stays shown (the placeholder is
   // never the label); §18: an error sits under the field it is about.
   await expect(page.locator('.authgate .field .label')).toHaveText(['Email', 'Password']);
@@ -104,6 +104,32 @@ test('S25 forgot password — "Send reset link" shows the check-your-email state
   await page.locator('.authgate input[type="email"]').fill('me@example.com');
   await page.locator('.authgate__send', { hasText: 'Send reset link' }).click();
   await expect(page.locator('.authgate .inline-msg.ok')).toContainText('Check your email');
+});
+
+test('S25 new password — the reset link opens only that form, a short one is refused, and saving it opens the app', async ({ page }) => {
+  const errors = watchErrors(page);
+  await stubLoggedOut(page);
+  const saved = [];
+  await page.route('**/auth/v1/user**', (r) => {
+    if (r.request().method() === 'PUT') saved.push(JSON.parse(r.request().postData()).password);
+    r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: '00000000-0000-0000-0000-000000000001', email: 'me@example.com', aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {} }) });
+  });
+  // What "Send reset link" leaves in this browser for the link in the email to pick up.
+  await page.addInitScript((k) => { if (!sessionStorage.getItem('once')) { sessionStorage.setItem('once', '1'); localStorage.setItem(k, JSON.stringify('verifier/recovery')); } }, `sb-${PROJECT_REF}-auth-token-code-verifier`);
+  await page.goto('./?code=11111111-1111-4111-8111-111111111111', { waitUntil: 'load' });
+  await expect(page.locator('.authgate__title')).toHaveText('Set a new password');
+  await expect(page.locator('.topbar__nav')).toBeHidden();
+  const field = page.getByLabel('New password'), save = page.locator('.authgate__send');
+  await field.fill('elevenchars');
+  await save.click();
+  await expect(page.locator('.authgate .inline-msg.err')).toHaveText('Use at least 12 characters.');
+  expect(saved).toEqual([]);
+  await field.fill('twelve chars');
+  await save.click();
+  await expect(page.locator('.topbar__nav')).toBeVisible();
+  await expect(page.locator('.authgate')).toHaveCount(0);
+  expect(saved).toEqual(['twelve chars']);
+  expect(errors).toEqual([]);
 });
 
 test('S26 signed-in — email + Sign out shown; store is on the cloud backend; gate gone', async ({ page }) => {

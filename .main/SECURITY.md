@@ -13,6 +13,12 @@
 - Export/import is user-initiated JSON; import validates shape + schema version and never silently
   wipes existing data.
 
+## Accounts
+- New accounts are closed (user's decision card, 2026-12-28): Supabase → Authentication → Sign In / Providers, *Allow new
+  users to sign up* off. The sign-in page offers none, and S77 fails if the setting is ever turned back on.
+- A password is at least 12 characters: the same number in the Email provider's settings and `MIN_PASSWORD`
+  (`js/account.js`).
+
 ## The one outbound integration
 - The `import-listing` Edge Function (server side, so no secret in the browser) fetches only known
   provider hosts from an id parsed out of a recognized listing URL, never an arbitrary URL. It asks the sign-in service

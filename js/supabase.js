@@ -1,6 +1,6 @@
 // supabase.js — the single Supabase client for the app + thin auth helpers.
 //
-// Email + password auth. Sign-up/sign-in use the password grant. "Forgot
+// Email + password auth. Sign-in uses the password grant. "Forgot
 // password" emails a reset link; clicking it returns to the app with a PKCE
 // `?code=` that supabase-js exchanges into a short-lived recovery session
 // (`PASSWORD_RECOVERY` event), after which the app collects a new password via
@@ -34,17 +34,6 @@ function redirectTo() {
 /** Sign in with email + password. Resolves { ok } / { ok:false, error }. */
 export async function signIn(email, password) {
   return outcome(await supabase.auth.signInWithPassword({ email, password }));
-}
-
-/** Create an account with email + password. If the project requires email
- *  confirmation, no session is returned yet — resolves { ok, needsConfirm:true }.
- *  Otherwise the user is signed in immediately ({ ok, needsConfirm:false }). */
-export async function signUp(email, password) {
-  const { data, error } = await supabase.auth.signUp({
-    email, password, options: { emailRedirectTo: redirectTo() },
-  });
-  if (error) return { ok: false, error: error.message };
-  return { ok: true, needsConfirm: !data.session };
 }
 
 /** Email a password-reset link (returns to the app in recovery mode). */

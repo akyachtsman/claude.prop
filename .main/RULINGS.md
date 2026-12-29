@@ -8,7 +8,8 @@
   patterns are the house's: token names are the house's, token values the project's
   (`/design-intake` 1b).
 - **Login gate** (2026-07-16). The whole app is behind an email + password sign-in. Logged out
-  shows only the sign-in wall; the app and all data need a Supabase session. One exception (user's decision card, 2026-12-28,
+  shows only the sign-in wall; the app and all data need a Supabase session. New accounts are closed
+  (user's decision card, 2026-12-28, "Close sign-ups"). One exception (user's decision card, 2026-12-28,
   "Link you can switch off"): a report's link, `#/shared/<token>`, opens that one frozen report ([SECURITY.md](SECURITY.md)).
 - **Local browser runs** (2026-10-15). No `PW_EXECUTABLE` hatch in the kit config. The one way to
   use the sandbox's Chromium is a git-excluded local wrapper config ([SANDBOX.md](SANDBOX.md)).
