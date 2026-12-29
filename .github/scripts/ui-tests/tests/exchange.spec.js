@@ -55,6 +55,13 @@ test('S84 1031 exchange — a building marked sold leaves Owned, and its dates a
   await box.getByLabel('Sale closed on').fill(on);
   await act.click();
   await expect(box).toContainText('Enter the sale price');
+  // What cannot be read is put back and said; "1.5M" is the full amount.
+  await box.getByLabel('Sale price $').fill('about two');
+  await box.getByLabel('Selling costs $').focus();
+  await expect(box).toContainText('is not a number');
+  await expect(box.getByLabel('Sale price $')).toHaveValue('');
+  await box.getByLabel('Sale price $').fill('1.5M');
+  await expect(box.locator('dd').nth(2)).toHaveText('$1,500,000');
   await box.getByLabel('Sale price $').fill('1,500,000');
   await box.getByLabel('Selling costs $').fill('1500000');
   await act.click();

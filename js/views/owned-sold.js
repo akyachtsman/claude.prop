@@ -11,6 +11,7 @@ import { isLate } from '../property.js';
 import { prospect } from './compare.js';
 import { facts } from './dashboard-dialogs.js';
 import { away, tick } from './dashboard-escrow.js';
+import { keepNumber } from './fields.js';
 import { headWithCalendar } from './home.js';
 import { unchanged } from './markets.js';
 import { nameOf, numCell, table } from './owned.js';
@@ -20,7 +21,7 @@ export function openSale(p, opener, ctx) {
   const was = soldOf(p), fresh = !was.on, name = nameOf(p);
   const today = new Date().toLocaleDateString('en-CA');
   const on = el('input', { class: 'input', type: 'date', max: today, value: was.on });
-  const money = (v, hint) => el('input', { class: 'input', type: 'text', inputmode: 'decimal', autocomplete: 'off', placeholder: hint, value: v ? fmt.numberField(v) : '' });
+  const money = (v, hint) => keepNumber(el('input', { class: 'input', type: 'text', inputmode: 'decimal', autocomplete: 'off', placeholder: hint, value: v ? fmt.numberField(v) : '' }), true);
   const price = money(was.price, 'e.g. 1,500,000'), costs = money(was.costs, 'e.g. 90,000');
   const exchange = tick(fresh || was.exchange, 'This sale is part of a 1031 exchange', 'The tax waits while the money goes into another building.');
   const named = tick(was.named, 'Replacement named in writing');
@@ -28,7 +29,7 @@ export function openSale(p, opener, ctx) {
   const bought = tick(was.bought, 'Replacement bought', 'Ends the clock.');
   const figures = el('div');
 
-  const amount = (input) => Math.max(0, commitNumericInput(input.value).value);
+  const amount = (input) => Math.max(0, commitNumericInput(input.value, { money: true }).value);
   // A tick counts only while it is shown: a corrected date can take its question away.
   const told = ({ box, node }) => box.checked && !node.hidden && !ticks.hidden;
   const read = () => ({ on: on.value, price: amount(price), costs: amount(costs), exchange: exchange.box.checked,
