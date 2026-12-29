@@ -3,7 +3,7 @@
 --
 -- It leaves nothing behind: it works on a made-up deal and listing of its own, never reads a real
 -- one's contents, and ALWAYS ends in an error, which undoes all of it. The error's text is the result:
---   "ACCESS CHECK PASSED: 20 of 20 ..."  or  "ACCESS CHECK FAILED: <which one>".
+--   "ACCESS CHECK PASSED: 21 of 21 ..."  or  "ACCESS CHECK FAILED: <which one>".
 -- Run it whole, after any change to a policy, a grant or read_shared_report(). It deletes nothing: who may delete is
 -- read from the rules themselves, and what a deleted link or deal does was proven on a scratch database (.main/SECURITY.md).
 do $check$
@@ -77,7 +77,8 @@ begin
     format('insert into public.shared_reports (deal_id, report, token) values (%L, %L, gen_random_uuid())', deal, body),
     format('insert into public.shared_reports (deal_id, report, expires_at) values (%L, %L, now() + interval ''9 years'')', deal, body),
     format('insert into public.shared_reports (deal_id, report, user_id) values (%L, %L, %L)', deal, body, other_id),
-    format('update public.shared_reports set expires_at = now() + interval ''9 years'' where token = %L', link)
+    format('update public.shared_reports set expires_at = now() + interval ''9 years'' where token = %L', link),
+    format('update public.shared_reports set report = %L where token = %L', body, link)
   ] loop
     begin
       execute try;
@@ -132,6 +133,6 @@ begin
   set local role anon;
   if public.read_shared_report(link) is not null then raise exception 'ACCESS CHECK FAILED: an ended link still opens'; end if;
   passed := passed + 1;
-  raise exception 'ACCESS CHECK PASSED: % of 20. Everything it made is undone by this error.', passed;
+  raise exception 'ACCESS CHECK PASSED: % of 21. Everything it made is undone by this error.', passed;
 end
 $check$;

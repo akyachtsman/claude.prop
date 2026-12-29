@@ -76,10 +76,9 @@ export async function getSession() {
  */
 export async function importListing(url) {
   const offline = { ok: false, error: 'Network error — check your connection and try again.' };
-  const ended = { ok: false, error: 'Your sign-in has ended. Choose Sign out, then sign in again to import.' };
   const { data: { session }, error } = await supabase.auth.getSession();
   // No session with an error of the network's kind: the sign-in is still there, but could not be renewed.
-  if (!session) return error && error.name === 'AuthRetryableFetchError' ? offline : ended;
+  if (!session) return error && error.name === 'AuthRetryableFetchError' ? offline : { ok: false, error: 'Sign in again to import a listing.' };
   let res;
   try {
     res = await fetch(`${SUPABASE_URL}/functions/v1/import-listing`, {
@@ -88,7 +87,7 @@ export async function importListing(url) {
       body: JSON.stringify({ url }),
     });
   } catch { return offline; }
-  if (res.status === 401) return ended;
+  if (res.status === 401) return { ok: false, error: 'Your sign-in has ended. Choose Sign out, then sign in again to import.' };
   let data = {};
   try { data = await res.json(); } catch { /* non-JSON error body */ }
   if (!res.ok || !data.property) return { ok: false, error: data.error || `Import failed (${res.status}).` };

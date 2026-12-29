@@ -73,6 +73,10 @@ test('S89 Import after the sign-in ended — says so and what to do, and keeps t
   await page.click('.import-modal .dialog-footer .btn-primary');
   await expect(page.locator('.import-modal .inline-msg.err')).toHaveText('Your sign-in has ended. Choose Sign out, then sign in again to import.');
   await expect(link).toHaveValue(url);
+  // Signed out in another tab meanwhile: there is no Sign out to choose, only signing in.
+  await page.evaluate(() => Object.keys(localStorage).filter((k) => /^sb-.*-auth-token$/.test(k)).forEach((k) => localStorage.removeItem(k)));
+  await page.click('.import-modal .dialog-footer .btn-primary');
+  await expect(page.locator('.import-modal .inline-msg.err')).toHaveText('Sign in again to import a listing.');
 });
 
 // Every other scenario answers for the database itself. This one asks the real one, with
