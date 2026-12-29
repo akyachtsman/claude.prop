@@ -4,7 +4,7 @@
 // is all there is, so nothing left out can travel with it. js/views/report.js draws it.
 //
 // The figures are compute()'s, as on the deal's own page. What the buyer thinks of
-// the deal (the verdict, the most they would pay, the deal checks) is `own`: it
+// the deal (the verdict, the most they would pay, the deal checks) is `own`, as is the split with partners: it
 // starts unpicked every time.
 
 import * as fmt from './format.js';
@@ -16,6 +16,7 @@ import { mostToPay } from './most.js';
 import { dealChecks } from './checks.js';
 import { normalizeMedia, safeImageUrl } from './media.js';
 import { hasLeaseTerms, hasOwnIncrease, paysShare } from './lease-terms.js';
+import { splitReport } from './split.js';
 
 const known = (v) => ![undefined, null, '', '—', 0, '0'].includes(typeof v === 'string' ? v.trim() : v);
 const total = (...cells) => ({ cells, total: true });
@@ -148,6 +149,7 @@ export const PARTS = [
   { key: 'income', label: 'Income and expenses', build: income },
   { key: 'years', label: 'The next 5 years', build: years },
   { key: 'listing', label: 'Listing description', off: true, has: (p) => known(p.info.description), build: (p) => ({ notes: [String(p.info.description).trim()] }) },
+  { key: 'split', label: 'Split with partners', own: true, has: (p) => !!p.split && !!splitReport(p, compute(p)), build: splitReport },
   { key: 'opinion', label: 'My verdict and the most to pay', own: true, build: opinion },
   { key: 'checks', label: 'Deal checks', own: true, build: checks },
 ];
