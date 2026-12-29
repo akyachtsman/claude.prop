@@ -59,7 +59,6 @@
   /* color — data marks (validated: CVD + contrast, light & dark surface) */
   --chart-1:              #3E6FAE;   /* cashflow */
   --chart-2:              #159E86;   /* appreciation */
-  --chart-grid:           #E3E9F1;
 
   /* type — clean geometric sans; all figures tabular */
   --font-sans: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
