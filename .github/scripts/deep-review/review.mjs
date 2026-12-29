@@ -1,6 +1,7 @@
-// One stage of the review: asks each question, then has each answer checked. Nothing it learns is
-// printed; everything goes into `items`, which the caller seals.
-import { CHECK, SYSTEM } from './questions.mjs';
+// One stage of the review: asks each question, then has each answer checked, also an empty one, so
+// that the number of requests, which anyone can count, says nothing about what was found. Nothing
+// it learns is printed; everything goes into `items`, which the caller seals.
+import { AGAIN, CHECK, SYSTEM } from './questions.mjs';
 import { Stop, realCost, worstCase } from './count.mjs';
 
 const FIRST = 'claude-fable-5-2';
@@ -22,11 +23,27 @@ export async function runStage({ client, count, stage, source, only = [], togeth
 
   async function send(model, text) {
     const messages = [{ role: 'user', content: text }];
-    for (let tries = 0; ; tries += 1) {
+    const mayGo = () => {
       if (stopped) throw stopped;
       if (now() >= until) throw new Stop('out of time');
-      const { input_tokens: inputTokens } = await client.messages.countTokens({ model, system, messages });
+    };
+    const wait = (error, tries) => {
+      const asked = Number(error.headers?.get?.('retry-after'));
+      return pause(Math.min(asked > 0 ? asked : 30 * (tries + 1), 300) * 1000);
+    };
+    for (let tries = 0; ; tries += 1) {
+      mayGo();
+      let inputTokens;
+      try {
+        ({ input_tokens: inputTokens } = await client.messages.countTokens({ model, system, messages }));
+      } catch (error) {
+        // Counting is free, so anything that may pass is worth asking again.
+        if (tries === 5 || (error?.status >= 400 && error.status < 500 && error.status !== 429)) throw error;
+        await wait(error, tries);
+        continue;
+      }
       const held = await count.reserve(worstCase(model, inputTokens, stage.maxTokens));
+      try { mayGo(); } catch (error) { await count.settle(held, 0); throw error; }   // the room may have been long in coming
       let answer;
       try {
         answer = await client.messages.stream({
@@ -37,14 +54,14 @@ export async function runStage({ client, count, stage, source, only = [], togeth
         const free = (error?.status >= 400 && error.status < 500) || error?.status === 529;
         await count.settle(held, free ? 0 : null);
         if ((error?.status === 429 || error?.status === 529) && tries < 5) {
-          const asked = Number(error.headers?.get?.('retry-after'));
-          await pause(Math.min(asked > 0 ? asked : 30 * (tries + 1), 300) * 1000);
+          await wait(error, tries);
           continue;
         }
         throw error;
       }
       const cost = answer.model?.startsWith(model) ? realCost(model, answer.usage) : null;
-      await count.settle(held, cost);
+      // The answer is paid for: a count that cannot be saved stops the rest, not this.
+      await count.settle(held, cost).catch((error) => { stopped ??= error; });
       return {
         model: answer.model, stop: answer.stop_reason, usage: answer.usage, cost, inputCounted: inputTokens,
         text: answer.content.filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim(),
@@ -69,9 +86,7 @@ export async function runStage({ client, count, stage, source, only = [], togeth
 
   async function both({ id, text }) {
     const found = await put({ id, kind: 'found' }, text);
-    if (!stopped && found.stop !== 'refusal' && found.text && found.text !== NOTHING) {
-      await put({ id, kind: 'checked' }, CHECK(text, found.text));
-    }
+    if (!stopped) await put({ id, kind: 'checked' }, found.text && found.text !== NOTHING ? CHECK(text, found.text) : AGAIN(text));
   }
 
   // The first one alone, so the others read the source from the cache instead of each paying to write it.

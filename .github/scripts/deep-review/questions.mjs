@@ -1,5 +1,5 @@
 // What each stage reads and asks. Everything here is public: a question names an area, never a finding.
-const APP = [/^index\.html$/, /^js\/(?!vendor\/).+\.js$/, /^supabase\/.+\.(sql|ts)$/, /^\.github\/workflows\/.+\.yml$/,
+const APP = [/^index\.html$/, /^styles\/components\.js$/, /^js\/(?!vendor\/).+\.js$/, /^supabase\/.+\.(sql|ts)$/, /^\.github\/workflows\/.+\.yml$/,
   /^\.github\/scripts\/[^/]+\.mjs$/, /^\.main\/(ARCHITECTURE|SECURITY)\.md$/];
 
 const ask = (id, text) => ({ id, text });
@@ -62,3 +62,7 @@ ${answer}
 </answer>
 
 Try to prove each claimed defect wrong by reading the code yourself: guards elsewhere, callers that never pass that input, a comment that makes it deliberate, arithmetic that is right after all. Work each numeric example through. Then list every claim with one verdict, CONFIRMED, WRONG or UNSURE, and the line or calculation that decides it. Correct the severity where it is off. Add a defect only if you met it while checking.`;
+
+export const AGAIN = (question) => `${question}
+
+A first reader found nothing here. Take the least obvious paths: unusual but believable input, the order things happen in, what one file assumes about another. Nothing is still a good answer if it is true.`;

@@ -42,11 +42,11 @@ try {
   const client = new Anthropic({ apiKey, maxRetries: 0, timeout: HOURS, logLevel: 'off' });
   const total = ONLY ? ONLY.split(',').length : stage.questions.length;
   const result = await runStage({
-    client, count, stage, source, only: ONLY ? ONLY.split(',').map((id) => id.trim()) : [], until: Date.now() + 5 * HOURS,
+    client, count, stage, source, only: ONLY ? ONLY.split(',').map((id) => id.trim()) : [], until: Date.now() + 4 * HOURS,
     onItem: (items) => {
       report = { ...report, items, after: count.summary() };
       write();
-      console.log(`${items.filter((i) => i.kind === 'found').length} of ${total} asked, ${items.length} answers`);
+      console.log(`${items.length} of ${total * 2} requests done`);
     },
   });
   report = { ...report, ...result, after: count.summary() };

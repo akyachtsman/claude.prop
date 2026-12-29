@@ -173,24 +173,25 @@ const run = async (client, more = {}) => {
 };
 const failure = (status) => Object.assign(new Error('no'), { status });
 
-test('an answer with findings is checked; one with nothing is not', async () => {
-  const client = standIn([says('one defect'), says('CONFIRMED'), says('NOTHING FOUND')]);
+test('every answer gets a second look, so the number of requests tells nothing', async () => {
+  const client = standIn([says('one defect'), says('CONFIRMED'), says('NOTHING FOUND'), says('NOTHING FOUND')]);
   const { items, store } = await run(client);
-  assert.deepEqual(items.map((i) => [i.id, i.kind]), [['a', 'found'], ['a', 'checked'], ['b', 'found']]);
-  assert.equal(store.value().spent, 3 * (10 * 8 + 10 * 40));
+  assert.deepEqual(items.map((i) => [i.id, i.kind]), [['a', 'found'], ['a', 'checked'], ['b', 'found'], ['b', 'checked']]);
+  assert.equal(store.value().spent, 4 * (10 * 8 + 10 * 40));
   assert.match(client.asked[1].messages[0].content, /one defect/);
+  assert.match(client.asked[3].messages[0].content, /found nothing/);
 });
 
 test('a declined question goes to the second model, and both are counted', async () => {
-  const client = standIn([says('', { stop_reason: 'refusal' }), says('NOTHING FOUND', { model: 'claude-opus-5-6' })]);
+  const client = standIn([says('', { stop_reason: 'refusal' }), says('NOTHING FOUND', { model: 'claude-opus-5-6' }), says('NOTHING FOUND')]);
   const { items, store } = await run(client, { only: ['a'] });
   assert.equal(items[0].text, 'NOTHING FOUND');
   assert.equal(items[0].first.stop, 'refusal');
-  assert.equal(store.value().spent, 10 * 8 + 10 * 40 + 10 * 4 + 10 * 20);
+  assert.equal(store.value().spent, 2 * (10 * 8 + 10 * 40) + 10 * 4 + 10 * 20);
 });
 
 test('turned away costs nothing and is tried again; a lost connection stays counted and is not', async () => {
-  const { store, items } = await run(standIn([failure(429), says('NOTHING FOUND'), new Error('lost')]));
+  const { store, items } = await run(standIn([failure(429), says('NOTHING FOUND'), new Error('lost')]), { only: ['a'] });
   assert.deepEqual(items.map((i) => i.error), [undefined, 'lost']);
   assert.deepEqual(Object.values(store.value().held), [worstCase('claude-fable-5-2', 1000, 100)]);
 });
@@ -198,6 +199,34 @@ test('turned away costs nothing and is tried again; a lost connection stays coun
 test('an answer cut off at its limit is kept and checked, but marked', async () => {
   const { items } = await run(standIn([says('one def', { stop_reason: 'max_tokens' }), says('CONFIRMED')]), { only: ['a'] });
   assert.deepEqual(items.map((i) => [i.text, i.error]), [['one def', 'ended with max_tokens'], ['CONFIRMED', undefined]]);
+});
+
+test('a paid answer is kept when its cost cannot be saved, and nothing more is sent', async () => {
+  const client = standIn([says('one defect')]);
+  const store = memoryStore(state());
+  const count = await open(store);
+  const { items, stopped } = await runStage({ client, stage, source: 'x', pause, count: { ...count, settle: async () => { throw new Error('500'); } } });
+  assert.equal(items[0].text, 'one defect');
+  assert.equal(stopped, '500');
+  assert.equal(client.asked.length, 1);
+});
+
+test('counting the input is tried again', async () => {
+  const client = standIn([says('NOTHING FOUND'), says('NOTHING FOUND')]);
+  const bad = [failure(529), new Error('lost'), failure(429)];
+  client.messages.countTokens = async () => { if (bad.length) throw bad.shift(); return { input_tokens: 1000 }; };
+  const { items } = await run(client, { only: ['a'] });
+  assert.deepEqual(items.map((i) => i.error), [undefined, undefined]);
+});
+
+test('time that runs out while waiting for room sends nothing and gives the room back', async () => {
+  let clock = 0;
+  const client = standIn([]);
+  client.messages.countTokens = async () => { clock = 10; return { input_tokens: 1000 }; };
+  const { store, stopped } = await run(client, { now: () => clock, until: 5 });
+  assert.match(stopped, /out of time/);
+  assert.equal(client.asked.length, 0);
+  assert.deepEqual([store.value().spent, store.value().held], [0, {}]);
 });
 
 test('a refused key stops everything at once', async () => {
@@ -209,8 +238,8 @@ test('a refused key stops everything at once', async () => {
 });
 
 test('an answer from a model we did not price keeps the whole amount', async () => {
-  const { store } = await run(standIn([says('NOTHING FOUND', { model: 'other' })]), { only: ['a'] });
-  assert.equal(store.value().spent, 0);
+  const { store } = await run(standIn([says('NOTHING FOUND', { model: 'other' }), says('NOTHING FOUND')]), { only: ['a'] });
+  assert.equal(store.value().spent, 10 * 8 + 10 * 40);
   assert.equal(Object.keys(store.value().held).length, 1);
 });
 
