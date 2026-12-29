@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { logOf, linkName } from '../js/log.js';
 
 test('logOf: empty until saved, newest day first, and the same text however the account orders the keys', () => {
-  assert.deepEqual(logOf({}), { notes: [], links: [] });
+  assert.deepEqual(logOf({}), { notes: [], links: [], files: [] });
   const log = { links: [{ url: 'https://example.com/a', name: 'Rent roll' }], notes: [
     { price: 5, text: 'Called', kind: 'Call', on: '2026-12-01' }, { price: '900000', text: '', kind: 'Offer', on: '2026-12-20' }, { text: 'Same day, later in the list', kind: 'Odd', on: '2026-12-20' }] };
   const read = logOf({ log });

@@ -243,10 +243,14 @@ function makeCloudBackend(uid, ops, hooks) {
         throw e;
       }
     });
-    // A failed write counts as over once the account's own version is back in the cache.
+    watch(rec.id, done);
+  }
+  // Tell the user when a write fails, and landed() either way. A failed write counts as
+  // over once the account's own version is back in the cache.
+  function watch(id, done) {
     const landed = done.then(() => true, async (e) => { await onWriteError(e); return false; });
-    landing.set(rec.id, landed);
-    landed.then(() => { if (landing.get(rec.id) === landed) landing.delete(rec.id); });
+    landing.set(id, landed);
+    landed.then(() => { if (landing.get(id) === landed) landing.delete(id); });
   }
   function rejectOffline() { hooks.notify("You're offline. Reconnect to edit.", { error: true }); }
 
@@ -277,7 +281,7 @@ function makeCloudBackend(uid, ops, hooks) {
       if (!isOnline()) { rejectOffline(); return false; }
       cache.write(cache.read().filter((p) => p.id !== id));
       writes++;
-      enqueue(id, () => ops.remove(id)).catch(onWriteError);
+      watch(id, enqueue(id, () => ops.remove(id)));
       return true;
     },
     // Import while signed in is additive (upsert) — never wipes account rows that
@@ -320,8 +324,8 @@ export function isStorageOK() { return active.isStorageOK(); }
 export function list() { return active.list(); }
 export function get(id) { return active.get(id); }
 export function save(property, opts) { return active.save(property, opts); }
-/** Whether the save() just made of this deal reached the account. Ask straight
- *  after the save. A failed one has already told the user. */
+/** Whether the save() or remove() just made of this deal reached the account. Ask
+ *  straight after it. A failed one has already told the user. */
 export function landed(id) { return active.landed ? active.landed(id) : Promise.resolve(true); }
 /** Whether a save is still on its way to the account. */
 export function isSaving() { return active.isSaving ? active.isSaving() : false; }

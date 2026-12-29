@@ -1,6 +1,8 @@
 // media.js — pure helpers for the property photo gallery. No DOM, so it
 // unit-tests directly. A property's media is { photos: string[] } where each
-// entry is a validated http(s) image URL.
+// entry is a validated http(s) image URL, or a kept file (js/dealfiles.js photoRef()).
+
+import { photoPath } from './dealfiles.js';
 
 // Normalize one value to a safe http(s) URL string, or null. Rejects
 // javascript:/data:/relative junk so a pasted URL can only ever become an
@@ -26,14 +28,14 @@ export function parsePhotoUrls(text) {
 }
 
 // Coerce a persisted (possibly legacy or malformed) media value into the canonical
-// shape, dropping anything that isn't a valid image URL. Accepts bare string
+// shape, dropping anything that is neither a valid image URL nor a kept file. Accepts bare string
 // entries and legacy { url } objects.
 export function normalizeMedia(media) {
   const photos = (media && Array.isArray(media.photos)) ? media.photos : [];
   const clean = [];
   const seen = new Set();
   for (const p of photos) {
-    const url = safeImageUrl(typeof p === 'string' ? p : (p && p.url));
+    const url = photoPath(p) ? p : safeImageUrl(typeof p === 'string' ? p : (p && p.url));
     if (url && !seen.has(url)) { seen.add(url); clean.push(url); }
   }
   return { photos: clean };

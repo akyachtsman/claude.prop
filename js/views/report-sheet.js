@@ -2,6 +2,7 @@
 // the same for the person who made it (report.js) and one who opened its link (share.js).
 
 import { el, scrollWrap } from '../dom.js';
+import { showPhoto } from '../filestore.js';
 
 const cellClass = (i, words, text) => [i >= words ? 'num' : '', i >= words && text.startsWith('-') ? 'neg' : ''].filter(Boolean).join(' ') || null;
 
@@ -14,8 +15,8 @@ function reportTable({ heads, words, rows }, label) {
 
 /** The report as a page. Draws only what buildReport() returned. */
 export function reportSheet(r) {
-  const photo = r.photo ? el('img', { class: 'report-photo', src: r.photo, alt: `Photo of ${r.title}`, referrerpolicy: 'no-referrer' }) : null;
-  if (photo) photo.addEventListener('error', () => photo.remove());   // a dead link leaves no hole
+  const photo = r.photo ? el('img', { class: 'report-photo', alt: `Photo of ${r.title}`, referrerpolicy: 'no-referrer' }) : null;
+  if (photo) { photo.addEventListener('error', () => photo.remove()); showPhoto(photo, r.photo); }   // a dead link leaves no hole
   return el('article', { class: 'report', 'aria-label': 'Deal report' }, [
     el('header', { class: 'report-head' }, [
       el('div', {}, [el('h1', { text: r.title }), r.place ? el('p', { text: r.place }) : null, el('p', { class: 'report-date', text: `Deal report, ${r.asOf}` })]),
@@ -32,7 +33,18 @@ export function reportSheet(r) {
 }
 
 // The browser names the PDF after the page's title.
-export function printReport(r) {
+let waiting = false;
+export async function printReport(r) {
+  if (waiting) return;
+  // An uploaded photo's address is asked for first: wait for it to show, but not for long.
+  const photo = document.querySelector('.report-photo');
+  if (photo && !photo.naturalWidth) {
+    waiting = true;
+    const at = location.hash;
+    await new Promise((done) => { ['load', 'error'].forEach((type) => photo.addEventListener(type, done, { once: true })); setTimeout(done, 5000); });
+    waiting = false;
+    if (location.hash !== at || !document.querySelector('.report')) return;   // another page is up
+  }
   const was = document.title;
   document.title = `${r.title} - Deal report`;
   window.addEventListener('afterprint', () => { document.title = was; }, { once: true });

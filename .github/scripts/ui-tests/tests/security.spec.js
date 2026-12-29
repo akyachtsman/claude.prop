@@ -94,6 +94,10 @@ test('S77 Live access — signed out, the real database gives nothing away', asy
   const link = await request.post(`${SUPABASE_URL}/rest/v1/rpc/read_shared_report`, { headers, data: { link: crypto.randomUUID() } });
   expect(link.status()).toBe(200);
   expect(await link.json()).toBeNull();
+  // The kept files (FR-65): Storage lists what a caller may read, so a visitor's list is empty.
+  const files = await request.post(`${SUPABASE_URL}/storage/v1/object/list/deal-files`, { headers, data: { prefix: '', limit: 1 } });
+  expect(files.status()).toBe(200);
+  expect(await files.json()).toEqual([]);
   // The importer answers a signed-in person only. The address is no listing, so nothing is fetched either way.
   const imported = await request.post(`${SUPABASE_URL}/functions/v1/import-listing`, { headers, data: { url: 'https://example.com/' } });
   expect(imported.status()).toBe(401);

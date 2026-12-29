@@ -33,12 +33,32 @@
   `.claude/settings.json`).
 
 ## Documents (`#/properties` → Import listing or rent roll, FR-57)
-- A rent roll or offering memorandum is read on the device and sent nowhere; S74 fails on any request to another site.
-  The file itself is not kept, only the figures the person ticks.
+- A rent roll or offering memorandum is read on the device; S74 fails on any request to another site. The file itself is
+  sent only to the account's own private files (below), on the review's button, while **Keep … with this property** is ticked.
 - The step after a listing (FR-59) never fetches the listing's file: it links to the listing for the person to open. S87 fails on a request there.
 - A file is untrusted: its text is shown through `textContent`, pdf.js runs with `isEvalSupported` and XFA off and
   no page is drawn, and a workbook that unpacks past 60 MB is refused.
 - They are other people's: tests use invented ones only (`tests/fixtures/`).
+
+## Files kept with a deal (FR-65; migration `0008_deal_files`)
+- The private bucket `deal-files`, one folder per account id. Three policies on `storage.objects`, all `authenticated`: read,
+  add and remove one's own. No update policy, nothing for `anon`, no public address: a file opens at an address signed for an hour,
+  and whoever is given that address can open it until then.
+- The storage holds the limits itself: 50 MB a file, the kinds listed, 5 GB an account (`private.deal_files_bytes()`, because a
+  policy on `storage.objects` cannot read that table; the `private` schema is not exposed by the Data API). `js/dealfiles.js`
+  `TYPES` and `MOST_MB` must match the migration; a unit test compares them.
+- The 5 GB keeps ordinary use in bounds; it does not stop a signed-in account set on passing it. Files sent at once are each held
+  against what was stored before them, and an upload address signed beforehand (`createSignedUploadUrl`, which the app never uses) is
+  not held against it again. Close that before opening sign-ups to strangers.
+- A file added and then undone stays in the account, so that Redo can bring it back; it goes when the deal is deleted permanently.
+- A file sent for a save that failed is taken back at once or, if the account cannot be asked then, after the next upload that works or when the connection comes back (`sweep()`). If the page is closed before that, it stays,
+  out of anyone else's reach: until the deal is deleted permanently, or for good when Import never got to save that deal.
+- A file is judged by its own first bytes; its name only chooses between kinds that start alike, and text is kept only as plain text or CSV, whatever is in it. So nothing kept can run as a page.
+- An uploaded photo, in Photos or in the Deal log, is redrawn as a JPG first, which leaves out where it was taken.
+- Taking a file off a deal deletes it for good, after a confirmation, and so does deleting the deal permanently. Undo never
+  brings one back. One taken off is deleted only after the deal without it has reached the account (`settleFiles()`). Deleting a deal permanently takes its files first, since no page can reach them after; if the deal then cannot be deleted, the app says its files are gone. A backup holds the files' names, not the files;
+  loading one leaves the files added since in the account, named by no deal, until that deal is deleted permanently.
+- A report's link never carries a kept photo or its path (`forLink()`).
 
 ## What the map sends (`#/map`, FR-52; the owner's go-ahead, 2026-12-28)
 - Nothing until **Find … on the map** is pressed, which says what goes where. Then each street
@@ -89,6 +109,10 @@
   the table, `authenticated` `SELECT`, `DELETE` and `INSERT` of `deal_id` and `report` only, default grants as before;
   the advisor names only the two accepted lints. Its behavior (another user, a visitor, a wrong, expired or
   switched-off token, a deleted deal) was proven on a scratch Postgres 16, not on the live database.
+  Migration `0008_deal_files` (version `20261229021433`, the user's decision card) on 2026-12-29: one private bucket, 52428800
+  bytes, 10 kinds; three policies (read, add, remove), each `authenticated` only and on the account's own folder; `anon` can
+  neither use the `private` schema nor run its function; the advisor names only the two lints accepted before. Its behavior
+  (another account, a visitor, another folder, a rename, the 5 GB limit) was proven on a scratch Postgres 16.
 - S77 asks the real database, signed out, after every deploy (`qa-live`): the three tables refuse, an unknown link gets
   nothing, the importer turns the visitor away. It only reads. What one signed-in account sees of another's is `supabase/checks/shared_reports_access.sql`,
   run by hand through `execute_sql` with the user's approval: 21 checks on a made-up deal, always undone (19 of 19 passed on the live database, 2026-12-28, before the last two were added). Run it after a
