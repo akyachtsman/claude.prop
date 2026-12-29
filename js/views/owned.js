@@ -7,6 +7,7 @@ import * as fmt from '../format.js';
 import { commitNumericInput } from '../mathinput.js';
 import { keepNumber } from './fields.js';
 import { boughtOn, portfolio } from '../owned.js';
+import { planned } from '../plan.js';
 import { backLink, prospect } from './compare.js';
 import { facts } from './dashboard-dialogs.js';
 import { leaseTable } from './dashboard-rollover.js';
@@ -30,7 +31,7 @@ function openUpdate(p, opener, ctx) {
   const money = (v) => keepNumber(el('input', { class: 'input', type: 'text', inputmode: 'decimal', autocomplete: 'off', value: Number.isFinite(v) ? fmt.numberField(v) : '' }), true);
   const day = el('input', { class: 'input', type: 'date', value: boughtOn(p) });
   const value = money(o.valueToday), rent = money(o.rent), expenses = money(o.expenses);
-  value.placeholder = `e.g. ${fmt.numberField(p.offer.offerPrice)}`;
+  value.placeholder = `e.g. ${fmt.numberField(planned(p).offer.offerPrice)}`;
   const saveBtn = primaryButton('Save');
   const d = houseDialog({
     title: `Update ${nameOf(p)}`, className: 'owned-modal', opener,
@@ -115,7 +116,7 @@ export function renderOwned(container, ctx) {
     known.length ? planTable(known) : null,
     waiting ? note(`${waiting === 1 ? '1 property has' : `${waiting} properties have`} no actual rent and expenses yet. Press Update to enter the last 12 months.`)
       : null,
-    known.length ? note("The plan is the deal's own page. Keep the numbers you bought it on there.") : null,
+    note('The plan, what you paid and the loans are each deal as it stood when you closed it. Later changes to its page do not move them. To take them again, set its Stage back to Under contract, then to Closed.'),
     headWithCalendar('Loans coming due', deals),
     all.loansDue.length ? table(['Year', 'Loan', 'Balance owed then'], 2, all.loansDue.map((d) => el('tr', {}, [
       el('th', { scope: 'row', class: d.past ? 'neg' : null, text: `${d.year}${d.past ? ' (past)' : ''}` }),
