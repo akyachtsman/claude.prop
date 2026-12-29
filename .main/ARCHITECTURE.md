@@ -113,13 +113,17 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
 - `js/comps.js` — pure: a deal's comparable sales and rents (`prop.comps`, absent until saved), the Targets listings like
   it (`similarListings()`), what they make it worth, and `parseComps()` for pasted rows (FR-58). The dialog is
   `js/views/dashboard-comps.js`, opened from Deal checks, never from the dashboard itself.
+- `js/around.js` — pure: the flood zone and the people near a deal's address (`prop.around`, absent until looked up,
+  read through `aroundOf()`, which ignores an answer for another address), and the two checks' data (FR-62).
+  `js/nearby.js` asks FEMA and the Census Bureau, only on the button ([SECURITY.md](SECURITY.md)). The dialog is
+  `js/views/dashboard-around.js`, opened from Deal checks, never from the dashboard itself.
 - `js/leases.js`, `js/lender.js`, `js/csv.js` — pure: lease figures (also behind the lease checks), the
   lender's view, CSV text.
 - `js/format.js` — number/date/rate formatting (editorial rules).
 - `js/dom.js` — `el()` / `render()` / `toast()` DOM builder (all text via `textContent`).
 - `js/checks.js` — the deal checks: pass-or-fail rules (leverage, debt yield, breakeven, stressed DSCR,
   leases, apartment expenses) from the deal's own numbers, then today's rates, then its market's figures
-  (`js/markets.js`), with every threshold in `BARS`.
+  (`js/markets.js`), then its address (`js/around.js`), with every threshold in `BARS`.
   Pure, unit-tested in `tests/checks.test.mjs`. `js/views/dashboard-checks.js` shows them in a dialog;
   Compare and Archive add `CHECK_COLUMNS`. They never change a KPI or the verdict.
 - `js/notes.js` — workbook methodology text (verbatim).

@@ -1,0 +1,88 @@
+// views/dashboard-around.js — around this address (js/around.js): the lines near the
+// top of the Deal checks dialog, and the dialog their button opens. Like Comps, it
+// lives there, so the deal's page has nothing more on it. Nothing is sent before the
+// button that says what goes where; what comes back is saved as one undo step.
+
+import { el, render, houseDialog, scrollWrap, primaryButton, viewOnlyOffline } from '../dom.js';
+import * as fmt from '../format.js';
+import { CHECK_RING, FLOOD_WORDS, RINGS, aboutPeople, aroundAddress, aroundOf } from '../around.js';
+import { lookAround } from '../nearby.js';
+
+const people = (n) => fmt.integer(aboutPeople(n));
+const miles = (r) => `${r} ${r === 1 ? 'mile' : 'miles'}`;
+const floodName = ({ zone, kind }) => `${FLOOD_WORDS[kind][0]}${zone ? ` (zone ${zone})` : ''}`;
+
+/** Under the comps in the Deal checks dialog: one line of what was found, and the button. */
+export function aroundLines(prop, open) {
+  const a = aroundOf(prop);
+  const said = a && [a.flood && `${floodName(a.flood)}.`, a.people && `About ${people(a.people[CHECK_RING])} people within ${miles(CHECK_RING)}.`].filter(Boolean).join(' ');
+  return el('div', { class: 'around-lines' }, [
+    el('div', {}, [el('h3', { text: 'Around this address' }), el('p', { class: 'view-note', text: said || 'The flood zone, and how many people live nearby.' })]),
+    el('button', { class: 'btn', type: 'button', 'aria-haspopup': 'dialog', text: 'Nearby', onclick: open }),
+  ]);
+}
+
+function answer({ on, flood, people: n }) {
+  return [
+    flood ? el('p', { class: 'releasing-answer', text: `${floodName(flood)}.` }) : null,
+    flood ? el('p', { text: FLOOD_WORDS[flood.kind][1] }) : null,
+    n ? scrollWrap('table-wrap', el('table', { class: 'table' }, [
+      el('thead', {}, el('tr', {}, [el('th', { scope: 'col', text: 'Distance' }), el('th', { scope: 'col', class: 'num', text: 'People living there' })])),
+      el('tbody', {}, RINGS.map((r) => el('tr', {}, [el('th', { scope: 'row', text: `Within ${miles(r)}` }), el('td', { class: 'num', text: people(n[r]) })]))),
+    ])) : null,
+    el('p', { class: 'view-note', text: [
+      flood && 'Flood zone from FEMA’s flood map, for a spot placed along the street: near the edge of a zone, look at the map itself.',
+      n && 'People from the 2020 Census, in a straight line from the address.',
+      on && `Looked up ${fmt.shortDate(on)}.`].filter(Boolean).join(' ') }),
+    flood ? el('p', {}, el('a', { class: 'link-open', href: 'https://msc.fema.gov/portal/home', target: '_blank', rel: 'noopener noreferrer', text: 'Open FEMA’s flood map' })) : null,
+  ];
+}
+
+const today = () => new Date().toLocaleDateString('en-CA');
+const missed = (flood, n) => (flood && n ? '' : `${!flood && !n ? 'FEMA and the Census Bureau' : flood ? 'The Census Bureau' : 'FEMA'} did not answer. Try again in a few minutes.`);
+
+/** ctx: { prop, onEdit } */
+export function openAround({ prop, onEdit }, opener) {
+  const address = aroundAddress(prop);
+  const found = el('div', { class: 'aftertax-answer' }), said = el('p', { class: 'view-note around-said', role: 'status' });
+  const button = primaryButton('Look up this address');
+
+  function paint() {
+    const a = aroundOf(prop);
+    render(found, a ? answer(a) : address ? [] : [el('p', { text: 'This deal has no street address yet. Add its address and city in Listing details, then come back.' })]);
+    if (a) button.textContent = 'Look it up again';
+  }
+  button.addEventListener('click', async () => {
+    if (!navigator.onLine) { said.textContent = "You're offline. Reconnect to look it up."; return; }
+    button.disabled = true;
+    said.textContent = 'Asking FEMA and the Census Bureau…';
+    const got = await lookAround(address);
+    if (!d.box.isConnected) return;              // closed meanwhile: nothing is changed behind it
+    button.disabled = false;
+    if (got.place !== 'found') {
+      said.textContent = got.place === 'unknown' ? 'The address finder does not know this address. Check it in Listing details.' : "Couldn't reach the address finder. Try again.";
+      return;
+    }
+    // What one service did not answer this time keeps what it said before.
+    const before = aroundOf(prop) || {}, flood = got.flood || before.flood || null, n = got.people || before.people || null;
+    const why = missed(got.flood, got.people);
+    said.textContent = why;
+    if (!got.flood && !got.people) return;
+    prop.around = { address, on: today(), flood, people: n };
+    const saved = onEdit();                      // a refused save says so itself
+    paint();
+    if (!why && saved) said.textContent = 'Saved with this deal.';
+  });
+
+  const d = houseDialog({
+    title: 'Around this address', className: 'comps-modal around-modal', opener,
+    body: [
+      said,                                       // first, so a phone shows it without scrolling
+      found,
+      address ? el('p', { class: 'view-note', text: `The button sends ${address} to the US Census Bureau’s address finder, then the spot it gives back to FEMA and the Census Bureau. Nothing else goes: no name, price or note.` }) : null,
+    ],
+    footer: address ? [button] : [],
+  });
+  paint();
+  viewOnlyOffline(d);
+}

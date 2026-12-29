@@ -1,0 +1,98 @@
+// around.js — what is around a deal's address: its flood zone and how many people
+// live nearby (FR-62). Pure (no DOM, no storage, no network): what to ask, what the
+// answers mean, and what is kept on the deal as `around`. js/nearby.js does the
+// asking, only on the button.
+
+import { dealType } from './prospects.js';
+import { lookupAddress } from './places.js';
+
+/** Straight-line distances, in miles, that people are counted within. */
+export const RINGS = [1, 3, 5];
+export const CHECK_RING = 3;   // the one the people check reads
+
+/** The address looked up: the street, city, state and ZIP, or '' without enough of it. */
+export const aroundAddress = (p) => lookupAddress(p.info || {});
+
+const isCount = (v) => Number.isFinite(v) && v >= 0;
+
+/** What is kept for the deal's address as it is now, or null: { on, flood, people }.
+ *  `flood` is { zone, kind }, or null when FEMA did not answer; `people` is
+ *  { 1, 3, 5 }, or null when the Census Bureau did not. An answer about another
+ *  address says nothing about this one. */
+export function aroundOf(p) {
+  const a = p.around;
+  if (!a || !a.address || a.address !== aroundAddress(p)) return null;
+  const f = a.flood, n = a.people;
+  return {
+    on: a.on || '',
+    flood: f && FLOOD_WORDS[f.kind] ? { zone: String(f.zone || ''), kind: f.kind } : null,
+    people: n && RINGS.every((r) => isCount(n[r])) ? n : null,
+  };
+}
+
+// ── FEMA's National Flood Hazard Layer ──
+const FEMA = 'https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28/query';
+// ── The Census Bureau's map service: block groups, with the 2020 count ──
+const CENSUS = 'https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/Tracts_Blocks/MapServer/11/query';
+
+const pointQuery = ([lat, lng], rest) => new URLSearchParams({
+  geometry: `${lng},${lat}`, geometryType: 'esriGeometryPoint', inSR: '4326', spatialRel: 'esriSpatialRelIntersects',
+  returnGeometry: 'false', f: 'json', ...rest,
+});
+export const floodUrl = (at) => `${FEMA}?${pointQuery(at, { outFields: 'FLD_ZONE,ZONE_SUBTY,SFHA_TF' })}`;
+export const peopleUrl = (at) => `${CENSUS}?${pointQuery(at, { outFields: 'INTPTLAT,INTPTLON,POP100', distance: String(Math.max(...RINGS)), units: 'esriSRUnit_StatuteMile' })}`;
+
+// Both services report a failure inside a normal answer, and stop at a limit without failing.
+function rowsOf(answer) {
+  if (!answer || !Array.isArray(answer.features) || answer.exceededTransferLimit) throw new Error('No usable answer');
+  return answer.features.map((f) => f.attributes || {});
+}
+
+/** What each kind of zone means: [in a few words, in a sentence]. */
+export const FLOOD_WORDS = {
+  high: ['High-risk flood zone', 'At least a 1% chance of a flood each year. A federally backed lender requires flood insurance here.'],
+  moderate: ['Moderate flood risk', 'Outside the high-risk area, but a rarer, larger flood could reach it. Lenders do not have to ask for flood insurance.'],
+  levee: ['Lower risk because of a levee', 'Outside the high-risk area while the levee holds. Lenders do not have to ask for flood insurance; many owners carry it.'],
+  low: ['Low flood risk', 'Outside the high-risk area. Lenders do not have to ask for flood insurance.'],
+  unknown: ['Flood risk not known', 'FEMA has not worked out, or not mapped, the risk here. Ask an insurance agent.'],
+};
+const WORST_FIRST = ['high', 'unknown', 'moderate', 'levee', 'low'];
+
+function floodKind({ FLD_ZONE, ZONE_SUBTY, SFHA_TF }) {
+  const zone = String(FLD_ZONE || '').trim().toUpperCase(), more = String(ZONE_SUBTY || '').toUpperCase();
+  if (SFHA_TF === 'T') return 'high';
+  if (zone !== 'X') return 'unknown';          // D, "area not included", open water
+  if (/LEVEE/.test(more)) return 'levee';
+  return !more || /MINIMAL/.test(more) ? 'low' : 'moderate';
+}
+
+/** FEMA's answer → { zone, kind }: the riskiest zone at the point. No zone there is
+ *  a place FEMA has not mapped. Throws when the answer is not one. */
+export function readFlood(answer) {
+  const zones = rowsOf(answer).map((a) => ({ zone: String(a.FLD_ZONE || '').trim(), kind: floodKind(a) }));
+  return zones.sort((a, b) => WORST_FIRST.indexOf(a.kind) - WORST_FIRST.indexOf(b.kind))[0] || { zone: '', kind: 'unknown' };
+}
+
+const EARTH_MILES = 3958.8, rad = (d) => (d * Math.PI) / 180;
+/** Miles in a straight line between two [lat, lng]. */
+export function milesApart([a, b], [c, d]) {
+  const h = Math.sin(rad(c - a) / 2) ** 2 + Math.cos(rad(a)) * Math.cos(rad(c)) * Math.sin(rad(d - b) / 2) ** 2;
+  return 2 * EARTH_MILES * Math.asin(Math.sqrt(h));
+}
+
+/** The Census Bureau's answer → { 1, 3, 5 }: the people in every block group whose
+ *  middle is within that many miles. Throws when the answer is not one. */
+export function readPeople(answer, at) {
+  const areas = rowsOf(answer).map((a) => ({ n: Number(a.POP100), miles: milesApart(at, [Number(a.INTPTLAT), Number(a.INTPTLON)]) }));
+  if (!areas.length || areas.some((x) => !isCount(x.n) || !Number.isFinite(x.miles))) throw new Error('No usable answer');
+  return Object.fromEntries(RINGS.map((r) => [r, areas.reduce((s, x) => (x.miles <= r ? s + x.n : s), 0)]));
+}
+
+/** A count from areas cut at their middles is an estimate: to the nearest hundred, or ten when small. */
+export const aboutPeople = (n) => { const to = n < 1000 ? 10 : 100; return Math.round(n / to) * to; };
+
+/** A shop lives on who is nearby; the people check is for these deals only. */
+export function livesOnNeighbours({ info }) {
+  const type = dealType(info.propertyType);
+  return (type === 'Commercial' ? dealType(info.subtype) : type) === 'Retail';   // an import can say only "Commercial"
+}
