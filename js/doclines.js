@@ -22,8 +22,8 @@ export function gridPage(rows, where) {
 // the headings. Such a row is put back where there is one way to do it, and unless "000" makes it
 // certain the review says so. A row that has as many cells as the headings stays as it came. `quotes` says which cells stood in quotes: those are
 // whole. `rows.over` counts the rows that can be read two ways.
-const HEADING = /tenant|name|rent|unit|suite|\bsf\b|\bsq|area|size|lease|amount|month|annual|year|total|expense|category|account|item|description|budget|actual|cost|\bytd\b|\bq[1-4]\b|\bt-?\d{1,2}\b|\b(19|20)\d\d\b/i;
-const AMOUNT = /rent(?!able)|amount|annual|month|year|total|cost|budget|actual|\bytd\b|\bq[1-4]\b|\bt-?\d{1,2}\b|\bsf\b|\bsq|area|size|\b(19|20)\d\d\b/i;   // headings that figures stand under
+const HEADING = /tenant|name|rent|unit|suite|\bsf\b|\bsq|area|size|lease|amount|month|annual|year|total|expense|category|account|item|description|budget|actual|cost|\bytd\b|\bq[1-4]\b|\bt-?\d{1,2}\b|\bfy\s?'?\d{2,4}\b|\b(19|20)\d\d\b/i;
+const AMOUNT = /rent(?!able)|amount|annual|month|year|total|cost|budget|actual|\bytd\b|\bq[1-4]\b|\bt-?\d{1,2}\b|\bfy\s?'?\d{2,4}\b|\bsf\b|\bsq|area|size|\b(19|20)\d\d\b/i;   // headings that figures stand under
 const MONEY = /rent(?!able)|rate|price|amount|annual|month|year|total|cost|charge|deposit|security|cam\b|nnn|tax|insur|fee|balance|income|budget|actual|expense|psf|\bper\b|[$/]|\d/i;
 const CODE = /^\W*(unit|suite|ste|space|apt|bay|no|number|id|code|bldg|building|floor)\b|#/i;   // their "001" is no part of a figure
 const figure = (c) => /\d/.test(c) && (/\$/.test(c) || !/[a-z]/i.test(c)) && !/^\s*(19|20)\d\d\s*$/.test(c);
@@ -55,8 +55,12 @@ function rejoin(rows, quotes) {
     const top = heads[i];
     if (row === top || !row.some(figure)) return row;
     // Whether cell `k` can go on from the one before it: three digits after one to three.
-    const fits = (k) => k > 0 && /^\d{3}(\.\d+)?\)?\s*$/.test(row[k]) && !quotes[i][k] && !quotes[i][k - 1]
-      && (/^\s*\(?-?\$?\s?[1-9]\d{0,2}$/.test(row[k - 1]) || (/^\d{3}$/.test(row[k - 1]) && fits(k - 1)));
+    const goes = [];
+    row.forEach((c, k) => {
+      goes.push(k > 0 && /^\d{3}(\.\d+)?\)?\s*$/.test(c) && !quotes[i][k] && !quotes[i][k - 1]
+        && (/^\s*\(?-?\$?\s?[1-9]\d{0,2}$/.test(row[k - 1]) || (/^\d{3}$/.test(row[k - 1]) && goes[k - 1])));
+    });
+    const fits = (k) => goes[k] === true;
     const zero = (k, col) => /^000/.test(row[k]) || (/^0/.test(row[k]) && !(top && CODE.test(top[col] || '')));
     const loose = row.some((c, k) => fits(k) && cash(row[k - 1]));   // a "$950" with three digits after it
     // Certain only where every piece put back is a "000" and none is left that could go on another.
@@ -85,9 +89,10 @@ function rejoin(rows, quotes) {
     }, []);
     if (!top) {
       // No headings to count by, as in a plain list of costs: a "$12" before three digits is taken as one figure.
-      // So is a "12" where the row holds nothing else.
-      const two = full(row) === 3 && fits(2);
+      // So is a "12" where the row holds nothing else; "900" before "950" may be two years of a cost.
+      const pair = full(row) === 3 && fits(2), two = pair && (/^\D*\d{1,2}$/.test(row[1]) || /^000/.test(row[2]));
       const whole = row.reduce((out, c, k) => { if (fits(k) && (two || cash(out[out.length - 1]))) out[out.length - 1] += `,${c.trim()}`; else out.push(c); return out; }, []);
+      if (pair && whole.length === row.length) over += 1;
       return done(whole);
     }
     if (kept.length === top.length) return done(kept);
@@ -166,7 +171,7 @@ export function parseDelimited(text) {
   const any = (re) => rows.some((r, i) => r.some((c, k) => !own(c, k, i) && re.test(c.trim())));
   const maybe = !sure && any(/^[\s($€£-]*[1-9]\d{0,2}(\.\d{3})+\D*$/), guess = maybe && !any(/^[\s($€£-]*\d+\.\d{1,2}\D*$|\d,\d{3}\b/);
   if (sep === ';' && (sure || guess)) {
-    const out = rows.map((r, i) => r.map((c, k) => (own(c, k, i) && !/\d\.\d{3},\d/.test(c) ? c.replace(/^(\D*\d+),(\d+\D*)$/, '$1.$2') : /^\D*\d{1,3}(\.\d{3})*(,\d+)?\D*$/.test(c) ? c.replace(/\d{1,3}(\.\d{3})*(,\d+)?/, (v) => v.replace(/\./g, '').replace(',', '.')).replace(/[€£]/g, '') : c)));
+    const out = rows.map((r, i) => r.map((c, k) => (own(c, k, i) && !/\d\.\d{3},\d/.test(c) ? c.replace(/^(\D*\d+),(\d+\D*)$/, '$1.$2') : /^\D*\d{1,3}(\.\d{3})*(,\d+)?\D*$/.test(c) && (sure || !/[a-z][^\d]*\d/i.test(c)) ? c.replace(/\d{1,3}(\.\d{3})*(,\d+)?/, (v) => v.replace(/\./g, '').replace(',', '.')).replace(/[€£]/g, '') : c)));
     return Object.assign(out, { guess: !guess ? '' : rows.some((r, i) => r.some((c, k) => smalls[i].has(k) && /^\D*\d{1,3}\.\d{3}\D*$/.test(c))) ? '1,500, and as 1.5 in a price per SF' : '1,500' });   // the review tells of a guess
   }
   return Object.assign(rows, { guess: sep === ';' && maybe ? '1.5' : '' });
