@@ -98,7 +98,8 @@ export function soldSection(sold, ctx) {
       return el('tr', {}, [
         el('td', {}, [prospect(p, ctx.open)]),
         x ? dateCell(x.nameBy, ended || (s.named ? 'Named' : '')) : none(),
-        x ? dateCell(x.closeBy, ended, x.taxDay && !s.extended ? `Extend your tax return by ${fmt.shortDate(x.taxDay)}` : '') : none(),
+        x ? dateCell(x.closeBy, ended, x.ends === x.closeBy ? '' : isLate(x.taxDay) ? `Ended ${fmt.shortDate(x.taxDay)}, unless your tax return was extended`
+          : `Extend your tax return by ${fmt.shortDate(x.taxDay)}`) : none(),
         numCell(x ? fmt.money(x.atLeast) : '—'),
         numCell(fmt.shortDate(s.on), { sub: s.price ? `for ${fmt.money(s.price)}` : '' }),
         el('td', { class: 'owned-actions' }, [el('div', { class: 'row-actions' }, [

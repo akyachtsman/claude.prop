@@ -61,6 +61,9 @@ test('the calendar file has them, told early, saying what they are; the sold bui
 test('an exchange is open to the 180th day, and to a new listing only until one is named or the 45th', () => {
   const open = (day, over, naming) => openExchanges([deal(sale(over))], { now: noon(day), naming }).length;
   assert.deepEqual([open('2027-07-09'), open('2027-07-10')], [1, 0]);
+  // A December sale: over on April 15, or on the 180th day once the return is extended.
+  const late = { on: '2026-12-09' };
+  assert.deepEqual([open('2027-04-15', late), open('2027-04-16', late), open('2027-04-16', { ...late, extended: true }), open('2027-06-08', { ...late, extended: true })], [1, 0, 1, 0]);
   assert.deepEqual([open('2027-02-24', {}, true), open('2027-02-25', {}, true)], [1, 0]);
   assert.deepEqual([open('2027-02-01', { named: true }), open('2027-02-01', { named: true }, true)], [1, 0]);
   assert.equal(open('2027-02-01', { bought: true }), 0);

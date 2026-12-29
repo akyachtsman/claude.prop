@@ -23,12 +23,14 @@ export function soldOf(p) {
  *  nameBy, closeBy  the 45th and 180th day after the sale, as YYYY-MM-DD
  *  taxDay           April 15 of the next year when it comes before the 180th day: the exchange
  *                   ends there unless the return is extended. '' when it does not
+ *  ends             the day it is over as things stand: taxDay until the return is extended, else closeBy
  *  atLeast          what a replacement has to cost: the sale price less the costs of selling */
 export function exchangeOf(sold) {
   if (!sold.on || !sold.exchange) return null;
   const nameBy = dayAfter(sold.on, NAME_DAYS), closeBy = dayAfter(sold.on, CLOSE_DAYS);
   const taxDay = `${Number(sold.on.slice(0, 4)) + 1}-04-15`;
-  return { nameBy, closeBy, taxDay: taxDay < closeBy ? taxDay : '', atLeast: Math.max(0, sold.price - sold.costs) };
+  const cutShort = taxDay < closeBy;
+  return { nameBy, closeBy, taxDay: cutShort ? taxDay : '', ends: cutShort && !sold.extended ? taxDay : closeBy, atLeast: Math.max(0, sold.price - sold.costs) };
 }
 
 /** What is still to do for it, as next steps: { key, text, date, remind, note }. */
@@ -49,7 +51,7 @@ export function openExchanges(sold, { naming = false, now = new Date() } = {}) {
   const today = dayOf(now);
   return sold.flatMap((p) => {
     const s = soldOf(p), x = exchangeOf(s);
-    const open = x && x.atLeast > 0 && !s.bought && today <= x.closeBy && !(naming && (s.named || today > x.nameBy));
+    const open = x && x.atLeast > 0 && !s.bought && today <= x.ends && !(naming && (s.named || today > x.nameBy));
     return open ? [{ name: p.name || 'Untitled property', atLeast: x.atLeast }] : [];
   });
 }
