@@ -285,7 +285,7 @@ export const CHECKS = [
     measure: (p, m, now, { k }) => (isKnown(k.monthsSupply) ? { value: k.monthsSupply, bar: BARS.buyersMonths } : none(ADD_FIGURE)),
     show: (v) => `${v.toFixed(1)} months`, barText: (b) => `at least ${b}` },
   { key: 'floodZone', group: 'address', label: 'Flood zone', better: 'down',
-    why: "FEMA's flood map. In a high-risk zone a federally backed lender requires flood insurance: put it in the expenses.",
+    why: "FEMA's flood map. In a high-risk zone a federally backed lender requires flood insurance: put it in the expenses. The spot is estimated along the street: near the edge of a zone, look at the map itself.",
     measure: (p) => {
       const { flood } = aroundOf(p);
       if (!flood) return none('Look up the address again.');

@@ -6,6 +6,7 @@
 import { el, render, houseDialog, scrollWrap, primaryButton, toast, viewOnlyOffline, tableHead } from '../dom.js';
 import * as fmt from '../format.js';
 import { CHECK_RING, FLOOD_WORDS, RINGS, aroundAddress, aroundOf, peopleWords } from '../around.js';
+import { sameRecord } from '../markets.js';
 import { lookAround } from '../nearby.js';
 
 const miles = (r) => `${r} ${r === 1 ? 'mile' : 'miles'}`;
@@ -79,7 +80,8 @@ export function openAround({ prop, onEdit }, opener) {
     const why = missed(got.flood, got.people);
     said.textContent = why;
     if (!got.flood && !got.people) return;
-    prop.around = { address, flood, people: n };
+    const next = { address, flood, people: n };
+    if (!sameRecord(prop.around, next)) prop.around = next;   // the same answer again is no new step for Undo
     const saved = onEdit();                      // when not saved, a message says why
     if (!opener.isConnected) { d.close(); return; }   // refused: a newer copy of the deal has been drawn behind this window
     paint();

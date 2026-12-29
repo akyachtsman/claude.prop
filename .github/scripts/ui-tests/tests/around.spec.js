@@ -130,6 +130,12 @@ test('S79 Around this address — the answer is the same on reopening, after Und
   await checks.click();
   await expect(lines).toContainText('Low flood risk (zone X). About 30,000 people within 3 miles.');
   expect(outside).toEqual([]);
+
+  // The same answer again leaves nothing for Undo to take back.
+  await lines.locator('button').click();
+  await box.locator('.btn-primary').click();
+  await expect(box.locator('[role="status"]')).toHaveText('Saved with this deal.');
+  await expect(page.locator('button[aria-label="Undo last change"]')).toBeDisabled();
   expect(errors).toEqual([]);
 });
 

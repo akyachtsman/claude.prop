@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { sampleProperty } from '../js/sample.js';
 import { compute } from '../js/model.js';
 import { checkTally, dealChecks } from '../js/checks.js';
+import { buildReport, startingPicks } from '../js/report.js';
 import { FLOOD_WORDS, aboutPeople, aroundAddress, aroundOf, floodUrl, livesOnNeighbours, milesApart, peopleUrl, peopleWords, readFlood, readPeople } from '../js/around.js';
 
 const AT = [38.8977, -77.0365];
@@ -95,4 +96,11 @@ test('a deal not looked up is judged exactly as before', () => {
   const p = sampleProperty(), q = { ...p, around: found({ address: 'somewhere else' }) };
   assert.deepEqual(checkTally(dealChecks(q, compute(q))), checkTally(dealChecks(p, compute(p))));
   assert.deepEqual(compute(q), compute(p));
+});
+
+test('a report with the deal checks says how sure the flood zone is, only where one is given', () => {
+  const notes = (p) => buildReport(p, { ...startingPicks(), checks: true }, new Date(2026, 11, 28)).sections.find((s) => s.key === 'checks').notes;
+  assert.match(notes(deal(found())).join(), /estimated along the street/);
+  assert.match(check(deal(found()), 'floodZone').why, /estimated along the street/);
+  assert.deepEqual([notes(deal()), notes(deal(found({ flood: null })))], [[], []]);
 });

@@ -124,10 +124,15 @@ function opinion(p, m) {
 }
 
 const RESULT = new Map([[true, 'Pass'], [false, 'Fail'], [null, 'No data']]);
-const checks = (p, m) => ({
-  table: { heads: ['Check', 'Result', 'This deal', 'Needs'], words: 4,
-    rows: dealChecks(p, m).map((c) => line(c.label, RESULT.get(c.pass), c.pass === null ? c.missing : c.text, c.bar || '—')) },
-});
+const checks = (p, m) => {
+  const list = dealChecks(p, m);
+  return {
+    table: { heads: ['Check', 'Result', 'This deal', 'Needs'], words: 4,
+      rows: list.map((c) => line(c.label, RESULT.get(c.pass), c.pass === null ? c.missing : c.text, c.bar || '—')) },
+    notes: list.some((c) => c.key === 'floodZone' && c.pass !== null)
+      ? ["The flood zone is read from FEMA's map at a spot estimated along the street. Near the edge of a zone, look at the map itself."] : [],
+  };
+};
 
 const photoOf = (p) => normalizeMedia(p.media).photos[0] || '';
 
