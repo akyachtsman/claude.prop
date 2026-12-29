@@ -402,6 +402,3 @@ export async function refresh() {
 export function readLocalDeals() {
   return makeLocalBackend().list();
 }
-
-// Internals exposed for the cloud layer + tests (not used by views).
-export const _internal = { upsertInto, parseImport, makeCache, makeLocalBackend, makeCloudBackend, isOnline, SCHEMA };

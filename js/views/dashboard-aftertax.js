@@ -4,8 +4,8 @@
 
 import { el, render, houseDialog, scrollWrap, field, cancelButton, primaryButton, toast, viewOnlyOffline, tableHead } from '../dom.js';
 import * as fmt from '../format.js';
-import { compute } from '../model.js';
-import { HOLD_YEARS, afterTax, taxTerms } from '../aftertax.js';
+import { HOLD_YEARS, compute } from '../model.js';
+import { afterTax, taxTerms } from '../aftertax.js';
 import { numberInput } from './criteria-form.js';
 import { cardButton, facts, numCell } from './dashboard-dialogs.js';
 
