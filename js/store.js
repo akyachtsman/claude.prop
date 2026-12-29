@@ -63,8 +63,10 @@ function sameVersions(a, b) {
 function makeCache(key) {
   let memory = [];
   let storageOK = true;
+  let closed = false;
   return {
     read() {
+      if (closed) return [];
       if (!storageOK) return memory;   // once reads fail, trust the in-memory set
       try {
         const raw = localStorage.getItem(key);
@@ -74,6 +76,7 @@ function makeCache(key) {
       } catch (e) { storageOK = false; return memory; }
     },
     write(list) {
+      if (closed) return;
       memory = list;
       try { localStorage.setItem(key, JSON.stringify(list)); storageOK = true; }
       catch (e) { storageOK = false; }   // quota / unavailable — keep running from memory
@@ -88,6 +91,8 @@ function makeCache(key) {
       return storageOK;
     },
     isStorageOK() { return storageOK; },
+    // Signed out: a fetch or a save still on its way must not put the deals back.
+    close() { closed = true; memory = []; },
   };
 }
 
@@ -158,8 +163,9 @@ export function isOnline() {
 // screen holding an older copy can never save over a newer one (S47).
 const STALE = "This deal was changed somewhere else, so the latest version was loaded. Your last change wasn't saved.";
 
+const CLOUD_KEYS = 'propanalytics.cloud.';
 function makeCloudBackend(uid, ops, hooks) {
-  const cacheKey = 'propanalytics.cloud.' + uid;   // shared by every tab of this browser
+  const cacheKey = CLOUD_KEYS + uid;   // shared by every tab of this browser
   const cache = makeCache(cacheKey);
   const chains = new Map();   // id -> Promise: serialize write-through per id
   const landing = new Map();  // id -> Promise<boolean>: whether its latest write reached the account
@@ -244,6 +250,7 @@ function makeCloudBackend(uid, ops, hooks) {
     kind: 'cloud',
     uid,
     cacheKey,
+    close: cache.close,
     ...cacheReads(cache),
     save(property, { asNew = false } = {}) {
       if (!isOnline()) { rejectOffline(); return null; }             // choke-point (T10): no cache mutation
@@ -359,6 +366,19 @@ export function setSession(session, cloudOps, hooks) {
   }
   const h = { notify: () => {}, onAuthLost: () => {}, onResync: () => {}, ...(hooks || {}) };
   active = makeCloudBackend(session.user.id, cloudOps, h);
+}
+
+/** Signed out: go back to the local backend and take every account's deals off this
+ *  device. They are in the account; the next sign-in fetches them again. */
+export function forgetAccounts() {
+  if (active.close) active.close();
+  setSession(null);
+  try {
+    for (let i = localStorage.length - 1; i >= 0; i -= 1) {
+      const key = localStorage.key(i);
+      if (key.startsWith(CLOUD_KEYS)) localStorage.removeItem(key);
+    }
+  } catch (e) { /* storage is off, so nothing was kept */ }
 }
 
 /** 'local' | 'cloud' — lets boot guard seeding to the local backend (T11). */
