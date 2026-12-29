@@ -23,6 +23,7 @@ test('S80 Hold, sell or refinance — each owned building three ways today, from
   // Planned income says so, a loan the income cannot carry is money to pay in, and no bought day is said.
   await expect(cells('Beta').nth(0)).toContainText('a year as planned');
   await expect(cells('Beta').nth(2)).toHaveClass(/neg/);
+  await expect(cells('Beta').nth(3)).toContainText('now, as planned');
   await expect(page.locator('#view')).toContainText('The whole loan counts as still owed on Beta');
   await expect(page.locator('#view')).toContainText('Loan rates are the ones on Markets, entered ');
 

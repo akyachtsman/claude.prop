@@ -3,12 +3,12 @@
 // numbers it was bought on (js/owned.js). Reached from Home and Properties.
 
 import { el, render, scrollWrap, houseDialog, field, cancelButton, primaryButton } from '../dom.js';
-import * as fmt from '../format.js';
-import { commitNumericInput } from '../mathinput.js';
-import { boughtOn, portfolio } from '../owned.js';
 import { choices } from '../choices.js';
 import { lenderNeeds, usualExit } from '../exit.js';
 import { conditionsAge, marketData } from '../markets.js';
+import * as fmt from '../format.js';
+import { commitNumericInput } from '../mathinput.js';
+import { boughtOn, portfolio } from '../owned.js';
 import { backLink, prospect } from './compare.js';
 import { facts } from './dashboard-dialogs.js';
 import { leaseTable } from './dashboard-rollover.js';
@@ -99,8 +99,8 @@ function choicesTable(rows) {
       earns === null ? none('no equity') : numCell(fmt.percent2(earns), { bad: earns < 0, sub: `${fmt.money(r.afterDebt)} a year${r.actual ? '' : ' as planned'}` }),
       sell ? numCell(fmt.money(sell.net), { bad: sell.net < 0, sub: `after ${fmt.money(sell.costs)} to sell` }) : none('no value yet'),
       ...(refi ? [
-        numCell(fmt.money(refi.out), { bad: refi.out < 0, sub: refi.loan > 0 ? `${fmt.money(refi.loan)} loan at ${fmt.percent2(refi.rate)}` : 'no income to carry a loan' }),
-        numCell(fmt.money(refi.after), { bad: refi.after < 0, sub: `${fmt.money(r.afterDebt)} now` }),
+        numCell(fmt.money(refi.out), { bad: refi.out < 0, sub: refi.loan > 0 ? `${fmt.money(refi.loan)} loan at ${fmt.percent2(refi.rate)}` : refi.sizedBy === 'income' ? 'no income to carry a loan' : 'no new loan' }),
+        numCell(fmt.money(refi.after), { bad: refi.after < 0, sub: `${fmt.money(r.afterDebt)} now${r.actual ? '' : ', as planned'}` }),
       ] : [none(sell ? 'no rate on Markets' : 'no value yet'), none('')]),
     ]);
   }));
