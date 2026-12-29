@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { CAP, LAST_DAY, openCount, realCost, worstCase } from '../.github/scripts/deep-review/count.mjs';
 import { githubStore } from '../.github/scripts/deep-review/github-store.mjs';
 import { STAGES } from '../.github/scripts/deep-review/questions.mjs';
@@ -36,7 +36,7 @@ test('a report opens only with the private key, and any change to it shows', () 
     modulusLength: 2048, publicKeyEncoding: { type: 'spki', format: 'pem' }, privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
   });
   const sealed = seal(publicKey, 'words é');
-  assert.ok(!sealed.includes('words'));
+  assert.ok(!sealed.includes('words é'));   // the space matters: a short word turns up in 11 million letters by chance
   assert.equal(unseal(privateKey, sealed), 'words é');
   assert.equal(seal(publicKey, 'x'.repeat(90_000)).length, sealed.length, 'the size says nothing');
   const changed = JSON.parse(sealed);
@@ -276,6 +276,16 @@ test('an answer from a model we did not price keeps the whole amount', async () 
   const { store } = await run(standIn([says('NOTHING FOUND', { model: 'other' }), says('NOTHING FOUND')]), { only: ['a'] });
   assert.equal(store.value().spent, 10 * 8 + 10 * 40);
   assert.equal(Object.keys(store.value().held).length, 1);
+});
+
+test('a question with its own files runs alone, only by name, and every file it names is there', async () => {
+  const parts = { ...stage, parts: [{ id: 'p', text: 'P?', files: [/^x$/], effort: 'medium' }] };
+  const client = standIn([says('NOTHING FOUND'), says('NOTHING FOUND')]);
+  const { items } = await run(client, { stage: parts, only: ['p'] });
+  assert.deepEqual([items.length, client.asked[0].output_config.effort], [2, 'medium']);
+  await assert.rejects(run(standIn([]), { stage: parts, only: ['a', 'p'] }), /runs alone/);
+  const there = readdirSync('js').map((name) => `js/${name}`);
+  for (const { id, files } of STAGES.full.parts) for (const want of files) assert.ok(there.some((path) => want.test(path)), `${id} ${want}`);
 });
 
 test('an unknown question or a passed time sends nothing', async () => {

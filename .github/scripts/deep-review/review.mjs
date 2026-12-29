@@ -13,8 +13,10 @@ export function sourceText(files) {
 }
 
 export function chosen(stage, only) {
-  const questions = only.length ? stage.questions.filter((q) => only.includes(q.id)) : stage.questions;
+  const questions = only.length ? [...stage.questions, ...(stage.parts ?? [])].filter((q) => only.includes(q.id)) : stage.questions;
   if (!questions.length || (only.length && questions.length !== new Set(only).size)) throw new Stop('unknown question');
+  // One run sends one source.
+  if (questions.length > 1 && questions.some((q) => q.files)) throw new Stop('a question with its own files runs alone');
   return questions;
 }
 
@@ -52,7 +54,7 @@ export async function runStage({ client, count, stage, source, only = [], togeth
       let answer;
       try {
         answer = await client.messages.stream({
-          model, max_tokens: stage.maxTokens, system, messages, output_config: { effort: 'high' },
+          model, max_tokens: stage.maxTokens, system, messages, output_config: { effort: questions[0].effort ?? 'high' },
         }).finalMessage();
       } catch (error) {
         // Turned away before any work: free. Anything else may have been charged, so it stays counted.
