@@ -86,7 +86,7 @@ test('S82 Deal log files — chosen files are sent on Save, open from the log, a
   await expect(box.getByRole('link', { name: `Download ${SHEET.name}` })).toHaveCount(0);
   await page.unroute(slow);
   answer();
-  await expect(box.getByRole('link', { name: `${PDF.name}, opens in a new tab` })).toHaveAttribute('href', /\/object\/sign\/deal-files\/.+\.pdf\?token=t$/);
+  await expect(box.getByRole('link', { name: `${PDF.name}, opens in a new tab` })).toHaveAttribute('href', /\/object\/sign\/deal-files\/.+\.pdf\?token=t\d+$/);
   await expect(box.getByRole('link', { name: `Download ${SHEET.name}` })).toHaveAttribute('href', /&download=Rent%20roll\.xlsx$/);
   await expect(box.locator(`button[aria-label="Remove ${SHEET.name}"]`)).toBeFocused();
   await fits(page, box);

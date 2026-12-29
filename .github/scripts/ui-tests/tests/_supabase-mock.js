@@ -142,6 +142,7 @@ export async function installSignedIn(page, { email = 'tester@example.com', seed
  *  `stored` is path -> type; set `fail` to 'send', 'full' or 'remove' to refuse those. */
 export async function installFiles(page) {
   const state = { stored: new Map(), fail: null };
+  let signed = 0;   // as in Storage, no two addresses are the same: WebKit does not ask again for one that failed
   const own = (path) => path.startsWith(`${TEST_UID}/`);
   const pixel = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAACgAAAAeCAYAAABe3VzdAAAAW0lEQVR4AezSwQkAIAwEQUlt9mRPNqkVBAL7CWQFX3oQJhf7ntf5xmp+HJAuSEEFqQDN20EFqQDN20EFqQDN20EFqQDN20EFqQDNT+kgdcrzCuY2tRcFa075rw8AAP//3G72ygAAAAZJREFUAwC26F/d7MsUwgAAAABJRU5ErkJggg==', 'base64');
   await page.route('**/storage/v1/**', (route) => {
@@ -155,7 +156,7 @@ export async function installFiles(page) {
     }
     if (req.method() === 'POST' && at === 'sign/deal-files') {
       const under = new URL(req.url()).pathname.split('storage/v1')[1];   // Storage answers with a path below its own address
-      return answer(200, req.postDataJSON().paths.map((path) => (state.stored.has(path) && own(path) ? { path, signedURL: `${under}/${path}?token=t`, error: null } : { path, signedURL: null, error: 'Either the object does not exist or you do not have access to it' })));
+      return answer(200, req.postDataJSON().paths.map((path) => (state.stored.has(path) && own(path) ? { path, signedURL: `${under}/${path}?token=t${signed += 1}`, error: null } : { path, signedURL: null, error: 'Either the object does not exist or you do not have access to it' })));
     }
     if (req.method() === 'POST' && at === 'list/deal-files') {
       const { prefix } = req.postDataJSON();
