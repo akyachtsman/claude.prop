@@ -13,12 +13,13 @@ const MONEY = new Set(['askingPrice']), COUNT = new Set(['rentableSF', 'units'])
 const show = (key, v) => (v === '' || v === null || v === undefined || v === 0 ? '—' : MONEY.has(key) ? fmt.money(v) : COUNT.has(key) ? fmt.integer(v) : String(v));
 const place = (street, { city, state, zip }) => [street, city, [state, zip].filter(Boolean).join(' ')].filter(Boolean).join(', ') || '—';
 
-/** Ask what to take. Resolves to null (cancelled) or { deal, name, taken }: `deal` is
- *  null for a new property, `taken` holds the ticked rows for applyReading(). `was` is an
+/** Ask what to take. The button hands { deal, name, taken } to `take` and waits, busy, for its
+ *  answer, which this resolves to (null: cancelled). `deal` is null for a new property,
+ *  `taken` holds the ticked rows for applyReading(). `was` is an
  *  earlier answer to the same reading, to start from its name and ticks. `into` is
  *  the id of the deal to start on, '' for a new property; without it, the one at the
  *  address that was read. */
-export function reviewReading({ reading, fileName, deals, blank, into: chosen, was }) {
+export function reviewReading({ reading, fileName, deals, blank, into: chosen, was, take }) {
   const { info, expenses, stated, notes } = reading;
   const into = el('select', { class: 'input' }, [
     el('option', { value: '', text: 'A new property' }),
@@ -132,10 +133,14 @@ export function reviewReading({ reading, fileName, deals, blank, into: chosen, w
   paint();
   noFileDrop(d.box);
   d.setDirty(true);   // reading it took a moment: Escape and the backdrop do not throw it away
-  save.addEventListener('click', () => {
+  save.addEventListener('click', async () => {
     // Offline nothing can be saved: the review stays as it is until the connection is back.
     if (document.body.classList.contains('is-readonly')) { toast('You\u2019re offline. Reconnect, then press it again.', { error: true }); return; }
-    d.close({ deal: target(), name: name.value.trim(), taken: taken(), ticks: ticked(), by: by.value });
+    const choice = { deal: target(), name: name.value.trim(), taken: taken(), ticks: ticked(), by: by.value };
+    d.setBusy(true); d.box.querySelector('.dialog-body').inert = true;
+    save.disabled = true; save.textContent = 'Saving\u2026';
+    let result = { again: [choice.deal ? choice.deal.id : '', choice] };
+    try { result = await take(choice); } finally { d.setBusy(false); d.close(result); }
   });
-  return d.done.then((v) => (v && v.taken ? v : null));
+  return d.done.then((v) => (v && (v.open || v.again) ? v : null));
 }

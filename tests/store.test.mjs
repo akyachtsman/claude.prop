@@ -236,6 +236,20 @@ test('after refresh() the open screen\'s older copy is refused before anything i
   assert.equal(ops.bases.length, 0, 'no write attempted');
 });
 
+test('signed out by a failed write: a save queued behind it is answered only once the sign-out is over', async () => {
+  reset();
+  const ops = versionedOps([{ ...deal('a'), updatedAt: 'v1' }]);
+  ops.upsert = async () => { throw Object.assign(new Error('expired'), { isAuth: true }); };
+  let out = false, end;
+  store.setSession(session('u1'), ops, { onAuthLost: () => new Promise((r) => { end = () => { out = true; r(); }; }) });
+  await store.fetchAll();
+  store.save({ ...store.get('a'), n: 1 });
+  store.save({ ...store.get('a'), n: 2 });
+  const answer = store.landed('a').then((ok) => [ok, out]);
+  await wait(); end();
+  assert.deepEqual(await answer, [false, true]);
+});
+
 test('edits queued behind a failed write are dropped with it, and only one message shows', async () => {
   reset();
   const ops = versionedOps([{ ...deal('a'), updatedAt: 'v2' }]);
