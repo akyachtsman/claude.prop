@@ -27,6 +27,9 @@ import { reviewReading } from './views/import-review.js';
 import { askForPapers, docDrop, readPages } from './views/papers.js';
 import { prospectDeal, dealFor } from './prospects.js';
 import { isOwned } from './owned.js';
+import { withFile } from './log.js';
+import { canKeep, deleteFilesOf, keepFile, settleFiles, sinceDeleted, takeBack, useFiles } from './filestore.js';
+import { DOCUMENTS, judge, pathsOf } from './dealfiles.js';
 import { openExchanges } from './exchange.js';
 import { newProperty, normalizeLoans, applyEstimates, sameListing, updateFromListing, isActive, isArchived, isSold, isBlankTenant } from './property.js';
 
@@ -271,6 +274,7 @@ function showOwned() {
   });
 }
 
+const removing = new Set();   // ids of the deals being deleted for good
 function showArchive() {
   renderArchive(view, {
     archived: archivedDeals,
@@ -278,6 +282,7 @@ function showArchive() {
     goList,
     // Restore: clear the flag and drop back to the list. Re-render in place.
     restore: (p) => {
+      if (removing.has(p.id)) { toast(`${p.name || 'This property'} is being deleted.`, { error: true }); return; }
       if (!store.save({ ...p, archived: false })) return;
       toast(`${p.name || 'Property'} restored.`);
       showArchive();
@@ -289,15 +294,36 @@ function showArchive() {
       const name = p.name || 'this property';
       const yes = await window.House.confirm({
         title: `Delete ${name} permanently?`,
-        body: 'This cannot be undone.',
+        body: pathsOf(p).length ? 'Its files and photos are deleted too. This cannot be undone.' : 'This cannot be undone.',
         confirm: 'Delete permanently', kind: 'delete', opener,
       });
       if (!yes) return;
       const now = store.get(p.id);
       if (!now || !isArchived(now)) { showArchive(); return; }
-      if (!store.remove(p.id)) return;   // offline reject (store toasts) — leave the row
-      toast(`${p.name || 'Property'} deleted.`);
-      showArchive();
+      if (removing.has(p.id)) return;
+      // Its files can take a while: until they are gone, nothing else is done with it.
+      const redraw = () => { if (parseHash().route === 'archive') showArchive(); };
+      // Its files first, and any its record no longer names: once the deal is gone, no page can reach them.
+      let emptied = false;
+      if (store.isOnline() && canKeep()) {
+        removing.add(p.id);
+        opener.closest('.row-actions').querySelectorAll('.btn').forEach((b) => { b.disabled = true; });
+        try { await deleteFilesOf(p.id); if (!canKeep()) return; emptied = pathsOf(now).length > 0; }   // signed out meanwhile: the sign-in page is what shows
+        catch (e) { if (!canKeep()) return; toast(`Couldn't delete the files of ${name}, so it is still here. Try again.`, { error: true }); redraw(); return; }   // even if it names none: one may be left there
+        finally { removing.delete(p.id); }
+      }
+      // Both can have changed while its files went: the page that is up, and the deal.
+      const still = store.get(p.id);
+      if (still && !isArchived(still)) { toast(`${name} was restored meanwhile, so it is still here, without its files.`, { error: true }); redraw(); return; }
+      const sent = store.remove(p.id), landing = store.landed(p.id);
+      if (sent) toast(`${p.name || 'Property'} deleted.`);
+      redraw();
+      const landed = sent && await landing;
+      if (landed && canKeep()) deleteFilesOf(p.id).catch(() => {});   // one sent from the deal's page meanwhile
+      if (!emptied || landed) return;
+      // Refused here (offline) or there; the store said so, but not that its files went.
+      // It may be gone all the same, and only the answer lost.
+      if (!await store.refresh().then(() => store.isOnline() && !store.get(p.id), () => false)) toast(`The files of ${name} are deleted, but it is still here. Delete it again once you're back online.`, { error: true });
     },
   });
 }
@@ -541,8 +567,10 @@ function paintVerdict(host, m) {
 function stepHistory(id, from, to) {
   if (!from.length) return;
   // An older state, saved over the version now held.
-  const rec = store.save({ ...from[from.length - 1], updatedAt: committedState.updatedAt });
+  const was = from[from.length - 1], left = sinceDeleted(was);
+  const rec = store.save({ ...left, updatedAt: committedState.updatedAt });
   if (!rec) return;
+  if (left !== was) toast("A deleted file can't be brought back.");   // the step named one
   from.pop();
   to.push(committedState);
   committedState = rec;
@@ -582,7 +610,7 @@ function openImport() {
     placeholder: 'e.g. https://www.crexi.com/properties/…' });
   const drop = docDrop({
     onStart: () => { say(''); busy(true); importBtn.textContent = 'Import'; },
-    onRead: (reading, name) => (reading ? review(reading, name) : busy(false)),
+    onRead: (reading, name, file) => (reading ? review(reading, name, file) : busy(false)),
   });
   const importBtn = primaryButton('Import');
   const blankBtn = el('button', { class: 'btn', type: 'button', text: 'Start blank instead' });
@@ -599,7 +627,7 @@ function openImport() {
   });
   const say = (text) => window.House.message(input, text);
   const busy = (on) => { d.setBusy(on); importBtn.disabled = on; blankBtn.disabled = on; drop.chooseBtn.disabled = on; importBtn.textContent = on ? 'Importing…' : 'Import'; };
-  const review = (reading, name) => { d.setBusy(false); d.close(); takeReading(reading, name); };
+  const review = (reading, name, file) => { d.setBusy(false); d.close(); takeReading(reading, name, undefined, undefined, file); };
   const finish = (property) => {
     const fresh = applyEstimates(property);   // the listing function prices insurance at one flat rate
     const held = sameListing(store.list(), fresh);
@@ -654,7 +682,7 @@ async function offerPapers(id, after = () => {}) {
   if (isArchived(deal) || !deal.tenants.every(isBlankTenant)) { after(id); return; }
   const got = await askForPapers(deal, landed);
   if (!got) { if (store.get(id)) after(id); }
-  else if (!(await takeReading(got.reading, got.fileName, id))) await offerPapers(id, after);
+  else if (!(await takeReading(got.reading, got.fileName, id, undefined, got.file))) await offerPapers(id, after);
 }
 
 // Listings added on Targets are asked about one at a time, while Targets is what is open:
@@ -682,40 +710,58 @@ function goneFrom(id) {
 const arrived = (id) => Promise.race([store.landed(id), new Promise((r) => { setTimeout(r, 20000, true); })]);
 
 // What a document says, ticked by the person, onto a new deal or one already here.
-// `was` is an earlier answer that could not be saved, to start from. Resolves to
-// whether it was taken (false: Cancel).
-async function takeReading(reading, fileName, into, was) {
+// `was` is an earlier answer that could not be saved, to start from. `file` is the
+// document itself, kept with the deal when that is ticked (FR-65); each answer that is not
+// saved takes its copy back, and the next one sends it again. Resolves to whether it was
+// taken (false: Cancel).
+async function takeReading(reading, fileName, into, was, file, newId = store.newId()) {
   if (into && goneFrom(into)) into = '';
-  const result = await reviewReading({ reading, fileName, deals: activeDeals(), blank: blankDeal, into, was, take: keepReading });
+  const blank = () => applyDefaults(newProperty({ id: newId }));
+  // One that can be read but not kept (text with no .csv on its name) is not offered.
+  // Nor is one that was moved or changed on the device since it was read.
+  const start = file && canKeep() ? await file.slice(0, 4096).arrayBuffer().catch(() => null) : null;
+  const { kind } = start ? judge(new Uint8Array(start), file, DOCUMENTS) : {};
+  const keep = kind ? (id, onPart) => {
+    // An answer that seemed not to be saved, but was: the deal names the file already.
+    const held = was && was.kept && store.get(id || newId);
+    return held && pathsOf(held).includes(was.kept.path) ? was.kept : keepFile(id || newId, { blob: file, kind, name: file.name }, onPart);
+  } : null;
+  const result = await reviewReading({ reading, fileName, deals: activeDeals(), blank, into, was, keep, take: (choice) => keepReading(choice, blank) });
   if (!result) return false;
   if (result.again && account && account.needsAuthScreen()) return false;   // signed out meanwhile: the sign-in page is what shows
-  if (result.again) return takeReading(reading, fileName, ...result.again);   // not saved: what was read is not lost
+  if (result.again) return takeReading(reading, fileName, ...result.again, file, newId);   // not saved: what was read is not lost
   result.open();
   return true;
 }
-const blankDeal = () => applyDefaults(newProperty({ id: store.newId() }));
 
 // Saves that answer while the review waits. Resolves to { open }, which shows the deal, or,
 // where it did not reach the account (the store says why), { again: [into, was] }.
-async function keepReading(choice) {
+async function keepReading(choice, blank) {
   // The details are ticked for one version of a deal: another one starts those anew.
   const anew = { ...choice, ticks: { ...choice.ticks, info: null } };
+  const { kept } = choice, withKept = (p) => (kept && !pathsOf(p).includes(kept.path) ? withFile(p, kept) : p);
+  const settle = (dealId) => { if (kept) settleFiles(dealId, { kept: [kept.path] }); };   // a save the account refuses takes its file back
+  const unsaved = (dealId, again) => { if (kept) takeBack(dealId, [kept.path]); return { again }; };
   if (!choice.deal) {
-    const p = saveNew({ ...applyReading(blankDeal(), choice.taken), name: choice.name || 'New property' });
-    if (!p || !(await arrived(p.id))) return { again: ['', choice] };
+    const fresh = blank(), p = saveNew({ ...withKept(applyReading(fresh, choice.taken)), name: choice.name || 'New property' });
+    if (!p) return unsaved(fresh.id, ['', choice]);
+    settle(p.id);
+    if (!(await arrived(p.id))) return { again: ['', choice] };
     return { open: () => { if (store.isStorageOK()) toast('Property added.'); else warnStorage(); openProperty(p.id); } };
   }
   const id = choice.deal.id, held = store.get(id);
-  if (goneFrom(id)) return { again: ['', anew] };
+  if (goneFrom(id)) return unsaved(id, ['', anew]);
   // Changed in another tab while the review was open: what it was held against is gone.
   if (held.updatedAt !== choice.deal.updatedAt) {
     toast('That property was changed meanwhile. Look over the figures again.', { error: true });
-    return { again: [id, anew] };
+    return unsaved(id, [id, anew]);
   }
   const before = deepCopy(held);
   normalizeLoans(before);
-  const saved = store.save(applyReading(before, choice.taken));
-  if (!saved || !(await arrived(id))) {
+  const saved = store.save(withKept(applyReading(before, choice.taken)));
+  if (!saved) return unsaved(id, [id, choice]);
+  settle(id);
+  if (!(await arrived(id))) {
     const now = store.get(id);
     return { again: [id, now && now.updatedAt === held.updatedAt ? choice : anew] };
   }
@@ -836,6 +882,7 @@ if (!store.probe() && parseHash().route !== 'shared') toast("Saving is off: the 
 // showing a dead gate.
 try {
   account = await import('./account.js');
+  useFiles(account.files, store.sessionUid, { ...store, refresh: account.refresh });
   await account.initAccount({ rerender: router });
 } catch (e) {
   account = null;

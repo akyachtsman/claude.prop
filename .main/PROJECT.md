@@ -7,7 +7,7 @@
 - **Project name:** Property Analytics
 - **Live URL:** https://akyachtsman.github.io/claude.prop/
 - **Stack:** Static tier: plain HTML + CSS + vanilla JS ES modules on GitHub Pages (branch-source,
-  no build). Data: browser `localStorage`, or per-user Supabase rows under RLS when signed in
+  no build). Data: browser `localStorage`, or per-user Supabase rows and a private file bucket under RLS when signed in
   (Supabase project "property dashboard", `yucnxlimmrgzbqtdizle`); one Edge Function, `import-listing`.
 - **Build:** none
 - **Branch policy:** Develop on a `claude/<name>` feature branch; PRs target `main`

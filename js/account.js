@@ -5,7 +5,7 @@
 
 import { signIn, signUp, resetPassword, updatePassword, signOut, getSession, onAuthChange } from './supabase.js';
 import { SIGN_UPS_OPEN } from './config.js';
-import { cloudOps, prospectOps, shareOps } from './cloud.js';
+import { cloudOps, fileOps, prospectOps, shareOps } from './cloud.js';
 import * as store from './store.js';
 import { el, clear, toast, houseDialog, field, cancelButton, primaryButton } from './dom.js';
 import { sampleProperty, demoProperties } from './sample.js';
@@ -77,11 +77,13 @@ async function applySession(session) {
 // does for a deal, and every failure still reaches the page.
 const signedInOnly = (run) => async (...args) => {
   try { return await run(...args); }
-  catch (e) { if (e && e.isAuth) onAuthLost(); throw e; }
+  catch (e) { if (e && e.isAuth) await onAuthLost(); throw e; }
 };
 export const prospects = { fetchAll: signedInOnly(prospectOps.fetchAll), countNew: signedInOnly(prospectOps.countNew), update: signedInOnly(prospectOps.update) };
 // Making and ending a report's link needs the account; reading one does not.
 export const shares = { list: signedInOnly(shareOps.list), create: signedInOnly(shareOps.create), remove: signedInOnly(shareOps.remove), read: shareOps.read };
+// The files kept with the deals, for js/filestore.js.
+export const files = { send: signedInOnly(fileOps.send), addresses: signedInOnly(fileOps.addresses), remove: signedInOnly(fileOps.remove), removeAll: signedInOnly(fileOps.removeAll) };
 
 // store calls this when a write-through hits a 401 (session expired mid-edit).
 function onAuthLost() {
@@ -259,7 +261,7 @@ window.addEventListener('online', async () => {
   }
 });
 
-// Coming back to this tab picks up edits made on another device. It never
+// Coming back to this tab, or online, picks up edits made on another device. It never
 // repaints under an open dialog or a field being typed in: that screen keeps its
 // older version, and the store refuses its next save instead of overwriting.
 const REFRESH_EVERY_MS = 5000;
@@ -292,7 +294,12 @@ async function pickUpChanges() {
   const wait = refreshedAt + REFRESH_EVERY_MS - Date.now();
   if (wait > 0) { later = setTimeout(pickUpChanges, wait); return; }
   refreshedAt = Date.now();
-  try { if (await store.refresh()) due = true; } catch (e) { /* stay on cache */ }
+  try { await refresh(); } catch (e) { /* stay on cache */ }
+  repaintIfDue();
+}
+/** Read the account again and draw what changed, once nobody is typing. */
+export async function refresh() {
+  if (await store.refresh()) due = true;
   repaintIfDue();
 }
 document.addEventListener('visibilitychange', pickUpChanges);

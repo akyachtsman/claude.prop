@@ -35,9 +35,10 @@ lives: `design.md` → *Which part to read* names the file.
   **Edit** / **Done** button, not the §3 lock toggle: while reading, fields are plain text (S34).
 - No text under 11px. Labels name the figure; units and minimums go in the note under it.
 
-## Photos
-- Links, not uploaded files ("Add photo links" box). Otherwise the house dialog (§10): Cancel and
-  Save, × (Remove) on each photo before Save, and a read-only photo viewer above it.
+## Photos and documents
+- The house upload box (§13, `js/views/upload-box.js`) in the Photos and Deal log dialogs, beside their boxes for links
+  (user, 2026-12-28; before that photos were links only). Limit 50 MB, not §13's 10: an offering memorandum is often larger.
+- Otherwise the house dialog (§10): Cancel and Save, × (Remove) on each photo before Save, and a read-only photo viewer above it.
 
 ## Archive
 - Its own `#/archive` page (an exception to §7). Restore, Delete permanently, the shared
