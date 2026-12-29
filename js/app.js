@@ -313,8 +313,16 @@ function showArchive() {
       if (store.isOnline() && canKeep()) {
         removing.add(p.id);
         opener.closest('.row-actions').querySelectorAll('.btn').forEach((b) => { b.disabled = true; });
-        try { await deleteFilesOf(p.id); if (!canKeep()) return; emptied = pathsOf(now).length > 0; }   // signed out meanwhile: the sign-in page is what shows
-        catch (e) { if (!canKeep()) return; toast(`Couldn't delete the files of ${name}, so it is still here. Try again.`, { error: true }); redraw(); return; }   // even if it names none: one may be left there
+        try {
+          await store.refresh();   // restored on another device since this page was drawn? Not known: nothing goes
+          if (!canKeep()) return;
+          const latest = store.get(p.id);
+          if (latest && !isArchived(latest)) { toast(`${name} was restored meanwhile, so it is still here.`, { error: true }); redraw(); return; }
+          await deleteFilesOf(p.id);
+          if (!canKeep()) return;   // signed out meanwhile: the sign-in page is what shows
+          emptied = pathsOf(latest || now).length > 0;
+        }
+        catch (e) { if (!canKeep()) return; toast(`Couldn't delete ${name}, so it is still here. Try again.`, { error: true }); redraw(); return; }   // even if it names none: one may be left there
         finally { removing.delete(p.id); }
       }
       // Both can have changed while its files went: the page that is up, and the deal.
