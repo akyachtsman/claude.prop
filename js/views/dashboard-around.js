@@ -75,6 +75,7 @@ export function openAround({ prop, onEdit }, opener) {
         return false;
       }
       ready();
+      button.focus();                            // the button pressed was off, or is gone
       return true;
     };
   }
@@ -103,7 +104,6 @@ export function openAround({ prop, onEdit }, opener) {
     if (!back) return;
     const got = await lookAround(at);
     if (!back()) return;
-    button.focus();
     // What one service did not answer this time keeps what it said before of this same place, and its day.
     const held = aroundOf(prop), before = held && [name, ''].includes(held.place) ? held : {}, on = today();
     const flood = got.flood ? { ...got.flood, on } : before.flood || null, n = got.people ? { ...got.people, on } : before.people || null;

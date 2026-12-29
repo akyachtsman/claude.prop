@@ -154,6 +154,7 @@ test('S79 Around this address — an address nobody knows, and a deal without on
   await open('a');
   await box.locator('.btn-primary').click();
   await expect(box.locator('[role="alert"]')).toHaveText('The address finder does not know this address. Check it in Listing details.');
+  await expect(box.locator('.btn-primary')).toBeFocused();
   expect(spots).toEqual([]);
   expect(rows.get('a').data.around).toBeUndefined();
   await box.locator('button[aria-label="Close"]').click();
@@ -187,6 +188,10 @@ test('S79 Around this address — without an exact match the places found are of
   await look('b');
   await expect(picks).toHaveText(['210 MAIN ST, YUBA CITY, CA, 95991', '200 MAIN ST, YUBA CITY, CA, 95991']);
   expect(asked).toHaveLength(2);
+  await box.locator('button[aria-label="Close"]').click();
+  await page.route(/geocoding\.geo\.census\.gov.*address=200%20Main/, (route) => route.abort());   // the second question fails: what the first found is offered
+  await look('b');
+  await expect(picks).toHaveText(['210 MAIN ST, YUBA CITY, CA, 95991']);
   await box.locator('button[aria-label="Close"]').click();
   await look('a');
   await expect(box).toContainText('Which of these is the building?');

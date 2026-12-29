@@ -39,9 +39,9 @@ const words = (t) => t.toUpperCase().replace(/['.’]/g, '').split(/[^A-Z0-9]+/)
  *  better. Only a person can say whether that is the building, so anything else is offered. */
 export function isSameAddress(asked, matched) {
   const [street, ...rest] = asked.split(','), [other, city = '', state = '', otherZip = ''] = matched.split(',');
-  const sorted = (t) => words(t).sort().join(' '), zip = (asked.match(/(\d{5})(-\d{4})?\s*$/) || [])[1];
-  return numberOf(street) === numberOf(other) && sorted(street) === sorted(other) && stateOf(rest.at(-1) || '') === stateOf(state)
-    && (zip ? otherZip.trim() === zip : sorted(rest[0]) === sorted(city));
+  const plain = (t) => words(t).join(' '), zip = (asked.match(/(\d{5})(-\d{4})?\s*$/) || [])[1];
+  return numberOf(street) === numberOf(other) && plain(street) === plain(other) && stateOf(rest.at(-1) || '') === stateOf(state)
+    && (zip ? otherZip.trim() === zip : plain(rest[0]) === plain(city));
 }
 
 const isCount = (v) => Number.isFinite(v) && v >= 0;

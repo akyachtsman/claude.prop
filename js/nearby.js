@@ -38,7 +38,8 @@ export async function findSpots(address) {
   const spots = new Map();
   for (const ask of [address, firstOfRange(address)].filter(Boolean)) {
     const hits = (await findPlaces([ask], { every: true }))[ask];
-    if (!hits) return null;
+    if (!hits && !spots.size) return null;
+    if (!hits) break;                            // what the whole address found is still offered
     const exact = hits.filter((h) => isSameAddress(address, h.name));
     if (new Set(exact.map((h) => h.name)).size === 1) return [{ ...exact[0], exact: true }];
     hits.forEach((h) => { if (!spots.has(h.name)) spots.set(h.name, { ...h, exact: false }); });

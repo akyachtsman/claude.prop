@@ -86,8 +86,10 @@ test('only the address asked for, word for word, is taken from the finder unaske
     ['100 Main St, Yuba City, CA', '100 MAIN ST, MARYSVILLE, CA, 95901'],
     ['100 Main St, Yuba City, CA 95991', '100 N MAIN ST, YUBA CITY, CA, 95991'],
     ['100 Main St, Yuba City, CA 95991', '102 MAIN ST, YUBA CITY, CA, 95991'],
+    ['1234 S 500 E, Salt Lake City, UT', '1234 E 500 S, SALT LAKE CITY, UT, 84102'],
+    ['100 W Park Ave, Yuba City, CA 95991', '100 PARK AVE W, YUBA CITY, CA, 95991'],
     ['100 Main St, Yuba City, CA 95991', ''],
-  ]), Array(10).fill(false));
+  ]), Array(12).fill(false));
 });
 
 test('what was found belongs to the address it was found for', () => {
