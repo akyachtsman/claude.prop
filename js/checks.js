@@ -246,7 +246,7 @@ export const CHECKS = [
     measure: (p, m, now, { k }) => (isKnown(k.vacancy) ? { value: Number(p.assumptions.collectionLoss) || 0, bar: k.vacancy } : none(ADD_FIGURE)),
     show: fmt.percent2, barText: (b) => `at least ${fmt.percent2(b)}` },
   { key: 'growthAssumed', group: 'market', label: 'Growth is realistic', better: 'down',
-    why: "The deal's yearly cashflow growth against how fast rents are rising here.",
+    why: "The deal's yearly income growth against how fast rents are rising here.",
     measure: (p, m, now, { k }) => (isKnown(k.rentGrowth) ? { value: Number(p.assumptions.cashflowAppr) || 0, bar: k.rentGrowth } : none(ADD_FIGURE)),
     show: fmt.percent2, barText: (b) => `at most ${fmt.percent2(b)}` },
   { key: 'marketCosts', group: 'market', label: 'Tax and insurance look right', better: 'range',

@@ -56,8 +56,8 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
   It touches no other field, and stamps a new version, so an open tab reloads instead of saving over it.
   `--preview` prints a statement that only shows the change. Unit-tested in `tests/rates.test.mjs`.
 - `js/model.js` — **pure calc engine** (the fidelity core): `compute(property)` → every KPI +
-  5-year pro-forma. Mirrors `specs/property-dashboard/workbook-model.md` with the two
-  user-approved corrections. A loan with no years leaves `debtKnown` false and what needs its payment NaN, never $0.
+  5-year pro-forma. Mirrors `specs/property-dashboard/workbook-model.md` with the user-approved
+  corrections in its fidelity note 3 (years 2 to 10 grow NOI, never the loan payments: `proforma.noi`, `proforma.debt`). A loan with no years leaves `debtKnown` false and what needs its payment NaN, never $0.
   No DOM/storage; unit-testable.
 - `js/escrow.js` — pure: the deposit, dates and papers of a deal under contract (`prop.escrow`, absent until saved), read
   through `escrowOf()`. Its open dates join the typed step in `nextSteps()` (`js/property.js`). The dialog is

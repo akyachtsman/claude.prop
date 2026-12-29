@@ -20,7 +20,7 @@ test('the report carries the deal\'s own figures, dated', () => {
   assert.deepEqual([numbers.CAP, numbers.DSCR, numbers.NOI], ['5.13%', '0.84', '$66,627']);
   assert.deepEqual(cells(r, 'purchase'), [['Loan 1', 'Over 25 years', '$944,970', '72.69%', '6.19%', '$6,199', '$725,708 in year 10']]);
   assert.deepEqual(cells(r, 'rent').at(-1), ['Total', '', '11,562', '$7,500', '$0.65']);
-  assert.deepEqual(cells(r, 'years')[2], ['Both', '-$355,030', '$18,243', '$18,530', '$18,821', '$19,115', '$374,443']);
+  assert.deepEqual(cells(r, 'years')[2], ['Both', '-$355,030', '$18,243', '$20,762', '$23,351', '$26,012', '$383,778']);
 });
 
 test('the income statement adds up to NOI and to cash flow, and says what it leaves out', () => {
@@ -52,10 +52,10 @@ test('my own view of the deal is out until it is ticked, and leaves no trace', (
 });
 
 test('a loan with no years says so, with no payment and no term beside it', () => {
-  const r = make(deal((p) => { p.loans[0].termYears = 0; }));
+  const r = make(deal((p) => { p.loans[0].termYears = 0; p.loans[0].maturityYears = 5; }));
   assert.deepEqual(section(r, 'purchase').notes, ['A loan is missing its type or years.']);
   const loan = cells(r, 'purchase')[0];
-  assert.deepEqual([loan[1], loan[5]], ['—', '—']);
+  assert.deepEqual([loan[1], loan[5], loan[6]], ['—', '—', 'Due in year 5']);
 });
 
 test('without tenant names nobody is named, and an unticked part is not in it at all', () => {

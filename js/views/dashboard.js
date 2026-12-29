@@ -538,7 +538,7 @@ export function renderDashboard(container, ctx) {
   // Assumptions + methodology --------------------------------------------
   const assumeDefs = [
     ['Min opp. equity', 'minOppCostEquity'], ['Tax (int. ded.)', 'taxRate'],
-    ['Collection loss', 'collectionLoss'], ['Cashflow appr. rate', 'cashflowAppr'],
+    ['Collection loss', 'collectionLoss'], ['Income appr. rate', 'cashflowAppr'],
     ['Property appr. rate', 'capitalAppr'],
   ];
   const assumeCard = card('Assumptions', '', [

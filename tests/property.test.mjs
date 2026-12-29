@@ -110,6 +110,19 @@ test('offerForTarget: a tax on "use default" moves with the offer, so the target
   setCriteria(null);
 });
 
+test('years 2 to 10: income grows, a loan payment does not, and it stops once the loan is paid off', () => {
+  const p = demoProperties()[0];
+  p.loans[1] = { ltv: 0.1, rate: 0.08, termYears: 3.5, type: 'CONV' };
+  const m = compute(p), { noi, debt, operating } = m.proforma, g = 1 + p.assumptions.cashflowAppr;
+  const [first, second] = m.loans.map((l) => l.payment * 12);
+  noi.forEach((v, i) => assert.ok(Math.abs(v - m.noi * g ** i) < 0.01));
+  [1, 1, 1, 0.5, 0, 0].forEach((share, i) => assert.ok(Math.abs(debt[i] - first - second * share) < 0.01, `year ${i + 1}`));
+  operating.forEach((v, i) => assert.ok(Math.abs(v - (noi[i] - debt[i])) < 0.01));
+  assert.equal(operating[0], m.noiDebtService, 'year 1 is the headline cash flow');
+  p.loans[1] = { ltv: 0.1, rate: 0.08, termYears: 3, type: 'IO' };
+  assert.equal(new Set(compute(p).proforma.debt).size, 1, 'interest only never pays itself off');
+});
+
 test('a loan with no years is unknown, not free: what depends on it has no number', () => {
   const p = demoProperties()[0];
   p.loans[0].termYears = 0;

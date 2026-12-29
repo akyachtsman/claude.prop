@@ -5,7 +5,7 @@
 // Each year starts from the pro-forma's own cash flow, so the two always agree.
 // Whole years throughout: the first year's part month is not counted.
 
-import { HOLD_YEARS, remainingBalance } from './model.js';
+import { HOLD_YEARS, monthsPaid, remainingBalance } from './model.js';
 
 /** The starting numbers, for a deal without its own (kept as `prop.tax`): the
  *  land's share of the price, the share of the building written off in year one,
@@ -21,8 +21,7 @@ const share = (v) => Math.min(1, Math.max(0, Number(v) || 0));
 // Interest a loan charges in year `t`: what is paid less what comes off the balance.
 function interest(loan, t) {
   const owed = (months) => remainingBalance(loan, months);
-  const left = loan.type === 'IO' ? 12 : Math.min(12, Math.max(0, (Number(loan.termYears) || 0) * 12 - 12 * (t - 1)));
-  return left * loan.payment - (owed(12 * (t - 1)) - owed(12 * t));
+  return monthsPaid(loan, t) * loan.payment - (owed(12 * (t - 1)) - owed(12 * t));
 }
 
 /** `m` is compute(p).
@@ -38,7 +37,7 @@ export function afterTax(p, m, terms = taxTerms(p)) {
   const first = basis * share(terms.writeOff), yearly = (basis - first) / life;
   let carried = 0;
   const years = m.proforma.operating.slice(0, HOLD_YEARS).map((cash, i) => {
-    const income = cash + m.annualDebt;
+    const income = m.proforma.noi[i];
     const paid = m.loans.reduce((s, l) => s + interest(l, i + 1), 0);
     const depreciation = yearly + (i === 0 ? first : 0);
     const taxable = income - paid - depreciation;

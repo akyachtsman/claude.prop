@@ -26,7 +26,7 @@ const sum = (list) => list.reduce((s, v) => s + v, 0);
 // Year `t` of the pro-forma: its NOI, what the building is worth at the end of it
 // (null when a CAP is asked for and there is no income), and what the loans leave owing.
 function at(p, m, t, cap) {
-  const noi = m.proforma.operating[t - 1] + m.annualDebt;
+  const noi = m.proforma.noi[t - 1];
   const grown = (Number(p.offer.offerPrice) || 0) + sum(m.proforma.apprYear.slice(0, t));
   return {
     noi, value: cap > 0 ? (noi > 0 ? noi / cap : null) : grown,
@@ -83,5 +83,5 @@ export function refinance(p, m, terms = exitTerms(p)) {
   const growth = Number(p.assumptions.cashflowAppr) || 0;
   const billed = (m.totalRent + m.billed) * (1 + growth) ** (terms.year - 1) + ownGrowth(p, terms.year, growth);
   const income = noi - billed * (Number(p.assumptions.collectionLoss) || 0), n = newLoan({ value, income, owed }, terms);
-  return { value, owed, ...n, before: noi - m.annualDebt, after: noi - n.payment, left: m.allInCost - n.out };
+  return { value, owed, ...n, before: m.proforma.operating[terms.year - 1], after: noi - n.payment, left: m.allInCost - n.out };
 }

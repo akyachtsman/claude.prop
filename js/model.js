@@ -1,7 +1,8 @@
 // model.js — the fidelity core. Pure calc engine mirroring workbook-model.md
-// with the two owner-approved corrections (spec.md Clarifications 1):
+// with the owner-approved corrections (its fidelity note 3):
 //   (a) YR-1 cashflow subtracts BOTH loans' payments.
 //   (b) NPV = -allInCost + Σ(t=1..5) CFₜ/(1+WACC)ᵗ  (initial undiscounted).
+//   (c) From YR 2 only NOI grows; a loan's payments are fixed and end with it.
 // No DOM, no storage, no globals. compute(property) → metrics.
 
 import { feesTotal } from './cash.js';
@@ -74,6 +75,9 @@ export function irr(series) {
   }
   return (lo + hi) / 2;
 }
+
+/** The months of year `t` (1 is the first) in which a loan is still being paid. */
+export const monthsPaid = (loan, t) => (loan.type === 'CONV' && num(loan.termYears) > 0 ? Math.min(12, Math.max(0, num(loan.termYears) * 12 - 12 * (t - 1))) : 12);
 
 /** Compute every derived metric for a Property. */
 export function compute(property) {
@@ -153,16 +157,18 @@ export function compute(property) {
   // stays meaningful even on a partly-vacant building.
   const priceSF = div(offerPrice, num(info.rentableSF));
 
-  // Pro-forma projections (correction a: YR-1 subtracts BOTH loans via annualDebt).
-  // The 5-year hold is the fidelity baseline (unchanged); the 10-year hold is a
+  // Pro-forma projections (corrections a and c). The 5-year hold is the headline; the 10-year hold is a
   // forward projection using the same assumptions, with the return of equity
   // deferred to the final held year.
   const cfAppr = num(a.cashflowAppr), capAppr = num(a.capitalAppr);
-  // Operating cashflow (no equity return) and appreciation, per year 1..MAX_YEARS.
-  const operating = [];
-  // A lease with its own yearly increase grows at that instead of the deal's rate, and a billing cap does not grow.
-  { let ob = noi - annualDebt;
-    for (let t = 1; t <= MAX_YEARS; t++) { operating.push(ob + ownGrowth(property, t, cfAppr)); ob = ob * (1 + cfAppr); } }
+  // Per year 1..MAX_YEARS: NOI, the loan payments, operating cashflow (what is left of
+  // one after the other, no equity return) and appreciation. Only NOI grows: a payment is
+  // fixed, and stops once the loan is paid off. A lease with its own yearly increase grows
+  // at that instead of the deal's rate, and a billing cap does not grow.
+  const years = Array.from({ length: MAX_YEARS }, (_, i) => i + 1);
+  const noiYear = years.map((t) => noi * (1 + cfAppr) ** (t - 1) + ownGrowth(property, t, cfAppr));
+  const debtYear = years.map((t) => loanCalc.reduce((s, l) => s + l.payment * monthsPaid(l, t), 0));
+  const operating = noiYear.map((v, i) => v - debtYear[i]);
   const apprYear = [];
   { let acc = 0;
     for (let t = 1; t <= MAX_YEARS; t++) { const inc = (offerPrice + acc) * capAppr; apprYear.push(inc); acc += inc; } }
@@ -195,7 +201,7 @@ export function compute(property) {
     onePctRule, wacc, irr: h5.irr, npv: h5.npv, totalReturn: h5.totalReturn,
     breakevenOccupancy, expenseRatio, priceSF,
     // proforma: per-year series + both hold horizons
-    proforma: { operating, apprYear, h5, h10 },
+    proforma: { noi: noiYear, debt: debtYear, operating, apprYear, h5, h10 },
   };
 }
 

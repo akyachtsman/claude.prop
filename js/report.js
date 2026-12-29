@@ -56,7 +56,7 @@ function purchase(p, m) {
     table: loans.length ? {
       heads: ['Loan', 'Repaid', 'Amount', 'LTV', 'Rate', 'Payment / mo', 'Balance when due'], words: 2,
       rows: loans.map((l) => line(l.name, l.type === 'IO' ? 'Interest only' : Number.isNaN(l.payment) ? '—' : `Over ${l.termYears} years`, fmt.money(l.amount), fmt.percent2(l.ltv),
-        fmt.percent2(l.rate), fmt.money(l.payment), l.hasBalloon ? `${fmt.money(l.balloon)} in year ${l.maturityYears}` : '—')),
+        fmt.percent2(l.rate), fmt.money(l.payment), !l.hasBalloon ? '—' : Number.isNaN(l.balloon) ? `Due in year ${l.maturityYears}` : `${fmt.money(l.balloon)} in year ${l.maturityYears}`)),
     } : null,
     notes: !loans.length ? ['Bought without a loan.'] : m.debtKnown ? [] : [UNKNOWN_DEBT],
   };
@@ -114,7 +114,7 @@ function years(p, m) {
       heads: ['', 'Start', ...h.cashflow.slice(1).map((_, i) => `Year ${i + 1}`)], words: 1,
       rows: [line('Cash flow', ...h.cashflow.map(fmt.money)), line('Growth in value', ...h.appreciation.map(fmt.money)), total('Both', ...h.combined.map(fmt.money))],
     },
-    notes: [`Cash flow is after loan payments and before income tax${hasLeaseTerms(p) ? ', and follows each lease\'s own terms' : ''}. It grows ${fmt.percentInput(a.cashflowAppr)}% a year and the value ${fmt.percentInput(a.capitalAppr)}%. Year ${h.cashflow.length - 1} includes the return of the cash put in.`],
+    notes: [`Cash flow is after loan payments and before income tax${hasLeaseTerms(p) ? ', and follows each lease\'s own terms' : ''}. NOI grows ${fmt.percentInput(a.cashflowAppr)}% a year and the value ${fmt.percentInput(a.capitalAppr)}%; loan payments do not, and stop once a loan is paid off. Year ${h.cashflow.length - 1} includes the return of the cash put in.`],
   };
 }
 

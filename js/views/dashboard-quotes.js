@@ -6,7 +6,7 @@
 import { el, houseDialog, cancelButton, primaryButton, toast, viewOnlyOffline } from '../dom.js';
 import * as fmt from '../format.js';
 import { compute } from '../model.js';
-import { UNKNOWN_DEBT, meets } from '../criteria.js';
+import { meets } from '../criteria.js';
 import { MAX_QUOTES, quotesOf, loanToday, sameTerms, onQuote, quoteFigures, bestOf } from '../quotes.js';
 import { exactInput } from './criteria-form.js';
 
@@ -123,7 +123,7 @@ export function openQuotes({ prop, onEdit, redraw, opener }) {
     body: [
       el('div', { class: 'quotes-top' }, [el('p', { text: 'Type what each lender offers. A new quote starts from Loan 1. Green is the best in its row.' }), add]),
       host,
-      compute(prop).debtKnown ? null : el('p', { class: 'view-note', text: UNKNOWN_DEBT }),
+      compute(prop).debtKnown ? null : el('p', { class: 'view-note', text: "One of the deal's own loans is missing its type or years, so what needs its payment is blank." }),
       el('p', { class: 'view-note', text: 'Rate with costs counts the points and lender fees, spread over 5 years or until the loan comes due if that is sooner. Using a quote replaces Loan 1 and the lender points and lender fees in Cash to close.'
         + (lump ? ` The ${fmt.money(Number(prop.offer.fees))} typed as Fees stays in every column, so take out any lender costs it includes.` : '') }),
     ],

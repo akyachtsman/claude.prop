@@ -116,9 +116,9 @@ test('S5 calc fidelity — sample deal KPIs match the actual-close fixture', asy
   expect(k['NOI after debt']).toBe('-$7,757');
   expect(k['NOI after loss']).toBe('$62,127');
   expect(k['Cash on cash']).toBe('-2.18%');
-  expect(k['IRR']).toBe('5.29%');
-  expect(k['5-yr NPV']).toBe('-$29,512'); // negative at the price paid (app-corrected NPV)
-  expect(k['5-yr return']).toBe('$94,121');
+  expect(k['IRR']).toBe('6.50%');
+  expect(k['5-yr NPV']).toBe('-$12,162'); // negative at the price paid (app-corrected NPV)
+  expect(k['5-yr return']).toBe('$117,116');
   expect(k['Cost of capital']).toBe('7.34%');
   expect(k['Return on cost']).toBe('18.77%');
   expect(k['1% rule']).toBe('-$5,500');
@@ -658,11 +658,11 @@ test('S14 pro-forma horizon — slider extends to 10 years with a boundary and 1
   await expect(page.locator('.chart__group--boundary')).toHaveCount(1);
   await expect(stats).toHaveCount(2);
   await expect(stats.nth(1)).toContainText('10-year');
-  await expect(stats.nth(1)).toContainText('-$45,941');
+  await expect(stats.nth(1)).toContainText('$19,316');
   // headline stays 5-year: top KPI strip 5-yr NPV unchanged, and the 5-year block too
-  expect((await kpis(page))['5-yr NPV']).toBe('-$29,512');
+  expect((await kpis(page))['5-yr NPV']).toBe('-$12,162');
   await expect(stats.first()).toContainText('5-year');
-  await expect(stats.first()).toContainText('-$29,512');
+  await expect(stats.first()).toContainText('-$12,162');
   // zoom back to 5 → boundary and both blocks gone
   await setHorizon('5');
   await expect(bars).toHaveCount(5);
@@ -2910,7 +2910,7 @@ test('S65 After tax — five years after income tax, on the deal\'s own numbers,
   const kpis = await values();
   await button.click();
   await expect(box).toContainText('not tax advice');
-  await expect(box.locator('.aftertax-answer')).toContainText('No tax over 5 years. $81,674 of losses are left to use later.');
+  await expect(box.locator('.aftertax-answer')).toContainText('No tax over 5 years. $58,680 of losses are left to use later.');
   await expect(box.locator('tbody tr').first()).toHaveText(/Year 1\$66,627\$58,035\$26,667-\$18,075\$0-\$7,757-\$7,757-2\.18%/);
   await box.getByLabel('Building written off').fill('20');
   await box.getByLabel('I can use a loss').check();
@@ -3037,7 +3037,7 @@ test('S68 Lease terms — a lease\'s own increase and its share of the expenses 
 
   await button.click();
   await first.getByLabel('Yearly increase').fill('0');
-  await expect(box.locator('tbody tr', { hasText: 'Cash flow, year 5' })).toHaveText('Cash flow, year 5-$8,731-$12,496');
+  await expect(box.locator('tbody tr', { hasText: 'Cash flow, year 5' })).toHaveText('Cash flow, year 5$605-$3,160');
   await expect(box.locator('tbody tr', { hasText: 'NOI' })).toHaveText('NOI$66,627$66,627');
   await first.getByLabel('Shared expenses').selectOption("Tenant's share");
   await first.getByLabel('Billing cap').fill('5,000');
@@ -3075,11 +3075,11 @@ test('S70 Sell or refinance — any year of the hold, outside every KPI', async 
   const sell = box.locator('#exit-panel-sell'), refi = box.locator('#exit-panel-refi');
   await expect(sell).toContainText('You keep $497,059 from the sale. The IRR is still rising in year 10.');
   await expect(sell.locator('tbody tr')).toHaveCount(10);
-  await expect(sell.locator('.exit-chosen')).toHaveText('Year 5$1,435,305$497,059$100,8464.94%');
+  await expect(sell.locator('.exit-chosen')).toHaveText('Year 5$1,435,305$497,059$123,8406.00%');
   await box.getByLabel('At the end of').selectOption('3');
   await expect(sell.locator('.exit-chosen')).toContainText('Year 3$1,379,570');
   await box.getByLabel('Priced at CAP').fill('5');
-  await expect(sell.locator('.exit-chosen')).toContainText('$1,323,092');
+  await expect(sell.locator('.exit-chosen')).toContainText('$1,413,692');
 
   await box.getByRole('tab', { name: 'Refinance' }).click();
   await expect(sell).toBeHidden();
