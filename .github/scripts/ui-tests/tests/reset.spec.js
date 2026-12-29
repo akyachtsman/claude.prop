@@ -474,3 +474,20 @@ test('S91 sign out — a slow renewal is waited for, so the account service hear
   for (const t of [tab, other]) await expect(title(t)).toHaveText('Sign in to your portfolio', { timeout: 10_000 });
   expect(service.signOuts).toBe(1);
 });
+
+test('S91 reset link — a good link works though this browser still held a sign-in that is over', async ({ context }) => {
+  const service = await standIn(context);
+  const before = await open(context);
+  await signIn(before);
+  await inApp(before);
+  await before.goto('./js/config.js', { waitUntil: 'load' });
+  await dueForRenewal(before);
+  await before.close();
+  service.renewDead = true;
+  const tab = await openLink(context);
+  await onForm(tab);
+  await box(tab).fill('a brand new one');
+  await save(tab).click();
+  await inApp(tab);
+  expect(service.saved).toEqual([[TEST_UID, 'a brand new one']]);
+});

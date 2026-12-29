@@ -53,6 +53,12 @@ export async function resetPassword(email) {
   return outcome(await supabase.auth.resetPasswordForEmail(email, { redirectTo: redirectTo() }));
 }
 
+// What this browser kept for the link it asked for. Read before the library starts work: it
+// throws this away along with a sign-in it finds to be over, though the link is still good.
+const VERIFIER_KEY = `${supabase.auth.storageKey}-code-verifier`;
+let verifier = null;
+try { verifier = localStorage.getItem(VERIFIER_KEY); } catch (e) { /* nothing is kept here */ }
+
 /** Finish the emailed link this tab was opened with, and take it off the address.
  *  Resolves null (no link), { failed: why }, or { resetFor }: the account whose
  *  password the link is there to change, null for a link that only confirms an email. */
@@ -61,7 +67,13 @@ export async function openLink() {
   const code = here.searchParams.get('code');
   if (!code && !here.searchParams.has('error_code') && !here.hash.startsWith('#error=')) return null;
   let answer = {}, broke = null;      // broke: the answer came but could not be kept, as when this browser's storage is full
-  try { if (code) answer = await supabase.auth.exchangeCodeForSession(code); } catch (e) { broke = e; }
+  try {
+    if (code) {
+      await supabase.auth.initialize();        // already under way: this only waits for it
+      if (verifier && !localStorage.getItem(VERIFIER_KEY)) localStorage.setItem(VERIFIER_KEY, verifier);
+      answer = await supabase.auth.exchangeCodeForSession(code);
+    }
+  } catch (e) { broke = e; }
   const url = new URL(window.location.href);
   ['code', 'error', 'error_code', 'error_description'].forEach((k) => url.searchParams.delete(k));
   if (url.hash.startsWith('#error=')) url.hash = '';
@@ -81,7 +93,8 @@ export async function updatePassword(password) {
 }
 
 /** Sign out here, in every open tab and at the account service. The library refuses when it cannot
- *  renew the sign-in, after trying for up to half a minute; the sign-in then leaves this browser only. */
+ *  renew the sign-in, after trying for up to half a minute, or at once if that failed within the last
+ *  minute; the sign-in then leaves this browser only. */
 export async function signOut() {
   const { trouble } = await getSession();
   if (trouble) { try { localStorage.removeItem(supabase.auth.storageKey); } catch (e) { /* nothing is kept here */ } }
