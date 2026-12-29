@@ -641,3 +641,29 @@ test('S91 reset link — a dead one is explained though the tab is looked at aga
   await inApp(tab);
   await expect(tab.locator('.toast.err')).toContainText('That link no longer works');
 });
+
+for (const refused of [false, true]) {
+  test(`S91 sign out — a password save still on its way leaves a newer sign-in alone, ${refused ? 'refused' : 'accepted'}`, async ({ context }) => {
+    const service = await standIn(context);
+    const tab = await openLink(context);
+    await onForm(tab);
+    const other = await open(context);
+    await inApp(other);
+    service.slowSave = 5000;
+    if (refused) service.refuse = 'New password should be different from the old password.';
+    const answer = tab.waitForResponse((r) => r.request().method() === 'PUT', { timeout: 15_000 });
+    await box(tab).fill('a brand new one');
+    await save(tab).click();
+    await signOut(other);
+    await atGate(other);
+    await signIn(other, 'other@example.com');
+    await expect(other.locator('.account__email')).toHaveText('other@example.com');
+    const newer = await other.evaluate((k) => JSON.parse(localStorage.getItem(k)).access_token, SESSION);
+    await answer;
+    await other.waitForTimeout(700);
+    expect(await other.evaluate((k) => JSON.parse(localStorage.getItem(k)).access_token, SESSION)).toBe(newer);
+    expect(service.signOuts).toBe(1);
+    await other.reload({ waitUntil: 'load' });
+    await expect(other.locator('.account__email')).toHaveText('other@example.com');
+  });
+}
