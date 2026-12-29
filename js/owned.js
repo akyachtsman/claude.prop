@@ -1,11 +1,13 @@
 // owned.js — the properties you own: the deals marked Closed, added together, and
 // each held against the numbers it was bought on. Pure (no DOM, no storage). The
-// deal's page is the plan; what really happened is on the deal as `owned`:
-// { boughtOn, valueToday, rent, expenses }, absent until typed in.
+// plan, the price paid and the loans are the deal as it closed (js/plan.js); the
+// leases are its page as it is now. What really happened is on the deal as
+// `owned`: { boughtOn, valueToday, rent, expenses }, absent until typed in.
 
 import { compute, remainingBalance } from './model.js';
 import { payingTenants, monthsOn, byLeaseEnd } from './leases.js';
 import { escrowOf } from './escrow.js';
+import { planned } from './plan.js';
 import { stageOf, isActive } from './property.js';
 import { soldOf } from './exchange.js';
 
@@ -22,11 +24,11 @@ const sum = (rows, of) => rows.reduce((s, r) => s + of(r), 0);
  *  value, debt (still owed today), equity, debtService (a year, on the loans not
  *  yet paid off), income, afterDebt,
  *  dscr     on the actual rent and expenses when both are typed in, else the plan
- *  plan     { rent, expenses, income, dscr } as the deal's page has it, every loan paying
+ *  plan     { rent, expenses, income, dscr } as the deal stood at closing, every loan paying
  *  actual   the same from what was typed in, or null
  *  loansDue [{ loan, due, year, balance, past }], `due` a Date, none without the day it was bought */
 export function ownedProperty(p, now = new Date()) {
-  const m = compute(p), o = p.owned || {};
+  const bought = planned(p), m = compute(bought), o = p.owned || {};
   const start = boughtOn(p) ? new Date(boughtOn(p)) : null;
   const months = start ? wholeMonths(start, now) : 0;
   const typed = Number.isFinite(o.rent) && Number.isFinite(o.expenses);
@@ -36,7 +38,7 @@ export function ownedProperty(p, now = new Date()) {
   const sheet = (rent, expenses, loans) => ({ rent, expenses, income: rent - expenses, dscr: share(rent - expenses, loans) });
   const plan = sheet(m.rentLessCollection + m.billedLessCollection, m.includedExpense, m.annualDebt);
   const actual = typed ? sheet(o.rent, o.expenses, debtService) : null;
-  const value = o.valueToday > 0 ? o.valueToday : Number(p.offer.offerPrice) || 0;
+  const value = o.valueToday > 0 ? o.valueToday : Number(bought.offer.offerPrice) || 0;
   const { income } = actual || plan;
   return {
     p, start, value, debt, equity: value - debt, debtService, income, afterDebt: income - debtService, dscr: share(income, debtService), plan, actual,
