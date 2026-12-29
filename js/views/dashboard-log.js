@@ -117,7 +117,11 @@ export function logButton({ prop, onEdit }) {
     noFileDrop(d.box);
     d.done.then(upload.close);
     if (files.length) {
-      addressesOf(files.map((f) => f.path)).then((found) => { at = found; paintFiles(); viewOnlyOffline(d); },
+      addressesOf(files.map((f) => f.path)).then((found) => {
+        const removes = () => [...fileList.querySelectorAll('.log-remove')], held = removes().indexOf(document.activeElement);
+        at = found; paintFiles(); viewOnlyOffline(d);
+        if (held >= 0) removes()[held].focus();
+      },
         () => window.House.message(fileList, "Your files can't be opened right now. Check your connection, then open the log again."));
     }
     save.addEventListener('click', async () => {

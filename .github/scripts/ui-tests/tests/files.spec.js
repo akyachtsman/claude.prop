@@ -37,6 +37,13 @@ test('S82 Deal log files — chosen files are sent on Save, open from the log, a
   const figures = () => page.locator('.kpi__value').allTextContents();
   const before = await figures();
 
+  // A file that was refused leaves nothing to lose, so Escape closes.
+  await log.click();
+  await box.locator('input[type=file]').setInputFiles({ name: 'menu.docx', mimeType: 'text/plain', buffer: Buffer.from('not a Word file') });
+  await expect(box.getByRole('alert')).toContainText('menu.docx is not');
+  await page.keyboard.press('Escape');
+  await expect(box).toHaveCount(0);
+
   await log.click();
   await box.locator('input[type=file]').setInputFiles([PDF, SHEET, { name: 'menu.docx', mimeType: 'text/plain', buffer: Buffer.from('not a Word file') }]);
   await expect(box.locator('.upload-list li')).toHaveCount(2);
@@ -69,9 +76,19 @@ test('S82 Deal log files — chosen files are sent on Save, open from the log, a
   expect(await figures()).toEqual(before);
 
   // Each opens at an address made for it: the PDF in a tab, the workbook saved under its own name.
+  // The addresses arriving do not take the keyboard's place.
+  let answer;
+  const slow = (url) => url.pathname.endsWith('sign/deal-files');
+  await page.route(slow, async (route) => { await new Promise((done) => { answer = done; }); return route.fallback(); });
   await log.click();
+  await box.locator(`button[aria-label="Remove ${SHEET.name}"]`).focus();
+  await expect.poll(() => !!answer).toBe(true);
+  await expect(box.getByRole('link', { name: `Download ${SHEET.name}` })).toHaveCount(0);
+  await page.unroute(slow);
+  answer();
   await expect(box.getByRole('link', { name: `${PDF.name}, opens in a new tab` })).toHaveAttribute('href', /\/object\/sign\/deal-files\/.+\.pdf\?token=t$/);
   await expect(box.getByRole('link', { name: `Download ${SHEET.name}` })).toHaveAttribute('href', /&download=Rent%20roll\.xlsx$/);
+  await expect(box.locator(`button[aria-label="Remove ${SHEET.name}"]`)).toBeFocused();
   await fits(page, box);
 
   // Taking one off deletes it for good, once that is confirmed.

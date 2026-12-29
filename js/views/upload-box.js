@@ -43,6 +43,7 @@ export function uploadBox({ takes, words, onChange }) {
     all.finally(() => { if (reading === all) reading = null; });
   }
   async function read(files) {
+    const before = waiting.length;
     choose.disabled = true; choose.textContent = 'Reading…';
     for (const file of files) {
       try {
@@ -56,9 +57,10 @@ export function uploadBox({ takes, words, onChange }) {
     choose.disabled = false; choose.textContent = 'Choose file';
     paint();
     if (refused.length) say(refused.join(' '));
-    onChange();
+    if (waiting.length > before) onChange();
     return !refused.length;
   }
+  picker.addEventListener('input', (e) => e.stopPropagation());   // to the dialog it would be a change, even when every file is refused
   picker.addEventListener('change', () => { const files = [...picker.files]; picker.value = ''; add(files); });
   const over = (on) => (e) => { if (on !== null) e.preventDefault(); box.classList.toggle('is-over', !!on); };
   box.addEventListener('dragover', over(true));
