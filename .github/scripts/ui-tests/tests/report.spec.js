@@ -132,7 +132,7 @@ test('S73 Report link — made from the report, opened by someone with no accoun
   await box.locator('button:has-text("Switch off")').click();
   await expect(page.locator('.toast.err')).toContainText('the link still works');
   await expect(field).toHaveCount(1);
+  expect(guestErrors).toEqual([]);   // before the close: Playwright pictures a closing page, with a style of its own that the page refuses in WebKit
   await visit.close();
-  expect(guestErrors).toEqual([]);
   expect(errors.filter((e) => !/500/.test(e))).toEqual([]);
 });

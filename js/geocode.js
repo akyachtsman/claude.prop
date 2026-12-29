@@ -10,19 +10,7 @@
 const FINDER = 'https://geocoding.geo.census.gov/geocoder/locations/onelineaddress';
 const AT_ONCE = 4, WAIT_MS = 15000;
 
-const FRAME = `<!doctype html><meta name="referrer" content="no-referrer"><script>
-addEventListener('message', (e) => {
-  const { n, url } = e.data, name = 'found' + n, s = document.createElement('script');
-  const say = (hits) => { delete window[name]; s.remove(); parent.postMessage({ n, hits }, '*'); };
-  window[name] = (d) => {
-    const hits = d && d.result && d.result.addressMatches;
-    say(hits ? hits.map((h) => ({ at: [h.coordinates.y, h.coordinates.x], name: h.matchedAddress })) : 'failed');
-  };
-  s.onerror = () => say('failed');
-  s.src = url + '&format=jsonp&callback=' + name;
-  document.head.append(s);
-});
-<\/script>`;
+const FRAME = new URL('./geocode-frame.html', import.meta.url).href;
 
 const isPlace = (at) => Array.isArray(at) && at.length === 2 && at.every(Number.isFinite) && Math.abs(at[0]) <= 90 && Math.abs(at[1]) <= 180;
 
@@ -34,7 +22,7 @@ export async function findPlaces(addresses, { onStep = () => {}, stopped = () =>
   const frame = document.createElement('iframe');
   frame.setAttribute('sandbox', 'allow-scripts');
   frame.hidden = true;
-  frame.srcdoc = FRAME;
+  frame.src = FRAME;
   const waiting = new Map(), found = {};
   const hear = (e) => {
     if (e.source !== frame.contentWindow || !e.data || !waiting.has(e.data.n)) return;

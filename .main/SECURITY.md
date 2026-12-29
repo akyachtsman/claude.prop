@@ -60,13 +60,19 @@
   loading one leaves the files added since in the account, named by no deal, until that deal is deleted permanently.
 - A report's link never carries a kept photo or its path (`forLink()`).
 
+## What the page may run and reach
+- `index.html` states it in a Content-Security-Policy `<meta>`: scripts and styles from this site only, no inline
+  ones, and requests only to the services named there. A new outside service, or another Supabase project in
+  `js/config.js`, needs its address added in the same change, or the browser refuses it. Pictures may come from
+  any site: a deal's photos are links the person pastes.
+
 ## What the map sends (`#/map`, FR-52; the owner's go-ahead, 2026-12-28)
 - Nothing until **Find … on the map** is pressed, which says what goes where. Then each street
   address, alone and once, to the US Census Bureau's address finder (`js/geocode.js`); the answers are
   kept in the account's settings as `places`.
-- The finder answers a browser only as a script, so it runs in an `<iframe sandbox="allow-scripts">`: an
-  opaque origin with no reach into the page, its storage or the session. Each match it posts back, a spot
-  and its address as text, is checked and only ever shown as text. Never add `allow-same-origin` to it.
+- The finder answers a browser only as a script, so it runs in an `<iframe sandbox="allow-scripts">` on a
+  page of its own (`js/geocode-frame.html`), which alone may run that script: an opaque origin with no reach
+  into the page, its storage or the session. Each match it posts back, a spot and its address as text, is checked and only ever shown as text. Never add `allow-same-origin` to it.
 - Map pictures load from `tile.openstreetmap.org`, which sees the area viewed and the site's address, once
   something is on the map. Its credit stays visible (their tile policy).
 
