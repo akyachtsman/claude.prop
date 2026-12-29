@@ -27,10 +27,11 @@ try {
   const stage = Object.hasOwn(STAGES, STAGE) ? STAGES[STAGE] : null;
   if (!stage || !apiKey) throw new Error('nothing to run');
   const only = ONLY.split(',').map((id) => id.trim()).filter(Boolean);
-  const total = chosen(stage, only).length * 2;   // before the count, which a first run creates
+  const questions = chosen(stage, only);   // before the count, which a first run creates
+  const total = questions.length * 2;
   step = 'source';
   const paths = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' }).split('\0')
-    .filter((path) => stage.files.some((want) => want.test(path))).sort();
+    .filter((path) => (questions[0].files ?? stage.files).some((want) => want.test(path))).sort();
   const source = sourceText(paths.map((path) => ({ path, text: readFileSync(`${root}/${path}`, 'utf8') })));
   report = { ...report, commit: process.env.GITHUB_SHA, files: paths.length, characters: source.length };
   step = 'count';

@@ -3,6 +3,8 @@ const APP = [/^index\.html$/, /^styles\/components\.js$/, /^js\/(?!vendor\/).+\.
   /^\.github\/scripts\/[^/]+\.mjs$/, /^\.main\/(ARCHITECTURE|SECURITY)\.md$/];
 
 const ask = (id, text) => ({ id, text });
+// A question with a few files of its own: it needs far less room than the whole app. Run one at a time, by id.
+const part = (id, names, text) => ({ id, text, files: names.map((name) => new RegExp(`^js/${name}\\.js$`)), effort: 'medium' });
 
 export const STAGES = {
   trial: {
@@ -34,6 +36,12 @@ export const STAGES = {
       ask('q16', 'The import function and the workflows: supabase/functions and .github/workflows. Check who can call them, what they fetch, limits, failure answers, permissions and what a pull request from a stranger can reach.'),
       ask('q17', 'Owned buildings and plans: js/owned.js, js/plan.js, js/calendar.js, js/log.js, js/notes.js, js/letter.js, js/report.js and their views. Do the figures shown match the deal they came from, also after later edits?'),
       ask('q18', 'Look across files for one rule written in two places that no longer agree: defaults, limits, labels, units, formulas, field names, and what the SQL accepts against what the app sends.'),
+    ],
+    parts: [
+      part('p1', ['docfile', 'docread', 'doclines', 'xlsx', 'csv', 'importparse'], 'Reading documents: which believable rent roll, statement or listing is read wrongly without a warning?'),
+      part('p2', ['model', 'leases', 'lease-terms', 'income', 'releasing', 'repairs', 'lender', 'kpis', 'most', 'criteria', 'quotes', 'format'], 'Leases, income and offers: check month and year boundaries, partial years, vacancy, recoveries, monthly against yearly against per square foot, and that the solvers return a right answer or none.'),
+      part('p3', ['model', 'aftertax', 'exchange', 'cash', 'escrow', 'split', 'owned', 'plan', 'calendar', 'stabilized', 'format'], 'Taxes, closing and owned buildings: check formulas, limits, date arithmetic, rounding and what "today" means late in the day in California.'),
+      part('p4', ['prospects', 'places', 'markets', 'around', 'nearby', 'geocode', 'mathinput', 'comps', 'checks', 'format'], 'Weekly listings, places, markets and comps: check matching, repeats, units, and what an unexpected answer from an outside service does.'),
     ],
   },
 };
