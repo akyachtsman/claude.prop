@@ -195,6 +195,11 @@ test('turned away costs nothing and is tried again; a lost connection stays coun
   assert.deepEqual(Object.values(store.value().held), [worstCase('claude-fable-5-2', 1000, 100)]);
 });
 
+test('an answer cut off at its limit is kept and checked, but marked', async () => {
+  const { items } = await run(standIn([says('one def', { stop_reason: 'max_tokens' }), says('CONFIRMED')]), { only: ['a'] });
+  assert.deepEqual(items.map((i) => [i.text, i.error]), [['one def', 'ended with max_tokens'], ['CONFIRMED', undefined]]);
+});
+
 test('a refused key stops everything at once', async () => {
   const client = standIn([failure(401)]);
   const { stopped, items } = await run(client);

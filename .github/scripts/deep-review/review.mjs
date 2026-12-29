@@ -56,6 +56,8 @@ export async function runStage({ client, count, stage, source, only = [], togeth
     try {
       Object.assign(item, await send(FIRST, text));
       if (item.stop === 'refusal') Object.assign(item, { first: { ...item } }, await send(SECOND, text));
+      // Cut off at its limit, or declined twice: kept, but the run does not count as finished.
+      if (item.stop !== 'end_turn') item.error = `ended with ${item.stop}`;
     } catch (error) {
       item.error = String(error?.message ?? error);
       if (error instanceof Stop || [401, 402, 403].includes(error?.status)) stopped ??= error;
@@ -67,7 +69,7 @@ export async function runStage({ client, count, stage, source, only = [], togeth
 
   async function both({ id, text }) {
     const found = await put({ id, kind: 'found' }, text);
-    if (!stopped && !found.error && found.stop !== 'refusal' && found.text && found.text !== NOTHING) {
+    if (!stopped && found.stop !== 'refusal' && found.text && found.text !== NOTHING) {
       await put({ id, kind: 'checked' }, CHECK(text, found.text));
     }
   }
