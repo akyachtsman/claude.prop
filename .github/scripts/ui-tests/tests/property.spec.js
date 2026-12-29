@@ -609,7 +609,23 @@ test('S13 KPI formula popup — hovering a metric reveals its formula, clamped t
   await capLabel.focus();
   await expect(tip).toHaveText('NOI ÷ Offer Price');
   await expect(tip).toBeVisible();
+  // A pointer crossing another tile hands it back; after Escape it does not return.
+  await page.locator('.kpi--info').last().hover();
+  await expect(tip).not.toHaveText('NOI ÷ Offer Price');
+  await page.mouse.move(0, 0);
+  await expect(tip).toHaveText('NOI ÷ Offer Price');
+  await expect(tip).toBeVisible();
   await page.keyboard.press('Escape');
+  await expect(tip).toBeHidden();
+  await page.locator('.kpi--info').last().hover();
+  await expect(tip).toBeVisible();
+  await page.mouse.move(0, 0);
+  await expect(tip).toBeHidden();
+  // Opened with a click, it goes when the pointer does.
+  await capLabel.blur();
+  await capLabel.click();
+  await expect(tip).toBeVisible();
+  await page.mouse.move(0, 0);
   await expect(tip).toBeHidden();
 });
 
