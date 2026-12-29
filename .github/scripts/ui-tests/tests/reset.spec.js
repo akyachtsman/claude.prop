@@ -1,0 +1,265 @@
+// reset.spec.js — S91: the emailed password reset link, with every tab of the browser that can
+// be open around it. A stand-in answers for the account service, so no email is sent and no
+// account is touched. The tabs of one test share storage and messages, as a person's do.
+import { test, expect } from './_site.js';
+import { PROJECT_REF, TEST_UID } from './_supabase-mock.js';
+import { sampleProperty } from '../../../../js/sample.js';
+
+const OTHER_UID = '00000000-0000-0000-0000-000000000002';
+const SESSION = `sb-${PROJECT_REF}-auth-token`;
+const VERIFIER = `${SESSION}-code-verifier`;
+const person = (id) => ({ id, email: id === TEST_UID ? 'me@example.com' : 'other@example.com', aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {} });
+const json = (status, body) => ({ status, contentType: 'application/json', body: JSON.stringify(body) });
+
+/** The account service and database for a whole browser. `service` is live: change it mid-test. */
+async function standIn(context) {
+  const service = { saved: [], slow: 0, slowLink: 0, slowSave: 0, refuse: null, linkDead: false, down: false };
+  let n = 0;
+  const session = (id) => {
+    n += 1;
+    return { access_token: `${id}.${n}`, refresh_token: `r${n}`, token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user: person(id) };
+  };
+  await context.addInitScript((ids) => {
+    if (window.origin === 'null') return;
+    ids.forEach((id) => localStorage.setItem('propanalytics.reconciled.' + id, 'test'));
+  }, [TEST_UID, OTHER_UID]);
+  await context.route('**/auth/v1/**', async (route) => {
+    const req = route.request(), url = req.url();
+    if (service.down) return route.abort();
+    if (url.includes('token?grant_type=pkce') && service.slowLink) await new Promise((r) => setTimeout(r, service.slowLink));
+    if (url.includes('token?grant_type=pkce')) return route.fulfill(service.linkDead ? json(404, { code: 'flow_state_not_found', message: 'invalid flow state' }) : json(200, session(TEST_UID)));
+    if (url.includes('token?grant_type=password')) return route.fulfill(json(200, session(JSON.parse(req.postData()).email === 'other@example.com' ? OTHER_UID : TEST_UID)));
+    if (/\/user\b/.test(url)) {
+      const id = (req.headers().authorization || '').replace('Bearer ', '').split('.')[0];
+      if (req.method() === 'PUT') {
+        if (service.slowSave) await new Promise((r) => setTimeout(r, service.slowSave));
+        if (service.refuse) return route.fulfill(json(422, { code: 'same_password', message: service.refuse }));
+        service.saved.push([id, JSON.parse(req.postData()).password]);
+      }
+      return route.fulfill(json(200, person(id)));
+    }
+    return route.fulfill(json(200, {}));
+  });
+  await context.route('**/rest/v1/**', async (route) => {
+    const deals = route.request().url().includes('rest/v1/properties') && route.request().method() === 'GET';
+    if (deals && service.slow) await new Promise((r) => setTimeout(r, service.slow));
+    await route.fulfill(json(200, deals ? [{ id: 'a', name: 'Alpha', data: { ...sampleProperty(), id: 'a', name: 'Alpha' } }] : [])).catch(() => {});
+  });
+  return service;
+}
+
+const title = (tab) => tab.locator('.authgate__title');
+const box = (tab) => tab.getByLabel('New password');
+const save = (tab) => tab.locator('.authgate__send');
+const notNow = (tab) => tab.locator('.authgate__link', { hasText: 'Not now' });
+const onForm = (tab) => expect(title(tab)).toHaveText('Set a new password');
+const inApp = async (tab) => { await expect(tab.locator('.topbar__nav')).toBeVisible(); await expect(title(tab)).toHaveCount(0); };
+const atGate = (tab) => expect(title(tab)).toHaveText('Sign in to your portfolio');
+
+async function open(context, path = './') {
+  const tab = await context.newPage();
+  await tab.goto(path, { waitUntil: 'load' });
+  return tab;
+}
+async function signIn(tab, email = 'me@example.com') {
+  await tab.getByLabel('Email').fill(email);
+  await tab.getByLabel('Password').fill('the old password');
+  await tab.locator('.authgate__send').click();
+}
+/** Ask for a link in `tab`, as a person does: the library leaves what the link needs in this browser. */
+async function ask(tab) {
+  await tab.locator('.authgate__link', { hasText: 'Forgot password?' }).click();
+  await tab.getByLabel('Email').fill('me@example.com');
+  await tab.locator('.authgate__send').click();
+  await expect(tab.locator('.authgate .inline-msg.ok')).toContainText('Check your email');
+}
+/** A link asked for a moment ago from a tab that is gone. */
+async function openLink(context, code = 'one') {
+  const tab = await context.newPage();
+  await tab.goto('./js/config.js', { waitUntil: 'load' });   // any file of the site: this only needs its storage
+  await tab.evaluate((k) => localStorage.setItem(k, JSON.stringify('verifier/recovery')), VERIFIER);
+  await tab.goto(`./?code=${code}`, { waitUntil: 'load' });
+  return tab;
+}
+
+test('S91 reset link — what is typed stays while the library repeats itself, and saving opens the deals', async ({ context }) => {
+  const service = await standIn(context);
+  service.slow = 1500;
+  const tab = await openLink(context);
+  await onForm(tab);
+  await expect(tab).toHaveURL(/\/$/);   // the used code is gone from the address
+  await box(tab).pressSequentially('a brand new', { delay: 60 });
+  await tab.waitForTimeout(2000);
+  await expect(box(tab)).toHaveValue('a brand new');
+  await tab.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); window.dispatchEvent(new Event('focus')); location.hash = '#/compare'; });
+  await tab.waitForTimeout(300);
+  await expect(box(tab)).toHaveValue('a brand new');
+  await box(tab).press('End');
+  await box(tab).pressSequentially(' one');
+  await save(tab).click();
+  await inApp(tab);
+  expect(service.saved).toEqual([[TEST_UID, 'a brand new one']]);
+});
+
+test('S91 reset link — a reload keeps the form, and Not now opens the deals with the password as it was', async ({ context }) => {
+  const service = await standIn(context);
+  const tab = await openLink(context);
+  await onForm(tab);
+  await tab.reload({ waitUntil: 'load' });
+  await onForm(tab);
+  await notNow(tab).click();
+  await inApp(tab);
+  await tab.reload({ waitUntil: 'load' });
+  await inApp(tab);
+  expect(service.saved).toEqual([]);
+});
+
+test('S91 reset link — only its own tab shows the form: the tab that asked opens the deals, one in use is left alone', async ({ context }) => {
+  const service = await standIn(context);
+  const asked = await open(context);
+  await atGate(asked);
+  await ask(asked);
+  const link = await open(context, './?code=one');
+  await onForm(link);
+  await inApp(asked);
+  const working = await open(context, './#/p/a');
+  const offer = working.locator('input[aria-label="Offer price"]');
+  await working.click('.topbar__edit');
+  await offer.fill('777');
+  const second = await openLink(context, 'two');
+  await onForm(second);
+  await working.waitForTimeout(500);
+  await expect(offer).toHaveValue('777');
+  await inApp(asked);
+  // Two links open: saving in one ends both.
+  await onForm(link);
+  await box(second).fill('a brand new one');
+  await save(second).click();
+  for (const tab of [second, link, asked]) await inApp(tab);
+  await expect(offer).toHaveValue('777');
+  expect(service.saved).toEqual([[TEST_UID, 'a brand new one']]);
+});
+
+test('S91 reset link — a copied tab has the form too, and each of the two can be left by itself', async ({ context }) => {
+  const service = await standIn(context);
+  const link = await openLink(context);
+  await onForm(link);
+  const copy = async () => {
+    const [tab] = await Promise.all([context.waitForEvent('page'), link.evaluate(() => { window.open(location.href); })]);
+    await tab.waitForLoadState('load');
+    return tab;
+  };
+  const one = await copy(), two = await copy();
+  await onForm(one);
+  await onForm(two);
+  await notNow(one).click();
+  await inApp(one);
+  await onForm(link);
+  // A tab asleep while the password is saved elsewhere does not ask again when it wakes.
+  await two.goto('about:blank');
+  await box(link).fill('a brand new one');
+  await save(link).click();
+  await inApp(link);
+  await inApp(one);
+  await two.goBack({ waitUntil: 'load' });
+  await inApp(two);
+  // Nor one the browser kept whole and brings back with the form still drawn.
+  const kept = await openLink(context, 'two');
+  await onForm(kept);
+  await kept.evaluate(() => {
+    localStorage.setItem('propanalytics.resetDone', String(Date.now() + 1));
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+  });
+  await inApp(kept);
+  expect(service.saved).toHaveLength(1);
+});
+
+test('S91 reset link — signing out in another tab ends the form, and so does another account signing in', async ({ context }) => {
+  const service = await standIn(context);
+  const link = await openLink(context);
+  await onForm(link);
+  const other = await open(context);
+  await inApp(other);
+  await other.click('#topbar-menu');
+  await other.locator('#topbar-account button', { hasText: 'Sign out' }).click();
+  await atGate(other);
+  await atGate(link);
+  await link.reload({ waitUntil: 'load' });
+  await atGate(link);
+  const again = await openLink(context, 'two');
+  await onForm(again);
+  // The other tab went in with the link; there it signs out of nothing and someone else signs in.
+  await inApp(other);
+  await box(again).fill('meant for the first');
+  await again.evaluate(() => { window.__form = true; });
+  await other.evaluate(async () => { const m = await import(new URL('js/supabase.js', document.baseURI).href); await m.signIn('other@example.com', 'x'); });
+  await inApp(again);
+  await expect(again.locator('.account__email')).toHaveText('other@example.com');
+  expect(service.saved).toEqual([]);
+});
+
+test('S91 reset link — a refused password or a lost connection says so, keeps what was typed and can be tried again', async ({ context }) => {
+  const service = await standIn(context);
+  const tab = await openLink(context);
+  await onForm(tab);
+  service.refuse = 'New password should be different from the old password.';
+  await box(tab).fill('the old password');
+  await save(tab).click();
+  await expect(tab.locator('.authgate .inline-msg.err')).toHaveText(service.refuse);
+  await expect(box(tab)).toHaveValue('the old password');
+  service.refuse = null;
+  service.down = true;
+  await box(tab).fill('a brand new one');
+  await save(tab).click();
+  await expect(tab.locator('.authgate .inline-msg.err')).toContainText('check your connection');
+  await expect(save(tab)).toBeEnabled();
+  await expect(box(tab)).toHaveValue('a brand new one');
+  service.down = false;
+  await save(tab).click();
+  await inApp(tab);
+  expect(service.saved).toEqual([[TEST_UID, 'a brand new one']]);
+  // The sign-in gone without a word, as when the browser's data is cleared: nothing is sent, and Not now still leads out.
+  const cleared = await openLink(context, 'two');
+  await onForm(cleared);
+  await cleared.evaluate((k) => localStorage.removeItem(k), SESSION);
+  await box(cleared).fill('another new one');
+  await save(cleared).click();
+  await expect(cleared.locator('.authgate .inline-msg.err')).toContainText('Your sign-in has ended');
+  await notNow(cleared).click();
+  await atGate(cleared);
+  expect(service.saved).toHaveLength(1);
+});
+
+test('S91 reset link — one that has expired or was used says so, signed out or signed in', async ({ context }) => {
+  const service = await standIn(context);
+  service.linkDead = true;
+  const used = await openLink(context);
+  await atGate(used);
+  await expect(used.locator('.authgate .inline-msg.err')).toContainText('That link no longer works');
+  await expect(used).toHaveURL(/\/$/);
+  const expired = await open(context, './?error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid#error=access_denied&error_code=otp_expired');
+  await atGate(expired);
+  await expect(expired.locator('.authgate .inline-msg.err')).toContainText('That link no longer works');
+  await signIn(expired);
+  await inApp(expired);
+  const again = await openLink(context, 'two');
+  await inApp(again);
+  await expect(again.locator('.toast.err')).toContainText('That link no longer works');
+});
+
+test('S91 reset link — a slow link still ends on the form, and Not now works while a save is on its way', async ({ context }) => {
+  const service = await standIn(context);
+  service.slowLink = 3600;
+  const tab = await openLink(context);
+  await atGate(tab);                          // the page does not wait longer than 3 seconds
+  await onForm(tab);
+  service.slowSave = 1200;
+  await box(tab).fill('a brand new one');
+  await save(tab).click();
+  await expect(save(tab)).toHaveText('Saving…');
+  await notNow(tab).click();
+  await inApp(tab);
+  await expect(tab.locator('.toast', { hasText: 'New password saved.' })).toBeVisible();
+  await inApp(tab);
+  expect(service.saved).toEqual([[TEST_UID, 'a brand new one']]);
+});

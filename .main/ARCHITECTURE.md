@@ -174,7 +174,8 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
   once a listing is a deal (FR-59). `offerPapers()` in `js/views/import.js` runs it, for Import and Targets, on a deal with no tenant yet.
 - `js/supabase.js` — the Supabase client (from `./vendor/supabase-js.js`), auth
   (`signIn` / `signUp` / `resetPassword` / `updatePassword`; the gate has sign-in, create-account
-  (only while `SIGN_UPS_OPEN`) and forgot modes plus a recovery form) and `importListing(url)`, which calls
+  (only while `SIGN_UPS_OPEN`) and forgot modes; the set-new-password form belongs to the tab the emailed
+  link opened), `openLink()`, which finishes that link, and `importListing(url)`, which calls
   the Edge Function; the client saves the result through the normal RLS store.
 - `js/config.js` — the public Supabase URL + publishable key, and `SIGN_UPS_OPEN`.
 - `supabase/functions/import-listing/` — Edge Function: takes a listing URL, fetches the provider
