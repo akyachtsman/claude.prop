@@ -159,7 +159,7 @@ test('an Excel workbook: its dates, blanks and total', async () => {
 });
 
 test('applyReading: only what was ticked, tenants as a whole, the rest untouched', () => {
-  const deal = newProperty({ id: 'x' });
+  const deal = newProperty({ offer: { offerPrice: 450000 }, id: 'x' });
   deal.tenants[0] = { ...deal.tenants[0], name: 'Old', monthlyIncome: 1 };
   deal.info.zip = '99999';
   const kept = JSON.stringify(deal);
@@ -175,10 +175,11 @@ test('applyReading: only what was ticked, tenants as a whole, the rest untouched
   const tax = next.expenses.find((e) => e.key === 'taxes');
   assert.deepEqual([tax.amount, tax.included, !!tax.useDefault], [9000, true, false]);
   assert.deepEqual(next.expenses.filter((e) => e.custom && e.label === 'Pest control').map((e) => e.amount), [700]);
-  assert.equal(applyReading(deal, { info: [{ key: 'askingPrice', value: 500000 }] }, { offerToo: true }).offer.offerPrice, 500000);
+  // A deal with no offer yet starts at the asking price, whether it is new or came from a listing without one.
+  assert.equal(applyReading({ ...deal, offer: { ...deal.offer, offerPrice: 0 } }, { info: [{ key: 'askingPrice', value: 500000 }] }).offer.offerPrice, 500000);
   assert.deepEqual(applyReading(deal, {}).tenants, deal.tenants);
   // The default estimates follow the new price and size, so what is shown before saving is what is saved.
-  const fresh = applyReading(newProperty({ id: 'n' }), { info: [{ key: 'askingPrice', value: 1000000 }, { key: 'rentableSF', value: 5000 }] }, { offerToo: true });
+  const fresh = applyReading(newProperty({ id: 'n' }), { info: [{ key: 'askingPrice', value: 1000000 }, { key: 'rentableSF', value: 5000 }] });
   assert.equal(fresh.expenses.find((e) => e.key === 'taxes').amount, 12000);
   assert.equal(fresh.expenses.find((e) => e.key === 'insurance').amount, 4000);
 });
@@ -870,7 +871,7 @@ test('taxes and insurance as one figure take the place of the deal\u2019s two', 
   const read = table('Item,Amount\nTaxes & Insurance,15000\nRepairs,3000\nCapital Reserves,1000\nTotal Expenses,19000');
   assert.deepEqual(read.expenses.map((e) => [e.key || e.label, e.amount]), [['Taxes & Insurance', 15000], ['maintenance', 3000], ['Capital Reserves', 1000]]);
   const on = (p) => p.expenses.filter((e) => e.included && e.amount).map((e) => [e.label, e.amount]);
-  const once = applyReading(newProperty({ id: 'x' }), { ...read, info: [{ key: 'askingPrice', value: 2000000 }] }, { offerToo: true });
+  const once = applyReading(newProperty({ id: 'x' }), { ...read, info: [{ key: 'askingPrice', value: 2000000 }] });
   assert.deepEqual(on(once), [['Maintenance', 3000], ['Taxes & Insurance', 15000], ['Capital Reserves', 1000]]);
   assert.deepEqual(on(applyReading(once, read)), on(once));
   // A later document that gives them apart turns the one figure off.

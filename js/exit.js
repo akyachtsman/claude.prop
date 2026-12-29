@@ -8,8 +8,9 @@ import { criteria } from './criteria.js';
 import { ownGrowth } from './lease-terms.js';
 
 export const EXIT_YEARS = 10;
-/** The coverage a new lender asks for when the buying criteria name none. */
 const LENDER_DSCR = 1.25;
+/** The coverage a new lender asks for: the buying criteria's, or 1.25 when they name none. */
+export const lenderNeeds = () => (criteria().minDscr > 0 ? criteria().minDscr : LENDER_DSCR);
 
 /** The numbers when the deal has none of its own. `cap` 0 means the price follows
  *  the deal's own growth rate; the new loan starts as a new deal's would. */
@@ -51,6 +52,18 @@ export function sale(p, m, terms = exitTerms(p)) {
   return { years, best: best && best.year };
 }
 
+// A year of payments on each dollar of the new loan.
+const yearsPayment = ({ rate, termYears }) => 12 * loanPayment({ amount: 1, rate, termYears, type: 'CONV' });
+
+/** The loan a building worth `value` with `income` (after collection loss) gets, and
+ *  the cash left after its costs and the `owed` it pays off; refinance() names each part. */
+export function newLoan({ value, income, owed }, terms) {
+  const perDollar = yearsPayment(terms), need = lenderNeeds();
+  const byValue = value * terms.ltv, byIncome = Math.max(0, income / need / perDollar);
+  const loan = Math.min(byValue, byIncome), costs = loan * terms.costs, payment = loan * perDollar;
+  return { loan, sizedBy: byIncome < byValue ? 'income' : 'value', need, costs, out: loan - costs - owed, payment, dscr: payment > 0 ? income / payment : null };
+}
+
 /** A new loan at the end of `terms.year`, paying off the old ones. { missing } says
  *  what to add first, or
  *  { value, owed    what the building is worth then, and what the old loans leave owing
@@ -63,18 +76,11 @@ export function sale(p, m, terms = exitTerms(p)) {
 export function refinance(p, m, terms = exitTerms(p)) {
   const { noi, value, owed } = at(p, m, terms.year, terms.cap);
   if (!(value > 0)) return { missing: terms.cap > 0 ? 'There is no income to price at a CAP. Clear it to use the growth rate.' : 'Add an offer price.' };
-  const perDollar = 12 * loanPayment({ amount: 1, rate: terms.rate, termYears: terms.termYears, type: 'CONV' });
-  if (!(perDollar > 0)) return { missing: 'Type how many years the new loan is paid off over.' };
+  if (!(yearsPayment(terms) > 0)) return { missing: 'Type how many years the new loan is paid off over.' };
   // A lender counts income after collection loss, as DSCR does: a share of that year's
   // rent and bills, grown as the pro-forma grows them (the deal's rate, or the lease's own).
-  const need = criteria().minDscr > 0 ? criteria().minDscr : LENDER_DSCR;
   const growth = Number(p.assumptions.cashflowAppr) || 0;
   const billed = (m.totalRent + m.billed) * (1 + growth) ** (terms.year - 1) + ownGrowth(p, terms.year, growth);
-  const income = noi - billed * (Number(p.assumptions.collectionLoss) || 0), byValue = value * terms.ltv, byIncome = Math.max(0, income / need / perDollar);
-  const loan = Math.min(byValue, byIncome), costs = loan * terms.costs, out = loan - costs - owed, payment = loan * perDollar;
-  return {
-    value, owed, loan, sizedBy: byIncome < byValue ? 'income' : 'value', need, costs, out,
-    payment, dscr: payment > 0 ? income / payment : null,
-    before: noi - m.annualDebt, after: noi - payment, left: m.allInCost - out,
-  };
+  const income = noi - billed * (Number(p.assumptions.collectionLoss) || 0), n = newLoan({ value, income, owed }, terms);
+  return { value, owed, ...n, before: noi - m.annualDebt, after: noi - n.payment, left: m.allInCost - n.out };
 }

@@ -34,6 +34,13 @@ export function numberInput(kind, start, blankZero = false) {
   return { input, show, value: () => { const { value } = commitNumericInput(input.value); return Math.max(0, kind === 'pct' ? value / 100 : value); } };
 }
 
+/** The same box for a stored number: left alone it stays exact, since the box may
+ *  show it rounded. `most` holds back a typed one. */
+export function exactInput(kind, start, blankZero = false, most = Infinity) {
+  const n = numberInput(kind, start, blankZero), shown = n.input.value;
+  return { input: n.input, value: () => (n.input.value === shown ? start : Math.min(most, n.value())) };
+}
+
 /** Open it. `save(changes)` stores the ones that were changed, so another tab's
  *  own change to a different one stands, and returns false when refused. */
 export function openCriteria({ opener, save }) {

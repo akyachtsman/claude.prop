@@ -67,7 +67,10 @@ async function walkOverlays(page) {
   const pageWidth = await page.evaluate(() => document.documentElement.scrollWidth);
   expect(pageWidth, 'the dashboard must not scroll sideways').toBeLessThanOrEqual(page.viewportSize().width + 1);
 
-  // ── KPI formula popup (focus, so it opens on a touch screen too)
+  // ── KPI formula popup (focus, so it opens on a touch screen too). The click above
+  // left the pointer where a tile is now; focusing scrolls that tile away, and a
+  // pointer leaving a tile closes the formula, so move it off first.
+  await page.mouse.move(0, 0);
   await page.locator('.kpi__info').first().focus();
   await expectFits(page, '.kpi-tip--on');
   await page.locator('.kpi__info').first().blur();

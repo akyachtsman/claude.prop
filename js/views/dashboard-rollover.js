@@ -1,24 +1,26 @@
 // views/dashboard-rollover.js — the Income card's Rollover button and its dialog:
-// when the leases end (js/leases.js), and what re-leasing the space would cost
-// against the deal's cash flow (js/releasing.js). The four re-leasing numbers can
-// be changed for this deal; nothing is stored until Save.
+// when the leases end (js/leases.js), what re-leasing the space would cost against
+// the deal's cash flow (js/releasing.js), and the big repairs beside it
+// (dashboard-repairs.js). The four re-leasing numbers can be changed for this deal;
+// nothing is stored until Save.
 
-import { el, render, houseDialog, scrollWrap, field, cancelButton, primaryButton, toast, viewOnlyOffline } from '../dom.js';
+import { el, render, houseDialog, scrollWrap, field, cancelButton, primaryButton, toast, viewOnlyOffline, tableHead } from '../dom.js';
 import * as fmt from '../format.js';
-import { compute } from '../model.js';
+import { HOLD_YEARS, compute } from '../model.js';
 import { leaseSummary } from '../leases.js';
-import { HOLD_YEARS, releasingCost, releasingTerms } from '../releasing.js';
+import { releasingCost, releasingTerms } from '../releasing.js';
 import { criteria } from '../criteria.js';
 import { RELEASING, numberInput } from './criteria-form.js';
-import { cardButton, facts, yearsText } from './dashboard-dialogs.js';
+import { repairsOf } from '../repairs.js';
+import { cardButton, facts, numCell, yearsText } from './dashboard-dialogs.js';
+import { repairsPart, yearsListed } from './dashboard-repairs.js';
 
-const cells = (values) => values.map((v) => el('td', { class: 'num' + (v < 0 ? ' neg' : ''), text: v ? fmt.money(v) : '—' }));
-const head = (names, words) => el('thead', {}, el('tr', {}, names.map((h, i) => el('th', { scope: 'col', class: i >= words ? 'num' : null, text: h }))));
+const orDash = (v) => (v ? fmt.money(v) : '—');
 
 /** Leases by the year they end (byLeaseEnd). */
 export function leaseTable(years) {
   return el('table', { class: 'table rollover-table' }, [
-    head(['Lease ends', 'Tenants', 'SF', 'Rent / yr', 'Share of rent', 'Running total'], 2),
+    tableHead(['Lease ends', 'Tenants', 'SF', 'Rent / yr', 'Share of rent', 'Running total'], 2),
     el('tbody', {}, years.map((y) => el('tr', {}, [
       el('th', { scope: 'row', text: y.year === null ? 'No date' : String(y.year) }),
       el('td', { text: y.tenants.join(', ') }),
@@ -30,21 +32,20 @@ export function leaseTable(years) {
   ]);
 }
 
-const listed = (years) => years.map((y) => y.year).join(', ').replace(/, (\d+)$/, ' and $1');
 // The answer in a sentence, then what was left out of it.
 function answer(c) {
   if (!c.need) return `No dated lease ends in the next ${HOLD_YEARS} years, so there is nothing to re-lease.`;
   const total = `Re-leasing takes ${fmt.money(c.need)} over ${HOLD_YEARS} years. `;
-  return total + (c.short.length ? `The deal's cash flow does not cover it in ${c.short.length === 1 ? 'year' : 'years'} ${listed(c.short)}.` : "The deal's cash flow covers it every year.");
+  return total + (c.short.length ? `The deal's cash flow does not cover it in ${yearsListed(c.short)}.` : "The deal's cash flow covers it every year.");
 }
 
 function releasingTable(c, billed) {
   return el('table', { class: 'table releasing-table' }, [
-    head(['Year', 'Leases ending', billed ? 'Rent and share of expenses lost' : 'Rent lost', 'Improvements', 'Commission', 'Cash needed', 'Cash flow', 'Left over'], 2),
+    tableHead(['Year', 'Leases ending', billed ? 'Rent and share of expenses lost' : 'Rent lost', 'Improvements', 'Commission', 'Cash needed', 'Cash flow', 'Left over'], 2),
     el('tbody', {}, c.years.map((y) => el('tr', {}, [
       el('th', { scope: 'row' }, [`Year ${y.year}`, el('small', { text: `to ${fmt.monthYear(y.ends)}` })]),
       el('td', { text: y.tenants.join(', ') || '—' }),
-      ...cells([y.lostRent, y.improvements, y.commission, y.need, y.cash, y.left]),
+      ...[y.lostRent, y.improvements, y.commission, y.need, y.cash, y.left].map((v) => numCell(v, orDash)),
     ]))),
   ]);
 }
@@ -57,13 +58,16 @@ export function rolloverButton({ prop, onEdit }) {
     const terms = () => Object.fromEntries(inputs.map((i) => [i.key, i.value()]));
     const said = el('p', { class: 'releasing-answer', role: 'status' });
     const table = el('div', {});
+    let now;   // the re-leasing sums on the numbers typed
     const paint = () => {
-      const c = releasingCost(prop, m, terms());
+      const c = now = releasingCost(prop, m, terms());
       said.textContent = answer(c);
       said.classList.toggle('neg', c.short.length > 0);
       render(table, [scrollWrap('table-wrap', releasingTable(c, m.billed > 0))]);
+      repairs.paint(c);
     };
     const c = releasingCost(prop, m);
+    const repairs = repairsPart(prop, c.years, (typed) => { repairs.paint(now); if (!typed) d.setDirty(true); });
     const left = [
       c.undated ? `${c.undated} ${c.undated === 1 ? 'lease has' : 'leases have'} no end date and ${c.undated === 1 ? 'is' : 'are'} left out.` : '',
       c.unsized ? `${c.unsized} ${c.unsized === 1 ? 'tenant has' : 'tenants have'} no SF, so no improvements are counted there.` : '',
@@ -71,7 +75,7 @@ export function rolloverButton({ prop, onEdit }) {
     const usual = el('button', { class: 'btn', type: 'button', text: 'Use my usual numbers' });
     const save = primaryButton('Save'), cancel = cancelButton();
     const d = houseDialog({
-      title: 'Lease rollover', className: 'rollover-modal', opener, initialFocus: s.years.length ? cancel : undefined,   // not a field: it would scroll past the leases
+      title: 'Lease rollover', className: 'rollover-modal', opener, initialFocus: cancel,   // not a field: it would scroll past the leases
       body: [
         facts([
           ['Occupied', fmt.percent2(s.occupancy), 'Rent-paying SF ÷ rentable SF.'],
@@ -88,22 +92,28 @@ export function rolloverButton({ prop, onEdit }) {
           table,
           el('p', { class: 'view-note', text: `At today's rent, in the year each lease ends. Cash flow is after debt. None of this is in CAP, DSCR or IRR.${left ? ' ' + left : ''}` }),
         ] : []),
+        ...repairs.body,
       ],
-      footer: s.years.length ? [cancel, usual, save] : [],
+      footer: [cancel, ...(s.years.length ? [usual] : []), save],
     });
-    if (!s.years.length) return;
     paint();
-    inputs.forEach((i) => i.input.addEventListener('input', paint));
+    let touched = false;   // the re-leasing numbers stay as they are unless changed here
+    inputs.forEach((i) => i.input.addEventListener('input', () => { touched = true; paint(); }));
     viewOnlyOffline(d);
-    usual.addEventListener('click', () => { inputs.forEach((i) => i.show(criteria().releasing[i.key])); paint(); d.setDirty(true); });
+    usual.addEventListener('click', () => { touched = true; inputs.forEach((i) => i.show(criteria().releasing[i.key])); paint(); d.setDirty(true); });
     save.addEventListener('click', () => {
+      const plan = repairs.take();
+      if (!plan) return;
       const next = terms(), same = (a) => inputs.every((i) => a[i.key] === next[i.key]);
       const usualNow = same(criteria().releasing);
+      const releasingSame = !touched || (usualNow ? !prop.releasing : same(releasingTerms(prop)));
+      const repairsSame = JSON.stringify(plan) === JSON.stringify(repairsOf(prop));
       d.close();
-      if (usualNow ? !prop.releasing : same(releasingTerms(prop))) return;   // nothing changed
+      if (releasingSame && repairsSame) return;
       // The usual numbers are not copied onto the deal: it follows them.
-      if (usualNow) delete prop.releasing; else prop.releasing = next;
-      if (onEdit()) toast('Re-leasing numbers saved.');   // a refused save says so itself
+      if (!releasingSame) { if (usualNow) delete prop.releasing; else prop.releasing = next; }
+      if (!repairsSame) { if (plan.rows.length || plan.reserve) prop.repairs = plan; else delete prop.repairs; }
+      if (onEdit()) toast(repairsSame ? 'Re-leasing numbers saved.' : releasingSame ? 'Big repairs saved.' : 'Re-leasing numbers and big repairs saved.');   // a refused save says so itself
     });
   });
 }
