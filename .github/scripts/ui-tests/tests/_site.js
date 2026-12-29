@@ -7,6 +7,7 @@ import { test as base, expect } from './lib/fixtures.js';
 
 const LOCAL = /^(localhost|127\.0\.0\.1)$/;
 const files = new Map();   // address -> { status, headers, body }, for this worker
+let offlineHere = false;   // what test.use({ offline }) says for the test that is running
 
 async function answer(route, state) {
   const url = route.request().url().split('#')[0];
@@ -28,14 +29,15 @@ async function answer(route, state) {
 }
 
 export const test = base.extend({
+  offlineNoted: [async ({ offline }, use) => { offlineHere = offline; await use(); offlineHere = false; }, { auto: true }],
   // Every context: the tests' own, and the ones a test opens for a visitor.
   browser: [async ({ browser }, use, { project }) => {
     const site = new URL(project.use.baseURL).href;   // written the way the browser writes it
     if (LOCAL.test(new URL(site).hostname)) return use(browser);
     const open = browser.newContext;
-    browser.newContext = async (...options) => {
-      const context = await open.apply(browser, options);
-      const state = { offline: Boolean(options[0]?.offline), closing: false };
+    browser.newContext = async (options = {}) => {
+      const context = await open.call(browser, options);
+      const state = { offline: Boolean('offline' in options ? options.offline : offlineHere), closing: false };
       const setOffline = context.setOffline;
       context.setOffline = (on) => { state.offline = on; return setOffline.call(context, on); };
       await context.route((url) => url.href.startsWith(site), (route) => answer(route, state));
@@ -50,10 +52,5 @@ export const test = base.extend({
     await use(browser);
     browser.newContext = open;
   }, { scope: 'worker' }],
-  // test.use({ offline: true }) reaches the line above only this way.
-  context: async ({ context, offline }, use) => {
-    if (offline) await context.setOffline(true);
-    await use(context);
-  },
 });
 export { expect };
