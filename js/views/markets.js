@@ -191,7 +191,7 @@ export function renderMarkets(container, ctx) {
       el('button', { class: 'btn', type: 'button', 'data-writes': '', onclick: (e) => openConditions(e.currentTarget), text: 'Market conditions' }),
       el('button', { class: 'btn btn-primary toolbar-add', type: 'button', 'data-writes': '', onclick: add, text: '+ Add market' }),
     ]),
-    age.stale ? el('p', { class: 'banner', role: 'status', text: `These conditions were entered ${fmt.shortDate(c.asOf)}, over 30 days ago. Update them in Market conditions before trusting a verdict.` }) : null,
+    age.stale ? el('p', { class: 'banner', role: 'status', text: `${c.ratesAsOf ? 'The national figures' : 'These conditions'} were entered ${fmt.shortDate(c.asOf)}, over 30 days ago. Update them in Market conditions before trusting a verdict.` }) : null,
     el('h2', { class: 'markets-head', text: 'By property type today' }),
     el('p', { class: 'view-note', text: `National figures, entered ${fmt.shortDate(c.asOf)}. "Needed" is the cap rate that pays 2 points over the ${fmt.percent2(c.treasury10)} Treasury and covers a loan at today's rate; the gap is how far the cap rate is from it. A market has to beat it, or be growing.` }),
     table([['Type'], ['Cap rate', 1], ['Needed', 1], ['Gap', 1], ['Rent growth', 1], ['Vacancy', 1], ['Under construction', 1]], byType, true),

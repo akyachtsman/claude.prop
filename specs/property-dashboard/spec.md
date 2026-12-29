@@ -166,7 +166,7 @@ read-only, later phase.
   the seller's number and changes no KPI.
 
 ### Markets (added 2026-12-25)
-Every figure is typed in by the person; nothing is fetched (NG-2 stands).
+Every figure is typed in by the person, except the rates FR-68 keeps current; the app itself fetches nothing (NG-2 stands).
 - **FR-31** One saved record of today's conditions: 10-year Treasury, loan rates,
   inflation, US population and job growth, and national cap rate, rent growth,
   vacancy and construction by property type, with the date entered. Over 30 days
@@ -177,6 +177,12 @@ Every figure is typed in by the person; nothing is fetched (NG-2 stands).
   (IntellCRE medians), vacancy, rents and construction (CoStar, CBRE, Cushman &
   Wakefield, Marcus & Millichap, Census, Cotality). A figure nobody publishes
   starts blank.
+- **FR-68** Kept current: once a week the 10-year Treasury (Treasury.gov) and the 30-year mortgage
+  (Freddie Mac) are read and saved as today's, and the commercial and apartment loan rates, which nobody
+  publishes officially, move by as much as the Treasury did. The rates then carry their own date, shown over
+  them in Deal checks; the national averages keep the day they were typed in, and their 30-day flag. A rate
+  typed in later than the published one stands, a blank one stays blank, and saving Market conditions by hand
+  dates everything that day.
 - **FR-32** A market is a place and a property type with its own figures, judged by
   eleven rules (`js/markets.js` `MARKET_BARS`). Yield: M1 cap rate at least the
   Treasury plus 2 points; M2 cap rate at least a year of payments on today's loan.

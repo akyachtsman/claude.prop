@@ -316,6 +316,13 @@ test('a backup carries the markets and conditions; loading adds what is missing 
   assert.equal(store.settings(), null);
 });
 
+test('a backup over rates only the weekly run put here: they stay, the rest comes from the file', () => {
+  reset();
+  store.saveSettings({ market: { conditions: { ratesAsOf: '2027-01-04', treasury10: 0.051 }, markets: [] } });
+  store.importAll(JSON.stringify({ properties: [deal('a')], market: { conditions: { asOf: '2026-12-01', treasury10: 0.03, inflation: 0.02 }, markets: [] } }));
+  assert.deepEqual(store.settings().market.conditions, { asOf: '2026-12-01', treasury10: 0.051, inflation: 0.02, ratesAsOf: '2027-01-04' });
+});
+
 test('landed() tells whether a save reached the account, and a new deal that did not is not kept', async () => {
   reset();
   const ops = versionedOps([]);

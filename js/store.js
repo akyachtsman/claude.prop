@@ -45,7 +45,9 @@ function withBackupMarkets(held = {}, market) {
   if (!market || typeof market !== 'object') return null;
   const mine = held.markets || [], ids = new Set(mine.map((k) => k.id));
   const added = (Array.isArray(market.markets) ? market.markets : []).filter((k) => k && k.id && k.name && k.type && !ids.has(k.id));
-  const conditions = held.conditions || market.conditions;
+  // Rates the weekly run dated, with nothing typed in here: the rest comes from the backup.
+  const ratesOnly = held.conditions && held.conditions.ratesAsOf && !held.conditions.asOf && market.conditions;
+  const conditions = ratesOnly ? { ...market.conditions, ...held.conditions } : held.conditions || market.conditions;
   if (!added.length && conditions === held.conditions) return null;
   return { ...held, ...(conditions && { conditions }), markets: [...mine, ...added] };
 }
