@@ -43,6 +43,8 @@ function rejoin(rows, quotes) {
   // A row as long as its headings, or a longer one that is filled to its end, says that no
   // comma is left over at the ends of the lines: there the count of cells can be trusted.
   const exact = rows.some((r, i) => heads[i] && r !== heads[i] && r.some(figure) && r.length >= heads[i].length && (r.length === heads[i].length || r[r.length - 1].trim()));
+  // "$1200", or "$1,200" in quotes, says that whoever wrote the file kept commas out of its figures.
+  const kempt = rows.some((r, i) => r.some((c, k) => /^\s*\(?-?\$\s?(\d{4,}|\d{1,3}(,\d{3})+)/.test(c) && (quotes[i][k] || !c.includes(','))));
   const mended = rows.map((row, i) => {
     const top = heads[i];
     if (row === top || !row.some(figure)) return row;
@@ -53,10 +55,10 @@ function rejoin(rows, quotes) {
     const loose = row.some((c, k) => fits(k) && cash(row[k - 1]));   // a "$950" with three digits after it
     const done = (out) => { if (out.some((c) => !row.includes(c) && !/^[^,]+(,000)+(\.\d+)?\)?\s*$/.test(c))) over += 1; return out; };
     if (top && row.length === top.length) {
-      // It stays, but dollars under "SF" or a bare "900" under "Lease End" say that a comma may have moved them.
+      // It stays, but "$950" before three digits in a file that is not known to quote its figures, dollars under "SF" or a bare "900" under "Lease End" say that a comma may have moved them.
       const off = (c, k) => (cash(c) && /\bsf\b|\bsq|area|size|tenant|name|unit|suite/i.test(top[k]) && !/rent|rate|price|psf|\bper\b|[$/]/i.test(top[k]))
         || (/^\s*\d{1,3}(\.\d+)?\s*$/.test(c) && /\b(end|ends|expir\w*|start|commence\w*|dates?|until|through|thru)\b/i.test(top[k]));
-      if (row.some((c, k) => fits(k) && cash(row[k - 1]) && /^000/.test(c)) || (row.some((_, k) => fits(k)) && row.some(off))) over += 1;
+      if ((loose && !kempt) || row.some((c, k) => fits(k) && cash(row[k - 1]) && /^000/.test(c)) || (row.some((_, k) => fits(k)) && row.some(off))) over += 1;
       return row;
     }
     // Only what has to be one figure: "$2" before "000", and what stands between them in "$1,250,000".
@@ -86,9 +88,9 @@ function rejoin(rows, quotes) {
       return at.length === 1 ? at[0][0] : null;
     };
     const long = full(kept) > full(top);
-    const way = exact && kept.length > top.length ? back(row.length, top.length) : long ? back(full(row), full(top)) : null;
+    const more = kept.length > top.length, way = exact && more && (long || loose) ? back(row.length, top.length) : long ? back(full(row), full(top)) : null;
     if (way) return done(way);
-    if (long || loose) over += 1;
+    if (long || loose || (more && row.some((_, k) => fits(k)))) over += 1;
     return done(kept);
   });
   return Object.assign(mended, { over });
@@ -132,18 +134,21 @@ export function parseDelimited(text) {
     if (costsBegin(r)) small = new Set();
     if (band.some((x) => filled(x) > 1 && isHead(x) && (named(x) || filled(rows[i - band.length]) < 2))) {
       const words = band.flatMap((x) => x.map((_, k) => k)).reduce((m, k) => m.set(k, band.map((x) => x[k] || '').join(' ')), new Map());
-      small = new Set([...words].filter(([, w]) => /psf|\/r?sf|persf|persq|\/sq/.test(w.toLowerCase().replace(/[^a-z/]/g, ''))).map(([k]) => k));
+      small = new Set([...words].filter(([, w]) => {   // "Rent/SF" or "PSF", not "Area/SF"
+        const t = w.toLowerCase().replace(/[^a-z/$]/g, '').replace(/rentable/g, '');
+        return /^\$?(per|p|\/)r?s[fq]/.test(t) || (/rent|rate|price|base|cost|charge|annual|month|year|\$/.test(t) && /psf|\/r?sf|persf|persq|\/sq/.test(t));
+      }).map(([k]) => k));
     }
     return small;
   });
   const own = (c, k, i) => smalls[i].has(k) || /%|\d\s*(k|m|mm|mn|mil|million|thousand)(?![\w²])/i.test(c);
   const any = (re) => rows.some((r, i) => r.some((c, k) => !own(c, k, i) && re.test(c.trim())));
-  const sure = any(/\d\.\d{3},\d{2}\b/), guess = !sure && any(/^[\s($€£-]*[1-9]\d{0,2}(\.\d{3})+\D*$/) && !any(/^[\s($€£-]*\d+\.\d{1,2}\D*$|\d,\d{3}\b/);
+  const sure = any(/\d\.\d{3},\d{2}\b/), maybe = !sure && any(/^[\s($€£-]*[1-9]\d{0,2}(\.\d{3})+\D*$/), guess = maybe && !any(/^[\s($€£-]*\d+\.\d{1,2}\D*$|\d,\d{3}\b/);
   if (sep === ';' && (sure || guess)) {
     const out = rows.map((r, i) => r.map((c, k) => (own(c, k, i) && !/\d\.\d{3},\d/.test(c) ? c.replace(/^(\D*\d+),(\d+\D*)$/, '$1.$2') : /^\D*\d{1,3}(\.\d{3})*(,\d+)?\D*$/.test(c) ? c.replace(/\d{1,3}(\.\d{3})*(,\d+)?/, (v) => v.replace(/\./g, '').replace(',', '.')).replace(/[€£]/g, '') : c)));
-    return Object.assign(out, { guess });   // the review tells of a guess
+    return Object.assign(out, { guess: guess ? '1,500' : '' });   // the review tells of a guess
   }
-  return rows;
+  return Object.assign(rows, { guess: sep === ';' && maybe ? '1.5' : '' });
 }
 
 const VALUE = String.raw`\d{1,2}\/\d{1,2}\/\d{2,4}|\(?-?(?:\$\s?)?\d[\d,]*(?:\.\d+)?%?\)?`;   // a date before the numbers in it

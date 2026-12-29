@@ -133,8 +133,8 @@ read-only, later phase.
   tenants; of several rent rolls only the longest is used; a list of tenants with no headings
   is not found; expenses with no period, or headed "T3", are taken as a year's; rents or
   expenses that miss the document's own total are flagged, not mended; so are rents under $20 a
-  month, CSV rows whose figures' commas cannot be told from the cells' and a CSV's "1.500" read as 1,500. Not noted: a rare layout
-  may still be misread, so the figures want checking.
+  month, CSV rows whose figures' commas cannot be told from the cells', and a CSV's "1.500",
+  read as 1,500 or as 1.5. Not noted: a rare layout may still be misread, so the figures want checking.
 
 ### Comparison
 - **FR-18** Select 2+ saved properties and view them **side by side**: every
