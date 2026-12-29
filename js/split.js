@@ -66,7 +66,7 @@ export function splitAnswer(s) {
   const mine = Math.round(you.profit), yours = mine < 0 ? `You lose ${fmt.money(-mine)}` : mine > 0 ? `You still make ${fmt.money(mine)}` : 'You neither make nor lose';
   const result = whole.profit < 0 ? `The deal loses ${fmt.money(-whole.profit)}. ${yours}.`
     : mine < 0 ? `${yours} on a deal that makes ${fmt.money(whole.profit)}.`
-      : `You get ${fmt.money(mine)} of the ${fmt.money(whole.profit)} profit${extra ? `, ${fmt.money(Math.abs(extra))} ${extra > 0 ? 'more' : 'less'} than ${pct(s.own)} of it` : ''}.`;
+      : `You get ${fmt.money(mine)} of the ${fmt.money(whole.profit)} profit${extra && s.own > 0 ? `, ${fmt.money(Math.abs(extra))} ${extra > 0 ? 'more' : 'less'} than ${pct(s.own)} of it` : ''}.`;
   return result + (Math.round(s.short) > 0 ? ` The sale is ${fmt.money(s.short)} short of returning the cash with the preferred return, so none of it is split.` : '');
 }
 
@@ -93,6 +93,7 @@ export function splitReport(p, m) {
     notes: [
       `I put in ${pct(s.own)} of the cash and partners ${pct(1 - s.own)}. Each year first pays a ${pct(s.pref)} preferred return on the cash put in. I get ${pct(s.above)} of what is above it and partners ${pct(1 - s.above)}.`,
       `The sale at the end of year ${s.year} pays any preferred return still owed, returns the cash put in, then splits the rest the same way. Before tax.`,
+      ...(s.rows.slice(1, -1).some((r) => r.whole < 0) ? ['A year that loses money is paid in by share of the cash. That cash earns the preferred return from the next year and comes back at the sale.'] : []),
     ],
   };
 }

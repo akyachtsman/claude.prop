@@ -36,6 +36,9 @@ test('S83 Your share with partners — from Cash to close, kept with the deal, a
   await expect(box.locator('.dialog-facts')).toContainText('$36,000');
   const row = (label) => box.locator('.split-table tr', { hasText: label }).locator('td');
   await expect(row('IRR a year').nth(1)).toHaveText(await row('IRR a year').nth(0).textContent());   // blank: the same as the cash
+  await box.getByLabel('Your share above that').fill('150');
+  await box.getByLabel('Your share above that').blur();
+  await expect(box.getByLabel('Your share above that')).toHaveValue('100');   // what is counted is what is shown
   await box.getByLabel('Your share above that').fill('30');
   await expect(box.locator('.releasing-answer')).toContainText('more than 10% of it.');
   await expect(row('Put in at closing')).toHaveText(['-$360,000', '-$36,000', '-$324,000']);

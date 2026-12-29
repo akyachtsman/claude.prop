@@ -70,6 +70,7 @@ test('the profit share left blank follows the cash: everyone earns what the deal
 test('no cash of your own is not a blank: there is a part of the profit and no return on nothing', () => {
   const s = split(plain(), { cash: 0, pref: 0.08, profit: 0.2 });
   near(s.you.cashIn, 0); near(s.you.profit, 5 * 4000 + 80000); assert.equal(s.you.irr, null);
+  assert.equal(splitAnswer(s), 'You get $100,000 of the $900,000 profit.');
 });
 
 test('a loss and a gain are each said as one, whichever side they fall on', () => {
@@ -108,5 +109,7 @@ test('a saved split moves no figure, and is on the report only when ticked', () 
   assert.equal(part.heading, 'Split with partners');
   assert.deepEqual(part.table.heads, ['', 'Whole deal', 'Me', 'Partners']);
   assert.deepEqual(part.table.rows[0].cells, ['Put in at closing', '-$355,030', '-$35,503', '-$319,527']);
+  assert.match(part.notes[2], /loses money is paid in by share of the cash/);   // its loans cost more than it earns
+  assert.equal(buildReport({ ...plain(), split: TEN }, { split: true }).sections[0].notes.length, 2);
   assert.match(part.notes[0], /I put in 10% of the cash and partners 90%.*8% preferred return.*I get 30%/);
 });

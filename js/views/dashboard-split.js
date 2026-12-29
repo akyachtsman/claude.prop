@@ -14,7 +14,7 @@ import { facts } from './dashboard-dialogs.js';
 export function splitText(p) {
   const s = p.split && splitDeal(p, compute(p));
   return !s ? 'Split the cash, a preferred return and the profit with partners.'
-    : s.missing || `You put in ${fmt.money(s.you.cashIn)}. ${s.you.irr === null ? splitAnswer(s) : `You earn ${fmt.percent2(s.you.irr)} a year.`}`;
+    : s.missing || `You put in ${fmt.money(s.you.cashIn)}. ${s.you.irr === null ? splitAnswer(s) : s.you.irr < 0 ? `You lose ${fmt.percent2(-s.you.irr)} a year.` : `You earn ${fmt.percent2(s.you.irr)} a year.`}`;
 }
 
 function answer(s) {
@@ -24,7 +24,7 @@ function answer(s) {
     el('p', { class: 'releasing-answer', text: splitAnswer(s) }),
     facts([
       ['Your cash in', fmt.money(you.cashIn), `Of ${fmt.money(-rows[0].whole)}.${Math.round(you.added) > 0 ? ` You also pay in ${fmt.money(you.added)} in years that lose money.` : ''}`],
-      ['Your cash in year 1', fmt.money(rows[1].you), year > 1 ? `${fmt.money(last.you)} in year ${year}.` : 'Before the sale.'],
+      ['Your cash flow in year 1', fmt.money(rows[1].you), year > 1 ? `${fmt.money(last.you)} in year ${year}.` : 'Before the sale.'],
       ['Your part of the sale', fmt.money(you.sale), `Of ${fmt.money(rows[year + 1].whole)} after costs and loans, at the end of year ${year}.`],
       ['Your own return', fmt.percent2(you.irr), `${you.irr === null ? 'No yearly rate to work out.' : 'A year (IRR).'} The whole deal earns ${fmt.percent2(s.whole.irr)}.`],
     ]),
@@ -65,7 +65,10 @@ export function openSplit({ prop, offer, opener, saved }) {
     footer: [cancelButton(), save],
   });
   paint();
-  boxes.forEach((b) => b.input.addEventListener('input', paint));
+  boxes.forEach((b) => {
+    b.input.addEventListener('input', paint);
+    b.input.addEventListener('change', () => { b.input.value = fmt.percentInput(terms()[b.key]); });   // the number counted, whatever was typed
+  });
   viewOnlyOffline(d);
   save.addEventListener('click', async () => {
     const next = terms(), same = Object.keys(next).every((k) => next[k] === now[k]);
