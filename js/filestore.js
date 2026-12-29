@@ -72,11 +72,15 @@ export async function settleFiles(dealId, { kept = [], off = [] }) {
   leaving.forEach((p) => gone.add(p));   // an Undo meanwhile does not name them again
   if (await landing) { await tidy(unused); await deleteFiles(leaving); return; }
   leaving.forEach((p) => gone.delete(p));
-  // The answer may have been lost and not the save, so ask what the account holds.
-  try { await deals.refresh(); } catch (e) { return; }
-  if (!deals.isOnline()) return;
-  await tidy(unnamed(kept));
-  if (deals.get(dealId) && unnamed(off).length) throw new Error('The save landed, but its answer did not');
+  // The answer may have been lost and not the save, so ask what the account holds, now or
+  // once the connection is back.
+  const ask = async () => {
+    const answered = await deals.refresh().then(() => deals.isOnline(), () => false);
+    if (answered && canKeep()) await tidy(unnamed(kept));
+    else window.addEventListener('online', ask, { once: true });
+    return answered;
+  };
+  if (await ask() && deals.get(dealId) && unnamed(off).length) throw new Error('The save landed, but its answer did not');
 }
 /** Delete everything kept for a deal, whatever its record names. */
 export const deleteFilesOf = (dealId) => ops.removeAll(uidNow(), dealId);

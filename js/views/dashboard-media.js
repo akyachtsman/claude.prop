@@ -60,7 +60,7 @@ listingBtn.addEventListener('click', openListing);
 // backdrop leave the deal's photos as they were. A photo is a file kept in the
 // account (FR-65) or a link pasted into the box.
 function openGallery() {
-  const photos = [...prop.media.photos], here = location.hash;
+  const photos = [...prop.media.photos];
   const grid = el('div', { class: 'gallery__grid' });
   let d;
   function renderThumbs() {
@@ -116,7 +116,7 @@ function openGallery() {
     const off = prop.media.photos.filter((ref) => photoPath(ref) && !photos.includes(ref)).map((ref) => ({ path: photoPath(ref), name: 'this photo' }));
     const kept = await saveFiles({ dialog: d, save, upload, dealId: prop.id, off });
     if (!kept) return;
-    if (location.hash !== here) {   // Back was pressed while it was uploading: another page is up
+    if (!photosBtn.isConnected) {   // Back was pressed while it was uploading: another page is up, or this one anew
       settle(prop.id, kept, []); d.close(); toast('You left the deal, so its photos were not saved.', { error: true }); return;
     }
     photos.push(...kept.map((f) => photoRef(f.path)));

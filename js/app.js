@@ -298,13 +298,13 @@ function showArchive() {
       // Both can have changed while its files went: the page that is up, and the deal.
       const still = store.get(p.id);
       if (still && !isArchived(still)) { toast(`${name} was restored meanwhile, so it is still here, without its files.`, { error: true }); redraw(); return; }
-      if (!store.remove(p.id)) {   // offline reject (store toasts) — leave the row
-        if (pathsOf(now).length) toast(`The files of ${name} are deleted, but it is still here. Delete it again once you're back online.`, { error: true });
-        redraw();
-        return;
-      }
-      toast(`${p.name || 'Property'} deleted.`);
+      const sent = store.remove(p.id), landing = store.landed(p.id);
+      if (sent) toast(`${p.name || 'Property'} deleted.`);
       redraw();
+      if (!pathsOf(now).length || (sent && await landing)) return;
+      // Refused here (offline) or there; the store said so, but not that its files went.
+      // It may be gone all the same, and only the answer lost.
+      if (!await store.refresh().then(() => store.isOnline() && !store.get(p.id), () => false)) toast(`The files of ${name} are deleted, but it is still here. Delete it again once you're back online.`, { error: true });
     },
   });
 }

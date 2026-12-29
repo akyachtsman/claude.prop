@@ -37,7 +37,9 @@
 - The storage holds the limits itself: 50 MB a file, the kinds listed, 5 GB an account (`private.deal_files_bytes()`, because a
   policy on `storage.objects` cannot read that table; the `private` schema is not exposed by the Data API). `js/dealfiles.js`
   `TYPES` and `MOST_MB` must match the migration; a unit test compares them.
-- The 5 GB is a guard, not an exact limit: each file is held against what was stored before it, so several sent at once can all pass.
+- The 5 GB keeps ordinary use in bounds; it does not stop a signed-in account set on passing it. Files sent at once are each held
+  against what was stored before them, and an upload address signed beforehand (`createSignedUploadUrl`, which the app never uses) is
+  not held against it again. Close that before opening sign-ups to strangers.
 - A file added and then undone stays in the account, so that Redo can bring it back; it goes when the deal is deleted permanently.
 - A file is judged by its own first bytes, never its name. HTML and SVG are not kept, so nothing kept can run as a page.
 - An uploaded photo, in Photos or in the Deal log, is redrawn as a JPG first, which leaves out where it was taken.

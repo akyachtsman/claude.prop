@@ -25,7 +25,7 @@ export function logButton({ prop, onEdit }) {
   }
 
   function open(opener) {
-    const before = logOf(prop), here = location.hash;
+    const before = logOf(prop);
     let { notes, links, files } = logOf(prop);
     let at = null;   // where each file opens, once known
     const noteList = el('ul', { class: 'log-list' }), fileList = el('ul', { class: 'log-list' }), linkList = el('ul', { class: 'log-list' });
@@ -123,7 +123,7 @@ export function logButton({ prop, onEdit }) {
       const off = before.files.filter((f) => !files.some((x) => x.path === f.path));
       const kept = await saveFiles({ dialog: d, save, upload, dealId: prop.id, off });
       if (!kept) return;
-      if (location.hash !== here) {   // Back was pressed while it was uploading: another page is up
+      if (!button.isConnected) {   // Back was pressed while it was uploading: another page is up, or this one anew
         settle(prop.id, kept, []); d.close(); toast('You left the deal, so its log was not saved.', { error: true }); return;
       }
       const next = logOf({ log: { notes, links, files: [...files, ...kept] } });

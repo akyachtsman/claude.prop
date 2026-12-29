@@ -328,7 +328,7 @@ test('S82 Save waits for files still being read, and a file dropped beside the b
 });
 
 test('S82 Deleting a deal permanently holds what changed while its files went: the page that is up, and the deal', async ({ page }) => {
-  const { files, rows } = await openDeal(page, { archived: true });
+  const { files, rows } = await openDeal(page, { archived: true, log: { notes: [], links: [], files: [{ path: `${TEST_UID}/a/11111111-1111-4111-8111-111111111111.pdf`, name: 'Lease.pdf', size: 1000, on: '2026-12-28' }] } });
   let letGo;
   await page.route('**/storage/v1/object/list/**', async (route) => { await new Promise((done) => { letGo = done; }); return route.fallback(); });
   const ask = async () => {
@@ -349,6 +349,17 @@ test('S82 Deleting a deal permanently holds what changed while its files went: t
   await expect(page.locator('.toast.err')).toContainText('Alpha was restored meanwhile');
   expect(rows.size).toBe(1);
 
+  await archive(true);
+  await page.goto('./#/properties');
+  await page.goto('./#/archive');
+  let down = true;
+  // The files went and the account then failed to delete the deal: it comes back, and that is said.
+  await page.route('**/rest/v1/properties**', (route) => (down && route.request().method() === 'DELETE' ? route.abort() : route.fallback()));
+  await ask();
+  letGo();
+  await expect(page.locator('.toast.err', { hasText: 'The files of Alpha are deleted, but it is still here' })).toBeVisible();
+  await expect(page.locator('.archive-del')).toBeEnabled();
+  down = false;
   await archive(true);
   await page.goto('./#/properties');
   await page.goto('./#/archive');
@@ -426,4 +437,39 @@ test('S82 What cannot be shown or brought back is said: an undone delete, a phot
   await page.goto('./#/report/a');
   await page.locator('button:has-text("Share a link")').click();
   await expect(page.locator('.share-modal')).toContainText('shows the first of your photo links instead');
+});
+
+test('S82 A file sent for a page that was drawn again, or for a save whose fate is unknown, is taken back', async ({ page }) => {
+  const { files, deal } = await openDeal(page);
+  const log = page.locator('.escrow-btn', { hasText: 'Log' }), box = page.locator('.log-modal'), save = box.locator('.dialog-footer .btn-primary');
+  const add = async () => {
+    await log.click();
+    await box.locator('input[type=file]').setInputFiles(PDF);
+    await expect(box.locator('.upload-list li')).toHaveCount(1);
+    await save.click();
+  };
+  // Back, then Forward, while it is on its way.
+  let letGo;
+  const held = new Promise((done) => { letGo = done; });
+  await page.route('**/storage/v1/object/deal-files/**', async (route) => { await held; return route.fallback(); });
+  await add();
+  await expect(save).toHaveText('Uploading…');
+  await page.evaluate(() => { location.hash = '#/properties'; });
+  await expect(page.locator('.lcard')).toHaveCount(1);
+  await page.evaluate(() => { location.hash = '#/p/a'; });
+  await expect(page.locator('.kpi__value')).toHaveCount(15);
+  letGo();
+  await expect(page.locator('.toast.err', { hasText: 'You left the deal' })).toBeVisible();
+  await expect.poll(() => files.stored.size).toBe(0);
+
+  // The account cannot be reached at all, to save it or to ask what it holds.
+  let down = true;
+  await page.route('**/rest/v1/properties**', (route) => (down ? route.abort() : route.fallback()));
+  await add();
+  await expect(page.locator('.toast.err', { hasText: "Couldn't save that change" })).toBeVisible();
+  expect(files.stored.size).toBe(1);
+  down = false;
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect.poll(() => files.stored.size).toBe(0);
+  expect(deal().log).toBeUndefined();
 });

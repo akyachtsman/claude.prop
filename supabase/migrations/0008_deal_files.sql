@@ -14,9 +14,10 @@
 -- renamed, only added and removed.
 --
 -- Limits, held by the database and not only by the page: 50 MB a file (what Import
--- already takes), the kinds listed, and 5 GB an account (sign-ups are open, so one
--- account cannot fill the storage). The 5 GB is a guard, not an exact limit: each file
--- is held against what was stored before it, so several sent at once can all pass. A policy on storage.objects cannot read
+-- already takes), the kinds listed, and 5 GB an account. The 5 GB keeps ordinary use in
+-- bounds and does not stop someone set on passing it: files sent at once are each held
+-- against what was stored before them, and an upload address signed beforehand is not
+-- held against it again (.main/SECURITY.md). A policy on storage.objects cannot read
 -- storage.objects itself (Postgres refuses the loop), so the total comes from
 -- private.deal_files_bytes(): it answers only for the caller's own files, and lives in
 -- a schema the Data API does not expose, so it is no endpoint of its own.
