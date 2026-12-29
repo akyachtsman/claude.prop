@@ -3,12 +3,12 @@
 // insurance and upkeep (js/lease-terms.js), beside what that does to the deal. A
 // dialog, so the dashboard stays on one screen (S11). Nothing is stored until Save.
 
-import { el, render, houseDialog, scrollWrap, field, cancelButton, primaryButton, toast, viewOnlyOffline } from '../dom.js';
+import { el, render, houseDialog, scrollWrap, field, cancelButton, primaryButton, toast, viewOnlyOffline, tableHead } from '../dom.js';
 import * as fmt from '../format.js';
 import { compute } from '../model.js';
 import { hasLeaseTerms, paysShare } from '../lease-terms.js';
 import { numberInput } from './criteria-form.js';
-import { cardButton } from './dashboard-dialogs.js';
+import { cardButton, numCell } from './dashboard-dialogs.js';
 
 const TERMS = ['increase', 'pays', 'billCap'];
 // The tenant with these terms and no others: one left blank is not kept.
@@ -19,9 +19,9 @@ function withTerms(t, terms = {}) {
 
 function table(base, now) {
   const row = (label, of, show) => el('tr', {}, [el('th', { scope: 'row', text: label }),
-    ...[base, now].map((m) => el('td', { class: 'num' + (of(m) < 0 ? ' neg' : ''), text: show(of(m)) }))]);
+    ...[base, now].map((m) => numCell(of(m), show))]);
   return el('table', { class: 'table stabilized-table' }, [
-    el('thead', {}, el('tr', {}, ['', 'Without these terms', 'With them'].map((h, i) => el('th', { scope: 'col', class: i ? 'num' : null, text: h })))),
+    tableHead(['', 'Without these terms', 'With them']),
     el('tbody', {}, [
       row('Paid back by tenants, a year', (m) => m.billed, fmt.money),
       row('NOI', (m) => m.noi, fmt.money), row('CAP', (m) => m.cap, fmt.percent2), row('DSCR', (m) => m.dscr, fmt.ratio),
