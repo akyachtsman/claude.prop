@@ -16,8 +16,6 @@ export const yearsListed = (years) => (years.length === 1 ? 'year ' : 'years ') 
 // Something typed that is not an amount: "60k" would otherwise be kept as $60.
 const unread = (input) => { const n = evalMath(input.value); return !n.empty && !(n.ok && n.value >= 0); };
 
-const read = (box) => (unread(box.input) ? 0 : box.value());
-
 // The answer in a sentence or two.
 function answer(r, reserve) {
   if (!r.cost && !reserve) return 'Type what a repair costs, or a set-aside, to see whether the cash flow covers it.';
@@ -62,20 +60,24 @@ export function repairsPart(prop, years, changed) {
     what.addEventListener('input', label);
     const row = {
       what, price, named: () => what.value.trim() !== '' && what.value.trim() !== name,
-      value: () => ({ name: what.value.trim(), cost: read(price),
+      value: () => ({ name: what.value.trim(), cost: price.value(),
         by: by && when.value === year ? by : years[when.value - 1].ends.toISOString().slice(0, 10) }),   // left alone, it keeps its day
       node: el('div', { class: 'repairs-row' }, [field('Repair', what), field('Cost $', price.input), field('Year', when), remove]),
     };
     remove.addEventListener('click', () => { window.House.message(price.input, ''); rows = rows.filter((x) => x !== row); row.node.remove(); add.focus(); changed(false); });
     [what, price.input].forEach((n) => n.addEventListener('input', () => { window.House.message(price.input, ''); changed(true); }));
+    price.input.addEventListener('change', () => { if (unread(price.input)) ask(price.input, row.node); });
     when.addEventListener('change', () => changed(true));
     return row;
   }
+  // Say beside a box what it needs: under its line, for a repair.
+  function ask(input, after) { window.House.message(input, unread(input) ? 'Enter an amount, like 60,000.' : 'Enter what it costs.', { after }); }
   const add = el('button', { class: 'btn', type: 'button', text: '+ Add repair' });
   add.addEventListener('click', () => { const row = rowOf({ name: '', cost: 0 }); rows.push(row); list.append(row.node); row.what.focus(); });
   reserve.input.addEventListener('input', () => { window.House.message(reserve.input, ''); changed(true); });
+  reserve.input.addEventListener('change', () => { if (unread(reserve.input)) ask(reserve.input); });
 
-  const plan = () => repairsOf({ repairs: { rows: rows.map((r) => r.value()), reserve: read(reserve) } });
+  const plan = () => repairsOf({ repairs: { rows: rows.map((r) => r.value()), reserve: reserve.value() } });
   render(list, rows.map((r) => r.node));
   return {
     body: [
@@ -88,17 +90,18 @@ export function repairsPart(prop, years, changed) {
       el('p', { class: 'view-note', text: "Each year's set-aside goes in first and pays for repairs; the cash flow pays the rest. Costs are as typed, with no inflation, and draw nearer as time passes. Leave out what is already in the deal's Improvements or its Maintenance expense. None of this is in CAP, DSCR or IRR." }),
     ],
     paint(releasing) {
-      const now = plan(), r = repairsPlan(releasing, now);
-      const planned = r.cost > 0 || now.reserve > 0, unsure = [reserve, ...rows.map((x) => x.price)].some((box) => unread(box.input));
-      said.textContent = unsure ? 'One of these amounts cannot be read. Enter it like 60,000.' : answer(r, now.reserve);
-      said.classList.toggle('neg', unsure || (planned && r.short.length > 0));
-      render(table, planned && !unsure ? [scrollWrap('table-wrap', planTable(r))] : []);
+      // "60,0" on the way to 60,000: the last answer stands until it reads as an amount.
+      if ([reserve, ...rows.map((x) => x.price)].some((box) => unread(box.input))) return;
+      const now = plan(), r = repairsPlan(releasing, now), planned = r.cost > 0 || now.reserve > 0;
+      said.textContent = answer(r, now.reserve);
+      said.classList.toggle('neg', planned && r.short.length > 0);
+      render(table, planned ? [scrollWrap('table-wrap', planTable(r))] : []);
     },
     take() {
       const bare = rows.find((r) => unread(r.price.input) || (r.named() && !(r.price.value() > 0)));
       const at = bare ? bare.price.input : unread(reserve.input) ? reserve.input : null;
       if (!at) return plan();
-      window.House.message(at, unread(at) ? 'Enter an amount, like 60,000.' : 'Enter what it costs.', bare ? { after: bare.node } : {});
+      ask(at, bare && bare.node);
       at.focus();
       return null;
     },
