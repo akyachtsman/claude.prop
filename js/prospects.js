@@ -45,10 +45,10 @@ export function coverage(capRate) {
   const payments = yearlyPayments();
   return payments > 0 ? capRate / payments : null;
 }
-// A year's payments on the criteria's loan, per dollar of price.
+// A year's payments on the criteria's loan, per dollar of price; NaN when it has no years.
 function yearlyPayments() {
   const { ltv, rate, termYears } = criteria().loan;
-  return 12 * loanPayment({ amount: ltv, rate, termYears, type: 'CONV' });
+  return ltv > 0 ? 12 * (loanPayment({ amount: ltv, rate, termYears, type: 'CONV' }) ?? NaN) : 0;
 }
 
 /** The most to pay for a listing: the price at which the income the seller
@@ -58,7 +58,7 @@ function yearlyPayments() {
 export function mostForListing({ price, cap_rate: capRate }) {
   const income = Number(price) * Number(capRate);
   const { minCap, minDscr } = criteria();
-  const lowest = Math.max(minCap, minDscr * yearlyPayments());   // income needed per dollar of price
+  const lowest = Math.max(minCap, minDscr > 0 ? minDscr * yearlyPayments() : 0);   // income needed per dollar of price
   return income > 0 && lowest > 0 ? Math.floor(income / lowest / 100) * 100 : null;
 }
 

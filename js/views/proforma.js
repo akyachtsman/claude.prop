@@ -3,6 +3,7 @@
 
 import { el, render } from '../dom.js';
 import * as fmt from '../format.js';
+import { UNKNOWN_DEBT } from '../criteria.js';
 import { card, tableWrap } from './fields.js';
 import { exitButton } from './dashboard-exit.js';
 
@@ -71,7 +72,7 @@ export function proformaCard({ prop, onEdit }) {
       const cfBar = barEl('cf', c, pxPerUnit, `YR ${i + 1} cashflow ${fmt.money(c)}`);
       const apBar = barEl('ap', apv, pxPerUnit, `YR ${i + 1} appreciation ${fmt.money(apv)}`);
       const up = [], down = [];
-      (c >= 0 ? up : down).push(cfBar);
+      if (Number.isFinite(c)) (c >= 0 ? up : down).push(cfBar);
       (apv >= 0 ? up : down).push(apBar);
       // No floating per-year total over the bars — it read as a value for the
       // (taller, adjacent) green appreciation bar. Each bar carries its own
@@ -110,7 +111,7 @@ export function proformaCard({ prop, onEdit }) {
     const stats = boundary
       ? el('div', { class: 'pf-stats' }, [statRow('5-year', pf.h5), statRow('10-year', pf.h10, true)])
       : null;
-    const note = el('p', { class: 'fineprint', text: `YR ${H} includes the return of equity (chart shows operating years); this series feeds IRR, NPV, and total return.` });
+    const note = el('p', { class: 'fineprint', text: (m.debtKnown ? '' : `${UNKNOWN_DEBT} `) + `YR ${H} includes the return of equity (chart shows operating years); this series feeds IRR, NPV, and total return.` });
     render(pfBody, [chart, table, stats, note]);
   }
 

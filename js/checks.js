@@ -8,7 +8,7 @@
 
 import * as fmt from './format.js';
 import { compute } from './model.js';
-import { UNKNOWN_DEBT } from './criteria.js';
+import { NO_CASH_IN, UNKNOWN_DEBT } from './criteria.js';
 import { payingTenants as paying, rentOf, shareEndingBy, averageYearsLeft, firstLoanDue, monthsOn } from './leases.js';
 import { MARKET_BARS, loanCost, marketData, marketOf, todaysLoan } from './markets.js';
 
@@ -170,7 +170,7 @@ export const CHECKS = [
     why: 'Cash on cash against the 10-year Treasury plus 3 points, because your cash takes the first loss.',
     measure: (p, m, now, { c }) => {
       if (!m.debtKnown) return none(UNKNOWN_DEBT);
-      if (!(m.totalRent > 0) || m.cashOnCash === null) return none('Add rent and your cash in.');
+      if (!(m.totalRent > 0) || m.cashOnCash === null) return none(m.totalRent > 0 && m.annualDebt > 0 ? NO_CASH_IN : 'Add rent and your cash in.');
       return isKnown(c.treasury10) ? { value: m.cashOnCash, bar: c.treasury10 + BARS.cashSpread } : none(ADD_RATE);
     },
     show: fmt.percent2, barText: (b) => `at least ${fmt.percent2(b)}` },

@@ -121,6 +121,7 @@ test('a loan with no years is unknown, not free: what depends on it has no numbe
   assert.deepEqual(verdict(m), { pass: null, word: 'No verdict', reason: 'A loan is missing its type or years.' }, 'CAP alone does not pass it');
   setCriteria({ minCap: 0.07, minDscr: 0 });
   assert.equal(verdict(m).pass, true, 'no minimum waits on the loan');
+  assert.ok(mostToPay(p).price > 0, 'nor does the most you can pay');
   setCriteria({ minCap: 0.09, minDscr: 1.25 });
   assert.equal(verdict(m).pass, false, 'a missed CAP fails it either way');
   setCriteria(null);
@@ -134,6 +135,12 @@ test('borrowing more than the whole cost has no return on cash, rather than a lo
   const m = compute(p);
   assert.ok(m.allInCost < 0 && m.noiDebtService < 0);
   assert.deepEqual([m.cashOnCash, m.returnOnCost], [null, null]);
+  setCriteria({ minCap: 0.07, minDscr: 0, minCashOnCash: 0.08 });
+  assert.deepEqual([verdict(m).pass, verdict(m).reason], [null, 'The loans cover the whole cost, so there is no cash to earn a return on.']);
+  assert.equal(mostToPay(p).price, null, 'and no price is offered on the strength of it');
+  setCriteria({ minCap: 0.07, minDscr: 0 });
+  assert.equal(verdict(m).pass, true, 'no minimum looks at the cash');
+  setCriteria(null);
 });
 
 test('offerForTarget: null when no price reaches the target', () => {

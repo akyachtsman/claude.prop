@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { prospectKey, coverage, pricePerSf, otherPrices, dealType, prospectDeal, dealFor, prospectText, filterListing, weeksListed, priceChange, cameBack } from '../js/prospects.js';
+import { prospectKey, coverage, mostForListing, pricePerSf, otherPrices, dealType, prospectDeal, dealFor, prospectText, filterListing, weeksListed, priceChange, cameBack } from '../js/prospects.js';
 import { setCriteria } from '../js/criteria.js';
 import { mergeListings, loadSql } from '../.github/scripts/prospects-sql.mjs';
 
@@ -45,6 +45,10 @@ test('coverage: cap rate over the standard loan, null with no cap rate', () => {
   setCriteria({ loan: { ltv: 0.5 } });
   assert.equal(coverage(0.07).toFixed(2), '1.73');
   assert.equal(prospectDeal({ id: 'x', name: 'X', links: [] }).loans[0].ltv, 0.5);
+  setCriteria({ minCap: 0.08, minDscr: 1.25, loan: { termYears: 0 } });       // no years: unknown, not free
+  assert.deepEqual([coverage(0.08), mostForListing({ price: 1e6, cap_rate: 0.08 })], [null, null]);
+  setCriteria({ minCap: 0.08, minDscr: 0, loan: { termYears: 0 } });
+  assert.equal(mostForListing({ price: 1e6, cap_rate: 0.08 }), 1e6);
   setCriteria({ loan: { ltv: 0 } });
   assert.equal(coverage(0.07), null);
   setCriteria(null);

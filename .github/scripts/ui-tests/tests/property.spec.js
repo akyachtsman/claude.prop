@@ -696,6 +696,7 @@ test('A loan with no amortization years shows no return, not one with a free loa
   expect(k.CAP).toBe('5.13%');
   await expect(page.locator('.loan-cols--facts')).toContainText('Add years');
   await expect(page.locator('input[aria-label="Target DSCR"]')).toHaveValue('');   // not the last number it had
+  await expect(page.locator('.fineprint', { hasText: 'YR 5 includes' })).toContainText('A loan is missing its type or years.');
   await expect(page.locator('.deal-cell--most')).toContainText('A loan is missing its type or years.');
   // the sample misses its CAP either way; an offer that meets it still has no verdict without the loan
   await setField(page, 'input[aria-label="Offer price"]', '600000');

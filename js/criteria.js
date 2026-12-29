@@ -40,6 +40,8 @@ const TESTS = [
 
 /** What a figure that needs the loan payments says while compute()'s `debtKnown` is false. */
 export const UNKNOWN_DEBT = 'A loan is missing its type or years.';
+/** And a return on cash, when the loans leave none to put in. */
+export const NO_CASH_IN = 'The loans cover the whole cost, so there is no cash to earn a return on.';
 
 /** One metric against its minimum: true, false, or null when there is no minimum
  *  or the deal has no such number yet. */
@@ -56,18 +58,25 @@ export function minText(key) {
 
 /** The whole deal: { pass, word, reason }. pass is true when every minimum that
  *  can be judged is met, false when any is missed, null when none can be judged, or when a
- *  minimum waits on a loan payment that is not known. `reason` names each miss
+ *  minimum has no number because of the loans (waiting(), below). `reason` names each miss
  *  ("CAP 5.13%, needs 8.00%"), or what is missing. */
 export function verdict(m) {
   const judged = TESTS.map((t) => ({ t, ok: meets(m, t.key) })).filter((x) => x.ok !== null);
   const missed = judged.filter((x) => !x.ok);
-  const waits = m.debtKnown === false && !missed.length && TESTS.some((t) => t.debt && current[t.min] > 0);
+  const waits = missed.length ? '' : waiting(m);
   const pass = judged.length && !waits ? !missed.length : null;
   return {
     pass,
     word: pass === null ? 'No verdict' : pass ? 'Meets criteria' : 'Below criteria',
-    reason: waits ? UNKNOWN_DEBT : missed.map(({ t }) => `${t.label} ${t.format(m[t.key])}, needs ${t.format(current[t.min])}`).join(' · '),
+    reason: waits || missed.map(({ t }) => `${t.label} ${t.format(m[t.key])}, needs ${t.format(current[t.min])}`).join(' · '),
   };
+}
+
+/** Why the loans keep a minimum that is set from being judged; '' when they do not. */
+export function waiting(m) {
+  const unjudged = TESTS.filter((t) => t.debt && current[t.min] > 0 && !Number.isFinite(m[t.key])).map((t) => t.key);
+  if (unjudged.length && m.debtKnown === false) return UNKNOWN_DEBT;
+  return m.allInCost <= 0 && m.annualDebt > 0 && unjudged.some((k) => k !== 'dscr') ? NO_CASH_IN : '';
 }
 
 /** A new deal on the person's usual loan and assumptions. Mutates and returns `p`. */

@@ -11,7 +11,7 @@
 // lands on the same price.
 
 import { compute } from './model.js';
-import { criteria, verdict, UNKNOWN_DEBT } from './criteria.js';
+import { criteria, verdict, waiting, UNKNOWN_DEBT } from './criteria.js';
 import { applyEstimates } from './property.js';
 import { paysShare } from './lease-terms.js';
 
@@ -80,7 +80,7 @@ export function mostToPay(p) {
   const set = SURPLUS.filter((s) => criteria()[s.min] > 0);
   if (!set.length) return none('Set a minimum in Buying criteria.');
   if (!(compute(p).totalRent > 0)) return none('Add rent to see it.');
-  if (!compute(atOffer(p, FAR)).debtKnown) return none(UNKNOWN_DEBT);
+  if (waiting(compute(atOffer(p, FAR))) === UNKNOWN_DEBT) return none(UNKNOWN_DEBT);
   let lowest = null;
   for (const line of set) {
     const at = limitOf(p, line, criteria()[line.min]);
