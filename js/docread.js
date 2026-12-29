@@ -1074,8 +1074,13 @@ export function readDocument(pages, now = new Date()) {
   if (pages.some((p) => p.over)) notes.push({ ok: false, text: 'Some rows can be read two ways, because of commas inside their figures. Check each figure below, or save the file as Excel and choose that.' });
   const dotted = (pages.find((p) => p.guess) || {}).guess;
   if (dotted) notes.push({ ok: false, text: `Figures written like "1.500" are read as ${dotted}. Check that this is right.` });
-  const low = tenants.filter((t) => !t.empty && t.exact > 0 && t.exact < 20).map((t) => t.tenant.name);
-  if (low.length) notes.push({ ok: false, text: `The rent read for ${few(low)} is under $20 a month. Check it against the document.` });
+  // With the period only assumed, each choice of it has its own low rents.
+  const by = roll && roll.assumed;
+  for (const as of by ? ['mo', 'yr'] : ['']) {
+    const times = as === by || !by ? 1 : as === 'mo' ? 12 : 1 / 12;
+    const low = tenants.filter((t) => !t.empty && t.exact > 0 && t.exact * times < 20).map((t) => t.tenant.name);
+    if (low.length) notes.push({ ok: false, ...(as ? { as } : {}), text: `The rent read for ${few(low)} is under $20 a month. Check it against the document.` });
+  }
   if (!roll && !mix) notes.push({ ok: false, text: 'No tenants were found. If the document lists them, type them in on the property\u2019s page.' });
   if (spent && spent.blank.length && spent.list.length) notes.push({ ok: false, text: `The expenses are read from one column, which has no figure for ${spent.blank.join(', ')}.` });
   const costs = spent ? spent.list.map((e) => ({ key: e.key || '', label: e.key ? [...new Set(e.labels)].join(', ') : e.label, amount: e.amount, where: spent.where, ...(bothIn(e.label) ? { covers: ['taxes', 'insurance'] } : {}) })) : [];

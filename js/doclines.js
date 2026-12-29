@@ -63,10 +63,15 @@ function rejoin(rows, quotes) {
     const fits = (k) => goes[k] === true;
     const zero = (k, col) => /^000/.test(row[k]) || (/^0/.test(row[k]) && !(top && CODE.test(top[col] || '')));
     const loose = row.some((c, k) => fits(k) && cash(row[k - 1]));   // a "$950" with three digits after it
+    // Words under "Monthly Rent", or dollars under "Notes", say that cells have moved. "Alpha, Inc."
+    // with no quotes moves them too: its second half starts with a space, or is a company's ending.
+    const words = (c, k) => /[a-z]{2}/i.test(c) && !/\d/.test(c) && AMOUNT.test(top[k] || '') && !/vacant|available/i.test(c);
+    const moved = (out) => !!top && out.some((c, k) => (cash(c) && !MONEY.test(top[k] || '')) || words(c, k));
+    const split = () => !top.some((c) => /^ /.test(c)) && row.some((c, k) => k > 0 && !quotes[i][k] && (/^ +[a-z]/i.test(c) || /^\s*(inc|llc|llp|corp|ltd|co|lp|pc|pllc|md|dds)\.?\s*$/i.test(c)) && AMOUNT.test(top[k] || ''));
     // Certain only where every piece put back is a "000" and none is left that could go on another.
     const done = (out) => {
       const put = row.filter((c) => c.trim()).length - out.filter((c) => c.trim()).length;
-      if ((put && row.filter((_, k) => fits(k)).length > put) || out.some((c) => !row.includes(c) && !/^[^,]+(,000)+(\.\d+)?\)?\s*$/.test(c))) over += 1;
+      if ((put && (moved(out) || row.filter((_, k) => fits(k)).length > put)) || out.some((c) => !row.includes(c) && !/^[^,]+(,000)+(\.\d+)?\)?\s*$/.test(c))) over += 1;
       return out;
     };
     // A row that fills its headings stays, but a comma may still have moved its cells where the last
@@ -79,7 +84,7 @@ function rejoin(rows, quotes) {
       const slight = (k) => /^\D*\d{1,2}$/.test(row[k]) && AMOUNT.test(top[k] || '');
       return row.some((c, k) => fits(k) && (/^000/.test(c) || slight(k - 1) || ((cash(row[k - 1]) || !ends) && !(trust && neat(top, k - 1))))) || (row.some((_, k) => fits(k)) && row.some(off));
     };
-    if (top && row.length === top.length) { if (doubt(true)) over += 1; return row; }
+    if (top && row.length === top.length) { if (doubt(true) || split()) over += 1; return row; }
     // Only what has to be one figure: "$2" before "000", and what stands between them in "$1,250,000".
     let last = 0;
     const kept = row.reduce((out, c, k) => {
@@ -107,14 +112,12 @@ function rejoin(rows, quotes) {
         }).filter(([out]) => out.length <= to && out.length + n - k - 1 >= to).slice(0, 500);
       }
       const best = Math.min(...ways.map(([, left]) => left)), at = ways.filter(([, left]) => left === best);
-      // Words under "Monthly Rent" say that the row has a cell with no heading instead.
-      const words = (c, k) => /[a-z]{2}/i.test(c) && !/\d/.test(c) && AMOUNT.test(top[k] || '') && !/vacant|available/i.test(c);
       return at.length === 1 && !at[0][0].some(words) ? at[0][0] : null;
     };
     const long = full(kept) > full(top);
     const more = kept.length > top.length, way = exact && more && (long || loose) ? back(row.length, top.length) : long ? back(full(row), full(top)) : null;
     if (way) return done(way);
-    if (long || loose || doubt(!more)) over += 1;
+    if (long || loose || doubt(!more) || split()) over += 1;
     return done(kept);
   });
   return Object.assign(mended, { over });
@@ -167,7 +170,7 @@ export function parseDelimited(text) {
     return small;
   });
   const sure = rows.some((r) => r.some((c) => /\d\.\d{3},\d{2}\b/.test(c)));   // a price per SF has its comma there too
-  const own = (c, k, i) => (!sure && smalls[i].has(k)) || /%|\d\s*(k|m|mm|mn|mil|million|thousand)(?![\w²])/i.test(c);
+  const own = (c, k, i) => (!sure && (smalls[i].has(k) || /acre|percent|cap rate|ratio|factor|dscr/i.test(rows[i][0]))) || /%|\d\s*(k|m|mm|mn|mil|million|thousand)(?![\w²])/i.test(c);
   const any = (re) => rows.some((r, i) => r.some((c, k) => !own(c, k, i) && re.test(c.trim())));
   const maybe = !sure && any(/^[\s($€£-]*[1-9]\d{0,2}(\.\d{3})+\D*$/), guess = maybe && !any(/^[\s($€£-]*\d+\.\d{1,2}\D*$|\d,\d{3}\b/);
   if (sep === ';' && (sure || guess)) {
