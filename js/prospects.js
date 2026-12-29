@@ -134,7 +134,7 @@ export function prospectDeal(p) {
       address: p.address || '', city: p.city || '', state: p.state || '', zip: p.zip || '',
       propertyType: dealType(p.property_type), subtype: p.property_type || '',
       askingPrice: price, rentableSF: Number(p.size_sf) || 0, yearBuilt: p.year_built ? String(p.year_built) : '',
-      broker: p.broker || '', source: (p.links && p.links[0] && p.links[0].url) || '',
+      broker: p.broker || '', source: (p.links || []).map((l) => l.url).find(listingLink) || '',
       description: [cap, p.note].filter(Boolean).join(' '),
     },
     offer: { offerPrice: price },

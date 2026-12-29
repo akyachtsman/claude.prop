@@ -88,6 +88,7 @@ test('prospectDeal: the advertised numbers land in a normal deal, once', () => {
   assert.equal(d.info.propertyType, 'Retail');
   assert.equal(d.info.city, 'Sacramento');
   assert.equal(d.info.source, 'https://www.loopnet.com/Listing/1/');
+  assert.equal(prospectDeal({ id: 'y', name: 'Y', links: [{ url: 'https://example.com/' }, { url: 'https://www.crexi.com/properties/2' }] }).info.source, 'https://www.crexi.com/properties/2');
   assert.match(d.info.description, /11\.95%.*not checked.*Corner lot\./);
   assert.equal(d.archived, false);
   assert.equal(d.expenses.find((e) => e.key === 'taxes').amount, 18000);
