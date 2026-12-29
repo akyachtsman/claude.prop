@@ -60,9 +60,14 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
 - `js/releasing.js` — pure: `releasingCost()`, what the leases ending in the 5-year hold cost to re-let, by year, against
   `proforma.operating` (FR-41). Its numbers are `criteria().releasing` or the deal's own `prop.releasing`. The dialog is
   `js/views/dashboard-rollover.js`, from the Income card.
+- `js/repairs.js` — pure: `repairsPlan()`, the big repairs and the yearly set-aside with `releasingCost()`'s years against the
+  cash flow (FR-61). Kept as `prop.repairs`, absent until saved, read through `repairsOf()`. Its part of the Lease rollover
+  dialog is `js/views/dashboard-repairs.js`; the dialog owns Save.
 - `js/owned.js` — pure: `portfolio()`, the Closed deals added together (FR-42), and `ownedProperty()`, one of them against
   its plan. What the owner typed in is `prop.owned`. The page is `js/views/owned.js` (`#/owned`), from Home and the
   Properties toolbar (`#nav-owned`, hidden at 0).
+- `js/plan.js` — pure: `keepPlan()`, the copy of a Closed deal's inputs (`prop.plan`), taken by the store's `save()` whichever
+  screen it came from, and `planned()`, the deal on that copy, for `compute()` (FR-64). Owned alone reads it.
 - `js/log.js` — pure: a deal's dated notes and document links (`prop.log`, absent until saved), read through `logOf()`
   (FR-46). The dialog is `js/views/dashboard-log.js`, from the Progress card.
 - `js/views/map.js` — the map (`#/map`), from Properties (`#nav-map`) and Targets (`#targets-map`): Leaflet 1.9.4
@@ -89,6 +94,8 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
 - `js/exit.js` — pure: `sale()` at the end of each year 1 to 10, and `refinance()` in the chosen one (FR-53), from
   `proforma.operating` and `remainingBalance()`; the typed terms are `prop.exit`, only what differs from `usualExit()`.
   The dialog is `js/views/dashboard-exit.js`, from the Pro-Forma card.
+- `js/choices.js` — pure: `choices()`, an owned building held, sold or refinanced today (FR-63), from its `ownedProperty()`
+  row, today's loan (`js/markets.js`) and `newLoan()` in `js/exit.js`, which sizes both features' loans. A table on Owned.
 - `js/cash.js` — pure: the fees line by line (`offer.feeLines`, absent until filled in; `offer.fees` is the "Other" line),
   `feesTotal()` for `compute()`, `cashNeeded()` and `cashFit()` against the criteria's `cashToInvest` (FR-47). The dialog
   is `js/views/dashboard-cash.js`, from the deal strip.
@@ -139,6 +146,8 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
   `js/docfile.js` picks by the file's own first bytes and gives the reason when it cannot. PDFs go through pdf.js 6.5.438
   (`js/vendor/pdf.min.mjs`, `pdf.worker.min.mjs`, npm's `legacy/build` unchanged), loaded only when one is chosen.
   Nothing is saved before `js/views/import-review.js`; `takeReading()` in `js/app.js` saves it.
+- `js/views/papers.js` — the file box Import uses (`docDrop()`), and `askForPapers()`, the step that asks for a rent roll
+  once a listing is a deal (FR-59). `offerPapers()` in `js/app.js` runs it, for Import and Targets, on a deal with no tenant yet.
 - `js/supabase.js` — the Supabase client (from `./vendor/supabase-js.js`), auth
   (`signIn` / `signUp` / `resetPassword` / `updatePassword`; the gate has sign-in, create-account
   and forgot modes plus a recovery form) and `importListing(url)`, which calls

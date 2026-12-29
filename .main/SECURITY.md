@@ -26,6 +26,7 @@
 ## Documents (`#/properties` → Import listing or rent roll, FR-57)
 - A rent roll or offering memorandum is read on the device and sent nowhere; S74 fails on any request to another site.
   The file itself is not kept, only the figures the person ticks.
+- The step after a listing (FR-59) never fetches the listing's file: it links to the listing for the person to open. S87 fails on a request there.
 - A file is untrusted: its text is shown through `textContent`, pdf.js runs with `isEvalSupported` and XFA off and
   no page is drawn, and a workbook that unpacks past 60 MB is refused.
 - They are other people's: tests use invented ones only (`tests/fixtures/`).

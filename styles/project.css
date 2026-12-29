@@ -878,7 +878,7 @@ body.is-readonly .topbar [data-writes] { opacity: 0.55; pointer-events: none; }
    Listing details, Import and Move your local deals in? use the
    house <dialog class="dialog">; these only widen the two with longer fields
    and lay out their fields. */
-.desc-modal, .import-modal { width: min(620px, 94vw); }
+.desc-modal, .import-modal, .papers-modal { width: min(620px, 94vw); }
 /* What was read from a document: ticks beside each value (js/views/import-review.js). */
 .review-modal { width: min(860px, 94vw); }
 .import-upload { padding: var(--space-4); }
@@ -907,9 +907,23 @@ body.is-readonly .topbar [data-writes] { opacity: 0.55; pointer-events: none; }
 .aftertax-table :is(th, .num), .exit-table :is(th, .num), .stabilized-table .num { white-space: nowrap; }
 .exit-table .exit-chosen > * { background: var(--gen-shade); }
 .aftertax-answer { display: grid; gap: var(--space-3); }
-.releasing-answer { font-weight: 600; }
-.releasing-table th small { display: block; font-size: var(--font-xs); font-weight: 400; color: var(--color-text-secondary); white-space: nowrap; }
-.releasing-table .num { white-space: nowrap; }
+.releasing-answer, .repairs-answer { font-weight: 600; }
+:is(.releasing-table, .repairs-table) th small { display: block; font-size: var(--font-xs); font-weight: 400; color: var(--color-text-secondary); white-space: nowrap; }
+:is(.releasing-table, .repairs-table) .num { white-space: nowrap; }
+/* Big repairs: a line for each, its labels over the first; on a phone two lines, all labelled. */
+.rollover-modal .dialog-body > h3 { margin-top: var(--space-5); }
+.repairs-table td small { display: block; min-width: 110px; font-size: var(--font-xs); color: var(--color-text-secondary); white-space: normal; }
+.repairs-rows { display: grid; gap: var(--space-2); }
+.repairs-row { position: relative; display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; gap: var(--space-3); }
+@media (min-width: 600px) { .repairs-row ~ .repairs-row .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+@media (max-width: 599px) {
+  .repairs-rows { gap: var(--space-4); }
+  .repairs-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
+  .repairs-row > :nth-child(1) { grid-column: 1 / 3; }
+  .repairs-row > :nth-child(2) { grid-area: 2 / 1; }
+  .repairs-row > :nth-child(3) { grid-area: 2 / 2 / auto / 4; }
+  .repairs-row > .log-remove { grid-area: 1 / 3; }
+}
 .criteria-modal h3, .escrow-modal h3, .log-modal h3, .rollover-modal h3 { margin-bottom: 0; font-size: var(--font-base); }
 /* Loan quotes: a column for each, compact boxes for a mouse, full size for a finger. */
 .quotes-modal { width: max-content; min-width: min(620px, 94vw); max-width: min(980px, 94vw); }
