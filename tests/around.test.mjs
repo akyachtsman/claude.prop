@@ -61,39 +61,33 @@ test('only the spot is asked about, longitude first', () => {
   assert.equal(aroundAddress(deal(null, { state: '' })), '');   // without a state the place would be a guess
 });
 
-test('a house number with a hyphen is asked for whole, and a range by its first number', () => {
-  const asked = (address, state = 'NY', zip = '11354') => aroundAddress(deal(null, { address, city: 'Flushing', state, zip }));
-  assert.deepEqual(['37-12 Prince St', '100 - 110 Prince St, Suite 2', '100 & 102 Prince St', '37 Prince St'].map((a) => asked(a, 'CA', '95815')),
-    ['37-12', '100-110', '100', '37'].map((n) => `${n} Prince St, Flushing, CA 95815`));
-  assert.deepEqual(['100 Prince St Units A-C', '100 Prince St Floor 2', '100 Prince St, Floor 2', '100 Floors St'].map((a) => asked(a)), ['100 Prince St', '100 Prince St', '100 Prince St', '100 Floors St'].map((a) => `${a}, Flushing, NY 11354`));
-  assert.equal(firstOfRange(asked('1500-1510 Broadway')), '1500 Broadway, Flushing, NY 11354');
-  assert.deepEqual([asked('37-12 Prince St'), asked('37-51 Prince St'), asked('94-216 Farrington Hwy', 'HI', '96797'), asked('37 Prince St', 'CA')].map(firstOfRange), ['', '', '', '']);
-  assert.equal(firstOfRange(asked('715-725 Plumas St', 'CA', '95991')), '715 Plumas St, Flushing, CA 95991');
+test('a house number with a hyphen is asked for whole, and its first number is only offered', () => {
+  const asked = (address) => aroundAddress(deal(null, { address, city: 'Flushing', state: 'NY', zip: '11354' }));
+  assert.deepEqual(['37-12 Prince St', '100 - 110 Prince St, Suite 2', '100 & 102 Prince St', '37 Prince St'].map(asked), ['37-12', '100-110', '100', '37'].map((n) => `${n} Prince St, Flushing, NY 11354`));
+  assert.deepEqual(['37-12 Prince St', '37 Prince St', '9 Wilkes-Barre Blvd'].map(asked).map(firstOfRange), ['37 Prince St, Flushing, NY 11354', '', '']);
 });
 
-test('only the address asked for is taken from the finder', () => {
+test('only the address asked for, word for word, is taken from the finder unasked', () => {
   const same = (pairs) => pairs.map(([a, b]) => isSameAddress(a, b));
-  assert.ok(same([
+  assert.deepEqual(same([
     ['1600 Pennsylvania Avenue N.W., Washington, DC 20500', '1600 PENNSYLVANIA AVE NW, WASHINGTON, DC, 20500'],
-    ['100 Main, Yuba City, CA 95991', '100 N MAIN ST, YUBA CITY, CA, 95991'],
     ['12 First Street, St. Louis, MO', '12 1ST ST, SAINT LOUIS, MO, 63102'],
     ['37-12 Prince St, Flushing, NY 11354', '37-12 PRINCE ST, FLUSHING, NY, 11354'],
-    ['715-725 Plumas St, Yuba City, CA 95991', '725 PLUMAS ST, YUBA CITY, CA, 95991'],
-    ['1500-1510 Broadway, New York, NY 10036', '1500 BROADWAY, NEW YORK, NY, 10036'],
     ['100 Main St, Yuba City, California 95991', '100 MAIN ST, YUBA CITY, CA, 95991'],
     ["9 O'Farrell St, San Francisco, CA 94102", '9 OFARRELL ST, SAN FRANCISCO, CA, 94102'],
-  ]).every(Boolean));
-  assert.ok(!same([
+  ]), Array(5).fill(true));
+  assert.deepEqual(same([
     ['100 Main St, Sacramento, CA', '100 MAIN AVE, SACRAMENTO, CA, 95838'],
     ['200 N Spring St, Los Angeles, CA 90012', '200 S SPRING ST, LOS ANGELES, CA, 90012'],
-    ['37-51 Prince St, Flushing, NY 11354', '37 PRINCE ST, FLUSHING, NY, 11354'],
+    ['14-25 Plaza Rd, Fair Lawn, NJ 07410', '14 PLAZA RD, FAIR LAWN, NJ, 07410'],
+    ['715-725 Plumas St, Yuba City, CA 95991', '725 PLUMAS ST, YUBA CITY, CA, 95991'],
     ['100 Main St, Sacramento, CA 95814', '100 MAIN ST, SACRAMENTO, CA, 95838'],
     ['1600 Pennsylvania Ave NW, Washington, MD', '1600 PENNSYLVANIA AVE NW, WASHINGTON, DC, 20500'],
     ['100 Main St, Yuba City, CA', '100 MAIN ST, MARYSVILLE, CA, 95901'],
-    ['100 Main St, Yuba City, CA 95991', '100 OLD MAIN ST, YUBA CITY, CA, 95991'],
+    ['100 Main St, Yuba City, CA 95991', '100 N MAIN ST, YUBA CITY, CA, 95991'],
     ['100 Main St, Yuba City, CA 95991', '102 MAIN ST, YUBA CITY, CA, 95991'],
     ['100 Main St, Yuba City, CA 95991', ''],
-  ]).some(Boolean));
+  ]), Array(10).fill(false));
 });
 
 test('what was found belongs to the address it was found for', () => {

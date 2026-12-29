@@ -166,35 +166,48 @@ test('S79 Around this address — an address nobody knows, and a deal without on
   await expect(box).toContainText('The address finder needs a street number');
 });
 
-test('S79 Around this address — several places that fit, or a different one, are named and not taken; a range is placed by its first number', async ({ page, renderWitness }) => {
+test('S79 Around this address — without an exact match the places found are offered, and only the one pressed is used', async ({ page, renderWitness }) => {
+  test.setTimeout(60_000);
   renderWitness();
-  const spots = await installAround(page, { flood: LOW, people: PEOPLE });
+  const say = { flood: LOW, people: PEOPLE }, spots = await installAround(page, say);
+  const N = '715 N PLUMAS ST, YUBA CITY, CA, 95991', S = '715 S PLUMAS ST, YUBA CITY, CA, 95991';
   const { asked } = await installMapServices(page, {
-    [ADDRESS]: [[...AT, '715 N PLUMAS ST, YUBA CITY, CA, 95991'], [...AT, '715 S PLUMAS ST, YUBA CITY, CA, 95991']],
-    '100 Main St, Yuba City, CA 95991': [...AT, '100 MAIN AVE, YUBA CITY, CA, 95991'],
+    [ADDRESS]: [[...AT, N], [...AT, S]],
+    '200-210 Main St, Yuba City, CA 95991': [...AT, '210 MAIN ST, YUBA CITY, CA, 95991'],
     '200 Main St, Yuba City, CA 95991': AT,
   });
-  const { rows } = await installSignedIn(page, { seed: [deal(), { ...deal({ address: '100 Main St' }), id: 'b', name: 'Bravo' }, { ...deal({ address: '200-210 Main St' }), id: 'c', name: 'Charlie' }] });
-  const box = page.locator('.around-modal');
+  const { rows } = await installSignedIn(page, { seed: [deal(), { ...deal({ address: '200-210 Main St' }), id: 'b', name: 'Bravo' }] });
+  const box = page.locator('.around-modal'), picks = box.locator('.around-pick button'), press = box.locator('.btn-primary');
   const look = async (id) => {
     await page.goto(`./#/p/${id}`, { waitUntil: 'load' });
     await page.locator('.checks-btn').click();
     await page.locator('.checks-modal .around-lines button').click();
-    await box.locator('.btn-primary').click();
+    await press.click();
   };
+  await look('b');
+  await expect(picks).toHaveText(['210 MAIN ST, YUBA CITY, CA, 95991', '200 MAIN ST, YUBA CITY, CA, 95991']);
+  expect(asked).toHaveLength(2);
+  await box.locator('button[aria-label="Close"]').click();
   await look('a');
-  await expect(box.locator('[role="alert"]')).toHaveText('More than one place fits this address: 715 N PLUMAS ST, YUBA CITY, CA, 95991; 715 S PLUMAS ST, YUBA CITY, CA, 95991. Write the right one in Listing details.');
+  await expect(box).toContainText('Which of these is the building?');
+  await expect(picks).toHaveText([N, S]);
+  await expect(picks.first()).toBeFocused();
   expect(spots).toEqual([]);
   expect(rows.get('a').data.around).toBeUndefined();
-  await box.locator('button[aria-label="Close"]').click();
-  await look('b');
-  await expect(box.locator('[role="alert"]')).toHaveText('The address finder knows 100 MAIN AVE, YUBA CITY, CA, 95991, not this address. If that is the building, write it that way in Listing details.');
-  expect(spots).toEqual([]);
-  expect(rows.get('b').data.around).toBeUndefined();
-  await box.locator('button[aria-label="Close"]').click();
-  await look('c');
-  await expect(box).toContainText('Found as 200 MAIN ST, YUBA CITY, CA, 95991.');
-  expect(asked).toHaveLength(3);
+  await picks.last().click();
+  await expect(box.locator('[role="status"]')).toHaveText('Saved with this deal.');
+  await expect(box).toContainText(`Found as ${S}.`);
+  await expect(picks).toHaveCount(0);
+  await expect.poll(() => rows.get('a').data.around?.place).toBe(S);
+
+  // The other one, with FEMA silent: the first one's flood zone is not kept for it.
+  say.flood = FAILED;
+  await press.click();
+  await picks.first().click();
+  await expect(box.locator('[role="alert"]')).toHaveText('FEMA did not answer. Try again in a few minutes.', { timeout: 10000 });
+  await expect(box).toContainText('Flood zone not known yet');
+  await expect.poll(() => rows.get('a').data.around.place).toBe(N);
+  expect(rows.get('a').data.around.flood).toBeNull();
 });
 
 test('S79 Around this address — an old answer keeps its own day, and a refused save closes the window with nothing kept', async ({ page, renderWitness }) => {

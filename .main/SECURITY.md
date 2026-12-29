@@ -47,7 +47,7 @@
   `hazards.fema.gov` (flood zone) and `tigerweb.geo.census.gov` (people), without a referrer or a sign-in.
 - Those two answer a browser with plain JSON and no key (checked 2026-12-28), so no script of theirs runs. Their
   answers are checked in `js/around.js` and only a zone, its kind and three counts are kept,
-  with the address the finder matched, which must be the one asked for (`isSameAddress`).
+  with the address the finder matched: the one asked for word for word, or the one the person pressed.
 - `api.census.gov` (household income) refuses a request without a key since 2026-05-12. A key is never committed.
 
 ## Report links (`#/shared/<token>`, FR-56; the user's decision card, 2026-12-28)

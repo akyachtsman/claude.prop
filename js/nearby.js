@@ -31,23 +31,23 @@ async function askUntil(url, read) {
   }
 }
 
-/** { place: 'found', name, flood, people }, flood or people null when that service did
- *  not answer and `name` the address as the finder writes it; { place: 'several', names }
- *  when more than one fits; { place: 'other', names } when it knows only different ones;
- *  { place: 'unknown' } when none; { place: 'failed' } when the finder did not answer. */
-export async function lookAround(address) {
-  let known = [], fits = [];
-  for (const ask of [firstOfRange(address), address].filter(Boolean)) {
+/** Where the address is: [{ at, name, exact }], `name` as the finder writes it. One alone
+ *  and `exact` is the address; otherwise the person says which, if any, is the building.
+ *  null when the finder did not answer. */
+export async function findSpots(address) {
+  const spots = new Map();
+  for (const ask of [address, firstOfRange(address)].filter(Boolean)) {
     const hits = (await findPlaces([ask], { every: true }))[ask];
-    if (!hits) return { place: 'failed' };
-    known = [...known, ...hits];
-    fits = hits.filter((h) => isSameAddress(address, h.name));
-    if (fits.length) break;
+    if (!hits) return null;
+    const exact = hits.filter((h) => isSameAddress(address, h.name));
+    if (new Set(exact.map((h) => h.name)).size === 1) return [{ ...exact[0], exact: true }];
+    hits.forEach((h) => { if (!spots.has(h.name)) spots.set(h.name, { ...h, exact: false }); });
   }
-  const names = [...new Set((fits.length ? fits : known).map((h) => h.name))];
-  if (!names.length) return { place: 'unknown' };
-  if (!fits.length || names.length > 1) return { place: fits.length ? 'several' : 'other', names };
-  const { at, name } = fits[0];
+  return [...spots.values()];
+}
+
+/** What is around a spot: { flood, people }, either null when that service did not answer. */
+export async function lookAround(at) {
   const [flood, people] = await Promise.all([askUntil(floodUrl(at), readFlood), askUntil(peopleUrl(at), (a) => readPeople(a, at))]);
-  return { place: 'found', name, flood, people };
+  return { flood, people };
 }

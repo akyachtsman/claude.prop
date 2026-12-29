@@ -7,7 +7,7 @@ import { el, render, houseDialog, scrollWrap, cancelButton, primaryButton, toast
 import * as fmt from '../format.js';
 import { CHECK_RING, FLOOD_WORDS, RINGS, aroundAddress, aroundOf, peopleWords } from '../around.js';
 import { sameRecord } from '../markets.js';
-import { lookAround } from '../nearby.js';
+import { findSpots, lookAround } from '../nearby.js';
 
 const miles = (r) => `${r} ${r === 1 ? 'mile' : 'miles'}`;
 const floodName = ({ zone, kind }) => `${FLOOD_WORDS[kind][0]}${zone ? ` (zone ${zone})` : ''}`;
@@ -54,50 +54,74 @@ export function openAround({ prop, onEdit }, opener) {
   const found = el('div', { class: 'aftertax-answer' }), said = el('p', { class: 'view-note around-said', role: 'status' });
   const wrong = el('p', { class: 'inline-msg err around-said', role: 'alert' });
   const say = (text, bad) => { said.textContent = bad ? '' : text; wrong.textContent = bad ? text : ''; };
-  const button = primaryButton('Look up this address');
+  const pick = el('div', { class: 'around-pick' }), button = primaryButton('Look up this address');
 
   function paint() {
     const a = aroundOf(prop);
     render(found, a ? answer(a) : address ? [] : [el('p', { text: noAddress(prop) })]);
     if (a) button.textContent = 'Look it up again';
   }
-  button.addEventListener('click', async () => {
-    if (!navigator.onLine) { say("You're offline. Reconnect to look it up.", true); return; }
+  // Each press: false when the window was closed, or the page behind it changed, while waiting.
+  function start(text) {
+    if (!navigator.onLine) { say("You're offline. Reconnect to look it up.", true); return null; }
+    render(pick, []);
+    say(text);
     const ready = window.House.busy(button, 'Looking up…');
-    say('Asking FEMA and the Census Bureau…');
-    const got = await lookAround(address);
-    if (!d.box.isConnected) return;              // closed meanwhile: nothing is changed behind it
-    if (!opener.isConnected) {                   // the deal's page was left (Back) or drawn again behind this window
-      d.close();
-      toast('The page changed during the lookup, so nothing was saved. Look the address up again.', { error: true });
-      return;
-    }
-    ready();
-    if (got.place !== 'found') {
-      say(got.place === 'unknown' ? 'The address finder does not know this address. Check it in Listing details.'
-        : got.place === 'several' ? `More than one place fits this address: ${got.names.join('; ')}. Write the right one in Listing details.`
-          : got.place === 'other' ? `The address finder knows ${got.names.join('; ')}, not this address. If that is the building, write it that way in Listing details.`
-            : "Couldn't reach the address finder. Try again.", true);
-      return;
-    }
-    // What one service did not answer this time keeps what it said before, and its day.
-    const before = aroundOf(prop) || {}, on = today();
+    return () => {
+      if (!d.box.isConnected) return false;      // closed meanwhile: nothing is changed behind it
+      if (!opener.isConnected) {                 // the deal's page was left (Back) or drawn again behind this window
+        d.close();
+        toast('The page changed during the lookup, so nothing was saved. Look the address up again.', { error: true });
+        return false;
+      }
+      ready();
+      return true;
+    };
+  }
+  button.addEventListener('click', async () => {
+    const back = start('Asking the address finder…');
+    if (!back) return;
+    const spots = await findSpots(address);
+    if (!back()) return;
+    if (!spots) say("Couldn't reach the address finder. Try again.", true);
+    else if (!spots.length) say('The address finder does not know this address. Check it in Listing details.', true);
+    else if (spots.length === 1 && spots[0].exact) await look(spots[0]);
+    else choose(spots);
+  });
+  // Not the address word for word: nobody but the person knows whether it is the building.
+  function choose(spots) {
+    say('');
+    render(pick, [
+      el('p', { role: 'status', text: 'The address finder has no exact match. Which of these is the building?' }),
+      ...spots.map((s) => el('button', { class: 'btn', type: 'button', text: s.name, onclick: () => look(s) })),
+      el('p', { class: 'view-note', text: 'If none is, correct the address in Listing details.' }),
+    ]);
+    pick.querySelector('button').focus();
+  }
+  async function look({ at, name }) {
+    const back = start('Asking FEMA and the Census Bureau…');
+    if (!back) return;
+    const got = await lookAround(at);
+    if (!back()) return;
+    button.focus();
+    // What one service did not answer this time keeps what it said before of this same place, and its day.
+    const held = aroundOf(prop), before = held && [name, ''].includes(held.place) ? held : {}, on = today();
     const flood = got.flood ? { ...got.flood, on } : before.flood || null, n = got.people ? { ...got.people, on } : before.people || null;
     const why = missed(got.flood, got.people);
     say(why, true);
     if (!got.flood && !got.people) return;
-    const next = { address, place: got.name, flood, people: n };
+    const next = { address, place: name, flood, people: n };
     if (!sameRecord(prop.around, next)) prop.around = next;   // the same answer again is no new step for Undo
     const saved = onEdit();                      // when not saved, a message says why
     if (!opener.isConnected) { d.close(); return; }   // refused: a newer copy of the deal has been drawn behind this window
     paint();
     if (!why && saved) say('Saved with this deal.');
-  });
+  }
 
   const d = houseDialog({
     title: 'Around this address', className: 'comps-modal around-modal', opener,
     body: [
-      said, wrong,                                // first, so a phone shows them without scrolling
+      said, wrong, pick,                          // first, so a phone shows them without scrolling
       found,
       address ? el('p', { class: 'view-note', text: `The button sends ${address} to the US Census Bureau’s address finder, then the spot it gives back to FEMA and the Census Bureau. Nothing else goes: no name, price or note.` }) : null,
     ],
