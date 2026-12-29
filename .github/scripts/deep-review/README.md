@@ -4,6 +4,7 @@ A code review of this repository through the Claude API, started by hand from th
 (`.github/workflows/deep-review.yml`). It only reads the public source and only reports.
 
 - **Stages:** `trial` (three small files, one question) and `full` (`questions.mjs`). `only` runs chosen questions.
+  `p1` to `p4` each read a few files instead of the whole app and run one at a time, only by name.
 - **Limit:** `count.mjs` holds the total limit and the last day. Each request's worst case is saved to the count
   before it is sent and replaced by the real cost after. The count is one encrypted file on the branch
   `review-count`; it outlives failed, cancelled and repeated runs. No readable count, no request.
