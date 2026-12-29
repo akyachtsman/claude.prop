@@ -8,6 +8,7 @@
 import * as fmt from './format.js';
 import { irr } from './model.js';
 import { exitTerms, sale } from './exit.js';
+import { UNKNOWN_DEBT } from './criteria.js';
 
 /** Kept as `prop.split`, absent until saved. `cash` is your share of the cash, null
  *  until typed; `pref` the preferred return a year; `profit` your share of what is
@@ -26,6 +27,7 @@ export const splitTerms = (p) => ({ ...USUAL, ...p.split });
  *  that cash earns the preferred return from the next year and comes back at the sale. */
 export function splitDeal(p, m, terms = splitTerms(p)) {
   const { year, cap } = exitTerms(p), own = terms.cash, above = terms.profit === null ? own : terms.profit;
+  if (!m.debtKnown) return { missing: UNKNOWN_DEBT };
   if (own === null) return { missing: 'Type your share of the cash.' };
   if (!(m.allInCost > 0)) return { missing: 'This deal takes no cash to split.' };
   const sold = sale(p, m).years[year - 1];

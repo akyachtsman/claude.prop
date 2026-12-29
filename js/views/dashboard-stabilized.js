@@ -9,7 +9,7 @@ import { compute } from '../model.js';
 import { marketOf } from '../markets.js';
 import { rentPer, stabilized, stabilizedTerms, usualTerms } from '../stabilized.js';
 import { exactInput } from './criteria-form.js';
-import { cardButton, facts, keepOwn, numCell } from './dashboard-dialogs.js';
+import { cardButton, debtNote, facts, keepOwn, numCell } from './dashboard-dialogs.js';
 
 function table(m, s) {
   const row = (label, now, full, show) => el('tr', {}, [el('th', { scope: 'row', text: label }),
@@ -38,7 +38,7 @@ function answer(p, m, s) {
       ['Income on everything put in', fmt.percent2(s.onCost), `${fmt.money(s.noi)} of NOI on ${fmt.money(s.cost)}.`],
       ['Worth once full', fmt.money(s.value), s.value === null ? 'Type the market CAP to see it.' : `${fmt.money(Math.abs(s.gain))} ${s.gain < 0 ? 'less' : 'more'} than you put in.`],
     ]),
-    scrollWrap('table-wrap', table(m, s)),
+    scrollWrap('table-wrap', table(m, s)), debtNote(m),
   ];
 }
 

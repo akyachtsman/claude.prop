@@ -8,7 +8,7 @@ import * as fmt from '../format.js';
 import { compute } from '../model.js';
 import { hasLeaseTerms, paysShare } from '../lease-terms.js';
 import { numberInput } from './criteria-form.js';
-import { cardButton, numCell } from './dashboard-dialogs.js';
+import { cardButton, debtNote, numCell } from './dashboard-dialogs.js';
 
 const TERMS = ['increase', 'pays', 'billCap'];
 // The tenant with these terms and no others: one left blank is not kept.
@@ -69,6 +69,7 @@ export function leasesButton({ prop, onEdit }) {
       render(said, [
         unsized ? el('p', { class: 'neg', text: `Add the SF of ${unsized === 1 ? 'the tenant' : `the ${unsized} tenants`} paying a share: without it nothing is billed.` }) : null,
         scrollWrap('table-wrap', table(compute({ ...prop, tenants: prop.tenants.map((t) => withTerms(t)) }), compute({ ...prop, tenants }))),
+        debtNote(compute(prop)),
       ]);
     };
     const save = primaryButton('Save');

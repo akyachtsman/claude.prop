@@ -9,7 +9,7 @@ import * as fmt from '../format.js';
 import { HOLD_YEARS, compute } from '../model.js';
 import { leaseSummary } from '../leases.js';
 import { releasingCost, releasingTerms } from '../releasing.js';
-import { criteria } from '../criteria.js';
+import { criteria, UNKNOWN_DEBT } from '../criteria.js';
 import { RELEASING, numberInput } from './criteria-form.js';
 import { repairsOf } from '../repairs.js';
 import { cardButton, facts, numCell, yearsText } from './dashboard-dialogs.js';
@@ -33,10 +33,10 @@ export function leaseTable(years) {
 }
 
 // The answer in a sentence, then what was left out of it.
-function answer(c) {
-  if (!c.need) return `No dated lease ends in the next ${HOLD_YEARS} years, so there is nothing to re-lease.`;
+function answer(c, m) {
+  if (!c.need) return `No dated lease ends in the next ${HOLD_YEARS} years, so there is nothing to re-lease.${m.debtKnown ? '' : ` ${UNKNOWN_DEBT}`}`;
   const total = `Re-leasing takes ${fmt.money(c.need)} over ${HOLD_YEARS} years. `;
-  return total + (c.short.length ? `The deal's cash flow does not cover it in ${yearsListed(c.short)}.` : "The deal's cash flow covers it every year.");
+  return total + (!m.debtKnown ? UNKNOWN_DEBT : c.short.length ? `The deal's cash flow does not cover it in ${yearsListed(c.short)}.` : "The deal's cash flow covers it every year.");
 }
 
 function releasingTable(c, billed) {
@@ -61,7 +61,7 @@ export function rolloverButton({ prop, onEdit }) {
     let now;   // the re-leasing sums on the numbers typed
     const paint = () => {
       const c = now = releasingCost(prop, m, terms());
-      said.textContent = answer(c);
+      said.textContent = answer(c, m);
       said.classList.toggle('neg', c.short.length > 0);
       render(table, [scrollWrap('table-wrap', releasingTable(c, m.billed > 0))]);
       repairs.paint(c);

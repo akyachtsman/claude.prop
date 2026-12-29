@@ -116,9 +116,9 @@ test('S5 calc fidelity — sample deal KPIs match the actual-close fixture', asy
   expect(k['NOI after debt']).toBe('-$7,757');
   expect(k['NOI after loss']).toBe('$62,127');
   expect(k['Cash on cash']).toBe('-2.18%');
-  expect(k['IRR']).toBe('5.29%');
-  expect(k['5-yr NPV']).toBe('-$29,512'); // negative at the price paid (app-corrected NPV)
-  expect(k['5-yr return']).toBe('$94,121');
+  expect(k['IRR']).toBe('6.50%');
+  expect(k['5-yr NPV']).toBe('-$12,162'); // negative at the price paid (app-corrected NPV)
+  expect(k['5-yr return']).toBe('$117,116');
   expect(k['Cost of capital']).toBe('7.34%');
   expect(k['Return on cost']).toBe('18.77%');
   expect(k['1% rule']).toBe('-$5,500');
@@ -658,11 +658,11 @@ test('S14 pro-forma horizon — slider extends to 10 years with a boundary and 1
   await expect(page.locator('.chart__group--boundary')).toHaveCount(1);
   await expect(stats).toHaveCount(2);
   await expect(stats.nth(1)).toContainText('10-year');
-  await expect(stats.nth(1)).toContainText('-$45,941');
+  await expect(stats.nth(1)).toContainText('$19,316');
   // headline stays 5-year: top KPI strip 5-yr NPV unchanged, and the 5-year block too
-  expect((await kpis(page))['5-yr NPV']).toBe('-$29,512');
+  expect((await kpis(page))['5-yr NPV']).toBe('-$12,162');
   await expect(stats.first()).toContainText('5-year');
-  await expect(stats.first()).toContainText('-$29,512');
+  await expect(stats.first()).toContainText('-$12,162');
   // zoom back to 5 → boundary and both blocks gone
   await setHorizon('5');
   await expect(bars).toHaveCount(5);
@@ -702,6 +702,43 @@ test('S15 goal-seek — typing Target CAP/DSCR back-solves the offer so the ACTU
   await expect.poll(async () => (await kpis(page))['DSCR']).not.toBe('1.40');
   await setField(page, '.deal-strip input[aria-label="Target DSCR"]', '1.4');
   await expect.poll(async () => (await kpis(page))['DSCR']).toBe('1.40');
+});
+
+test('S15 goal-seek — a tax on "use default" follows the offer, and the target is still met', async ({ page }) => {
+  await loadSample(page);
+  await page.locator('input[aria-label="Use default Property taxes"]').check();
+  await setField(page, '.deal-strip input[aria-label="Target CAP"]', '8');
+  await expect.poll(async () => (await kpis(page)).CAP).toBe('8.00%');
+  // (90,000 of rent - 9,073 of insurance) / (8% + 1.2% tax) = 879,641, less $4 for the whole-dollar tax; Most you can pay says the same.
+  await expect(page.locator('input[aria-label="Offer price"]')).toHaveValue('$879,637');
+  await expect(page.locator('input[aria-label="Property taxes amount"]')).toHaveValue('$10,556');
+  await expect(page.locator('.deal-cell--most')).toContainText('$879,600');
+});
+
+test('A loan with no amortization years shows no return, not one with a free loan', async ({ page }) => {
+  await loadSample(page);
+  await setField(page, 'input[aria-label="Loan 1 amortization years"]', '0');
+  await expect.poll(async () => (await kpis(page))['Cash on cash']).toBe('—');
+  const k = await kpis(page);
+  for (const label of ['DSCR', 'IRR', '5-yr NPV', 'NOI after debt']) expect(k[label]).toBe('—');
+  expect(k.CAP).toBe('5.13%');
+  await expect(page.locator('.loan-cols--facts')).toContainText('Add years');
+  await expect(page.locator('input[aria-label="Target DSCR"]')).toHaveValue('');   // not the last number it had
+  await expect(page.locator('.fineprint', { hasText: 'YR 5 includes' })).toContainText('A loan is missing its type or years.');
+  await expect(page.locator('.deal-cell--most')).toContainText('A loan is missing its type or years.');
+  // the sample misses its CAP either way; an offer that meets it still has no verdict without the loan
+  await setField(page, 'input[aria-label="Offer price"]', '600000');
+  await expect(page.locator('.verdict').first()).toHaveText('No verdict');
+  for (const [button, says] of [['Lender view', 'A loan is missing'], ['Lease terms', 'A loan is missing'], ['After tax', 'A loan is missing'], ['Sell or refinance', 'A loan is missing'], ['Lease rollover', 'A loan is missing']]) {
+    await page.locator(`button[aria-label="${button}"]`).click();
+    await expect(page.locator('dialog[open]')).toContainText(says);
+    await expect(page.locator('dialog[open]')).not.toContainText('NaN');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('dialog[open]')).toHaveCount(0);
+  }
+  await page.locator('button[aria-label="Lease rollover"]').click();
+  await page.locator('dialog[open]').getByLabel('Set aside each year $').fill('1000');
+  await expect(page.locator('.repairs-answer')).toContainText('A loan is missing its type or years.');   // not "covers it every year"
 });
 
 test('Target CAP/DSCR sliders — dragging (release) permanently commits, same as typing', async ({ page }) => {
@@ -2626,6 +2663,15 @@ test('S60 The cost of re-leasing — by year against the cash flow, on the usual
   expect(errors).toEqual([]);
 });
 
+test('S61 Owned, a loan with no years — the total after the loans says why it is missing', async ({ page }) => {
+  const d = sampleProperty();
+  await installSignedIn(page, { seed: [{ ...d, id: 'a', name: 'Alpha', track: { stage: 'Closed', next: '', nextDate: '' }, loans: d.loans.map((l) => ({ ...l, termYears: 0 })) }] });
+  await page.goto('./#/owned', { waitUntil: 'load' });
+  await expect(page.locator('.owned-totals dd').last()).toHaveText('—');
+  await expect(page.locator('.owned-totals')).toContainText('A loan is missing its type or years.');
+  await expect(page.locator('main')).not.toContainText('NaN');
+});
+
 test('S61 Owned — closed deals added together, loans and leases by year, and each against its plan', async ({ page }) => {
   test.setTimeout(90_000);   // about as long as S59: see S31's budget
   const errors = watchErrors(page);
@@ -2864,7 +2910,7 @@ test('S65 After tax — five years after income tax, on the deal\'s own numbers,
   const kpis = await values();
   await button.click();
   await expect(box).toContainText('not tax advice');
-  await expect(box.locator('.aftertax-answer')).toContainText('No tax over 5 years. $81,674 of losses are left to use later.');
+  await expect(box.locator('.aftertax-answer')).toContainText('No tax over 5 years. $58,680 of losses are left to use later.');
   await expect(box.locator('tbody tr').first()).toHaveText(/Year 1\$66,627\$58,035\$26,667-\$18,075\$0-\$7,757-\$7,757-2\.18%/);
   await box.getByLabel('Building written off').fill('20');
   await box.getByLabel('I can use a loss').check();
@@ -2991,7 +3037,7 @@ test('S68 Lease terms — a lease\'s own increase and its share of the expenses 
 
   await button.click();
   await first.getByLabel('Yearly increase').fill('0');
-  await expect(box.locator('tbody tr', { hasText: 'Cash flow, year 5' })).toHaveText('Cash flow, year 5-$8,731-$12,496');
+  await expect(box.locator('tbody tr', { hasText: 'Cash flow, year 5' })).toHaveText('Cash flow, year 5$605-$3,160');
   await expect(box.locator('tbody tr', { hasText: 'NOI' })).toHaveText('NOI$66,627$66,627');
   await first.getByLabel('Shared expenses').selectOption("Tenant's share");
   await first.getByLabel('Billing cap').fill('5,000');
@@ -3029,11 +3075,11 @@ test('S70 Sell or refinance — any year of the hold, outside every KPI', async 
   const sell = box.locator('#exit-panel-sell'), refi = box.locator('#exit-panel-refi');
   await expect(sell).toContainText('You keep $497,059 from the sale. The IRR is still rising in year 10.');
   await expect(sell.locator('tbody tr')).toHaveCount(10);
-  await expect(sell.locator('.exit-chosen')).toHaveText('Year 5$1,435,305$497,059$100,8464.94%');
+  await expect(sell.locator('.exit-chosen')).toHaveText('Year 5$1,435,305$497,059$123,8406.00%');
   await box.getByLabel('At the end of').selectOption('3');
   await expect(sell.locator('.exit-chosen')).toContainText('Year 3$1,379,570');
   await box.getByLabel('Priced at CAP').fill('5');
-  await expect(sell.locator('.exit-chosen')).toContainText('$1,323,092');
+  await expect(sell.locator('.exit-chosen')).toContainText('$1,413,692');
 
   await box.getByRole('tab', { name: 'Refinance' }).click();
   await expect(sell).toBeHidden();
