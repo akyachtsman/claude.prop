@@ -95,10 +95,10 @@ export const prospectOps = {
 // A report behind a link (supabase/migrations/0007_shared_reports.sql). The owner
 // makes, lists and removes their own; a visitor's one way in is `read`, by its token.
 export const shareOps = {
-  /** The deal's links that still work, newest first: [{ token, created_at, expires_at }]. */
+  /** The deal's links, newest first, ended ones too: [{ token, created_at, expires_at }]. */
   async list(dealId) {
     const { data, error } = await supabase.from('shared_reports').select('token, created_at, expires_at')
-      .eq('deal_id', dealId).gt('expires_at', new Date().toISOString()).order('created_at', { ascending: false });
+      .eq('deal_id', dealId).order('created_at', { ascending: false });
     if (error) throw asCloudError(error);
     return data;
   },
