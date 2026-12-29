@@ -111,7 +111,7 @@ export function openComps({ prop, onEdit, loadListings }, opener) {
   const text = (props) => el('input', { class: 'input', type: 'text', autocomplete: 'off', ...props });
   const kind = el('select', { class: 'input' }, KINDS.map(([value, label]) => el('option', { value, text: label })));
   const address = text({ placeholder: 'e.g. 100 Main St' }), on = el('input', { class: 'input', type: 'date' });
-  const price = numberInput('money', 0, true), sf = numberInput('money', 0, true), cap = numberInput('pct', 0, true), rent = numberInput('num', 0, true);
+  const price = numberInput('money', 0, true), sf = numberInput('count', 0, true), cap = numberInput('pct', 0, true), rent = numberInput('num', 0, true);
   const fields = { price: field('Price $', price.input), sf: field('SF', sf.input), cap: field('CAP %', cap.input), rent: field(`Rent, $ a month per ${per}`, rent.input) };
   const showKind = () => { const isRent = kind.value === 'rent'; fields.price.hidden = fields.cap.hidden = isRent; fields.rent.hidden = !isRent; };
   kind.addEventListener('change', showKind);

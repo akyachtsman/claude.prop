@@ -125,6 +125,21 @@ export function normalizeLoans(p) {
   while (p.loans.length < 2) p.loans.push(emptyLoan2());
 }
 
+/** The deal with every part the app reads in place: one from an old or hand-edited backup
+ *  can lack some, and one such deal would blank every page that lists it. A part that is
+ *  there is left alone; a deal with all of them is returned as it is. */
+export function wholeDeal(p) {
+  const isPart = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+  const parts = ['info', 'offer', 'assumptions'].filter((k) => !isPart(p[k]));
+  const lists = ['loans', 'tenants', 'expenses'].filter((k) => !Array.isArray(p[k]) || !p[k].every(isPart));
+  if (!parts.length && !lists.length && typeof p.name === 'string') return p;
+  const blank = newProperty({ id: p.id });
+  blank.expenses.forEach((e) => { delete e.useDefault; });   // nobody chose the estimates
+  return { ...p, name: String(p.name ?? ''),
+    ...Object.fromEntries(parts.map((k) => [k, blank[k]])),
+    ...Object.fromEntries(lists.map((k) => [k, Array.isArray(p[k]) ? p[k].filter(isPart) : blank[k]])) };
+}
+
 /** Where a deal stands. '' (a deal from before stages) reads as the first. */
 export const STAGES = ['Screening', 'Offer made', 'Under contract', 'Closed', 'Passed'];
 export const stageOf = (p) => (p.track && p.track.stage) || STAGES[0];
