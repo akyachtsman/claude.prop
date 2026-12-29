@@ -6,7 +6,7 @@
 import { el, render, scrollWrap, houseDialog, field, cancelButton, primaryButton } from '../dom.js';
 import * as fmt from '../format.js';
 import { evalMath } from '../mathinput.js';
-import { MARKET_TYPES, RATE_FIELDS, NATIONAL_FIELDS, conditionsAge, fieldsFor, marketData, neededCap, newMarket, rankMarkets, sameRecord, screenMarket } from '../markets.js';
+import { MARKET_TYPES, RATE_FIELDS, NATIONAL_FIELDS, conditionsAge, fieldsFor, marketData, neededCap, newMarket, rankMarkets, ratesDate, sameRecord, screenMarket } from '../markets.js';
 import { ruleList } from './rule-list.js';
 
 const VERDICT = { Look: 'pill pill-success', Watch: 'pill pill-warning', Skip: 'pill pill-danger' };
@@ -191,9 +191,9 @@ export function renderMarkets(container, ctx) {
       el('button', { class: 'btn', type: 'button', 'data-writes': '', onclick: (e) => openConditions(e.currentTarget), text: 'Market conditions' }),
       el('button', { class: 'btn btn-primary toolbar-add', type: 'button', 'data-writes': '', onclick: add, text: '+ Add market' }),
     ]),
-    age.stale ? el('p', { class: 'banner', role: 'status', text: `These conditions were entered ${fmt.shortDate(c.asOf)}, over 30 days ago. Update them in Market conditions before trusting a verdict.` }) : null,
+    age.stale ? el('p', { class: 'banner', role: 'status', text: `${conditionsAge({ asOf: ratesDate(c) }).stale ? 'These conditions' : 'The national figures'} were entered ${fmt.shortDate(c.asOf)}, over 30 days ago. Update them in Market conditions before trusting a verdict.` }) : null,
     el('h2', { class: 'markets-head', text: 'By property type today' }),
-    el('p', { class: 'view-note', text: `National figures, entered ${fmt.shortDate(c.asOf)}. "Needed" is the cap rate that pays 2 points over the ${fmt.percent2(c.treasury10)} Treasury and covers a loan at today's rate; the gap is how far the cap rate is from it. A market has to beat it, or be growing.` }),
+    el('p', { class: 'view-note', text: `National figures, entered ${fmt.shortDate(c.asOf)}. "Needed" is the cap rate that pays 2 points over the ${fmt.percent2(c.treasury10)} Treasury${c.ratesAsOf ? ` (as of ${fmt.shortDate(c.ratesAsOf)})` : ''} and covers a loan at today's rate; the gap is how far the cap rate is from it. A market has to beat it, or be growing.` }),
     table([['Type'], ['Cap rate', 1], ['Needed', 1], ['Gap', 1], ['Rent growth', 1], ['Vacancy', 1], ['Under construction', 1]], byType, true),
     el('h2', { class: 'markets-head', text: 'Your markets' }),
     markets.length ? el('p', { class: 'view-note', text: 'Best first. Look: it pays enough today or is set to grow. Watch: it misses by one rule, or carries cautions. Press a name to see its rules.' }) : null,
