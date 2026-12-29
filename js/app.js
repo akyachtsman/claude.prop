@@ -474,7 +474,9 @@ function showDashboard(id, opts = {}) {
   // committed state and history is left alone. Returns 'rejected', 'memory'
   // (kept in memory only, and said so) or 'saved'.
   let held;   // the working copy as last drawn or saved
+  const uid = store.sessionUid();   // a window can outlast a sign-out: what it saves is this account's only
   const commitWorking = () => {
+    if (store.sessionUid() !== uid) { toast('You were signed out, so that change was not saved.', { error: true }); return 'rejected'; }
     // The same value typed again: nothing to save, and no Undo step that does nothing.
     if (store.isStorageOK() && JSON.stringify(working) === held) return 'saved';
     const rec = store.save(working);
@@ -544,7 +546,6 @@ function showDashboard(id, opts = {}) {
   center.appendChild(verdictHost);
   center.appendChild(actionsHost);
 
-  const uid = store.sessionUid();   // a window can outlast a sign-out: its key is this account's only
   renderDashboard(view, {
     property: working,
     actionsHost,

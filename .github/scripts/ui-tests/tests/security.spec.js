@@ -29,6 +29,49 @@ test('S76 Sign out — the account\'s deals leave this browser, in every tab', a
   await expect(page.locator('body')).not.toContainText('Alpha');
 });
 
+test('S92 A window open when the session ends closes with it', async ({ page, renderWitness }) => {
+  renderWitness();
+  const { rows } = await installSignedIn(page, { seed: [alpha()] });
+  await page.goto('./#/p/a', { waitUntil: 'load' });
+  await page.getByRole('button', { name: /^Rename/ }).click();
+  await page.locator('dialog.dialog[open] input').fill('Typed too late');
+  const other = await page.context().newPage();
+  await installSignedIn(other, { seed: [alpha()] });
+  await other.goto('./#/properties', { waitUntil: 'load' });
+  await other.click('#topbar-menu');
+  await other.locator('#topbar-account button', { hasText: 'Sign out' }).click();
+  await expect(page.locator('.authgate__title')).toBeVisible();
+  await expect(page.locator('dialog')).toHaveCount(0);
+  expect(await page.evaluate(() => JSON.stringify({ ...localStorage }))).not.toContain('Typed too late');
+  expect(rows.get('a').name).toBe('Alpha');
+});
+
+test('S92 A listing still being fetched when the session ends is dropped with its window', async ({ page }) => {
+  await installSignedIn(page, { seed: [alpha()] });
+  let answer;
+  await page.route('**/functions/v1/import-listing', async (r) => {
+    await new Promise((done) => { answer = done; });
+    await r.fulfill({ json: { ok: true, property: { ...sampleProperty(), id: 'late', name: 'Too late' } } });
+  });
+  await page.goto('./#/properties', { waitUntil: 'load' });
+  await page.getByRole('button', { name: 'Import', exact: false }).first().click();
+  await page.locator('.import-modal textarea').fill('https://www.crexi.com/properties/1/x');
+  await page.click('.import-modal .dialog-footer .btn-primary');
+  await expect.poll(() => !!answer).toBe(true);
+  const other = await page.context().newPage();
+  await installSignedIn(other, { seed: [alpha()] });
+  await other.goto('./#/properties', { waitUntil: 'load' });
+  await other.click('#topbar-menu');
+  await other.locator('#topbar-account button', { hasText: 'Sign out' }).click();
+  await expect(page.locator('.authgate__title')).toBeVisible();
+  const answered = page.waitForResponse('**/functions/v1/import-listing');
+  answer();
+  await answered;
+  await page.waitForTimeout(300);
+  await expect(page.locator('.toast', { hasText: 'Listing imported' })).toHaveCount(0);
+  expect(await page.evaluate(() => JSON.stringify({ ...localStorage }))).not.toContain('Too late');
+});
+
 test('S76 Report links — an ended one says so and can be removed, and opens nothing', async ({ page, browser, renderWitness }) => {
   renderWitness();
   const { shares } = await installSignedIn(page, { seed: [alpha()] });

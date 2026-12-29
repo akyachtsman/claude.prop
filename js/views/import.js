@@ -53,8 +53,11 @@ export function importer({ view, activeDeals, openProperty, openChanged, createN
     });
     const say = (text) => window.House.message(input, text);
     const busy = (on) => { d.setBusy(on); importBtn.disabled = on; blankBtn.disabled = on; drop.chooseBtn.disabled = on; importBtn.textContent = on ? 'Importing…' : 'Import'; };
-    const review = (reading, name, file) => { d.setBusy(false); d.close(); takeReading(reading, name, undefined, undefined, file); };
+    // Busy, it closes by itself only when the session ends: what was on its way is then nobody's.
+    const over = () => !d.box.isConnected;
+    const review = (reading, name, file) => { if (over()) return; d.setBusy(false); d.close(); takeReading(reading, name, undefined, undefined, file); };
     const finish = (property) => {
+      if (over()) return;
       const fresh = applyEstimates(property);   // the listing function prices insurance at one flat rate
       const held = sameListing(store.list(), fresh);
       const saved = held ? null : saveNew(applyDefaults(fresh));

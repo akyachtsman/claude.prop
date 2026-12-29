@@ -393,13 +393,14 @@ export function setSession(session, cloudOps, hooks) {
 }
 
 /** Signed out: go back to the local backend and take every account's deals off this
- *  device. They are in the account; the next sign-in fetches them again. */
-export function forgetAccounts() {
+ *  device. They are in the account; the next sign-in fetches them again. `except`: the account signing in
+ *  instead, whose deals another tab may have loaded already. */
+export function forgetAccounts(except = null) {
   setSession(null);
   try {
     for (let i = localStorage.length - 1; i >= 0; i -= 1) {
       const key = localStorage.key(i);
-      if (key.startsWith(CLOUD_KEYS)) localStorage.removeItem(key);
+      if (key.startsWith(CLOUD_KEYS) && key !== CLOUD_KEYS + except) localStorage.removeItem(key);
     }
   } catch (e) { /* storage is off, so nothing was kept */ }
 }
