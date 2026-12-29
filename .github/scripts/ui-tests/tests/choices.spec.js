@@ -2,6 +2,7 @@
 
 import { test, expect } from './lib/fixtures.js';
 import { installSignedIn } from './_supabase-mock.js';
+import { shortDate } from '../../../../js/format.js';
 import { sampleProperty } from '../../../../js/sample.js';
 
 test('S80 Hold, sell or refinance — each owned building three ways today, from the figures already on Owned, and nothing saved', async ({ page, renderWitness }) => {
@@ -45,7 +46,7 @@ test('S80 Hold, sell or refinance — rates the weekly run refreshed are dated b
     return page.locator('.view-note', { hasText: 'Loan rates are the ones on Markets' });
   };
   const fresh = await seen({ asOf: daysAgo(45), ratesAsOf: daysAgo(3), commercialLoan: 0.061 });
-  await expect(fresh).toContainText('Markets, as of ');
+  await expect(fresh).toContainText(`Markets, as of ${shortDate(daysAgo(3))}.`);
   await expect(fresh).not.toContainText('over 30 days old');
   await expect(page.locator('.owned-table', { hasText: 'Hold: equity earns' })).toContainText('loan at 6.10%');
   await expect(await seen({ asOf: daysAgo(60), ratesAsOf: daysAgo(45) })).toContainText('They are over 30 days old');
