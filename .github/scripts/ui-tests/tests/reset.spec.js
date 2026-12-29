@@ -800,3 +800,24 @@ test('S92 The first sign-in\'s question closes in every tab with its sign-in, an
   await ask(first).locator('.btn-primary').click();
   await expect.poll(() => service.written.filter(([, body]) => body.includes('Kept here')).map(([id]) => id)).toEqual([TEST_UID]);
 });
+
+test('S92 The first sign-in\'s question answered in two tabs moves each deal once', async ({ context }) => {
+  const service = await standIn(context, { asked: false });
+  await context.addInitScript((deal) => {
+    if (window.origin !== 'null') localStorage.setItem('propanalytics.v1', JSON.stringify([deal, { ...deal, id: 'local2', name: 'Kept too' }]));
+  }, { ...sampleProperty(), id: 'local', name: 'Kept here' });
+  const move = (tab) => tab.locator('dialog.upload-modal[open] .btn-primary');
+  const first = await open(context);
+  await signIn(first);
+  await expect(move(first)).toBeVisible();
+  const second = await open(context);
+  await expect(move(second)).toBeVisible();
+  await move(first).click();
+  const done = () => first.evaluate((id) => localStorage.getItem('propanalytics.reconciled.' + id), TEST_UID);
+  await expect.poll(done).toMatch(/^\d{4}-/);
+  await move(second).click();
+  await expect(second.locator('dialog')).toHaveCount(0);
+  await second.waitForTimeout(500);
+  for (const name of ['Kept here', 'Kept too']) expect(service.written.filter(([, body]) => body.includes(name))).toHaveLength(1);
+  expect(await done()).toMatch(/^\d{4}-/);
+});

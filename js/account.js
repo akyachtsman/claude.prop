@@ -33,28 +33,33 @@ async function reconcile(uid) {
   // A date once done. Until then, the ids of the deals already moved in, so a second try
   // never puts the local copy of one over what was changed in the account since.
   const RECON_KEY = 'propanalytics.reconciled.' + uid;
-  let moved = [];
-  try {
-    const kept = localStorage.getItem(RECON_KEY);
-    if (kept && !kept.startsWith('[')) return;
-    moved = JSON.parse(kept || '[]');
-  } catch (e) { /* proceed */ }
+  // Every tab of this browser writes it, so it is read again at each use. Null: done.
+  const moved = () => {
+    try {
+      const kept = localStorage.getItem(RECON_KEY);
+      return kept && !kept.startsWith('[') ? null : JSON.parse(kept || '[]');
+    } catch (e) { return []; }
+  };
+  if (!moved()) return;
   const note = (value) => { try { localStorage.setItem(RECON_KEY, value); } catch (e) { /* asked again next time */ } };
   const save = async (d) => {
     const rec = store.save(d, { asNew: true });
     const landed = !!rec && await store.landed(rec.id);
-    if (landed) { moved.push(rec.id); note(JSON.stringify(moved)); }
+    const before = landed && moved();
+    if (before) note(JSON.stringify([...before, rec.id]));
     return landed;
   };
 
   // Samples are for an account that never held anything: one deleted on another device stays deleted.
   const fresh = !store.list().length && !store.settings();
-  const localDeals = store.readLocalDeals().filter((d) => !moved.includes(d.id));
+  // What this device holds and the account was not given: once done in another tab, what it does not hold.
+  const waiting = () => { const ids = moved(); return store.readLocalDeals().filter((d) => (ids ? !ids.includes(d.id) : !store.get(d.id))); };
+  const localDeals = waiting();
   const sent = [];
   if (localDeals.length) {
     const upload = await confirmUpload(localDeals.length);
     if (store.sessionUid() !== uid) { reconciledUids.delete(uid); return; }   // signed out under the question
-    if (upload) sent.push(...localDeals.map(save));   // user copies win
+    if (upload) sent.push(...waiting().map(save));   // user copies win
   }
   // Seed only fixture ids the account is missing, so an uploaded/edited copy is
   // never overwritten and a fresh account still gets its samples.
@@ -117,7 +122,7 @@ async function useSession(session) {
   const before = store.sessionUid();
   if (before && before !== (session && session.user.id)) {   // its windows and deals go with it
     [...document.querySelectorAll('dialog[open]')].reverse().forEach((d) => window.House.dialog.close(d));   // the top one first
-    store.forgetAccounts();
+    store.forgetAccounts(session && session.user.id);
   }
   let ready;
   if (session) ready = applySession(session, gone); else store.forgetAccounts();
