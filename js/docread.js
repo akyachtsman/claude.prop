@@ -113,7 +113,7 @@ function kindOf(label) {
   const yearly = /annual|year|\byrs?\b|\/ann/i.test(label), monthly = /month|\bmn?th?ly\b|\b(mo|mn?th)\b/i.test(label);   // on the words: "monthlyrent" holds a "yr"
   const period = yearly === monthly ? '' : yearly ? 'yr' : 'mo';
   const guess = /market|proforma|potential/.test(k);
-  if (/rent|rate|price|base|\$/.test(k) && /psf|\/r?sf|persf|persq|\/sq/.test(k)) return guess ? { kind: '' } : { kind: 'psf', period, rank: /total|gross/.test(k) ? 0 : /base/.test(k) ? 2 : 1 };
+  if (/rent(?!able)|rate|price|base|\$/.test(k) && /psf|\/r?sf|persf|persq|\/sq/.test(k)) return guess ? { kind: '' } : { kind: 'psf', period, rank: /total|gross/.test(k) ? 0 : /base/.test(k) ? 2 : 1 };
   if (/rent|^(monthly|annual|annually|permonth|peryear|monthlyamount|annualamount|monthlyincome|annualincome|leaseamount)$/.test(k) && !/rentable/.test(k)) {
     return guess ? { kind: '' } : { kind: 'rent', period, rank: /base/.test(k) ? 2 : /total|gross/.test(k) ? 0 : 1 };
   }
@@ -1071,6 +1071,16 @@ export function readDocument(pages, now = new Date()) {
   }
   if (spent && spent.unsaid && spent.list.length) notes.push({ ok: false, text: 'The document does not say what period its expenses cover. They are taken as a year\u2019s: check that they are.' });
   if (spent && spent.aside.length && spent.list.length) notes.push({ ok: false, text: `Left out, as not a cost of running the building: ${few(spent.aside)}.` });
+  if (pages.some((p) => p.over)) notes.push({ ok: false, text: 'Some rows can be read two ways, because of commas inside their figures. Check each figure below, or save the file as Excel and choose that.' });
+  const dotted = (pages.find((p) => p.guess) || {}).guess;
+  if (dotted) notes.push({ ok: false, text: `Figures written like "1.500" are read as ${dotted}. Check that this is right.` });
+  // With the period only assumed, each choice of it has its own low rents.
+  const by = roll && roll.assumed;
+  for (const as of by ? ['mo', 'yr'] : ['']) {
+    const times = as === by || !by ? 1 : as === 'mo' ? 12 : 1 / 12;
+    const low = tenants.filter((t) => !t.empty && t.exact > 0 && t.exact * (t.loose ? times : 1) < 20).map((t) => t.tenant.name);
+    if (low.length) notes.push({ ok: false, ...(as ? { as } : {}), text: `The rent read for ${few(low)} is under $20 a month. Check it against the document.` });
+  }
   if (!roll && !mix) notes.push({ ok: false, text: 'No tenants were found. If the document lists them, type them in on the property\u2019s page.' });
   if (spent && spent.blank.length && spent.list.length) notes.push({ ok: false, text: `The expenses are read from one column, which has no figure for ${spent.blank.join(', ')}.` });
   const costs = spent ? spent.list.map((e) => ({ key: e.key || '', label: e.key ? [...new Set(e.labels)].join(', ') : e.label, amount: e.amount, where: spent.where, ...(bothIn(e.label) ? { covers: ['taxes', 'insurance'] } : {}) })) : [];

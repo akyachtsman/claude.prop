@@ -68,10 +68,12 @@ const PAGE = 1000;
 const PROSPECT_COLUMNS = 'id, name, address, city, state, zip, property_type, price, size_sf, cap_rate, year_built, broker, note, links, status, property_id, first_seen, last_seen, history';
 
 export const prospectOps = {
-  async fetchAll() {
+  /** Every listing, or those with one `status`. */
+  async fetchAll(status = '') {
     const all = [];
     for (;;) {
-      const { data, error } = await supabase.from('prospects').select(PROSPECT_COLUMNS).order('id').range(all.length, all.length + PAGE - 1);
+      const rows = supabase.from('prospects').select(PROSPECT_COLUMNS);
+      const { data, error } = await (status ? rows.eq('status', status) : rows).order('id').range(all.length, all.length + PAGE - 1);
       if (error) throw asCloudError(error);
       all.push(...data);
       if (data.length < PAGE) return all;

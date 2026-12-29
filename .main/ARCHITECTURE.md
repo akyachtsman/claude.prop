@@ -42,12 +42,14 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
   `target-` + the prospect's, so a second press can never make a second deal. The listing is
   marked Added only once that deal is in the account (`store.landed(id)`).
 - `js/prospects.js` — pure: `prospectKey()` (one property on two sites is one row: street number,
-  street name, unit, city), `coverage()` (cap rate against the buying criteria's loan), `prospectDeal()`.
+  street name, unit, city), `coverage()` (cap rate against the buying criteria's loan), `prospectDeal()`,
+  `atYourPrice()` (FR-60: the Kept tab's mark, and the line `js/views/home.js` counts from `fetchAll('kept')`).
   Unit-tested in `tests/prospects.test.mjs`.
 - `.github/scripts/prospects-sql.mjs` — run by hand or by the weekly run, never by the app or CI:
   turns listings (JSON, kept out of this public repo) into the one SQL statement that loads
   `public.prospects`. A listing already there keeps its status, its deal and its first-seen date. A new price, and a
-  return after three weeks unseen, is added to its `history`.
+  return after three weeks unseen, is added to its `history`. A link's `capPrice` is the price its cap rate
+  was stated at, and stays when a later price comes without a cap rate; a new listing number starts over.
 - `.github/scripts/rates-sql.mjs` — run by hand or by the weekly run, never by the app or CI: reads the 10-year
   Treasury and the 30-year mortgage from their official files and prints the one SQL statement that puts today's
   rates in the owner's settings row (`app-settings` in `public.properties`, `market.conditions`), dated `ratesAsOf`.
