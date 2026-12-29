@@ -65,6 +65,8 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
   `prop.log.files` or as `file:<path>` in `prop.media.photos`. `js/filestore.js` sends, opens and deletes them (`settleFiles()`, straight after a save) through
   `account.files` (`fileOps` in `js/cloud.js`); `showPhoto()` draws any photo, kept or linked. `js/views/upload-box.js` is the box
   and what a dialog's Save does with it. Import's review keeps the document it read the same way.
+- `js/plan.js` — pure: `keepPlan()`, the copy of a Closed deal's inputs (`prop.plan`), taken by the store's `save()` whichever
+  screen it came from, and `planned()`, the deal on that copy, for `compute()` (FR-64). Owned alone reads it.
 - `js/log.js` — pure: a deal's dated notes, kept files and document links (`prop.log`, absent until saved), read through `logOf()`
   (FR-46). The dialog is `js/views/dashboard-log.js`, from the Progress card.
 - `js/views/map.js` — the map (`#/map`), from Properties (`#nav-map`) and Targets (`#targets-map`): Leaflet 1.9.4

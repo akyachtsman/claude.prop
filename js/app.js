@@ -439,6 +439,7 @@ function showDashboard(id, opts = {}) {
     const rec = store.save(working);
     if (!rec) { showDashboard(id, { refresh: true }); return 'rejected'; }
     working.updatedAt = rec.updatedAt;   // the version the next edit builds on
+    if (rec.plan) working.plan = rec.plan; else delete working.plan;   // taken or dropped by the save (js/plan.js)
     undoStack.push(committedState);
     committedState = deepCopy(working);
     redoStack = [];
