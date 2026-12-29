@@ -3,7 +3,7 @@
 // fetch, and the offline read-only state. Everything routes through store's
 // stable interface; views are untouched.
 
-import { signIn, signUp, resetPassword, updatePassword, signOut, getSession, onAuthChange } from './supabase.js';
+import { signIn, signUp, resetPassword, updatePassword, signOut, getSession, heldSession, onAuthChange, openLink } from './supabase.js';
 import { SIGN_UPS_OPEN } from './config.js';
 import { cloudOps, fileOps, prospectOps, shareOps } from './cloud.js';
 import * as store from './store.js';
@@ -14,7 +14,7 @@ import { missingFixtures } from './reconcile.js';
 const slot = document.getElementById('topbar-account');
 const banner = document.getElementById('offline-banner');
 let rerender = () => {};      // set by init() — re-renders the current view
-let recovering = false;       // true while a password-reset link is being completed
+let linkFailed = null;        // why the emailed link this tab was opened with did not work, until the person has seen it and moved on
 
 // ── first-sign-in reconcile (D6 fixed order: upload wins, then gap-seed) ────
 function fixtures() { return [sampleProperty(), ...demoProperties()]; }
@@ -60,17 +60,44 @@ function confirmUpload(n) {
 }
 
 // ── apply a session to the store (initial fetch + reconcile) ────────────────
-async function applySession(session) {
+// A sign-in made in another tab can be told here a moment before this tab can read it from
+// the browser's storage, where every request looks for it. Wait for it, a second at most.
+async function readable(uid) {
+  for (let i = 0; i < 20; i += 1) {
+    const held = heldSession();
+    if (held && held.user.id === uid) return;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+}
+async function applySession(session, gone) {
   if (!session || !session.user) { store.setSession(null); return; }
   store.setSession(session, cloudOps, { notify: toast, onAuthLost, onResync });
   try {
+    await readable(session.user.id);
+    if (gone()) return;
     await store.fetchAll();                 // initial cloud pull → cache
+    if (gone()) return;
   } catch (e) {
+    if (gone()) return;
     if (e && e.isAuth) { onAuthLost(); return; }   // expired session → sign out, don't reconcile
-    toast("Couldn't load your account, so these are the deals saved on this device.", { error: true });
+    toast(`${linkFailed ? `${linkFailed} ` : ''}Couldn't load your account, so these are the deals saved on this device.`, { error: true });
+    linkFailed = null;   // one message shows at a time, so it said both
     return;   // the reconcile needs the account's real rows; the next sign-in runs it
   }
   await reconcile(session.user.id);
+}
+
+// Make `session` this tab's: the account with its deals, or signed out. Resolves to whether it still
+// is: a sign-out or a sign-in meanwhile, the same account's too, leaves the rest to the later call.
+let turn = 0;
+async function useSession(session) {
+  const mine = turn += 1, gone = () => mine !== turn;
+  let ready;
+  if (session) ready = applySession(session, gone); else store.forgetAccounts();
+  renderControl(session);                     // Sign out and the offline notice are there while the deals load
+  refreshOnline();
+  await ready;
+  return !gone();
 }
 
 // The Targets page's account access: an expired session signs out here, as it
@@ -97,21 +124,69 @@ function renderControl(session) {
   if (session && session.user) {
     slot.appendChild(el('span', { class: 'account__email', text: session.user.email }));
     slot.appendChild(el('button', { class: 'menu-item', type: 'button', text: 'Sign out',
-      onclick: () => signOut() }));
+      onclick: async () => {
+        const slow = setTimeout(toast, 1000, 'Signing out…');
+        await signOut();
+        clearTimeout(slow);
+      } }));
   }
   // Logged out: nothing here — the full-page auth gate owns sign-in.
 }
 
+// ── a new password, after the emailed link ──────────────────────────────────
+// Only the tab the link opened (or a copy of it) has the form, and it asks for one account.
+// The tab's other business waits: it opens the deals once the form ends, which it does when
+// the password is saved here or in another tab, by Not now, or when the account signs out or
+// gives way to another one. Every form has Not now, so no tab depends on another to get out.
+const RESET_KEY = 'propanalytics.reset';           // this tab's, so a reload keeps the form
+const RESET_DONE = 'propanalytics.resetDone';      // this browser's last saved password or sign-out: a tab asleep then does not ask again
+let resetting = null;         // the account id the form is for, or null
+let updated = false;          // a password was saved, here or in another tab, since this one was sent
+let resetCard = null;         // the form itself, kept so drawing the page again never empties it
+
+function startReset(uid) {
+  resetting = uid;
+  try { sessionStorage.setItem(RESET_KEY, JSON.stringify({ uid, at: Date.now() })); } catch (e) { /* a reload then opens the deals */ }
+}
+// The account this tab still has to ask for, unless every form was ended since.
+function keptReset() {
+  try {
+    const { uid, at } = JSON.parse(sessionStorage.getItem(RESET_KEY)) || {};
+    return at > Number(localStorage.getItem(RESET_DONE)) ? uid : null;
+  } catch (e) { return null; }
+}
+function endReset() {
+  resetting = null; resetCard = null;
+  try { sessionStorage.removeItem(RESET_KEY); } catch (e) { /* nothing was kept */ }
+}
+function endEveryReset() {
+  try { localStorage.setItem(RESET_DONE, String(Date.now())); } catch (e) { /* the tabs awake are told anyway */ }
+}
+async function leaveReset() {
+  if (!resetting) return;                     // another way out was quicker
+  endReset();
+  let drawn = false;
+  const opened = useSession(heldSession()).then(() => { if (drawn) redraw(); });
+  const mine = turn;
+  // As at start-up, 3 seconds at most: a slow account's deals are drawn when they come, never under typing.
+  await Promise.race([opened, new Promise((r) => setTimeout(r, 3000))]);
+  drawn = true;
+  if (mine === turn || store.sessionUid()) rerender();   // signed out meanwhile: the sign-in page is drawn already
+}
+
+// Back to a page the browser had put to sleep: it was told nothing meanwhile.
+window.addEventListener('pageshow', (e) => { if (e.persisted && resetting && !keptReset()) leaveReset(); });
+
 /** True whenever the full-page auth screen (sign in / reset) should be shown
- *  instead of the app: logged out, or mid password-recovery. */
+ *  instead of the app: logged out, or choosing a new password. */
 export function needsAuthScreen() {
-  return recovering || store.backendKind() !== 'cloud';
+  return !!resetting || store.backendKind() !== 'cloud';
 }
 
 /** Full-page auth screen — the only thing a logged-out visitor sees. Renders the
- *  set-new-password form during recovery, else the email+password gate. */
+ *  set-new-password form after a reset link, else the email+password gate. */
 export function renderAuthScreen(host) {
-  return recovering ? renderRecover(host) : renderGate(host);
+  return resetting ? renderReset(host) : renderGate(host);
 }
 
 // The sign-in wall's one card (a house .card on the house page), brand on top.
@@ -166,7 +241,7 @@ function renderGate(host) {
   const say = (target, text, kind = 'err') => H.message(target, text, { kind });
   const hush = () => { say(email, ''); say(password, ''); say(submitBtn, ''); };
   const linkTo = (label, to) => el('button', { class: 'link-action authgate__link', type: 'button', text: label,
-    onclick: () => { mode = to; paint(); email.focus(); } });
+    onclick: () => { linkFailed = null; mode = to; paint(); email.focus(); } });
 
   function paint() {
     hush(); submitBtn.disabled = false;
@@ -181,6 +256,7 @@ function renderGate(host) {
 
   async function submit() {
     if (submitBtn.disabled) return;
+    linkFailed = null;
     hush();
     const addr = email.value.trim();
     if (!addr) { say(email, 'Enter your email.'); email.focus(); return; }
@@ -210,12 +286,17 @@ function renderGate(host) {
 
   authCard(host, [title, sub, field('Email', email), pwField, submitBtn, links]);
   paint();
+  if (linkFailed) {                           // again if the page is drawn again
+    say(submitBtn, `${linkFailed} ${SIGN_UPS_OPEN ? 'If it was to confirm your email, just sign in. If not, choose' : 'Choose'} Forgot password? to get a new one.`);
+  }
   email.focus();
 }
 
-// Set-new-password form, shown after the user follows a reset link (recovery).
-function renderRecover(host) {
+// Set-new-password form, shown in the tab a reset link opened.
+function renderReset(host) {
+  if (resetCard) { if (!host.contains(resetCard)) host.replaceChildren(resetCard); return; }
   const H = window.House;
+  const uid = resetting;
   const password = el('input', { class: 'input', type: 'password', autocomplete: 'new-password' });
   const btn = el('button', { class: 'btn btn-primary authgate__send', type: 'button', text: 'Set new password' });
   const submit = async () => {
@@ -224,14 +305,18 @@ function renderRecover(host) {
     if (!password.value || password.value.length < MIN_PASSWORD) { H.message(password, `Use at least ${MIN_PASSWORD} characters.`); password.focus(); return; }
     H.message(password, '');
     const done = H.busy(btn, 'Saving…');
-    const r = await updatePassword(password.value);
-    if (!r.ok) { done(); H.message(btn, r.error || 'Could not set the password.'); return; }
-    recovering = false;                         // now a full session → load the account + show the app
-    const session = await getSession();
-    await applySession(session);
-    renderControl(session);
-    refreshOnline();
-    rerender();
+    updated = false;
+    const { session, trouble } = await getSession();
+    const r = session && session.user.id === uid ? await updatePassword(password.value)
+      : { error: trouble || 'Your sign-in has ended. To get a new link, choose Forgot password? on the sign-in page.' };
+    if (!r.ok) {
+      const why = r.error || 'Could not set the password.';
+      if (resetting !== uid) { if (!updated) toast(`Your password was not changed. ${why}`, { error: true }); return; }   // left by Not now meanwhile
+      done(); H.message(btn, why); return;
+    }
+    endEveryReset();
+    toast('New password saved.');
+    await leaveReset();
   };
   btn.addEventListener('click', submit);
   password.addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); });
@@ -240,7 +325,13 @@ function renderRecover(host) {
     el('p', { class: 'authgate__sub', text: `Choose a new password for your account (at least ${MIN_PASSWORD} characters).` }),
     field('New password', password),
     btn,
+    el('div', { class: 'authgate__links' }, [
+      el('button', { class: 'link-action authgate__link', type: 'button', text: 'Not now, open my deals',
+        onclick: (e) => { H.busy(e.currentTarget, 'Opening…'); leaveReset(); } }),
+    ]),
   ]);
+  resetCard = host.firstElementChild;
+  if (linkFailed) { H.message(btn, `${linkFailed} You can still set a password here.`); linkFailed = null; }
   password.focus();
 }
 
@@ -317,7 +408,7 @@ document.addEventListener('focusout', () => { if (due) setTimeout(repaintIfDue);
 document.addEventListener('close', () => { if (due) setTimeout(repaintIfDue); }, true);
 
 // ── boot ─────────────────────────────────────────────────────────────────────
-/** Resolve the session (exchanging a magic-link ?code), apply it, and render the
+/** Resolve the session (finishing an emailed link first), apply it, and render the
  *  control — all BEFORE the first router() call (boot ordering, T13). Then
  *  subscribe for later sign-in/out. Returns nothing; call store.backendKind()
  *  after to decide local seeding. */
@@ -330,32 +421,57 @@ export async function initAccount({ rerender: rr }) {
   // that carries it gets dropped (which stranded the user on the gate). Boot
   // waits on that first event so the session is applied before the first render.
   let booted = false;
+  let openedWith;   // the account this tab opened with, null for none or once signed out; undefined until the library says
   await new Promise((resolve) => {
     const done = () => { if (!booted) { booted = true; resolve(); } };
-    const applyAndRender = async (sess) => {
-      recovering = false;
-      if (sess) { await applySession(sess); renderControl(sess); }
-      else { store.forgetAccounts(); renderControl(null); }
-      refreshOnline();
-    };
-    onAuthChange(async (event, sess) => {
-      if (event === 'PASSWORD_RECOVERY') { recovering = true; rerender(); done(); return; }
-      // Supabase repeats SIGNED_IN every time the tab is looked at again. The
-      // account is already applied then: only look for edits made elsewhere.
-      if (event === 'SIGNED_IN' && booted && !recovering && sess && sess.user.id === store.sessionUid()) { pickUpChanges(); return; }
-      if (event === 'INITIAL_SESSION' || event === 'SIGNED_IN') {
-        await applyAndRender(sess);
-        booted ? rerender() : done();
+    const onEvent = async (event, sess) => {
+      if (event === 'INITIAL_SESSION' && !sess) {
+        // Also what the library says first when it could not renew a sign-in. A tab with the
+        // form, or let past it by Not now, is on that account already and stays there.
+        const held = heldSession(), here = resetting || store.sessionUid();
+        if (held && held.user.id === here) sess = held;
+      }
+      const uid = sess && sess.user ? sess.user.id : null;
+      if (event === 'INITIAL_SESSION' || event === 'SIGNED_OUT') openedWith = uid;
+      if (event === 'SIGNED_OUT') endEveryReset();
+      if (event === 'USER_UPDATED') updated = true;
+      if (resetting && uid === resetting) {
+        // Whatever is said again about this account, the form stays. A saved password ends it,
+        // from any tab; next turn, as the library waits here before it tells whoever saved it.
+        if (event === 'USER_UPDATED') setTimeout(leaveReset);
+        if (!booted) done();
+        else if (!resetCard) rerender();       // a slow link: the sign-in page was drawn first
         return;
       }
-      if (event === 'SIGNED_OUT') {
-        recovering = false;
-        store.forgetAccounts(); renderControl(null); setReadonly(false);
-        booted ? rerender() : done();
+      // News of a sign-in, not a new one: nothing to swap. It can even be of an account that has just left.
+      if (event === 'USER_UPDATED' || event === 'TOKEN_REFRESHED') { if (!booted) done(); return; }
+      const formEnds = !!resetting;            // signed out, or another account is in now
+      if (formEnds) endReset();
+      // PASSWORD_RECOVERY: another tab opened a reset link. The form is that tab's; here it is a sign-in.
+      const signedIn = event === 'SIGNED_IN' || event === 'PASSWORD_RECOVERY';
+      // Supabase repeats SIGNED_IN every time the tab is looked at again, and its first word can come
+      // after Not now. The account is already applied then: only look for edits made elsewhere.
+      if (!formEnds && (signedIn || event === 'INITIAL_SESSION') && booted && uid && uid === store.sessionUid()) { pickUpChanges(); return; }
+      if (formEnds || signedIn || event === 'INITIAL_SESSION' || event === 'SIGNED_OUT') {
+        if (uid && openedWith !== undefined && openedWith !== uid) linkFailed = null;   // a sign-in made since then needs no other link
+        const atStart = !booted, ready = useSession(sess);
+        if (formEnds && booted) rerender();    // the form goes at once, however slow the deals are
+        if (!await ready) { done(); return; }
+        if (sess && linkFailed) {
+          toast(`${linkFailed} To get a new one, sign out and choose Forgot password?`, { error: true });
+          linkFailed = null;
+        }
+        if (!booted) done();
+        else if (formEnds || atStart) redraw();   // drawn already with the deals on this device
+        else rerender();
         return;
       }
-      // TOKEN_REFRESHED / USER_UPDATED: session stays valid, nothing to swap.
       if (!booted) done();
+    };
+    openLink().then((link) => {
+      if (link && link.resetFor) startReset(link.resetFor);
+      else { resetting = keptReset(); linkFailed = (link && link.failed) || null; }
+      onAuthChange(onEvent);
     });
     // Safety net: never hang boot if no auth event arrives (treat as logged out).
     setTimeout(done, 3000);

@@ -4,7 +4,7 @@
 // in the `data` jsonb column; `user_id` defaults to auth.uid() server-side, so the
 // client never sends it and RLS scopes every row to the signed-in user.
 
-import { supabase } from './supabase.js';
+import { supabase, getSession } from './supabase.js';
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from './config.js';
 import { folderOf } from './dealfiles.js';
 
@@ -139,12 +139,13 @@ export const fileOps = {
   /** Send one file; `onPart(0..1)` as it goes. XMLHttpRequest, since fetch does not
    *  say how much has been sent. */
   async send(path, blob, type, onPart = () => {}) {
-    const { data } = await supabase.auth.getSession();
-    if (!data.session) throw asCloudError({ message: 'not authenticated', status: 401 });
+    const { session, trouble } = await getSession();
+    if (trouble) throw new Error(trouble);   // still signed in, only not renewed just now
+    if (!session) throw asCloudError({ message: 'not authenticated', status: 401 });
     return new Promise((done, fail) => {
       const x = new XMLHttpRequest();
       x.open('POST', `${SUPABASE_URL}/storage/v1/object/${BUCKET}/${path}`);
-      x.setRequestHeader('Authorization', `Bearer ${data.session.access_token}`);
+      x.setRequestHeader('Authorization', `Bearer ${session.access_token}`);
       x.setRequestHeader('apikey', SUPABASE_PUBLISHABLE_KEY);
       x.setRequestHeader('Content-Type', type);
       x.setRequestHeader('x-upsert', 'false');

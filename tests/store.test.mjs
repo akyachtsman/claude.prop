@@ -330,6 +330,35 @@ test('refresh() waits for a pending write instead of putting the old value back'
   assert.equal(ops.held.get('a').rent, 5);
 });
 
+test('a deal changed while the first load is on its way keeps the change', async () => {
+  reset();
+  const ops = versionedOps([{ ...deal('a'), updatedAt: 'v1' }]);
+  store.setSession(session('u1'), ops, {});
+  await store.fetchAll();                              // the deals are on this device
+  store.setSession(null);
+  const quick = ops.fetchAll.bind(ops);
+  let asked = 0;
+  ops.fetchAll = async () => { asked += 1; const rows = await quick(); if (asked === 1) await wait(30); return rows; };
+  store.setSession(session('u1'), ops, {});
+  const loading = store.fetchAll();
+  await wait(5);
+  store.save({ ...store.get('a'), rent: 5 });
+  await loading;
+  assert.equal(asked, 2);                              // the first answer was from before the change
+  assert.equal(store.get('a').rent, 5);
+  assert.equal(ops.held.get('a').rent, 5);
+});
+
+test('a first load that changes kept overtaking says it did not load', async () => {
+  reset();
+  const ops = versionedOps([{ ...deal('a'), updatedAt: 'v1' }]);
+  const quick = ops.fetchAll.bind(ops);
+  let n = 0;
+  ops.fetchAll = async () => { const rows = await quick(); store.save({ ...deal(`new-${n += 1}`) }, { asNew: true }); return rows; };
+  store.setSession(session('u1'), ops, {});
+  await assert.rejects(store.fetchAll(), /kept changing/);
+});
+
 test('refresh() also waits for a write that starts while it is already waiting', async () => {
   reset();
   const ops = versionedOps([{ ...deal('a'), updatedAt: 'v1' }]);

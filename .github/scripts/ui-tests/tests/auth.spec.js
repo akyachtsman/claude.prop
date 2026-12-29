@@ -100,6 +100,14 @@ test('S24 create an account — offered only while sign-ups are open, and then i
   await create.click();
   await expect(page.locator('.authgate .inline-msg.ok')).toContainText('confirm your email (new@example.com)');
   expect(sent).toEqual(['new@example.com']);
+  // The email's link opened in a browser that did not ask for it: the address is confirmed, only not signed in here.
+  const said = page.locator('.authgate .inline-msg.err');
+  await page.evaluate(() => localStorage.clear());
+  await page.goto('./?code=elsewhere', { waitUntil: 'load' });
+  await expect(said).toContainText('If it was to confirm your email, just sign in.');
+  open = false;
+  await page.goto('./?code=elsewhere', { waitUntil: 'load' });
+  await expect(said).toContainText('opened in another browser. Choose Forgot password?');
 });
 
 test('S25 forgot password — "Send reset link" shows the check-your-email state', async ({ page }) => {
