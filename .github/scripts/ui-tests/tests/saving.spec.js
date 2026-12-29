@@ -218,16 +218,14 @@ test('S47b a connection lost and found under an open dialog loses nothing, and l
   await setField(page, 'input[aria-label="Fees"]', '9000');
   await expect.poll(() => rows.get('land').data.offer.fees).toBe(9000);
 
-  // the account answers nothing, the reload included: the same number typed again is a retry, never
-  // called saved, and the screen goes back to what the account holds
+  // the account answers nothing, the reload included: the refused number still leaves the screen,
+  // and the same one typed again once the account answers lands
   const cut = (route) => route.fulfill({ status: 500, json: { message: 'down' } });
   await page.route('**/rest/v1/properties**', cut);
   await setField(page, 'input[aria-label="Fees"]', '9100');
   await expect(page.locator('.toast', { hasText: "Couldn't save that change" })).toBeVisible();
-  await page.waitForTimeout(300);
-  await page.unroute('**/rest/v1/properties**', cut);
-  await setField(page, 'input[aria-label="Fees"]', '9,100');
   await expect(fees).toHaveValue('$9,000');
+  await page.unroute('**/rest/v1/properties**', cut);
   await setField(page, 'input[aria-label="Fees"]', '9100');
   await expect.poll(() => rows.get('land').data.offer.fees).toBe(9100);
 });

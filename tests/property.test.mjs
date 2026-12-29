@@ -191,6 +191,8 @@ test('sameListing — finds a deal by id or by its listing address, however the 
   assert.equal(sameListing(list, newProperty({ id: 'y', info: { source: 'https://www.crexi.com/properties/1234/plaza' } })), null);
   assert.equal(sameListing(list, newProperty({ id: 'x' })), held);
   assert.equal(sameListing(list, newProperty({ id: 'z' })), null, 'two deals with no listing never match');
+  const mailed = (id, code) => newProperty({ id, info: { source: `https://link.mail.loopnet.com/ls/click?upn=${code}` } });
+  assert.equal(sameListing([mailed('a', 'u001.a')], mailed('b', 'u001.b')), null, 'two listings from LoopNet emails');
 });
 
 test('updateFromListing — refreshes the listing, keeps the work', () => {

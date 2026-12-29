@@ -2,11 +2,9 @@
 //
 // Email + password auth. Sign-up/sign-in use the password grant. "Forgot
 // password" emails a reset link; clicking it returns to the app with a PKCE
-// `?code=` that supabase-js exchanges into a short-lived recovery session
-// (`PASSWORD_RECOVERY` event), after which the app collects a new password via
-// updatePassword(). `detectSessionInUrl` performs that exchange and cleans the
-// URL; `persistSession` keeps the user signed in until sign-out. The client
-// library is vendored locally (js/vendor) — no runtime CDN.
+// `?code=` that openLink() exchanges for a session, after which the app collects
+// a new password via updatePassword(). `persistSession` keeps the user signed in
+// until sign-out. The client library is vendored locally (js/vendor) — no runtime CDN.
 
 import { createClient } from './vendor/supabase-js.js';
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from './config.js';
@@ -14,7 +12,7 @@ import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from './config.js';
 export const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
   auth: {
     flowType: 'pkce',
-    detectSessionInUrl: true,
+    detectSessionInUrl: false,   // openLink() does it: the library's own way tells every open tab alike
     persistSession: true,
     autoRefreshToken: true,
   },
@@ -24,7 +22,10 @@ export const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
 // origin + path so the same build works on GitHub Pages and localhost; both URLs
 // must be listed in the Supabase dashboard's Auth → Redirect URLs allowlist.
 // Most auth calls answer only { error }: turn that into { ok } / { ok:false, error }.
-const outcome = ({ error }) => (error ? { ok: false, error: error.message } : { ok: true });
+const OFFLINE = 'Network error — check your connection and try again.';
+const retryable = (error) => !!error && error.name === 'AuthRetryableFetchError';   // no answer, or a server fault (it has a status)
+const FAULT = 'The account service did not answer properly. Try again in a few minutes.';   // the library's own words for it are "{}"
+const outcome = ({ error }) => (error ? { ok: false, error: !retryable(error) ? error.message : error.status ? FAULT : OFFLINE } : { ok: true });
 
 function redirectTo() {
   const { origin, pathname } = window.location;
@@ -52,19 +53,94 @@ export async function resetPassword(email) {
   return outcome(await supabase.auth.resetPasswordForEmail(email, { redirectTo: redirectTo() }));
 }
 
-/** Set a new password (used during a recovery session, or any signed-in user). */
-export async function updatePassword(password) {
-  return outcome(await supabase.auth.updateUser({ password }));
+// Where the library keeps the sign-in, and under what name: this browser's storage, or the page's
+// memory when a person blocks it.
+const { storage: kept, storageKey: KEY } = supabase.auth;
+
+// What this browser kept for the link it asked for. Read before the library starts work: it
+// throws this away along with a sign-in it finds to be over, though the link is still good.
+const VERIFIER_KEY = `${KEY}-code-verifier`;
+let verifier = null;
+try { verifier = kept.getItem(VERIFIER_KEY); } catch (e) { /* nothing is kept here */ }
+
+/** Finish the emailed link this tab was opened with, and take it off the address.
+ *  Resolves null (no link), { failed: why }, or { resetFor }: the account whose
+ *  password the link is there to change, null for a link that only confirms an email. */
+export async function openLink() {
+  const here = new URL(window.location.href);
+  const code = here.searchParams.get('code');
+  if (!code && !here.searchParams.has('error_code') && !here.hash.startsWith('#error=')) return null;
+  let answer = {}, broke = null;      // broke: the answer came but could not be kept, as when this browser's storage is full
+  try {
+    if (code) {
+      await supabase.auth.initialize();        // already under way: this only waits for it
+      if (verifier && !kept.getItem(VERIFIER_KEY)) kept.setItem(VERIFIER_KEY, verifier);
+      answer = await supabase.auth.exchangeCodeForSession(code);
+    }
+  } catch (e) { broke = e; }
+  const url = new URL(window.location.href);
+  ['code', 'error', 'error_code', 'error_description'].forEach((k) => url.searchParams.delete(k));
+  if (url.hash.startsWith('#error=')) url.hash = '';
+  window.history.replaceState(window.history.state, '', url);
+  const { session, redirectType } = answer.data || {};
+  if (!session) {
+    if (broke) return { failed: `That link could not be opened, and it works only once. ${broke.message}` };
+    return { failed: !retryable(answer.error) ? 'That link no longer works: it was used, has expired, or was opened in another browser.'
+      : `That link could not be opened, and it works only once. ${outcome(answer).error}` };
+  }
+  return { resetFor: redirectType === 'recovery' ? session.user.id : null };
 }
 
+/** Set a new password (used during a recovery session, or any signed-in user). */
+export async function updatePassword(password) {
+  // When the answer comes the library keeps the sign-in it was asked with again, over whatever
+  // replaced it meanwhile, here or in another tab. So listen for that, and put it back.
+  const { session: mine } = await getSession();
+  let since;   // undefined: nothing; null: signed out; or the newer sign-in
+  const { data } = supabase.auth.onAuthStateChange((event, session) => {
+    if (event === 'SIGNED_OUT') since = null;
+    else if (session && mine && session.access_token !== mine.access_token) since = session;
+  });
+  try { return outcome(await supabase.auth.updateUser({ password })); }
+  catch (error) { return outcome({ error }); }   // as when this browser's storage is full
+  finally {
+    data.subscription.unsubscribe();
+    const held = heldSession();
+    if (since !== undefined && held && mine && held.access_token === mine.access_token) {
+      if (since) kept.setItem(KEY, JSON.stringify(since));
+      else await signOut();
+    }
+  }
+}
+
+/** Sign out here, in every open tab and at the account service. The library refuses when it cannot
+ *  renew the sign-in, after trying for up to half a minute, or at once if that failed within the last
+ *  minute; the sign-in then leaves this browser only. */
 export async function signOut() {
+  const mine = heldSession();
+  const { trouble } = await getSession();
+  const held = heldSession();
+  if (mine && held && held.user.id !== mine.user.id) return { ok: true };   // someone else signed in meanwhile, in another tab
+  // One that another tab did renew can be ended as usual.
+  if (trouble && (!mine || !held || held.refresh_token === mine.refresh_token)) {
+    try { kept.removeItem(KEY); } catch (e) { /* nothing is kept here */ }
+  }
   return outcome(await supabase.auth.signOut());
 }
 
-/** The current session (null when logged out). Awaits the initial URL exchange. */
+/** The sign-in this browser keeps, due for renewal or not; null when logged out. Never waits or asks anyone. */
+export function heldSession() {
+  try {
+    const held = JSON.parse(kept.getItem(KEY));
+    return held && held.user ? held : null;
+  } catch (e) { return null; }
+}
+
+/** { session }, null when logged out. `trouble` says why when the sign-in is still there but could not be renewed just now. */
 export async function getSession() {
-  const { data } = await supabase.auth.getSession();
-  return data ? data.session : null;
+  const { data, error } = await supabase.auth.getSession();
+  const session = data ? data.session : null;
+  return { session, trouble: !session && retryable(error) ? outcome({ error }).error : null };
 }
 
 /**
@@ -75,10 +151,9 @@ export async function getSession() {
  * Returns { ok, property } or { ok:false, error }.
  */
 export async function importListing(url) {
-  const offline = { ok: false, error: 'Network error — check your connection and try again.' };
-  const { data: { session }, error } = await supabase.auth.getSession();
-  // No session with an error of the network's kind: the sign-in is still there, but could not be renewed.
-  if (!session) return error && error.name === 'AuthRetryableFetchError' ? offline : { ok: false, error: 'Sign in again to import a listing.' };
+  const offline = { ok: false, error: OFFLINE };
+  const { session, trouble } = await getSession();
+  if (!session) return { ok: false, error: trouble || 'Sign in again to import a listing.' };
   let res;
   try {
     res = await fetch(`${SUPABASE_URL}/functions/v1/import-listing`, {

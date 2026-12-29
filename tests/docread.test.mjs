@@ -1093,3 +1093,9 @@ test('figures a CSV file writes its own way: "1.500", and "$2,000" with no quote
   assert.deepEqual(await ends('A Co,$950,500,,\nB Co,$975,900,6/30/2028,'), [[500, 950], [900, 975], true]);
   assert.ok((await read('Tenant,SF,Monthly Rent\nA Co,1000,2\nB Co,900,1500')).notes.some((n) => /under \$20/.test(n.text)));
 });
+
+test('a row wider than any real sheet is read only up to its 201st column, so it cannot hold up the page', () => {
+  const page = gridPage([Array.from({ length: 12000 }, (_, c) => (c % 2 ? '1,000' : 'Taxes'))], 'sheet 1');
+  assert.equal(page.lines[0].cells.length, 201);
+  assert.equal(page.lines[0].cells.at(-1).x0, 200 * 100);
+});

@@ -5,9 +5,8 @@
 // the page, over OpenStreetMap's pictures.
 
 import { el, render } from '../dom.js';
-import { safeImageUrl as safeUrl } from '../media.js';
 import { TARGETS_ON } from '../config.js';
-import { sourceName } from '../prospects.js';
+import { listingLink } from '../prospects.js';
 import { byPlace, mapItems, placeItems, toneWord } from '../places.js';
 import { findPlaces } from '../geocode.js';
 
@@ -101,7 +100,7 @@ export function renderMap(container, ctx) {
     return el('div', { class: 'map-popup' }, [
       el('strong', { text: x.name }), el('span', { text: x.where }), el('span', { text: `${MARKS[x.tone]} ${KINDS[x.kind]}` }), ...x.facts.map((f) => el('span', { text: f })),
       x.kind === 'deal' ? el('button', { class: 'btn', type: 'button', text: 'Open', 'aria-label': `Open ${x.name}`, onclick: () => ctx.open(x.id) }) : null,
-      ...x.links.map((l) => { const url = safeUrl(l.url); return url && el('a', { href: url, target: '_blank', rel: 'noopener noreferrer', text: `${sourceName(l.source)} ↗`, 'aria-label': `${x.name} on ${sourceName(l.source)}, opens in a new tab` }); }),
+      ...x.links.map((l) => { const { url, site } = listingLink(l.url) || {}; return url && el('a', { href: url, target: '_blank', rel: 'noopener noreferrer', text: `${site} ↗`, 'aria-label': `${x.name} on ${site}, opens in a new tab` }); }),
     ]);
   }
 
