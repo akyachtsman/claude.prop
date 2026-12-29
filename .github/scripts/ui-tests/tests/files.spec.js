@@ -24,6 +24,7 @@ async function openDeal(page, over = {}) {
   await expect(page.locator('.kpi__value')).toHaveCount(15);
   return { ...stub, deal: () => stub.rows.get('a').data };
 }
+const X = (box) => box.locator('.log-remove, .gallery__del');
 const fits = async (page, box) => {
   expect(await box.evaluate((d) => d.scrollWidth <= d.clientWidth + 1)).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -91,15 +92,21 @@ test('S82 Deal log files — chosen files are sent on Save, open from the log, a
   await expect(box.locator(`button[aria-label="Remove ${SHEET.name}"]`)).toBeFocused();
   await fits(page, box);
 
-  // Taking one off deletes it for good, once that is confirmed.
-  await box.locator(`button[aria-label="Remove ${PDF.name}"]`).click();
-  await save.click();
-  const ask = page.locator('dialog.dialog[open]').last();
+  // Its \u00d7 asks at once. Cancel keeps it; Delete takes it off, and Save deletes it for good without asking again.
+  const off = box.locator(`button[aria-label="Remove ${PDF.name}"]`), ask = page.locator('dialog.dialog[open]').last();
+  await off.click();
   await expect(ask).toContainText(`Delete ${PDF.name}?`);
+  await expect(ask).toContainText('Are you sure you want to delete it?');
+  await fits(page, ask);
   await ask.locator('button:has-text("Cancel")').click();
-  expect(files.stored.size).toBe(2);
-  await save.click();
+  await expect(off).toBeFocused();
+  await expect(box.locator('.log-file')).toHaveCount(2);
+  await off.click();
   await ask.locator('.btn-delete').click();
+  await expect(box.locator('.log-file')).toHaveCount(1);
+  await expect(box.locator(`button[aria-label="Remove ${SHEET.name}"]`)).toBeFocused();
+  expect(files.stored.size).toBe(2);   // not before Save
+  await save.click();
   await expect(box).toHaveCount(0);
   await expect(log).toHaveText('Log (1)');
   await expect.poll(() => files.stored.size).toBe(1);
@@ -153,6 +160,27 @@ test('S82 Photos — uploaded photos sit beside links, show on the card and the 
   await page.locator('.share-modal .btn-primary').click();
   await expect.poll(() => shares.size).toBe(1);
   expect(JSON.stringify([...shares.values()][0].report)).not.toContain(TEST_UID);
+
+  // The \u00d7 on an uploaded photo asks at once; the one on a link does not, since a link can be added again.
+  await page.locator('.share-modal button[aria-label="Close"]').click();
+  await page.goto('./#/p/a');
+  await button.click();
+  await box.locator('textarea').fill('https://ex.com/a.jpg');
+  await box.locator('button:text-is("Add photos")').click();
+  await box.locator('button[aria-label="Remove photo 2"]').click();
+  await expect(box.locator('.gallery__img')).toHaveCount(1);
+  const ask = page.locator('dialog.dialog[open]').last(), off = box.locator('button[aria-label="Remove photo 1"]');
+  await off.click();
+  await expect(ask).toContainText('Are you sure you want to delete it?');
+  await ask.locator('button:has-text("Cancel")').click();
+  await expect(box.locator('.gallery__img')).toHaveCount(1);
+  await off.click();
+  await ask.locator('.btn-delete').click();
+  await expect(box.locator('.gallery__img')).toHaveCount(0);
+  await expect(box.locator('button:text-is("Choose file")')).toBeFocused();   // not a text box: a phone would open its keyboard
+  await save.click();
+  await expect(box).toHaveCount(0);
+  await expect.poll(() => files.stored.size).toBe(0);
   expect(errors).toEqual([]);
 });
 
@@ -250,10 +278,10 @@ test('S82 A file is deleted only once the deal without it is saved, and one sent
   const swap = async () => {
     await log.click();
     await box.locator('button[aria-label="Remove Lease.pdf"]').click();
+    await page.locator('dialog.dialog[open]').last().locator('.btn-delete').click();
     await box.locator('input[type=file]').setInputFiles(SHEET);
     await expect(box.locator('.upload-list li')).toHaveCount(1);
     await save.click();
-    await page.locator('dialog.dialog[open]').last().locator('.btn-delete').click();
   };
 
   // Changed on another device meanwhile: the account refuses the save.
@@ -282,11 +310,11 @@ test('S82 A file is deleted only once the deal without it is saved, and one sent
   await page.goto('./#/p/a');
   await log.click();
   await box.locator('button[aria-label="Remove Lease.pdf"]').click();
-  await save.click();
   await expect(page.locator('dialog.dialog[open] .btn-delete')).toBeVisible();
   await page.evaluate(() => { location.hash = '#/properties'; });
   await expect(page.locator('.lcard')).toHaveCount(1);
   await page.locator('dialog.dialog[open]').last().locator('.btn-delete').click();
+  await save.click();
   await expect(box).toHaveCount(0);
   await expect(page.locator('.toast.err', { hasText: 'You left the deal' }).last()).toBeVisible();
   expect([...files.stored.keys()]).toEqual([path]);
@@ -309,8 +337,8 @@ test('S82 A file is deleted only once the deal without it is saved, and one sent
   });
   await log.click();
   await box.locator(`button[aria-label="Remove ${SHEET.name}"]`).click();
-  await save.click();
   await page.locator('dialog.dialog[open]').last().locator('.btn-delete').click();
+  await save.click();
   await expect.poll(() => files.stored.size).toBe(0);
   expect(lost).toBe(true);
   await expect(log).toHaveText('Log');
@@ -323,8 +351,8 @@ test('S82 A file is deleted only once the deal without it is saved, and one sent
   files.fail = 'remove';
   await log.click();
   await box.locator(`button[aria-label="Remove ${PDF.name}"]`).click();
-  await save.click();
   await page.locator('dialog.dialog[open]').last().locator('.btn-delete').click();
+  await save.click();
   await expect(page.locator('.toast.err', { hasText: `${PDF.name} could not be deleted` })).toBeVisible();
   await expect.poll(names).toEqual([]);
   expect(files.stored.size).toBe(1);
@@ -481,8 +509,8 @@ test('S82 What cannot be shown or brought back is said: an undone delete, a phot
   const log = page.locator('.escrow-btn', { hasText: 'Log' }), box = page.locator('.log-modal');
   await log.click();
   await box.locator('button[aria-label="Remove Lease.pdf"]').click();
-  await box.locator('.dialog-footer .btn-primary').click();
   await page.locator('dialog.dialog[open]').last().locator('.btn-delete').click();
+  await box.locator('.dialog-footer .btn-primary').click();
   await expect(log).toHaveText('Log');
   await page.locator('button[aria-label="Undo last change"]').click();
   await expect(page.locator('.toast', { hasText: "A deleted file can't be brought back." })).toBeVisible();
@@ -535,9 +563,9 @@ test('S82 A file sent for a page that was drawn again, or for a save whose fate 
   await expect.poll(() => (deal().log || { files: [] }).files.length).toBe(1);
   await log.click();
   await box.locator(`button[aria-label="Remove ${PDF.name}"]`).click();
+  await page.locator('dialog.dialog[open]').last().locator('.btn-delete').click();
   down = true;
   await save.click();
-  await page.locator('dialog.dialog[open]').last().locator('.btn-delete').click();
   await expect(box).toHaveCount(0);
   await expect(page.locator('.toast.err', { hasText: "Couldn't save that change" }).last()).toBeVisible();
   await expect(page.locator('.toast.err', { hasText: 'could not be deleted' })).toHaveCount(0);
@@ -703,3 +731,22 @@ for (const how of ['the sign-in ended', 'Sign out was pressed']) {
     expect(rows.size).toBe(1);
   });
 }
+
+test('S82 Once a file or photo is off, the keyboard goes to the next one, not back to the first', async ({ page }) => {
+  const at = (n, kind) => `${TEST_UID}/a/${String(n).repeat(8)}-1111-4111-8111-111111111111.${kind}`;
+  await openDeal(page, { log: { files: [1, 2, 3].map((n) => ({ path: at(n, 'pdf'), name: `${n}.pdf`, size: 10, on: '2026-12-01' })) }, media: { photos: ['https://ex.com/a.jpg', `file:${at(4, 'jpg')}`, `file:${at(5, 'jpg')}`] } });
+  const yes = page.locator('dialog.dialog[open]').last().locator('.btn-delete');
+  for (const [open, name] of [['.escrow-btn:has-text("Log")', '.log-modal'], ['.photos-btn:has-text("Photos")', '.gallery-modal']]) {
+    const box = page.locator(name);
+    await page.locator(open).click();
+    await X(box).nth(1).click();
+    await yes.click();
+    await expect(X(box)).toHaveCount(2);
+    await expect(X(box).nth(1)).toBeFocused();
+    await X(box).nth(1).click();   // the last one
+    await yes.click();
+    await expect(X(box)).toHaveCount(1);
+    await expect(X(box)).toBeFocused();
+    await box.locator('button:text-is("Cancel")').click();
+  }
+});

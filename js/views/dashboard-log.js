@@ -11,7 +11,7 @@ import { KINDS, isPriced, logOf, linkName } from '../log.js';
 import { DOCUMENTS, opensHere, sizeText } from '../dealfiles.js';
 import { addressesOf, canKeep } from '../filestore.js';
 import { cardButton } from './dashboard-dialogs.js';
-import { saveFiles, settle, uploadBox } from './upload-box.js';
+import { focusNext, saveFiles, settle, sureToDelete, uploadBox } from './upload-box.js';
 
 const today = () => new Date().toLocaleDateString('en-CA');
 
@@ -60,8 +60,8 @@ export function logButton({ prop, onEdit }) {
     const opens = new Map();   // path -> what opens the file in its row
     function paintFiles() {
       files.forEach((f) => opens.set(f.path, fileLink(f)));
-      render(fileList, files.map((f) => row(f.name, [el('div', { class: 'log-file' }, [opens.get(f.path), el('span', { class: 'view-note', text: `${sizeText(f.size)}${f.on ? `, added ${fmt.shortDate(f.on)}` : ''}` })])],
-        () => take(() => { files = files.filter((x) => x !== f); }, name))));
+      render(fileList, files.map((f, i) => row(f.name, [el('div', { class: 'log-file' }, [opens.get(f.path), el('span', { class: 'view-note', text: `${sizeText(f.size)}${f.on ? `, added ${fmt.shortDate(f.on)}` : ''}` })])],
+        async (e) => { if (await sureToDelete(f.name, e.currentTarget)) take(() => { files = files.filter((x) => x !== f); }, { focus: () => focusNext(fileList.querySelectorAll('.log-remove'), i, upload, name) }); })));
       fileList.hidden = !files.length;
     }
     // A file opens at an address made for it when the log is opened.
@@ -137,9 +137,9 @@ export function logButton({ prop, onEdit }) {
       // Something typed and not added yet is meant to be kept.
       if ((noteTyped() && !addNote()) || (linkTyped() && !addLink())) return;
       const off = before.files.filter((f) => !files.some((x) => x.path === f.path));
-      const kept = await saveFiles({ dialog: d, save, upload, dealId: prop.id, off });
+      const kept = await saveFiles({ dialog: d, save, upload, dealId: prop.id });
       if (!kept) return;
-      if (kept.length + off.length && !button.isConnected) {   // Back was pressed while it was uploading or asking: another page is up, or this one anew
+      if (kept.length + off.length && !button.isConnected) {   // Back was pressed before Save or while it was uploading: another page is up, or this one anew
         settle(prop.id, kept, []); d.close(); toast('You left the deal, so its log was not saved.', { error: true }); return;
       }
       const next = logOf({ log: { notes, links, files: [...files, ...kept] } });

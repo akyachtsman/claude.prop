@@ -19,7 +19,7 @@ import { marketData, typeFits } from '../markets.js';
 import { safeImageUrl, parsePhotoUrls } from '../media.js';
 import { PICTURES, photoPath, photoRef } from '../dealfiles.js';
 import { canKeep, showPhoto } from '../filestore.js';
-import { saveFiles, settle, uploadBox } from './upload-box.js';
+import { focusNext, saveFiles, settle, sureToDelete, uploadBox } from './upload-box.js';
 
 /** Build the Photos (N) and Listing-details buttons, each fully wired to
  *  its overlay. `onEdit` is the dashboard's commit + auto-save hook, called only
@@ -73,13 +73,14 @@ function openGallery() {
       const view = el('button', { class: 'gallery__open', type: 'button', 'aria-label': `View photo ${i + 1}`, title: `View photo ${i + 1}` },
         [picture(url)]);
       view.addEventListener('click', () => openLightbox(photos, i, view));
-      // × takes a photo off before Save (design.md §2, §3: Remove, ×).
+      // × takes a photo off before Save (design.md §2, §3: Remove, ×). A link can be added again; an uploaded one is asked about.
       const del = el('button', { class: 'btn btn-icon gallery__del', type: 'button', 'aria-label': `Remove photo ${i + 1}`, title: `Remove photo ${i + 1}` }, [window.House.icon('x')]);
-      del.addEventListener('click', () => {
+      del.addEventListener('click', async () => {
+        if (photoPath(url) && !await sureToDelete('this photo', del)) return;
         photos.splice(i, 1);
         renderThumbs();
         d.setDirty(true);
-        (grid.querySelector('.gallery__del') || ta).focus();
+        focusNext(grid.querySelectorAll('.gallery__del'), i, upload, ta);
       });
       grid.appendChild(el('figure', { class: 'gallery__cell' }, [view, del]));
     });
@@ -114,9 +115,9 @@ function openGallery() {
   d.done.then(upload.close);
   save.addEventListener('click', async () => {
     const off = prop.media.photos.filter((ref) => photoPath(ref) && !photos.includes(ref)).map((ref) => ({ path: photoPath(ref), name: 'this photo' }));
-    const kept = await saveFiles({ dialog: d, save, upload, dealId: prop.id, off });
+    const kept = await saveFiles({ dialog: d, save, upload, dealId: prop.id });
     if (!kept) return;
-    if (kept.length + off.length && !photosBtn.isConnected) {   // Back was pressed while it was uploading or asking: another page is up, or this one anew
+    if (kept.length + off.length && !photosBtn.isConnected) {   // Back was pressed before Save or while it was uploading: another page is up, or this one anew
       settle(prop.id, kept, []); d.close(); toast('You left the deal, so its photos were not saved.', { error: true }); return;
     }
     photos.push(...kept.map((f) => photoRef(f.path)));
