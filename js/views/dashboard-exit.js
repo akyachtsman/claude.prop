@@ -3,20 +3,18 @@
 // (js/exit.js). A dialog, so the dashboard stays on one screen (S11). Nothing is
 // stored until Save.
 
-import { el, render, houseDialog, scrollWrap, field, cancelButton, primaryButton, toast, viewOnlyOffline } from '../dom.js';
+import { el, render, houseDialog, scrollWrap, field, cancelButton, primaryButton, toast, viewOnlyOffline, tableHead } from '../dom.js';
 import * as fmt from '../format.js';
 import { compute } from '../model.js';
 import { EXIT_YEARS, exitTerms, refinance, sale, usualExit } from '../exit.js';
-import { numberInput } from './criteria-form.js';
-import { cardButton, facts } from './dashboard-dialogs.js';
-
-const cell = (v, show = fmt.money) => el('td', { class: 'num' + (v < 0 ? ' neg' : ''), text: show(v) });
+import { exactInput } from './criteria-form.js';
+import { cardButton, facts, keepOwn, numCell } from './dashboard-dialogs.js';
 
 function saleTable({ years }, chosen) {
   return el('table', { class: 'table exit-table' }, [
-    el('thead', {}, el('tr', {}, ['Sold in', 'Price', 'You keep', 'Profit', 'IRR'].map((h, i) => el('th', { scope: 'col', class: i ? 'num' : null, text: h })))),
+    tableHead(['Sold in', 'Price', 'You keep', 'Profit', 'IRR']),
     el('tbody', {}, years.map((y) => el('tr', { class: y.year === chosen ? 'exit-chosen' : null }, [
-      el('th', { scope: 'row', text: `Year ${y.year}` }), cell(y.price), cell(y.net), cell(y.profit), cell(y.irr, fmt.percent2),
+      el('th', { scope: 'row', text: `Year ${y.year}` }), numCell(y.price), numCell(y.net), numCell(y.profit), numCell(y.irr, fmt.percent2),
     ]))),
   ]);
 }
@@ -56,11 +54,8 @@ export function exitButton({ prop, onEdit }) {
     const m = compute(prop), usual = usualExit(), now = exitTerms(prop);
     const year = el('select', { class: 'input' }, Array.from({ length: EXIT_YEARS }, (_, i) =>
       el('option', { value: String(i + 1), selected: now.year === i + 1 ? true : null, text: `Year ${i + 1}` })));
-    const number = (key, label, kind, blankZero) => {
-      const n = numberInput(kind, now[key], blankZero), shown = n.input.value;
-      // Left alone, a number stays exact: the field may show it rounded.
-      return { key, label, input: n.input, value: () => (n.input.value === shown ? now[key] : kind === 'pct' ? Math.min(1, n.value()) : n.value()) };
-    };
+    const number = (key, label, kind, blankZero) =>
+      ({ key, label, ...exactInput(kind, now[key], blankZero, kind === 'pct' ? 1 : undefined) });
     const cap = number('cap', 'Priced at CAP %', 'pct', true), selling = number('selling', 'Cost of selling %', 'pct');
     const loan = [number('ltv', 'Loan, % of value', 'pct'), number('rate', 'Interest rate %', 'pct'),
       number('termYears', 'Amortization, years', 'num'), number('costs', 'Loan costs %', 'pct')];
@@ -93,9 +88,7 @@ export function exitButton({ prop, onEdit }) {
       const next = terms();
       d.close();
       if (Object.keys(next).every((k) => next[k] === now[k])) return;
-      // Only what differs is kept, so the rest follows the buying criteria.
-      const own = Object.fromEntries(Object.entries(next).filter(([k, v]) => Math.abs(v - usual[k]) > 1e-9));
-      if (Object.keys(own).length) prop.exit = own; else delete prop.exit;
+      keepOwn(prop, 'exit', next, usual);
       if (onEdit()) toast('Sell or refinance saved.');   // a refused save says so itself
     });
   });
