@@ -9,6 +9,7 @@ import { canKeep, keepFile, readyPhoto, settleFiles, tidy } from '../filestore.j
 /** `takes` is DOCUMENTS or PICTURES (js/dealfiles.js); `words` say what to drag here;
  *  `onChange` runs when a file is added or taken off. */
 export function uploadBox({ takes, words, onChange }) {
+  const photosOnly = !takes.kinds.includes('pdf');
   let waiting = [];   // [{ name, kind, blob, picture }]
   let reading = null;   // while chosen files are read: whether all of them could be
   const picker = el('input', { type: 'file', accept: acceptOf(takes), multiple: true, hidden: true, 'aria-label': words });
@@ -46,7 +47,7 @@ export function uploadBox({ takes, words, onChange }) {
         // Only the start is read here: enough to tell what it is.
         const { kind, why } = judge(new Uint8Array(await file.slice(0, 4096).arrayBuffer()), file, takes);
         if (!kind) { refused.push(why); continue; }
-        const isPhoto = PICTURES.kinds.includes(kind), blob = isPhoto ? await readyPhoto(file) : file;
+        const isPhoto = PICTURES.kinds.includes(kind), blob = isPhoto ? await readyPhoto(file, { toRead: !photosOnly }) : file;
         waiting.push({ name: file.name, kind: isPhoto ? 'jpg' : kind, blob, picture: isPhoto ? URL.createObjectURL(blob) : null });
       } catch (e) { refused.push(`${file.name} could not be read. Try saving it again.`); }
     }
@@ -81,7 +82,7 @@ export function uploadBox({ takes, words, onChange }) {
           catch (e) {
             say(e.isFull ? `${f.name} was not kept: your account's 5 GB for files is full. Delete some first.`
               : `${f.name} could not be uploaded. Check your connection and press Save again.`);
-            await tidy(kept.map((k) => k.path));
+            tidy(kept.map((k) => k.path));   // not waited for: the connection may be what failed
             return null;
           }
           before += f.blob.size;

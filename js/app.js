@@ -673,7 +673,9 @@ function openImport() {
 async function takeReading(reading, fileName, into, was, file, newId = store.newId()) {
   const blank = () => applyDefaults(newProperty({ id: newId }));
   // One that can be read but not kept (text with no .csv on its name) is not offered.
-  const { kind } = file && canKeep() ? judge(new Uint8Array(await file.slice(0, 4096).arrayBuffer()), file, DOCUMENTS) : {};
+  // Nor is one that was moved or changed on the device since it was read.
+  const start = file && canKeep() ? await file.slice(0, 4096).arrayBuffer().catch(() => null) : null;
+  const { kind } = start ? judge(new Uint8Array(start), file, DOCUMENTS) : {};
   const keep = kind ? (id, onPart) => keepFile(id || newId, { blob: file, kind, name: file.name }, onPart) : null;
   const choice = await reviewReading({ reading, fileName, deals: activeDeals(), blank, into, was, keep });
   if (!choice) return;

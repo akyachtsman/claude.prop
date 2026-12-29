@@ -7,7 +7,10 @@ import { TYPES, pathFor, pathsOf, photoPath, withoutFiles } from './dealfiles.js
 let ops = null, uidNow = () => null, deals = null;
 /** `files` is js/account.js `files`; `uid()` the signed-in account's id, or null;
  *  `store` is js/store.js, which knows what each saved deal names. */
-export function useFiles(files, uid, store) { ops = files; uidNow = uid; deals = store; }
+export function useFiles(files, uid, store) {
+  ops = files; uidNow = uid; deals = store;
+  window.addEventListener('online', () => tidy([]));
+}
 export const canKeep = () => !!ops && !!uidNow();
 
 // An address works for an hour (js/cloud.js); one is used for 50 minutes, then asked for again.
@@ -37,6 +40,7 @@ export async function keepFile(dealId, { blob, kind, name }, onPart) {
   const path = pathFor(uidNow(), dealId, kind);
   try { await ops.send(path, blob, TYPES[kind], onPart); }
   catch (e) { tidy([path]); throw e; }   // it may have arrived and only the answer been lost
+  tidy([]);
   return { path, name, size: blob.size, on: new Date().toLocaleDateString('en-CA') };
 }
 
@@ -48,10 +52,14 @@ export async function deleteFiles(paths) {
   paths.forEach((p) => { gone.add(p); known.delete(p); });
 }
 /** Take back files sent for a change that was not saved. Nothing names them, so one
- *  that will not go does no harm. It is tried again once the connection is back. */
+ *  that will not go does no harm. It is tried again after the next upload that works,
+ *  and when the connection comes back, for as long as the page is open. */
+const stuck = new Set();
 export async function tidy(paths) {
-  try { await deleteFiles(paths); }
-  catch (e) { console.warn('Unused files left in storage', e); window.addEventListener('online', () => tidy(paths), { once: true }); }
+  paths.forEach((p) => stuck.add(p));
+  const all = [...stuck];
+  try { await deleteFiles(all); all.forEach((p) => stuck.delete(p)); }
+  catch (e) { console.warn('Unused files left in storage', e); }
 }
 /** Call straight after saving a deal, refused or not. A file is deleted only once the
  *  account's own record does not name it: `off` (taken off the deal) when the save has
@@ -75,13 +83,15 @@ export const deleteFilesOf = (dealId) => ops.removeAll(uidNow(), dealId);
 /** An older state of a deal, without what was deleted since. */
 export const sinceDeleted = (p) => withoutFiles(p, gone);
 
-/** A photo ready to send: no side over 2,400 px, as a JPG. That also leaves out what a
+/** A photo ready to send: no side over 2,400 px, as a JPG. One kept `toRead`, such as a
+ *  long picture of a rent roll, keeps its size up to what every browser can draw. It also leaves out what a
  *  phone writes into a photo, such as where it was taken. One the browser cannot draw
  *  is refused rather than sent with it. */
-const LONGEST = 2400;
-export async function readyPhoto(blob) {
+const LONGEST = 2400, MOST_DRAWN = 16e6;   // px a side; px in all (Safari on a phone)
+export async function readyPhoto(blob, { toRead = false } = {}) {
   const bitmap = await createImageBitmap(blob, { imageOrientation: 'from-image' });
-  const scale = Math.min(1, LONGEST / Math.max(bitmap.width, bitmap.height));
+  const { width, height } = bitmap;
+  const scale = Math.min(1, toRead ? Math.sqrt(MOST_DRAWN / (width * height)) : LONGEST / Math.max(width, height));
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.round(bitmap.width * scale));
   canvas.height = Math.max(1, Math.round(bitmap.height * scale));

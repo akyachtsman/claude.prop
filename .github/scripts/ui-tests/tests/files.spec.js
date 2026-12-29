@@ -344,25 +344,39 @@ test('S82 Deleting a deal permanently holds what changed while its files went: t
 
 test('S82 An upload that stops moving is given up, and what arrived of it is taken back once it can be', async ({ page }) => {
   await page.clock.install();
-  const { files } = await openDeal(page);
+  const { files, deal } = await openDeal(page);
   const box = page.locator('.log-modal'), save = box.locator('.dialog-footer .btn-primary');
-  let sent = 0;
-  await page.route('**/storage/v1/object/deal-files/**', (route) => {   // it arrives; no answer comes
-    files.stored.set(decodeURIComponent(route.request().url().split('deal-files/')[1]), 'x');
+  const sizes = [];
+  let dead = false, sent = 0;
+  await page.route('**/storage/v1/object/deal-files/**', (route) => {
     sent += 1;
+    if (sent !== 2) return route.fallback();
+    dead = true;   // the second arrives; no answer comes, to it or to anything after it
+    files.stored.set(decodeURIComponent(route.request().url().split('deal-files/')[1]), 'x');
+    return undefined;
   });
+  await page.route('**/storage/v1/object/deal-files', (route) => (dead ? undefined : route.fallback()));
+  await page.exposeFunction('drew', (w, h) => { sizes.push([w, h]); });
+  await page.evaluate(() => {
+    const real = HTMLCanvasElement.prototype.toBlob;
+    HTMLCanvasElement.prototype.toBlob = function toBlob(...a) { window.drew(this.width, this.height); return real.apply(this, a); };
+  });
+  const tall = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 100; c.height = 5000; c.getContext('2d').fillRect(0, 0, 9, 9); return c.toDataURL('image/png').split(',')[1]; });
   await page.locator('.escrow-btn', { hasText: 'Log' }).click();
-  await box.locator('input[type=file]').setInputFiles({ ...PNG, name: 'Receipt.png' });
-  await expect(box.locator('.upload-list li')).toHaveCount(1);
-  files.fail = 'remove';
+  await box.locator('input[type=file]').setInputFiles([PDF, { ...PNG, name: 'Rent roll.png', buffer: Buffer.from(tall, 'base64') }]);
+  await expect(box.locator('.upload-list li')).toHaveCount(2);
+  expect(sizes).toEqual([[100, 5000]]);   // a picture to read keeps its size
   await save.click();
-  await expect.poll(() => sent).toBe(1);
-  expect([...files.stored.keys()][0]).toMatch(/\.jpg$/);   // a photo is redrawn here too, so it says nothing of where it was taken
+  await expect.poll(() => sent).toBe(2);
+  expect([...files.stored.keys()][1]).toMatch(/\.jpg$/);   // redrawn, so it says nothing of where it was taken
   await page.clock.fastForward(61000);
-  await expect(box.getByRole('alert')).toContainText('Receipt.png could not be uploaded');
+  await expect(box.getByRole('alert')).toContainText('Rent roll.png could not be uploaded');
   await expect(save).toBeEnabled();
-  expect(files.stored.size).toBe(1);
-  files.fail = null;
-  await page.evaluate(() => window.dispatchEvent(new Event('online')));
-  await expect.poll(() => files.stored.size).toBe(0);
+  expect(files.stored.size).toBe(2);
+  // The next upload that works takes those two back.
+  dead = false;
+  await save.click();
+  await expect(box).toHaveCount(0);
+  await expect.poll(() => (deal().log || { files: [] }).files.length).toBe(2);
+  await expect.poll(() => [...files.stored.keys()].sort()).toEqual(deal().log.files.map((f) => f.path).sort());
 });
