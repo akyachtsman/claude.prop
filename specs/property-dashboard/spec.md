@@ -76,7 +76,7 @@ read-only, later phase.
   and an **include-in-NOI toggle**. Insurance (SF × 1.25) and property taxes
   (offer × 1.2%) seed as editable estimates, marked as estimates.
 - **FR-7 Assumptions:** min opportunity cost of equity, tax rate for interest
-  deduction, collection loss %, cashflow appreciation %, capital appreciation
+  deduction, collection loss %, income appreciation %, capital appreciation
   %. Collection loss is live (drives rent-less-collection and DSCR — owner
   approved; `workbook-model.md` Fidelity note 2).
 
@@ -88,7 +88,8 @@ read-only, later phase.
 - **FR-9** All-in cost (equity), total expense included vs. all-categories,
   per-category % of NOI, and the rollups in FR-5 compute live.
 - **FR-10 Five-year pro-forma:** cashflow row, appreciation row, and combined
-  row across Initial + YR1–YR5, exactly per the workbook (YR5 returns equity).
+  row across Initial + YR1–YR5, per the workbook (YR5 returns equity), except that
+  from YR2 only NOI grows and the loan payments stay fixed (owner, 2026-12-29; `workbook-model.md` Fidelity note 3).
   The combined series drives IRR, NPV, and total return. Shown as a chart
   (operating years) plus the exact table.
 - **FR-11 Verdicts:** CAP and DSCR (and 1% Rule) render pass/fail against the
@@ -360,7 +361,7 @@ Every figure is typed in by the person, except the rates FR-68 keeps current; th
   (1.25 with none), the cash taken out or paid in after the old loans and its costs (2% to
   start), and the cash flow and DSCR after. The price follows the deal's own growth rate, or a
   CAP typed in on that year's pro-forma NOI. Before tax, without early-payoff fees. No KPI,
-  return or verdict changes: the headline IRR stays the workbook's.
+  return or verdict changes: the headline IRR stays the pro-forma's.
 
 ### Loan quotes (added 2026-12-28)
 - **FR-54** From Lender view, up to four lenders' quotes are typed beside the deal's own Loan 1
@@ -415,6 +416,20 @@ Every figure is typed in by the person, except the rates FR-68 keeps current; th
   share of the cash, and that cash earns the preferred return from the next year. Profit shares already paid
   are not taken back. Before tax. No KPI or verdict changes; with a split saved, only your share is held
   against your cash to invest. The report can show it, unticked to start. The page itself gains nothing.
+
+### 1031 exchange dates (added 2026-12-29)
+- **FR-67** A building you own can be marked sold, with the day, the price and the selling costs. It
+  leaves the Owned totals and is listed under Sold; undoing it puts it back. When the sale is part of
+  a 1031 exchange, the last day to name a replacement (45 days after the sale) and to close on it
+  (180 days) join the next steps on Home and the calendar file, reminded 14 and 30 days ahead, until
+  each is ticked done. When April 15 of the next year comes before the 180th day, that day is there
+  too: the exchange ends then unless the tax return is extended (26 CFR 1.1031(k)-1(b)(2)). April 15
+  is an individual's due date, without weekend shifts. An archived building's dates
+  wait until it is restored, like its other next steps. While the exchange is open, deals not yet closed
+  say whether their offer price is at least the sale price less the selling costs, and listings the
+  same for their asking price while they are New or Kept, but a listing only until a replacement is
+  named or the 45 days are over. It is a planning
+  estimate, not tax advice, and says so wherever the dates are explained. Nothing is added to a deal's own page.
 
 ### Methodology & content
 - **FR-22** A methodology panel explains WACC, IRR, NPV, the NPV=0 break-even,

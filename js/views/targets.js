@@ -11,6 +11,7 @@ import { criteria } from '../criteria.js';
 import { againstAsking } from '../most.js';
 import { cashFit } from '../cash.js';
 import { STATUSES, coverage, mostForListing, cashForListing, pricePerSf, otherPrices, prospectText, sourceName, dealType, filterListing, weeksListed, priceChange, cameBack, atYourPrice } from '../prospects.js';
+import { replaces } from '../exchange.js';
 import { safeImageUrl as safeUrl } from '../media.js';
 import { sortHeader, bindSort } from './compare.js';
 
@@ -77,6 +78,7 @@ export function renderTargets(container, ctx) {
       return;
     }
     const rows = list.map((p) => ({ p, coverage: coverage(num(p.cap_rate)), most: mostForListing(p), perSf: pricePerSf({ price: num(p.price), size_sf: num(p.size_sf) }), text: prospectText(p) }));
+    const exchanges = ctx.exchanges();   // 1031 exchanges that can still name a replacement
     const inTab = (status) => rows.filter((r) => r.p.status === status);
 
     const saving = new Set();   // ids of rows waiting for the account
@@ -138,7 +140,7 @@ export function renderTargets(container, ctx) {
       // Folded, so a phone shows the listings on its first screen.
       el('details', { class: 'view-note targets-how' }, [
         el('summary', { text: "The sellers' own numbers, not checked. How they are scored" }),
-        el('p', { text: `Loan coverage is the advertised cap rate against a loan of ${fmt.percent(ltv)} at ${fmt.percent2(rate)} over ${termYears} years${minDscr > 0 ? `; ${fmt.ratio(minDscr)} or more is green` : ''}. Most to pay is the highest price at which the seller's income still meets your minimum CAP and DSCR on that loan; a kept listing asking that or less is marked. ${cashToInvest > 0 ? 'The cash down is on that loan too, before fees. ' : ''}Change them in Buying criteria.` }),
+        el('p', { text: `Loan coverage is the advertised cap rate against a loan of ${fmt.percent(ltv)} at ${fmt.percent2(rate)} ${termYears > 0 ? `over ${termYears} years` : 'with no years set, so there is none to show'}${minDscr > 0 ? `; ${fmt.ratio(minDscr)} or more is green` : ''}. Most to pay is the highest price at which the seller's income still meets your minimum CAP and DSCR on that loan; a kept listing asking that or less is marked. ${cashToInvest > 0 ? 'The cash down is on that loan too, before fees. ' : ''}Change them in Buying criteria.` }),
       ]),
       ...Object.values(panel),
     ]);
@@ -180,7 +182,7 @@ export function renderTargets(container, ctx) {
         el('thead', {}, head),
         el('tbody', {}, sorted.map((r) => el('tr', { dataset: { id: r.p.id } }, [
           el('td', { class: 'compare-name-col' }, [listing(r.p)]),
-          ...COLUMNS.map((c) => cell(r, c)),
+          ...COLUMNS.map((c) => cell(r, c, exchanges)),
           el('td', { class: 'compare-actions-col' }, [actions(r)]),
         ]))),
       ]);
@@ -262,7 +264,7 @@ function cashNote(p) {
   return fit && el('span', { class: 'targets-sub targets-cash' + (fit.ok ? '' : ' neg'), text: `${fmt.money(down)} down. ${fit.text}` });
 }
 
-function cell(r, [label, , text, isNum]) {
+function cell(r, [label, , text, isNum], exchanges) {
   const { minDscr } = criteria();
   const good = label === 'Loan coverage' && minDscr > 0 && r.coverage >= minDscr;
   return el('td', { class: (isNum ? 'num' : '') + (good ? ' cell--best' : '') || null }, [
@@ -272,6 +274,8 @@ function cell(r, [label, , text, isNum]) {
     label === 'First seen' ? el('span', { class: 'targets-sub', text: weeksListed(r.p) }) : null,
     label === 'Price' && priceChange(r.p) ? el('span', { class: 'targets-sub' + (priceChange(r.p).startsWith('Down') ? ' targets-cut' : ''), text: priceChange(r.p) }) : null,
     label === 'Price' ? cashNote(r.p) : null,
+    // Only while it can still be picked: not one put away, or a deal already.
+    ...(label === 'Price' && ['new', 'kept'].includes(r.p.status) ? replaces(num(r.p.price), exchanges).map((said) => el('span', { class: 'targets-sub targets-replaces', text: said })) : []),
     ...(label === 'Price' ? otherPrices(r.p).map((l) => el('span', { class: 'targets-sub', text: `${sourceName(l.source)}: ${fmt.money(Number(l.price))}` })) : []),
   ]);
 }

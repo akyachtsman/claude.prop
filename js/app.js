@@ -30,7 +30,8 @@ import { isOwned } from './owned.js';
 import { withFile } from './log.js';
 import { canKeep, deleteFilesOf, keepFile, settleFiles, sinceDeleted, takeBack, useFiles } from './filestore.js';
 import { DOCUMENTS, judge, pathsOf } from './dealfiles.js';
-import { newProperty, normalizeLoans, applyEstimates, sameListing, updateFromListing, isActive, isArchived, isBlankTenant } from './property.js';
+import { openExchanges } from './exchange.js';
+import { newProperty, normalizeLoans, applyEstimates, sameListing, updateFromListing, isActive, isArchived, isSold, isBlankTenant } from './property.js';
 
 const view = document.getElementById('view');
 const center = document.getElementById('topbar-center');
@@ -52,6 +53,7 @@ function deepCopy(o) { return JSON.parse(JSON.stringify(o)); }
 const activeDeals = () => store.list().filter(isActive);
 const archivedDeals = () => store.list().filter(isArchived);
 const ownedDeals = () => store.list().filter(isOwned);
+const soldDeals = () => store.list().filter(isSold);
 const signedIn = () => !!account && store.backendKind() === 'cloud';
 const openProperty = (id) => navigate('#/p/' + encodeURIComponent(id));
 const goList = () => navigate('#/properties');
@@ -167,6 +169,7 @@ function showHome() {
     list: activeDeals,
     archivedCount: archivedDeals().length,
     owned: ownedDeals(),
+    soldCount: soldDeals().length,
     lastDeal: lastDeal(),
     open: openProperty,
     newProperty: createNew,
@@ -194,6 +197,7 @@ function showList() {
     goOwned: () => navigate('#/owned'),
     goMap: () => navigate('#/map'),
     ownedCount: () => ownedDeals().length,
+    sold: soldDeals,
     openCriteria: (opener) => openCriteria({ opener, save: saveCriteria }),
     archivedCount: () => archivedDeals().length,
     // Archive (design.md §7): asked in the house confirmation, then hidden from
@@ -248,6 +252,7 @@ function showMarkets() {
 function showOwned() {
   renderOwned(view, {
     owned: ownedDeals,
+    sold: soldDeals,
     open: openProperty,
     goList,
     current: (p) => store.get(p.id),
@@ -256,6 +261,13 @@ function showOwned() {
     save: (now, owned) => {
       if (!store.save({ ...now, owned })) return false;
       toast(`${now.name || 'Property'} updated.`);
+      showOwned();
+      return true;
+    },
+    // The sale of a building, or null to undo it.
+    saveSale: (now, sold) => {
+      if (!store.save({ ...now, sold })) return false;
+      toast(!sold ? `${now.name || 'Property'} is back in Owned.` : now.sold ? 'Sale updated.' : `${now.name || 'Property'} marked sold.`);
       showOwned();
       return true;
     },
@@ -339,6 +351,7 @@ function showTargets() {
       return update(p, { status: 'added', property_id: deal.id });
     },
     hasDeal: (id) => !!id && !!store.get(id),
+    exchanges: () => openExchanges(soldDeals(), { naming: true }),
     offerPapers: askInTurn,
     goMap: () => navigate('#/map'),
     open: openProperty,

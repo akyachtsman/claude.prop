@@ -66,3 +66,10 @@ test('a deal with no quotes, or a broken one from a file, reads safely', () => {
   assert.deepEqual(quotesOf({ quotes: 'x' }), []);
   assert.deepEqual(quotesOf({ quotes: [{ lender: 'A', rate: '0.06', type: 'IO' }] }), [{ lender: 'A', type: 'IO', ltv: 0, rate: 0.06, termYears: 0, maturityYears: 0, points: 0, fees: 0 }]);
 });
+
+test('a deal with no Loan 1 keeps the points on its other loan', () => {
+  const p = sampleProperty();
+  p.loans = [{ ...p.loans[0], ltv: 0 }, { ltv: 0.1, rate: 0.09, termYears: 20, type: 'IO' }];
+  p.offer.feeLines = { points: 0.02 };
+  assert.equal(compute({ ...p, ...onQuote(p, loanToday(p)) }).fees, compute(p).fees);
+});

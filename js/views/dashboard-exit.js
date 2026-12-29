@@ -6,6 +6,7 @@
 import { el, render, houseDialog, scrollWrap, field, cancelButton, primaryButton, toast, viewOnlyOffline, tableHead } from '../dom.js';
 import * as fmt from '../format.js';
 import { compute } from '../model.js';
+import { UNKNOWN_DEBT } from '../criteria.js';
 import { EXIT_YEARS, exitTerms, refinance, sale, usualExit } from '../exit.js';
 import { exactInput } from './criteria-form.js';
 import { cardButton, facts, keepOwn, numCell } from './dashboard-dialogs.js';
@@ -20,6 +21,7 @@ function saleTable({ years }, chosen) {
 }
 
 function saleAnswer(p, m, terms) {
+  if (!m.debtKnown) return [el('p', { class: 'releasing-answer', text: UNKNOWN_DEBT })];
   const s = sale(p, m, terms), y = s.years[terms.year - 1];
   if (y.price === null) return [el('p', { class: 'releasing-answer', text: terms.cap > 0 ? 'There is no income to price at a CAP. Clear it to use the growth rate.' : 'Add an offer price.' })];
   const best = s.best === null ? '' : s.best === EXIT_YEARS ? ` The IRR is still rising in year ${EXIT_YEARS}.` : ` The IRR is highest in year ${s.best}.`;

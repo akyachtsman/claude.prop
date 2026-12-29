@@ -561,3 +561,23 @@ test('S82 A rent roll added right after its listing stays with that listing', as
   expect([...files.stored.keys()]).toEqual([made().log.files[0].path]);
   expect(made().log.files[0].path.startsWith(`${TEST_UID}/${made().id}/`)).toBe(true);
 });
+
+test('S82 A log left open for an hour still opens its files', async ({ page }) => {
+  await page.clock.install();
+  const path = `${TEST_UID}/a/11111111-1111-4111-8111-111111111111.pdf`;
+  const { files } = await openDeal(page, { log: { files: [{ path, name: 'Lease.pdf', size: 10, on: '2026-12-01' }] } });
+  files.stored.set(path, 'application/pdf');
+  let asked = 0;
+  await page.route((url) => url.pathname.endsWith('sign/deal-files'), (route) => {
+    const under = new URL(route.request().url()).pathname.split('storage/v1')[1];
+    asked += 1;
+    return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify([{ path, signedURL: `${under}/${path}?token=${asked}`, error: null }]) });
+  });
+  await page.locator('.escrow-btn', { hasText: 'Log' }).click();
+  const link = page.locator('.log-modal').getByRole('link', { name: 'Lease.pdf, opens in a new tab' });
+  await expect(link).toHaveAttribute('href', /token=1$/);
+  await page.clock.runFor('30:00');
+  await expect(link).toHaveAttribute('href', /token=1$/);
+  await page.clock.runFor('26:00');
+  await expect(link).toHaveAttribute('href', /token=2$/);
+});

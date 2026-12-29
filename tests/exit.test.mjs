@@ -37,7 +37,7 @@ test('the sample: the loan is what is still owed, and the price is the pro-forma
     near(y.owed, remainingBalance(m.loans[0], 12 * y.year)); near(y.price, 1300000 * 1.02 ** y.year);
     near(y.profit, y.net - m.allInCost + m.proforma.operating.slice(0, y.year).reduce((s, v) => s + v, 0));
   });
-  near(years[4].net, 497059, 1); near(years[4].irr, 0.0494, 1e-4);
+  near(years[4].net, 497059, 1); near(years[4].irr, 0.0600, 1e-4);
   assert.equal(best, 10);
   assert.ok(years[0].profit < 0 && years[0].irr < 0);
 });
@@ -57,6 +57,13 @@ test('a refinance by hand: sized by the value, or by the income when that carrie
   const byIncome = refi(plain(), { year: 1, ltv: 1, rate: 0.12, termYears: 25, costs: 0 });
   assert.equal(byIncome.sizedBy, 'income'); near(byIncome.dscr, 1.25, 1e-6);
   near(byIncome.payment, 80000); near(byIncome.payment, 12 * loanPayment({ amount: byIncome.loan, rate: 0.12, termYears: 25, type: 'CONV' }));
+});
+
+test('a loan paid off before the new one costs nothing more, before or after it', () => {
+  const short = plain({ loans: [{ ltv: 0.1, rate: 0.06, termYears: 3, type: 'CONV' }] }), { owed, before, out, loan } = refi(short, { year: 5, costs: 0 });
+  near(owed, 0); near(before, 100000); near(out, loan);
+  near(refi(short, { year: 3 }).before, 100000 - 12 * loanPayment({ ...short.loans[0], amount: 100000 }));
+  near(sold(short).years[4].profit, sold(short).years[4].net - 900000 + 500000 - 36 * loanPayment({ ...short.loans[0], amount: 100000 }));
 });
 
 test('the sample cannot refinance its way out: the new loan is short of the old one', () => {

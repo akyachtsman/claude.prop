@@ -56,8 +56,8 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
   It touches no other field, and stamps a new version, so an open tab reloads instead of saving over it.
   `--preview` prints a statement that only shows the change. Unit-tested in `tests/rates.test.mjs`.
 - `js/model.js` — **pure calc engine** (the fidelity core): `compute(property)` → every KPI +
-  5-year pro-forma. Mirrors `specs/property-dashboard/workbook-model.md` with the two
-  user-approved corrections, and `offerForTarget()` (the Target CAP/DSCR goal-seek, over both loans).
+  5-year pro-forma. Mirrors `specs/property-dashboard/workbook-model.md` with the user-approved
+  corrections in its fidelity note 3 (years 2 to 10 grow NOI, never the loan payments: `proforma.noi`, `proforma.debt`). A loan with no years leaves `debtKnown` false and what needs its payment NaN, never $0.
   No DOM/storage; unit-testable.
 - `js/escrow.js` — pure: the deposit, dates and papers of a deal under contract (`prop.escrow`, absent until saved), read
   through `escrowOf()`. Its open dates join the typed step in `nextSteps()` (`js/property.js`). The dialog is
@@ -115,18 +115,22 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
 - `js/quotes.js` — pure: lenders' quotes for Loan 1 (`prop.quotes`, absent until saved), the deal's figures on each through
   `compute()`, and `onQuote()`, the deal with one as its Loan 1 (FR-54). The dialog is `js/views/dashboard-quotes.js`, opened
   from Lender view, so the page has no button for it.
+- `js/exchange.js` — pure: a building sold (`prop.sold`, absent until typed in) and its 1031 exchange: `exchangeOf()` the
+  45-day, 180-day and tax-return dates and what a replacement has to cost, `exchangeSteps()` for `nextSteps()`, and
+  `replaces()`, what a price means for the exchanges still open (FR-67). `isSold()` is in `js/property.js`; a sold deal is
+  not `isOwned()`. The dialog and the Sold table are `js/views/owned-sold.js`, on Owned.
 - `js/calendar.js` — pure: `calendarEvents()`, the open next steps plus, for owned deals, leases ending and loans due, and
   `calendarFile()`, the `.ics` text (FR-45). The button is `headWithCalendar()` in `js/views/home.js`, on Home and Owned.
 - `js/most.js` — pure: `mostToPay()`, the highest offer that still clears every minimum of the buying criteria, and
-  which one sets it (FR-39); `atOffer()`, the deal at another price. `offerForTarget()` moves the offer to one target;
-  this never changes the deal. A listing's own version is `mostForListing()` in `js/prospects.js`.
+  which one sets it (FR-39); `atOffer()`, the deal at another price. `offerForTarget()` is the Target CAP/DSCR goal-seek, the same
+  sum with one minimum. None of them changes the deal. A listing's own version is `mostForListing()` in `js/prospects.js`.
 - `js/kpis.js` — the headline metrics, defined once (label, format, note, formula, verdict, which way
   is better): the KPI strip shows all 15; Compare and Archive show those with a direction, all 15.
 - `js/store.js` — persistence repository behind a stable interface
   (list/get/save/remove/export/import); localStorage, or Supabase when signed in. A signed-in save
   names the version it replaces (`updatedAt`) and is refused if the deal has moved on (S47);
   `refresh()` picks up edits from other devices.
-- `js/criteria.js` — the buying criteria and new-deal defaults, and `verdict()`, the only judge of a deal.
+- `js/criteria.js` — the buying criteria and new-deal defaults, and `verdict()`, the only judge of a deal (no verdict while a minimum waits on a loan with no years).
   Saved through the store as the reserved record `app-settings`; `router()` loads it before each render.
 - `js/markets.js` — pure: today's conditions (`DEFAULT_CONDITIONS`, dated and sourced in the spec, FR-31), the
   market rules M1 to M11 with every threshold in `MARKET_BARS`, and a market's Look / Watch / Skip. Saved under

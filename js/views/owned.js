@@ -8,6 +8,7 @@ import { lenderNeeds, usualExit } from '../exit.js';
 import { conditionsAge, marketData } from '../markets.js';
 import * as fmt from '../format.js';
 import { commitNumericInput } from '../mathinput.js';
+import { UNKNOWN_DEBT } from '../criteria.js';
 import { keepNumber } from './fields.js';
 import { boughtOn, portfolio } from '../owned.js';
 import { planned } from '../plan.js';
@@ -15,18 +16,19 @@ import { backLink, prospect } from './compare.js';
 import { facts } from './dashboard-dialogs.js';
 import { leaseTable } from './dashboard-rollover.js';
 import { headWithCalendar } from './home.js';
+import { openSale, soldSection } from './owned-sold.js';
 import { unchanged } from './markets.js';
 
-const nameOf = (p) => p.name || 'Untitled property';
+export const nameOf = (p) => p.name || 'Untitled property';
 
 // words: how many of the first columns hold words, not numbers.
-function table(heads, words, rows) {
+export function table(heads, words, rows) {
   return scrollWrap('table-wrap', el('table', { class: 'table owned-table' }, [
     el('thead', {}, el('tr', {}, heads.map((h, i) => el('th', { scope: 'col', class: h === 'Actions' ? 'owned-actions' : i >= words ? 'num' : null, text: h })))),
     el('tbody', {}, rows),
   ]));
 }
-const numCell = (text, { bad = false, sub = '' } = {}) => el('td', { class: 'num' + (bad ? ' neg' : '') }, [text, sub ? el('span', { class: 'targets-sub', text: sub }) : null]);
+export const numCell = (text, { bad = false, sub = '' } = {}) => el('td', { class: 'num' + (bad ? ' neg' : '') }, [text, sub ? el('span', { class: 'targets-sub', text: sub }) : null]);
 
 /** The four numbers only the owner knows. Nothing is stored until Save. */
 function openUpdate(p, opener, ctx) {
@@ -73,6 +75,7 @@ function propertiesTable(rows, ctx) {
       numCell(fmt.ratio(r.dscr)),
       el('td', { class: 'owned-actions' }, [el('div', { class: 'row-actions' }, [
         el('button', { class: 'btn', type: 'button', 'data-writes': '', 'aria-label': label, onclick: (e) => openUpdate(r.p, e.currentTarget, ctx), text: 'Update' }),
+        el('button', { class: 'btn', type: 'button', 'data-writes': '', 'aria-label': `Mark ${nameOf(r.p)} sold`, onclick: (e) => openSale(r.p, e.currentTarget, ctx), text: 'Mark sold' }),
       ])]),
     ]);
   }));
@@ -118,29 +121,31 @@ function choicesNotes(rows) {
 }
 
 export function renderOwned(container, ctx) {
-  const deals = ctx.owned();
+  const deals = ctx.owned(), sold = ctx.sold();
   if (!deals.length) {
     const host = el('div');
-    render(container, [backLink(ctx), el('h1', { text: 'Owned' }), host]);
-    window.House.empty(host, { title: 'Nothing owned yet.', text: 'Set a deal\'s Stage to Closed on its page and it is added up here.' });
+    render(container, [backLink(ctx), el('h1', { text: 'Owned' }), host, ...soldSection(sold, ctx)]);
+    window.House.empty(host, { title: sold.length ? 'Nothing owned now.' : 'Nothing owned yet.', text: 'Set a deal\'s Stage to Closed on its page and it is added up here.' });
     return;
   }
   const all = portfolio(deals);
   const known = all.rows.filter((r) => r.actual);
   const waiting = all.rows.length - known.length;
+  const paid = (text) => (Number.isFinite(all.afterDebt) ? text : UNKNOWN_DEBT);
   const note = (text) => el('p', { class: 'view-note', text });
   render(container, [
     backLink(ctx),
     el('h1', { text: 'Owned' }),
     el('div', { class: 'card owned-totals' }, [facts([
       ['Value', fmt.money(all.value), 'What each is worth today, or what you paid.'],
-      ['Debt', fmt.money(all.debt), 'Still owed on the loans today.'],
+      ['Debt', fmt.money(all.debt), paid('Still owed on the loans today.')],
       ['Equity', fmt.money(all.equity), 'Value less debt.'],
-      ['Income after debt', fmt.money(all.afterDebt), 'A year, after expenses and loan payments.'],
-      ['Combined DSCR', fmt.ratio(all.dscr), 'All the income ÷ all the loan payments.'],
+      ['Income after debt', fmt.money(all.afterDebt), paid('A year, after expenses and loan payments.')],
+      ['Combined DSCR', fmt.ratio(all.dscr), paid('All the income ÷ all the loan payments.')],
     ])]),
     el('h2', { class: 'home-head', text: 'Properties' }),
     propertiesTable(all.rows, ctx),
+    ...soldSection(sold, ctx),
     el('h2', { class: 'home-head', text: 'Against the plan' }),
     known.length ? planTable(known) : null,
     waiting ? note(`${waiting === 1 ? '1 property has' : `${waiting} properties have`} no actual rent and expenses yet. Press Update to enter the last 12 months.`)
