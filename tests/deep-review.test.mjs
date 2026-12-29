@@ -207,6 +207,11 @@ test('an answer cut off at its limit is kept and checked, but marked', async () 
   assert.deepEqual(items.map((i) => [i.text, i.error]), [['one def', 'ended with max_tokens'], ['CONFIRMED', undefined]]);
 });
 
+test('an answer cut off before its first word is not paid for twice', async () => {
+  const { items } = await run(standIn([says('', { stop_reason: 'max_tokens' })]), { only: ['a'] });
+  assert.deepEqual(items.map((i) => [i.text, i.error]), [['', 'ended with max_tokens']]);
+});
+
 test('a question whose first answer was lost is asked again as it was', async () => {
   const client = standIn([new Error('lost'), says('NOTHING FOUND')]);
   await run(client, { only: ['a'] });
