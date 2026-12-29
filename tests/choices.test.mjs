@@ -45,12 +45,11 @@ test('value typed in and what is still owed are the ones on Owned; no equity ear
   assert.deepEqual(empty, { earns: null, sell: null, refi: null });
 });
 
-test('the rate is today\'s for the type; the rest is the deal\'s own Sell or refinance', () => {
+test('the rate and years are today\'s for the type; the rest is the deal\'s own Sell or refinance', () => {
   const own = example({ exit: { selling: 0.04, ltv: 0.6, costs: 0.01, rate: 0.09, year: 8 } });
   assert.deepEqual([of(own).sell.costs, of(own).refi.rate], [80000, 0.0669]);
   near(of(own).refi.out, 1200000 * 0.99 - 1100000);
-  assert.equal(todaysTerms(own).termYears, 25);
-  assert.equal(todaysTerms({ ...own, exit: { termYears: 20 } }).termYears, 20);
+  assert.equal(todaysTerms({ ...own, exit: { termYears: 20 } }).termYears, 25);   // a later year's loan, not today's
   const homes = todaysTerms({ ...own, info: { propertyType: 'Multifamily' } });
   assert.deepEqual([homes.rate, homes.termYears], [0.0676, 30]);
   try {

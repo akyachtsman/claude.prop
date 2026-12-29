@@ -8,10 +8,10 @@ import { exitTerms, newLoan } from './exit.js';
 import { marketData, todaysLoan } from './markets.js';
 
 /** What selling and a new loan cost today: the deal's own Sell or refinance numbers
- *  over the usual ones, at today's rate for its type (the Markets page). */
+ *  over the usual ones, but today's rate and years for its type (the Markets page). */
 export function todaysTerms(p) {
   const { rate, years } = todaysLoan(propertyClass(p), marketData().conditions);
-  return { ...exitTerms(p), termYears: years, ...(p.exit && p.exit.termYears ? { termYears: p.exit.termYears } : {}), rate };
+  return { ...exitTerms(p), rate, termYears: years };
 }
 
 /** `r` is ownedProperty(p). Each is null when it cannot be worked out:
