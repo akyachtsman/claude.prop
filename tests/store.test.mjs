@@ -316,17 +316,19 @@ test('a backup carries the markets and conditions; loading adds what is missing 
   assert.equal(store.settings(), null);
 });
 
-test('a backup over rates only the weekly run put here: they stay, the rest comes from the file', () => {
+test('a backup over rates only the weekly run put here: what was typed into the backup comes back whole', () => {
+  const weekly = { ratesAsOf: '2027-01-04', treasury10: 0.051, commercialLoan: 0.0676, apartmentLoan: 0.0683 };
+  const typed = { asOf: '2026-12-01', treasury10: 0.05, commercialLoan: 0.075, apartmentLoan: null };
+  const load = (conditions) => store.importAll(JSON.stringify({ properties: [deal('a')], market: { conditions, markets: [] } }));
   reset();
-  store.saveSettings({ market: { conditions: { ratesAsOf: '2027-01-04', treasury10: 0.051 }, markets: [] } });
-  store.importAll(JSON.stringify({ properties: [deal('a')], market: { conditions: { asOf: '2026-12-01', treasury10: 0.03, inflation: 0.02 }, markets: [] } }));
-  assert.deepEqual(store.settings().market.conditions, { asOf: '2026-12-01', treasury10: 0.051, inflation: 0.02, ratesAsOf: '2027-01-04' });
-
-  const newer = { asOf: '2027-01-10', treasury10: 0.049 };        // typed in after the run: it stands
-  reset();
-  store.saveSettings({ market: { conditions: { ratesAsOf: '2027-01-04', treasury10: 0.051 }, markets: [] } });
-  store.importAll(JSON.stringify({ properties: [deal('a')], market: { conditions: newer, markets: [] } }));
-  assert.deepEqual(store.settings().market.conditions, newer);
+  store.saveSettings({ market: { conditions: weekly, markets: [] } });
+  load(undefined);
+  assert.deepEqual(store.settings().market.conditions, weekly);
+  load(typed);
+  assert.deepEqual(store.settings().market.conditions, typed);
+  store.saveSettings({ market: { conditions: { ...typed, ...weekly }, markets: [] } });   // the run, over typed ones
+  load(typed);
+  assert.deepEqual(store.settings().market.conditions, { ...typed, ...weekly });
 });
 
 test('landed() tells whether a save reached the account, and a new deal that did not is not kept', async () => {
