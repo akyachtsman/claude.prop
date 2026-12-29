@@ -6,15 +6,22 @@ import { el, render, scrollWrap, field, tableHead } from '../dom.js';
 import * as fmt from '../format.js';
 import { USUAL_REPAIRS, repairsOf, repairsPlan, repairYear } from '../repairs.js';
 import { HOLD_YEARS } from '../model.js';
-import { evalMath } from '../mathinput.js';
-import { exactInput } from './criteria-form.js';
+import { commitNumericInput, evalMath } from '../mathinput.js';
+import { numberInput } from './criteria-form.js';
 import { numCell } from './dashboard-dialogs.js';
 
 /** "year 2", "years 2, 3 and 5". */
 export const yearsListed = (years) => (years.length === 1 ? 'year ' : 'years ') + years.map((y) => y.year).join(', ').replace(/, (\d+)$/, ' and $1');
 
-// Something typed that is not an amount: "60k" would otherwise be kept as $60.
+// Something typed that is not an amount: asked about on Save, never kept as part of one.
 const unread = (input) => { const n = evalMath(input.value); return !n.empty && !(n.ok && n.value >= 0); };
+
+// An amount box, read without its commas: "60,0" on the way to 60,000 is 600, so the
+// answer grows with the typing and never drops to nothing between two keys.
+function amountBox(start) {
+  const { input } = numberInput('money', start, true), shown = input.value;
+  return { input, value: () => (input.value === shown ? start : Math.max(0, commitNumericInput(input.value.replace(/,/g, '')).value)) };
+}
 
 // The answer in a sentence or two.
 function answer(r, reserve) {
@@ -45,11 +52,11 @@ function planTable(r) {
 export function repairsPart(prop, years, changed) {
   const saved = repairsOf(prop);
   const said = el('p', { class: 'repairs-answer', role: 'status' }), list = el('div', { class: 'repairs-rows' }), table = el('div');
-  const reserve = exactInput('money', saved.reserve, true);
+  const reserve = amountBox(saved.reserve);
   let rows = (saved.rows.length ? saved.rows : USUAL_REPAIRS.map((name) => ({ name, cost: 0 }))).map(rowOf);
 
   function rowOf({ name, cost, by }) {
-    const what = el('input', { class: 'input', type: 'text', autocomplete: 'off', placeholder: 'e.g. Elevator' }), price = exactInput('money', cost, true);
+    const what = el('input', { class: 'input', type: 'text', autocomplete: 'off', placeholder: 'e.g. Elevator' }), price = amountBox(cost);
     what.value = name;
     const when = el('select', { class: 'input' }, years.map((y) => el('option', { value: String(y.year), text: `Year ${y.year}` })));
     const year = String(by ? repairYear(by, years) : 1);
@@ -66,16 +73,12 @@ export function repairsPart(prop, years, changed) {
     };
     remove.addEventListener('click', () => { window.House.message(price.input, ''); rows = rows.filter((x) => x !== row); row.node.remove(); add.focus(); changed(false); });
     [what, price.input].forEach((n) => n.addEventListener('input', () => { window.House.message(price.input, ''); changed(true); }));
-    price.input.addEventListener('change', () => { if (unread(price.input)) ask(price.input, row.node); });
     when.addEventListener('change', () => changed(true));
     return row;
   }
-  // Say beside a box what it needs: under its line, for a repair.
-  function ask(input, after) { window.House.message(input, unread(input) ? 'Enter an amount, like 60,000.' : 'Enter what it costs.', { after }); }
   const add = el('button', { class: 'btn', type: 'button', text: '+ Add repair' });
   add.addEventListener('click', () => { const row = rowOf({ name: '', cost: 0 }); rows.push(row); list.append(row.node); row.what.focus(); });
   reserve.input.addEventListener('input', () => { window.House.message(reserve.input, ''); changed(true); });
-  reserve.input.addEventListener('change', () => { if (unread(reserve.input)) ask(reserve.input); });
 
   const plan = () => repairsOf({ repairs: { rows: rows.map((r) => r.value()), reserve: reserve.value() } });
   render(list, rows.map((r) => r.node));
@@ -90,8 +93,6 @@ export function repairsPart(prop, years, changed) {
       el('p', { class: 'view-note', text: "Each year's set-aside goes in first and pays for repairs; the cash flow pays the rest. Costs are as typed, with no inflation, and draw nearer as time passes. Leave out what is already in the deal's Improvements or its Maintenance expense. None of this is in CAP, DSCR or IRR." }),
     ],
     paint(releasing) {
-      // "60,0" on the way to 60,000: the last answer stands until it reads as an amount.
-      if ([reserve, ...rows.map((x) => x.price)].some((box) => unread(box.input))) return;
       const now = plan(), r = repairsPlan(releasing, now), planned = r.cost > 0 || now.reserve > 0;
       said.textContent = answer(r, now.reserve);
       said.classList.toggle('neg', planned && r.short.length > 0);
@@ -101,7 +102,7 @@ export function repairsPart(prop, years, changed) {
       const bare = rows.find((r) => unread(r.price.input) || (r.named() && !(r.price.value() > 0)));
       const at = bare ? bare.price.input : unread(reserve.input) ? reserve.input : null;
       if (!at) return plan();
-      ask(at, bare && bare.node);
+      window.House.message(at, unread(at) ? 'Enter an amount, like 60,000.' : 'Enter what it costs.', bare ? { after: bare.node } : {});
       at.focus();
       return null;
     },

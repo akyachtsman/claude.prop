@@ -101,26 +101,22 @@ test('S78 Big repairs — with a set-aside and re-leasing against the cash flow,
   await expect(box).toHaveCount(0);
   expect(kept().rows).toHaveLength(3);
 
-  // Typed a key at a time, a comma on its way to three digits is no error.
+  // The answer grows with the typing: a comma on its way to three digits is no error.
   await open.click();
   await line(0).getByLabel('Cost $').fill('');
-  await line(0).getByLabel('Cost $').pressSequentially('70,00');
-  await expect(box.locator('.repairs-table')).toHaveCount(1);
-  await expect(box.locator('.inline-msg')).toHaveCount(0);
-  await line(0).getByLabel('Cost $').pressSequentially('0');
-  await expect(said).toContainText('Big repairs take $97,000');
+  for (const [key, total] of [['7', '27,007'], ['0', '27,070'], [',', '27,070'], ['0', '27,700'], ['0', '34,000'], ['0', '97,000']]) {
+    await line(0).getByLabel('Cost $').pressSequentially(key);
+    await expect(said).toHaveText(new RegExp(`^Big repairs take \\$${total} `));
+  }
   await box.locator('button:has-text("Cancel")').click();
 
   // What cannot be read as a number is asked about, never dropped.
   await open.click();
-  await box.getByLabel('Set aside each year $').fill('10k');
+  await box.getByLabel('Set aside each year $').fill('ten');
   await box.locator('.btn-primary').click();
   await expect(box).toContainText('Enter an amount, like 60,000.');
   await box.getByLabel('Set aside each year $').fill('10,000');
-  await line(0).getByLabel('Cost $').fill('60 000');
-  await expect(said).toContainText('Big repairs take $87,000');              // the last answer, never one on $60
-  await line(0).getByLabel('Cost $').blur();
-  await expect(box).toContainText('Enter an amount, like 60,000.');          // said on leaving the box
+  await line(0).getByLabel('Cost $').fill('sixty');
   await box.locator('.btn-primary').click();
   await expect(box).toContainText('Enter an amount, like 60,000.');
   await line(0).getByLabel('Cost $').fill('-60000');
