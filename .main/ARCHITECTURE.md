@@ -6,7 +6,7 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
   and Edit on the dashboard + static nav: Home, Analysis, Properties, Targets, Markets, then a ⋮ menu: Backup · Load backup · account) and
   `<main id="view">`; loads `styles/components.js` (`defer`) then `js/app.js`. JSON export/import is
   labelled **Backup** / **Load backup**, so "Restore" means only bringing an archived deal back
-  (`design.md` §2) and only "Import" (a listing, a rent roll, an offering memorandum) reads as an import.
+  (`design.md` §2) and only "Import listing or rent roll" reads as an import (it takes an offering memorandum too).
 - `js/app.js` — the hash router (`#/` Home, `#/analysis`, `#/properties`, `#/p/:id`, `#/report/:id`, `#/shared/:token`, `#/compare`, `#/archive`, `#/owned`, `#/markets`, `#/targets`) + shared state.
   `markPlace()` marks the top bar's link for the place you are in (`aria-current`); a deal's page is Analysis; Compare, Archive and Owned mark Properties.
   `#/analysis` is replaced by the address of the deal looked at last (`lastDeal()`, kept on the device).
@@ -17,7 +17,7 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
   With no deals it shows `firstRun()` from `list.js`.
 - `js/views/list.js` — the Properties page: the house toolbar (`design.md` §16: a `type=search`
   box filtering cards by name or type as you type, Show, Sort by, Compare `#nav-compare`, Buying criteria, Archived (N)
-  `#nav-archive` (hidden at 0), Import, then `+ Add property` `.toolbar-add` at the right)
+  `#nav-archive` (hidden at 0), Import listing or rent roll, then `+ Add property` `.toolbar-add` at the right)
   over a `.grid` of house `.card`s (the title is the `.card-open` button stretched over the card;
   the archive-box icon top-right). The search survives a trip to Compare/Archive and back. The
   toolbar is not shown on the dashboard or the Compare/Archive drill-downs: those two return via their
@@ -61,6 +61,8 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
 - `js/owned.js` — pure: `portfolio()`, the Closed deals added together (FR-42), and `ownedProperty()`, one of them against
   its plan. What the owner typed in is `prop.owned`. The page is `js/views/owned.js` (`#/owned`), from Home and the
   Properties toolbar (`#nav-owned`, hidden at 0).
+- `js/plan.js` — pure: `keepPlan()`, the copy of a Closed deal's inputs (`prop.plan`), taken by the store's `save()` whichever
+  screen it came from, and `planned()`, the deal on that copy, for `compute()` (FR-64). Owned alone reads it.
 - `js/log.js` — pure: a deal's dated notes and document links (`prop.log`, absent until saved), read through `logOf()`
   (FR-46). The dialog is `js/views/dashboard-log.js`, from the Progress card.
 - `js/views/map.js` — the map (`#/map`), from Properties (`#nav-map`) and Targets (`#targets-map`): Leaflet 1.9.4

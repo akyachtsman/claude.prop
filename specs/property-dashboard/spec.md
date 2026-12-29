@@ -110,7 +110,7 @@ read-only, later phase.
   conditions (FR-31, FR-32). Loading never replaces a market already here.
 
 ### Reading a rent roll or offering memorandum (added 2026-12-28)
-- **FR-57** Import on Properties also takes a document the person holds: a PDF, an Excel
+- **FR-57** Import listing or rent roll, on Properties, takes a document the person holds: a PDF, an Excel
   workbook (`.xlsx`), a CSV file, or a table pasted from one. It is read in the browser and
   never leaves the device. What was read is shown before anything is saved: the property's
   details (address, type, size, lot, year built, zoning, parking, parcel number, asking price),
@@ -237,7 +237,7 @@ Every figure is typed in by the person; nothing is fetched (NG-2 stands).
   equity, income after debt and one DSCR over all the loan payments; loans coming due by
   year with the balance owed then; leases ending by year across buildings. The owner types in
   the day bought, today's value, and the last 12 months' rent and expenses; with both of
-  those a property is shown against its plan, which is the deal's own page. Until then the
+  those a property is shown against its plan (FR-64). Until then the
   plan is what is added up, and it says so. A loan that has paid itself off costs nothing more.
 
 ### Targets filters (added 2026-12-28)
@@ -339,6 +339,11 @@ Every figure is typed in by the person; nothing is fetched (NG-2 stands).
   from the browser. Share a link stores that page as it is and gives an address anyone can open without signing in,
   for 30 days or until it is switched off; later changes to the deal do not show, and nothing else of the account does.
   An ended link stays listed as ended until the person removes it, which deletes the stored page.
+
+### Plan at closing (added 2026-12-29)
+- **FR-64** Marking a deal Closed keeps a copy of its numbers, and Owned takes the plan, what was paid
+  and the loans from that copy, so later edits to the deal's page do not move them. Leases ending
+  still follow the page as it is now. A deal already Closed gets its copy just before its next change. A move off Closed drops the copy, and closing again takes a new one.
 
 ### Comps (added 2026-12-28)
 - **FR-58** A deal can be held against comparable buildings, from its Deal checks; nothing is added

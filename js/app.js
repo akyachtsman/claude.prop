@@ -420,6 +420,7 @@ function showDashboard(id, opts = {}) {
     const rec = store.save(working);
     if (!rec) { showDashboard(id, { refresh: true }); return 'rejected'; }
     working.updatedAt = rec.updatedAt;   // the version the next edit builds on
+    if (rec.plan) working.plan = rec.plan; else delete working.plan;   // taken or dropped by the save (js/plan.js)
     undoStack.push(committedState);
     committedState = deepCopy(working);
     redoStack = [];
@@ -566,7 +567,7 @@ function openImport() {
   // design.md §10: one dialog shell; the error or the success line sits right
   // under the box (§18, House.message), never only in a toast.
   const d = houseDialog({
-    title: 'Import', className: 'import-modal', initialFocus: chooseBtn,
+    title: 'Import listing or rent roll', className: 'import-modal', initialFocus: chooseBtn,
     body: [
       upload,
       field('Or paste a listing URL, page source or table', input),
