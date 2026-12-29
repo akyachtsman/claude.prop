@@ -69,7 +69,7 @@ export function uploadBox({ takes, words, onChange }) {
   paint();
 
   return {
-    node, count: () => waiting.length,
+    node, count: () => waiting.length, focus: () => choose.focus(),
     /** While chosen files are read, a promise: false when one was refused, which the box says. */
     reading: () => reading,
     /** Send what waits: what the deal keeps for each, or null after saying why not. */
@@ -107,6 +107,10 @@ export const sureToDelete = async (name, opener) => !canKeep() || window.House.c
   body: 'Are you sure you want to delete it? Once you press Save it is gone from your account for good, and Undo does not bring it back.',
   confirm: 'Delete', kind: 'delete', opener,
 });
+
+/** Once number `i` is off a list: to the × now in its place, or the last one. With none left, to
+ *  Choose file, not a text box (`other`, when there is nothing to choose), which opens a phone's keyboard. */
+export const focusNext = (removes, i, upload, other) => (removes[Math.min(i, removes.length - 1)] || (canKeep() ? upload : other)).focus();
 
 /** A dialog's Save, for what it keeps in files: send what waits. Resolves to what was
  *  sent, or null with the dialog as it was. Nothing is deleted yet: settle() does that. */

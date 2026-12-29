@@ -24,6 +24,7 @@ async function openDeal(page, over = {}) {
   await expect(page.locator('.kpi__value')).toHaveCount(15);
   return { ...stub, deal: () => stub.rows.get('a').data };
 }
+const X = (box) => box.locator('.log-remove, .gallery__del');
 const fits = async (page, box) => {
   expect(await box.evaluate((d) => d.scrollWidth <= d.clientWidth + 1)).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -176,6 +177,7 @@ test('S82 Photos — uploaded photos sit beside links, show on the card and the 
   await off.click();
   await ask.locator('.btn-delete').click();
   await expect(box.locator('.gallery__img')).toHaveCount(0);
+  await expect(box.locator('button:text-is("Choose file")')).toBeFocused();   // not a text box: a phone would open its keyboard
   await save.click();
   await expect(box).toHaveCount(0);
   await expect.poll(() => files.stored.size).toBe(0);
@@ -729,3 +731,22 @@ for (const how of ['the sign-in ended', 'Sign out was pressed']) {
     expect(rows.size).toBe(1);
   });
 }
+
+test('S82 Once a file or photo is off, the keyboard goes to the next one, not back to the first', async ({ page }) => {
+  const at = (n, kind) => `${TEST_UID}/a/${String(n).repeat(8)}-1111-4111-8111-111111111111.${kind}`;
+  await openDeal(page, { log: { files: [1, 2, 3].map((n) => ({ path: at(n, 'pdf'), name: `${n}.pdf`, size: 10, on: '2026-12-01' })) }, media: { photos: ['https://ex.com/a.jpg', `file:${at(4, 'jpg')}`, `file:${at(5, 'jpg')}`] } });
+  const yes = page.locator('dialog.dialog[open]').last().locator('.btn-delete');
+  for (const [open, name] of [['.escrow-btn:has-text("Log")', '.log-modal'], ['.photos-btn:has-text("Photos")', '.gallery-modal']]) {
+    const box = page.locator(name);
+    await page.locator(open).click();
+    await X(box).nth(1).click();
+    await yes.click();
+    await expect(X(box)).toHaveCount(2);
+    await expect(X(box).nth(1)).toBeFocused();
+    await X(box).nth(1).click();   // the last one
+    await yes.click();
+    await expect(X(box)).toHaveCount(1);
+    await expect(X(box)).toBeFocused();
+    await box.locator('button:text-is("Cancel")').click();
+  }
+});

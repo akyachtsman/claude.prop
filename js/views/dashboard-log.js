@@ -11,7 +11,7 @@ import { KINDS, isPriced, logOf, linkName } from '../log.js';
 import { DOCUMENTS, opensHere, sizeText } from '../dealfiles.js';
 import { addressesOf, canKeep } from '../filestore.js';
 import { cardButton } from './dashboard-dialogs.js';
-import { saveFiles, settle, sureToDelete, uploadBox } from './upload-box.js';
+import { focusNext, saveFiles, settle, sureToDelete, uploadBox } from './upload-box.js';
 
 const today = () => new Date().toLocaleDateString('en-CA');
 
@@ -60,12 +60,10 @@ export function logButton({ prop, onEdit }) {
     const opens = new Map();   // path -> what opens the file in its row
     function paintFiles() {
       files.forEach((f) => opens.set(f.path, fileLink(f)));
-      render(fileList, files.map((f) => row(f.name, [el('div', { class: 'log-file' }, [opens.get(f.path), el('span', { class: 'view-note', text: `${sizeText(f.size)}${f.on ? `, added ${fmt.shortDate(f.on)}` : ''}` })])],
-        async (e) => { if (await sureToDelete(f.name, e.currentTarget)) take(() => { files = files.filter((x) => x !== f); }, afterFile); })));
+      render(fileList, files.map((f, i) => row(f.name, [el('div', { class: 'log-file' }, [opens.get(f.path), el('span', { class: 'view-note', text: `${sizeText(f.size)}${f.on ? `, added ${fmt.shortDate(f.on)}` : ''}` })])],
+        async (e) => { if (await sureToDelete(f.name, e.currentTarget)) take(() => { files = files.filter((x) => x !== f); }, { focus: () => focusNext(fileList.querySelectorAll('.log-remove'), i, upload, name) }); })));
       fileList.hidden = !files.length;
     }
-    // Once a file is off: to the next one, or to Choose file. Not into a text box, which opens a phone's keyboard.
-    const afterFile = { focus: () => (fileList.querySelector('.log-remove') || (canKeep() ? upload.node.querySelector('.btn:not(.btn-icon)') : name)).focus() };
     // A file opens at an address made for it when the log is opened.
     function fileLink(f) {
       if (!at) return el('span', { text: f.name });

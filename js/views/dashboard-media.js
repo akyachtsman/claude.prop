@@ -19,7 +19,7 @@ import { marketData, typeFits } from '../markets.js';
 import { safeImageUrl, parsePhotoUrls } from '../media.js';
 import { PICTURES, photoPath, photoRef } from '../dealfiles.js';
 import { canKeep, showPhoto } from '../filestore.js';
-import { saveFiles, settle, sureToDelete, uploadBox } from './upload-box.js';
+import { focusNext, saveFiles, settle, sureToDelete, uploadBox } from './upload-box.js';
 
 /** Build the Photos (N) and Listing-details buttons, each fully wired to
  *  its overlay. `onEdit` is the dashboard's commit + auto-save hook, called only
@@ -80,7 +80,7 @@ function openGallery() {
         photos.splice(i, 1);
         renderThumbs();
         d.setDirty(true);
-        (grid.querySelector('.gallery__del') || ta).focus();
+        focusNext(grid.querySelectorAll('.gallery__del'), i, upload, ta);
       });
       grid.appendChild(el('figure', { class: 'gallery__cell' }, [view, del]));
     });
