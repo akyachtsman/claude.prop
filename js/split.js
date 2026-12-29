@@ -34,7 +34,7 @@ export function splitDeal(p, m, terms = splitTerms(p)) {
   let capital = m.allInCost, owed = 0;
   // What you get of `amount`, after `first` of it goes by cash put in.
   const yours = (amount, first) => first * own + (amount - first) * above;
-  const row = (label, whole, you) => ({ label, whole, you, partners: whole - you });
+  const row = (label, whole, you) => ({ label, whole, you, partners: Math.abs(whole - you) < 0.005 ? 0 : whole - you });   // no "-$0" when all of it is yours
   const rows = [row('Put in at closing', -capital, -capital * own)];
   m.proforma.operating.slice(0, year).forEach((cash, i) => {
     owed += capital * terms.pref;

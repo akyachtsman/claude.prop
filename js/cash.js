@@ -38,8 +38,8 @@ export function cashNeeded(p, m) {
   return { down: m.downPayment, fees: m.fees, closing, deposit, toBring: closing - deposit, improvements: m.allInCost - closing, total: m.allInCost };
 }
 
-/** Your part of `total` when the deal is split with partners (`prop.split`, js/split.js), else all of it. */
-export const ownCash = (p, total) => (p.split ? total * p.split.cash : total);
+/** Your part of `total`, to the cent, when the deal is split with partners (`prop.split`, js/split.js), else all of it. */
+export const ownCash = (p, total) => (p.split ? Math.round(total * p.split.cash * 100) / 100 : total);
 
 /** What a deal needs, or `own` of it with partners, against the cash to invest:
  *  { ok, over, text }, or null when the criteria name none or the deal takes none yet. */

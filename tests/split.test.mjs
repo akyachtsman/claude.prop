@@ -67,6 +67,11 @@ test('the profit share left blank follows the cash: everyone earns what the deal
   assert.doesNotMatch(splitAnswer(s), /than/);
 });
 
+test('with no partner in it, the partners\' side is nothing at all', () => {
+  const p = sampleProperty(); p.offer.offerPrice = 612294;
+  split(p, { cash: 1, pref: 0.08, profit: 1 }).rows.forEach((r) => assert.equal(r.partners, 0));
+});
+
 test('no cash of your own is not a blank: there is a part of the profit and no return on nothing', () => {
   const s = split(plain(), { cash: 0, pref: 0.08, profit: 0.2 });
   near(s.you.cashIn, 0); near(s.you.profit, 5 * 4000 + 80000); assert.equal(s.you.irr, null);
@@ -94,6 +99,8 @@ test('only your share is held against your cash', () => {
   setCriteria({ cashToInvest: 50000 });
   assert.equal(cashFit(1000000, ownCash(p, 1000000)).ok, true);                                // none of yours always fits
   p.split = TEN; assert.equal(cashFit(1000000, ownCash(p, 1000000)).text, '$50,000 over your cash');
+  setCriteria({ cashToInvest: 7000 }); p.split = { ...TEN, cash: 0.07 };
+  assert.equal(cashFit(100000, ownCash(p, 100000)).text, 'Fits your cash');                      // 7% of it to the cent, not a hair over
   setCriteria();
 });
 

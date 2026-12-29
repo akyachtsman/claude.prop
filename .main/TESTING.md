@@ -19,7 +19,7 @@ Read by `ui-tester` and the Playwright kit at runtime.
 Authoritative list of coverage beyond the generic suite (S1–S4 plus NAV, CTRL, ENTRY and DISMISS);
 the ui-tester adds one scenario per row, numbered from S5, and stops and asks if this table is
 missing. Implemented in `.github/scripts/ui-tests/tests/property.spec.js` (desktop, fine-pointer
-context), `auth.spec.js` (S23–S28, the S40 account prompt) and `fit.spec.js` (S41, S55, S72) and `comps.spec.js` (S75) and `security.spec.js` (S76, S77) and `split.spec.js` (S83) and `map.spec.js` (S69, whose browser setting keeps the address finder's frame inside the stub); the generic
+context), `auth.spec.js` (S23–S28, the S40 account prompt) and `fit.spec.js` (S41, S55, S72) and `comps.spec.js` (S75) and `security.spec.js` (S76, S77) and `map.spec.js` (S69, whose browser setting keeps the address finder's frame inside the stub); the generic
 `app.spec.js` covers the mobile viewports.
 - ⚠️ `property.spec.js` and `auth.spec.js` each set `test.use({ viewport: 1440×900 })` at FILE
   scope, which replaces the width in EVERY project. So both push `{ type: 'viewport-override' }`
@@ -126,6 +126,6 @@ context), `auth.spec.js` (S23–S28, the S40 account prompt) and `fit.spec.js` (
 ## Unit tests
 - `tests/*.test.mjs` (Node, browser-free) cover the store layer (backend swap, offline
   choke-point, first-sign-in upload/dedup), reconcile, math input, media, import parsing, the
-  record shape, the deal checks, the market rules, the buying criteria, leases, the lender view, CSV, the most you can pay, the calendar file, the deal log, cash to close, the split with partners, the after-tax years, the deal once full, a sale or refinance, the letter of intent, the lease terms, what goes on the map and the prospects (key, score, load statement). Command: [PROJECT.md](PROJECT.md) → *Required Commands*; a blocking step in
+  record shape, the deal checks, the market rules, the buying criteria, leases, the lender view, CSV, the most you can pay, the calendar file, the deal log, cash to close, the after-tax years, the deal once full, a sale or refinance, the letter of intent, the lease terms, what goes on the map and the prospects (key, score, load statement). Command: [PROJECT.md](PROJECT.md) → *Required Commands*; a blocking step in
   `qa.yml`.
 - RLS and the password-reset round-trip are verified outside CI ([SECURITY.md](SECURITY.md)).
