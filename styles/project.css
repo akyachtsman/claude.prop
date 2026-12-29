@@ -836,6 +836,7 @@ body.is-readonly .topbar [data-writes] { opacity: 0.55; pointer-events: none; }
 /* ── Home ─────────────────────────────────────────────────────────────────
    A house card for each place: its name, what is in it now, what it is for. */
 .home-card__now { display: block; margin-top: var(--space-2); font-size: var(--font-base); font-weight: 600; color: var(--color-text-primary); }
+.home-card__good { display: block; font-size: var(--font-sm); color: var(--color-success); }
 .home-card .card-sub { display: block; margin-top: var(--space-1); }
 .home-card:hover { border-color: var(--color-accent); }
 .home-head { margin: var(--space-6) 0 var(--space-3); font-size: var(--font-lg); }
@@ -905,6 +906,8 @@ body.is-readonly .topbar [data-writes] { opacity: 0.55; pointer-events: none; }
 .rollover-modal, .aftertax-modal { width: min(860px, 94vw); }
 .aftertax-table :is(th, .num), .exit-table :is(th, .num), .stabilized-table .num { white-space: nowrap; }
 .exit-table .exit-chosen > * { background: var(--gen-shade); }
+.split-table .num { text-align: right; }
+@media (max-width: 599px) { .split-table :is(th, td) { padding: var(--space-2) var(--space-1); font-size: var(--font-xs); } .exit-table.split-table th { white-space: normal; } }
 .aftertax-answer { display: grid; gap: var(--space-3); }
 .releasing-answer, .repairs-answer { font-weight: 600; }
 :is(.releasing-table, .repairs-table) th small { display: block; font-size: var(--font-xs); font-weight: 400; color: var(--color-text-secondary); white-space: nowrap; }
@@ -940,7 +943,7 @@ body.is-readonly .topbar [data-writes] { opacity: 0.55; pointer-events: none; }
 .quotes-used { font-size: var(--font-sm); color: var(--color-text-secondary); }
 @media (pointer: coarse) { .quotes-table .dash-input { min-height: 44px; height: 44px; font-size: 16px; } }
 /* Escrow: a row for each date (the field, Done, how far off it is), then the papers. */
-.escrow-modal, .log-modal, .cash-modal, .stabilized-modal, .letter-modal, .leases-modal, .exit-modal { width: min(620px, 94vw); }
+.escrow-modal, .log-modal, .cash-modal, .stabilized-modal, .letter-modal, .leases-modal, .exit-modal, .split-modal { width: min(620px, 94vw); }
 .escrow-date { display: grid; grid-template-columns: minmax(0, 1.4fr) 76px minmax(0, 1fr); align-items: end; gap: var(--space-3); }
 .escrow-date + .escrow-date { margin-top: var(--space-2); }
 .escrow-when { grid-column: 3; display: flex; align-items: center; min-height: 44px; font-size: var(--font-sm); color: var(--color-text-secondary); }

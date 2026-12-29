@@ -132,8 +132,9 @@ read-only, later phase.
   figures against the document). Shown as a note in the review: a table of unit types gives no
   tenants; of several rent rolls only the longest is used; a list of tenants with no headings
   is not found; expenses with no period, or headed "T3", are taken as a year's; rents or
-  expenses that miss the document's own total are flagged, not mended. Not noted: a rare layout
-  may still be misread, so the figures want checking.
+  expenses that miss the document's own total are flagged, not mended; so are rents under $20 a
+  month, CSV rows whose figures' commas cannot be told from the cells', and a CSV's "1.500",
+  read as 1,500 or as 1.5. Not noted: a rare layout may still be misread, so the figures want checking.
 - **FR-59** A listing and its papers in one go (arash, 2026-12-29). Once a listing has become a deal, from
   Import or from Add to my properties on Targets, one step asks for its rent roll or offering
   memorandum. The file is read and shown as in FR-57, already pointed at that deal, so the listing's
@@ -281,6 +282,12 @@ Every figure is typed in by the person, except the rates FR-68 keeps current; th
   first seen.
 - **FR-44** A listing keeps the prices it was seen at. Its price says how far it has moved
   since the first one, and a listing seen again after three weeks or more is marked back.
+- **FR-60** A kept listing whose asking price, on any site it is on, is at or under its most to pay (FR-39)
+  is marked "At your price" in the Kept tab, and Home's Targets card counts them. It takes a cap rate:
+  the income is that cap rate at the price it was quoted with, so a price cut that states no new
+  one leaves the most to pay where it was. A cap rate stated without a price goes with the price its site was
+  last seen at, else the property's. A listing none of whose sites states a cap rate now is never marked,
+  one listed again under a new number without it included.
 
 ### Calendar file (added 2026-12-28)
 - **FR-45** The dates can be downloaded as one calendar file: every open next step and escrow
@@ -387,6 +394,17 @@ Every figure is typed in by the person, except the rates FR-68 keeps current; th
   left out. The middle price per SF and CAP each say what the building is worth, beside the offer,
   with sold and asking kept apart and fewer than three sales called a hint. No comp is fetched
   from outside, and none changes a KPI, a deal check or the verdict.
+
+### Your share with partners (added 2026-12-28)
+- **FR-66** From Cash to close, a deal can be split with partners: your share of the cash, a preferred
+  return a year (8% to start) and your share of what is above it (the same as your cash when blank). It
+  shows your cash in, your cash each year, your part of the sale and your own IRR, beside the whole deal and
+  the partners. Each year's cash pays the preferred return first; what a year cannot pay is owed, without
+  interest, until a later one or the sale can. The rest is split. The sale is the one in Sell or refinance:
+  it pays what is still owed, returns the cash put in, then splits. A year that loses money is paid in by
+  share of the cash, and that cash earns the preferred return from the next year. Profit shares already paid
+  are not taken back. Before tax. No KPI or verdict changes; with a split saved, only your share is held
+  against your cash to invest. The report can show it, unticked to start. The page itself gains nothing.
 
 ### Methodology & content
 - **FR-22** A methodology panel explains WACC, IRR, NPV, the NPV=0 break-even,
