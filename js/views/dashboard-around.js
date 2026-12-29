@@ -93,12 +93,12 @@ export function openAround({ prop, onEdit }, opener) {
   function choose(spots) {
     say('The address finder is not sure. Which of these is the building?');
     render(pick, [
-      ...spots.map((s) => el('button', { class: 'btn', type: 'button', text: s.name, onclick: () => look(s) })),
+      ...spots.map((s) => el('button', { class: 'btn', type: 'button', text: s.name, onclick: () => look(s, spots) })),
       el('p', { class: 'view-note', text: 'If none is, correct the address in Listing details.' }),
     ]);
     pick.querySelector('button').focus();
   }
-  async function look({ at, name }) {
+  async function look({ at, name }, offered) {
     const back = start('Asking FEMA and the Census Bureau…');
     if (!back) return;
     const got = await lookAround(at);
@@ -107,6 +107,7 @@ export function openAround({ prop, onEdit }, opener) {
     const held = aroundOf(prop), before = held && [name, ''].includes(held.place) ? held : {}, on = today();
     const flood = got.flood ? { ...got.flood, on } : before.flood || null, n = got.people ? { ...got.people, on } : before.people || null;
     const why = missed(got.flood, got.people);
+    if (!got.flood && !got.people && offered) choose(offered);
     say(why, true);
     if (!got.flood && !got.people) return;
     const next = { address, place: name, flood, people: n };

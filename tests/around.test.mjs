@@ -64,13 +64,14 @@ test('only the spot is asked about, longitude first', () => {
 test('a house number with a hyphen is asked for whole, and its first number is only offered', () => {
   const asked = (address) => aroundAddress(deal(null, { address, city: 'Flushing', state: 'NY', zip: '11354' }));
   assert.deepEqual(['37-12 Prince St', '100 - 110 Prince St, Suite 2', '100 & 102 Prince St', '37 Prince St'].map(asked), ['37-12', '100-110', '100', '37'].map((n) => `${n} Prince St, Flushing, NY 11354`));
-  assert.deepEqual(['37-12 Prince St', '37 Prince St', '9 Wilkes-Barre Blvd'].map(asked).map(firstOfRange), ['37 Prince St, Flushing, NY 11354', '', '']);
+  assert.equal(asked('100-A Main St'), '100 Main St, Flushing, NY 11354');
+  assert.deepEqual(['37-12 Prince St', '37 Prince St', '9 Wilkes-Barre Blvd', '100-A Main St'].map(asked).map(firstOfRange), ['37 Prince St, Flushing, NY 11354', '', '', '']);
 });
 
 test('only the address asked for, word for word, is taken from the finder unasked', () => {
   const same = (pairs) => pairs.map(([a, b]) => isSameAddress(a, b));
   assert.deepEqual(same([
-    ['1600 Pennsylvania Ave N.W., Washington, DC 20500', '1600 PENNSYLVANIA AVE NW, WASHINGTON, DC, 20500'],
+    ['1600 Pennsylvania Avenue N.W., Washington, DC 20500', '1600 PENNSYLVANIA AVE NW, WASHINGTON, DC, 20500'],
     ['100 North Street, Sacramento, CA', '100 NORTH ST, SACRAMENTO, CA, 95814'],
     ['37-12 Prince St, Flushing, NY 11354', '37-12 PRINCE ST, FLUSHING, NY, 11354'],
     ['100 Main St, Yuba City, California 95991', '100 MAIN ST, YUBA CITY, CA, 95991'],
@@ -100,6 +101,8 @@ test('what was found belongs to the address it was found for', () => {
   assert.equal(aroundOf(deal(found())).people[3], 30000);
   assert.deepEqual([aroundOf(deal(found())).flood.on, aroundOf(deal(found())).people.on], ['2026-12-28', '2026-12-01']);
   assert.equal(aroundOf(deal(found(), { address: '1 Other St' })), null);
+  assert.equal(aroundOf(deal(found(), { address: '1600 pennsylvania ave. NW', city: 'WASHINGTON' })).people[3], 30000);
+  assert.equal(aroundOf(deal(found(), { address: '1600-1602 Pennsylvania Ave NW' })), null);
   assert.equal(aroundOf(deal(found(), { address: '', city: '' })), null);
   const odd = aroundOf(deal(found({ flood: { zone: 'X', kind: 'nonsense' }, people: { 1: 5 } })));
   assert.deepEqual([odd.flood, odd.people], [null, null]);

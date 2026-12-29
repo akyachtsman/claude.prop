@@ -22,13 +22,14 @@ export function aroundAddress({ info = {} }) {
  *  "37-12" is one house and 37 another, so what this finds is only ever offered. */
 export const firstOfRange = (address) => (/^\w+-/.test(address) ? address.replace(/-\S*/, '') : '');
 
-// How the finder writes a street type spelled out. Only that, and only at the end: "North
-// St" is not N ST, so any other difference is for the person to judge.
+// How the finder writes a street type spelled out. Only that, and only at the end
+// or before a direction: "North St" is not N ST, so any other difference is for the person.
+const SIDE = /^[NS]?[EW]?$/;
 const TYPES = { STREET: 'ST', AVENUE: 'AVE', BOULEVARD: 'BLVD', ROAD: 'RD', DRIVE: 'DR', LANE: 'LN', COURT: 'CT', PLACE: 'PL', HIGHWAY: 'HWY', PARKWAY: 'PKWY' };
 const CODES = { ...STATE_NAMES, alaska: 'AK', hawaii: 'HI', 'district of columbia': 'DC' };
 const stateOf = (t) => { const s = t.replace(/[\d.-]/g, '').trim(); return CODES[s.toLowerCase()] || s.toUpperCase(); };
 const numberOf = (street) => street.trim().split(' ', 1)[0].toUpperCase();
-const plain = (t) => t.toUpperCase().replace(/['.’]/g, '').split(/[^A-Z0-9]+/).filter(Boolean).map((w, i, all) => (i === all.length - 1 && TYPES[w]) || w).join(' ');
+const plain = (t) => t.toUpperCase().replace(/['.’]/g, '').split(/[^A-Z0-9]+/).filter(Boolean).map((w, i, all) => (SIDE.test(all.slice(i + 1).join(' ')) && TYPES[w]) || w).join(' ');
 
 /** Whether the finder's match is, word for word, the address asked for. It answers "100
  *  Main St" with 100 MAIN AVE, and "200 N Spring St" with 200 S SPRING ST, when it knows no
@@ -50,7 +51,7 @@ const isCount = (v) => Number.isFinite(v) && v >= 0;
  *  another address says nothing about this one. */
 export function aroundOf(p) {
   const a = p.around;
-  if (!a || !a.address || a.address !== aroundAddress(p)) return null;
+  if (!a || !a.address || plain(a.address) !== plain(aroundAddress(p))) return null;   // "Main St." is still "main st"
   const f = a.flood, n = a.people;
   return {
     place: String(a.place || ''),

@@ -199,6 +199,11 @@ test('S79 Around this address — without an exact match the places found are of
   await expect(picks.first()).toBeFocused();
   expect(spots).toEqual([]);
   expect(rows.get('a').data.around).toBeUndefined();
+  Object.assign(say, { flood: FAILED, people: FAILED });                          // neither answers: the choice is still there
+  await picks.last().click();
+  await expect(box.locator('[role="alert"]')).toHaveText('FEMA and the Census Bureau did not answer. Try again in a few minutes.', { timeout: 10000 });
+  await expect(picks).toHaveText([N, S]);
+  Object.assign(say, { flood: LOW, people: PEOPLE });
   await picks.last().click();
   await expect(box.locator('[role="status"]')).toHaveText('Saved with this deal.');
   await expect(box).toContainText(`Found as ${S}.`);
