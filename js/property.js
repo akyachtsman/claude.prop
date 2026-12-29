@@ -83,9 +83,11 @@ export function newProperty({ id, name = 'New property', info = {}, offer = {}, 
 
 // A listing's address without what varies between two copies of the same link. On
 // Crexi and LoopNet the number alone is the listing: the words around it change
-// when it is renamed.
+// when it is renamed. A link out of a LoopNet email names no listing at all: they all
+// share one address and differ only past the "?", in a code made for that email.
 function listingUrl(p) {
   const url = String((p.info && p.info.source) || '').toLowerCase().replace(/^https?:\/\/(www\.)?|[?#].*$/g, '').replace(/\/+$/, '');
+  if (/^link\.mail\.loopnet\.com\//.test(url)) return '';
   const known = /^(crexi\.com)\/properties\/(\d+)/.exec(url) || /^(loopnet\.com)\/listing\/(?:[^/]+\/)?(\d+)/.exec(url);
   return known ? `${known[1]}/${known[2]}` : url;
 }
