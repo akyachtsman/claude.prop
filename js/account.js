@@ -280,7 +280,12 @@ async function pickUpChanges() {
   const wait = refreshedAt + REFRESH_EVERY_MS - Date.now();
   if (wait > 0) { later = setTimeout(pickUpChanges, wait); return; }
   refreshedAt = Date.now();
-  try { if (await store.refresh()) due = true; } catch (e) { /* stay on cache */ }
+  try { await refresh(); } catch (e) { /* stay on cache */ }
+  repaintIfDue();
+}
+/** Read the account again and draw what changed, once nobody is typing. */
+export async function refresh() {
+  if (await store.refresh()) due = true;
   repaintIfDue();
 }
 document.addEventListener('visibilitychange', pickUpChanges);

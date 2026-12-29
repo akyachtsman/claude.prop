@@ -482,4 +482,22 @@ test('S82 A file sent for a page that was drawn again, or for a save whose fate 
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
   await expect.poll(() => files.stored.size).toBe(0);
   expect(deal().log).toBeUndefined();
+
+  // The same with a file taken off: the deal still has it, and nothing says otherwise.
+  await add();
+  await expect(log).toHaveText('Log (1)');
+  await expect.poll(() => (deal().log || { files: [] }).files.length).toBe(1);
+  await log.click();
+  await box.locator(`button[aria-label="Remove ${PDF.name}"]`).click();
+  down = true;
+  await save.click();
+  await page.locator('dialog.dialog[open]').last().locator('.btn-delete').click();
+  await expect(box).toHaveCount(0);
+  await expect(page.locator('.toast.err', { hasText: "Couldn't save that change" }).last()).toBeVisible();
+  await expect(page.locator('.toast.err', { hasText: 'could not be deleted' })).toHaveCount(0);
+  down = false;
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect(log).toHaveText('Log (1)');
+  expect(files.stored.size).toBe(1);
+  expect(deal().log.files).toHaveLength(1);
 });

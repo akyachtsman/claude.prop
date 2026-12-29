@@ -40,9 +40,10 @@ export async function printReport(r) {
   const photo = document.querySelector('.report-photo');
   if (photo && !photo.naturalWidth) {
     waiting = true;
+    const at = location.hash;
     await new Promise((done) => { ['load', 'error'].forEach((type) => photo.addEventListener(type, done, { once: true })); setTimeout(done, 5000); });
     waiting = false;
-    if (!document.querySelector('.report')) return;   // another page is up
+    if (location.hash !== at || !document.querySelector('.report')) return;   // another page is up
   }
   const was = document.title;
   document.title = `${r.title} - Deal report`;

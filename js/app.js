@@ -834,7 +834,7 @@ if (!store.probe() && parseHash().route !== 'shared') toast("Saving is off: the 
 // showing a dead gate.
 try {
   account = await import('./account.js');
-  useFiles(account.files, store.sessionUid, store);
+  useFiles(account.files, store.sessionUid, { ...store, refresh: account.refresh });
   await account.initAccount({ rerender: router });
 } catch (e) {
   account = null;

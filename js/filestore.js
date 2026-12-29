@@ -6,7 +6,8 @@ import { TYPES, pathFor, pathsOf, photoPath, withoutFiles } from './dealfiles.js
 
 let ops = null, uidNow = () => null, deals = null;
 /** `files` is js/account.js `files`; `uid()` the signed-in account's id, or null;
- *  `store` is js/store.js, which knows what each saved deal names. */
+ *  `store` is js/store.js, which knows what each saved deal names, with a refresh() that
+ *  also redraws the page when something changed. */
 export function useFiles(files, uid, store) {
   ops = files; uidNow = uid; deals = store;
   window.addEventListener('online', sweep);
@@ -84,18 +85,19 @@ export function takeBack(dealId, paths) {
   return sweep();
 }
 /** Call straight after saving a deal, refused or not: `off` was taken off it, `kept` was
- *  sent for it. Throws when a file taken off is still in the account. */
+ *  sent for it. Throws when the save landed and a file taken off is still in the account. */
 export async function settleFiles(dealId, { kept = [], off = [] }) {
   if (!canKeep() || !(kept.length + off.length)) return;
   const landing = deals.landed(dealId), deal = deals.get(dealId), held = new Set(deal ? pathsOf(deal) : []);
   const leaving = off.filter((p) => !held.has(p));
   leaving.forEach((p) => gone.add(p));   // an Undo meanwhile does not name them again
   const landed = await landing;
-  if (landed && deal) {
+  if (!landed) leaving.forEach((p) => gone.delete(p));   // the deal may name them still
+  else if (deal) {
     try { await deleteFiles(leaving); leaving.length = 0; } catch (e) { /* tried again below */ }
   }
   await takeBack(dealId, [...kept.filter((p) => !(landed && held.has(p))), ...leaving]);
-  if (leaving.some((p) => unsure.has(p))) throw new Error('A file taken off is still in the account');
+  if (landed && leaving.some((p) => unsure.has(p))) throw new Error('A file taken off is still in the account');
 }
 /** Delete everything kept for a deal, whatever its record names. */
 export const deleteFilesOf = (dealId) => ops.removeAll(uidNow(), dealId);
