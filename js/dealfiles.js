@@ -27,12 +27,12 @@ export function kindOf(bytes, name = '') {
   const starts = (...b) => b.every((x, i) => bytes[i] === x);
   const text = (from, to) => String.fromCharCode(...bytes.subarray(from, to));
   const ext = (/\.(\w+)$/.exec(name) || ['', ''])[1].toLowerCase();
-  if (text(0, 1024).includes('%PDF-')) return 'pdf';
   if (starts(0xff, 0xd8, 0xff)) return 'jpg';
   if (starts(0x89, 0x50, 0x4e, 0x47)) return 'png';
   if (text(0, 4) === 'RIFF' && text(8, 12) === 'WEBP') return 'webp';
   if (starts(0x50, 0x4b, 0x03, 0x04)) return ['xlsx', 'docx'].includes(ext) ? ext : ext === 'xlsm' ? 'xlsx' : null;
   if (starts(0xd0, 0xcf, 0x11, 0xe0)) return ['xls', 'doc'].includes(ext) ? ext : null;
+  if (text(0, 1024).includes('%PDF-')) return 'pdf';   // may start a little way in, so what starts as something else is that
   if (!bytes.length || !['csv', 'tsv', 'txt'].includes(ext)) return null;
   // Excel's "Unicode Text" has zero bytes and says so in its first two.
   return starts(0xff, 0xfe) || starts(0xfe, 0xff) || !bytes.subarray(0, 4096).includes(0) ? (ext === 'csv' ? 'csv' : 'txt') : null;

@@ -13,6 +13,7 @@ const file = (deal = 'a', kind = 'pdf') => pathFor(UID, deal, kind);
 
 test('kindOf: a file is what its own bytes say, whatever it is called', () => {
   assert.equal(kindOf(bytes('%PDF-1.7'), 'photo.jpg'), 'pdf');
+  assert.equal(kindOf(Uint8Array.from([0xff, 0xd8, 0xff, ...bytes('made from %PDF-1.7')]), 'photo.jpg'), 'jpg');   // so it is redrawn
   assert.equal(kindOf(bytes([0xff, 0xd8, 0xff, 0xe0]), 'x.pdf'), 'jpg');
   assert.equal(kindOf(bytes([0x89, 0x50, 0x4e, 0x47])), 'png');
   assert.equal(kindOf(bytes('RIFF', [0, 0, 0, 0], 'WEBP')), 'webp');

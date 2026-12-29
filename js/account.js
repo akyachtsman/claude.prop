@@ -253,11 +253,11 @@ window.addEventListener('offline', refreshOnline);
 window.addEventListener('online', async () => {
   refreshOnline();
   if (store.backendKind() === 'cloud') {
-    try { await store.refresh(); rerender({ refresh: true }); } catch (e) { /* stay on cache */ }
+    try { await store.refresh(); due = true; repaintIfDue(); } catch (e) { /* stay on cache */ }
   }
 });
 
-// Coming back to this tab picks up edits made on another device. It never
+// Coming back to this tab, or online, picks up edits made on another device. It never
 // repaints under an open dialog or a field being typed in: that screen keeps its
 // older version, and the store refuses its next save instead of overwriting.
 const REFRESH_EVERY_MS = 5000;

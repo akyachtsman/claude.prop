@@ -34,13 +34,15 @@ export function uploadBox({ takes, words, onChange }) {
     ])));
   }
 
+  let refused = [];
   function add(files) {
-    if (!files.length || choose.disabled) return;
-    reading = read(files).finally(() => { reading = null; });
+    if (!files.length || (choose.disabled && !reading)) return;
+    if (!reading) { refused = []; say(''); }
+    const all = (reading || Promise.resolve()).then(() => read(files));   // more dropped meanwhile wait their turn
+    reading = all;
+    all.finally(() => { if (reading === all) reading = null; });
   }
   async function read(files) {
-    const refused = [];
-    say('');
     choose.disabled = true; choose.textContent = 'Reading…';
     for (const file of files) {
       try {

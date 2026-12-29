@@ -85,7 +85,10 @@ test('S82 Deal log files — chosen files are sent on Save, open from the log, a
   await expect.poll(() => files.stored.size).toBe(1);
   // Undo does not bring back the name of a file that is gone.
   await page.locator('button[aria-label="Undo last change"]').click();
+  await expect(page.locator('.toast', { hasText: "A deleted file can't be brought back." })).toBeVisible();
   await expect(log).toHaveText('Log (1)');
+  await page.locator('button[aria-label="Undo last change"]').click();   // the change before it
+  await expect(log).toHaveText('Log');
   expect(errors).toEqual([]);
 });
 
@@ -299,12 +302,19 @@ test('S82 Save waits for files still being read, and a file dropped beside the b
   })).toEqual([false, false]);
   await box.locator('input[type=file]').setInputFiles(PNG);
   await expect(box.locator('.deal-upload .btn', { hasText: 'Reading…' })).toBeVisible();
+  await box.locator('.deal-upload').evaluate((node, bytes) => {   // another, dropped while the first is read
+    const dataTransfer = new DataTransfer();
+    dataTransfer.items.add(new File([new Uint8Array(bytes)], 'back.png', { type: 'image/png' }));
+    node.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer }));
+  }, [...PNG.buffer]);
   await save.click();
   await expect(save).toHaveText('Reading…');
+  // The connection came back meanwhile: the page under the dialog is not redrawn, so what is saved shows on it.
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
   await page.evaluate(() => window.letRead());
-  await expect(box).toHaveCount(0);
-  await expect(button).toHaveText('Photos (1)');
-  expect(files.stored.size).toBe(1);
+  await expect.poll(() => page.evaluate(() => { const go = window.letRead; window.letRead = null; if (go) go(); return document.querySelectorAll('.gallery-modal').length; })).toBe(0);
+  await expect(button).toHaveText('Photos (2)');
+  expect(files.stored.size).toBe(2);
 });
 
 test('S82 Deleting a deal permanently holds what changed while its files went: the page that is up, and the deal', async ({ page }) => {
@@ -316,6 +326,7 @@ test('S82 Deleting a deal permanently holds what changed while its files went: t
     await page.locator('.archive-del').click();
     await page.locator('dialog.dialog[open] .btn-delete').click();
     await expect.poll(() => !!letGo).toBe(true);
+    await expect(page.locator('.archive-restore')).toBeDisabled();
   };
   await page.goto('./#/archive');
   await ask();
