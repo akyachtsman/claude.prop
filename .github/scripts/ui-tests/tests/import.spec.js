@@ -13,7 +13,7 @@ test('S74 import \u2014 a rent roll or offering memorandum is read on the device
   page.on('request', (r) => { if (!r.url().startsWith(new URL(baseURL).origin) && !/supabase\.co|^(blob|data):/.test(r.url())) away.push(r.url()); });
   const { rows } = await installSignedIn(page, { seed: [sampleProperty()] });
   const review = page.locator('dialog.review-modal'), input = page.locator('.import-modal input[type=file]');
-  const open = async () => { await page.goto('./', { waitUntil: 'load' }); await page.click('#nav-properties'); await page.waitForSelector('.lcard'); await page.click('.toolbar button:text-is("Import")'); await expect(page.locator('.import-modal')).toBeVisible(); };
+  const open = async () => { await page.goto('./', { waitUntil: 'load' }); await page.click('#nav-properties'); await page.waitForSelector('.lcard'); await page.click('.toolbar button:text-is("Import listing or rent roll")'); await expect(page.locator('.import-modal')).toBeVisible(); };
   const fixture = (name) => fileURLToPath(new URL(`../../../../tests/fixtures/${name}`, import.meta.url));
   const row = (text) => review.locator('tbody tr', { hasText: text });
 

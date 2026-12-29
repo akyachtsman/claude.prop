@@ -3,22 +3,21 @@
 // against the deal's cash flow (js/releasing.js). The four re-leasing numbers can
 // be changed for this deal; nothing is stored until Save.
 
-import { el, render, houseDialog, scrollWrap, field, cancelButton, primaryButton, toast, viewOnlyOffline } from '../dom.js';
+import { el, render, houseDialog, scrollWrap, field, cancelButton, primaryButton, toast, viewOnlyOffline, tableHead } from '../dom.js';
 import * as fmt from '../format.js';
 import { compute } from '../model.js';
 import { leaseSummary } from '../leases.js';
 import { HOLD_YEARS, releasingCost, releasingTerms } from '../releasing.js';
 import { criteria, UNKNOWN_DEBT } from '../criteria.js';
 import { RELEASING, numberInput } from './criteria-form.js';
-import { cardButton, facts, yearsText } from './dashboard-dialogs.js';
+import { cardButton, facts, numCell, yearsText } from './dashboard-dialogs.js';
 
-const cells = (values) => values.map((v) => el('td', { class: 'num' + (v < 0 ? ' neg' : ''), text: v ? fmt.money(v) : '—' }));
-const head = (names, words) => el('thead', {}, el('tr', {}, names.map((h, i) => el('th', { scope: 'col', class: i >= words ? 'num' : null, text: h }))));
+const orDash = (v) => (v ? fmt.money(v) : '—');
 
 /** Leases by the year they end (byLeaseEnd). */
 export function leaseTable(years) {
   return el('table', { class: 'table rollover-table' }, [
-    head(['Lease ends', 'Tenants', 'SF', 'Rent / yr', 'Share of rent', 'Running total'], 2),
+    tableHead(['Lease ends', 'Tenants', 'SF', 'Rent / yr', 'Share of rent', 'Running total'], 2),
     el('tbody', {}, years.map((y) => el('tr', {}, [
       el('th', { scope: 'row', text: y.year === null ? 'No date' : String(y.year) }),
       el('td', { text: y.tenants.join(', ') }),
@@ -40,11 +39,11 @@ function answer(c, m) {
 
 function releasingTable(c, billed) {
   return el('table', { class: 'table releasing-table' }, [
-    head(['Year', 'Leases ending', billed ? 'Rent and share of expenses lost' : 'Rent lost', 'Improvements', 'Commission', 'Cash needed', 'Cash flow', 'Left over'], 2),
+    tableHead(['Year', 'Leases ending', billed ? 'Rent and share of expenses lost' : 'Rent lost', 'Improvements', 'Commission', 'Cash needed', 'Cash flow', 'Left over'], 2),
     el('tbody', {}, c.years.map((y) => el('tr', {}, [
       el('th', { scope: 'row' }, [`Year ${y.year}`, el('small', { text: `to ${fmt.monthYear(y.ends)}` })]),
       el('td', { text: y.tenants.join(', ') || '—' }),
-      ...cells([y.lostRent, y.improvements, y.commission, y.need, y.cash, y.left]),
+      ...[y.lostRent, y.improvements, y.commission, y.need, y.cash, y.left].map((v) => numCell(v, orDash)),
     ]))),
   ]);
 }
