@@ -9,8 +9,9 @@ import { payingTenants, monthsOn, byLeaseEnd } from './leases.js';
 import { escrowOf } from './escrow.js';
 import { planned } from './plan.js';
 import { stageOf, isActive } from './property.js';
+import { soldOf } from './exchange.js';
 
-export const isOwned = (p) => isActive(p) && stageOf(p) === 'Closed';
+export const isOwned = (p) => isActive(p) && stageOf(p) === 'Closed' && !soldOf(p).on;
 /** The day it was bought: typed in, else the escrow's closing date, else ''. */
 export const boughtOn = (p) => (p.owned && p.owned.boughtOn) || escrowOf(p).dates.closing || '';
 

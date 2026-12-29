@@ -12,15 +12,16 @@ import { cardButton } from './dashboard-dialogs.js';
 import { keepNumber } from './fields.js';
 
 const DAY = 864e5;
-// "in 12 days", "today", "3 days late"; days are counted on this device's clock.
-function away(date) {
+/** "In 12 days", "Today", "3 days late"; days are counted on this device's clock. */
+export function away(date) {
   const days = Math.round((Date.parse(date) - Date.parse(new Date().toLocaleDateString('en-CA'))) / DAY);
   if (!days) return 'Today';
   const n = `${Math.abs(days)} ${Math.abs(days) === 1 ? 'day' : 'days'}`;
   return days > 0 ? `In ${n}` : `${n} late`;
 }
 
-function tick(checked, text, note) {
+/** A ticked line: { box, node }. */
+export function tick(checked, text, note) {
   const box = el('input', { type: 'checkbox', class: 'checkbox', checked: checked ? true : null });
   return { box, node: el('label', { class: 'escrow-tick' }, [box, el('span', {}, [text, note ? el('small', { text: note }) : null])]) };
 }

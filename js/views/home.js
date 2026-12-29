@@ -47,7 +47,8 @@ function marketsNow() {
   return `${count(markets.length, 'market', 'markets')}, ${look || 'none'} worth a look`;
 }
 
-function ownedNow(deals) {
+function ownedNow(deals, sold) {
+  if (!deals.length) return `Nothing owned now, ${fmt.integer(sold)} sold`;
   const { equity, dscr } = portfolio(deals);
   return `${count(deals.length, 'property', 'properties')}, equity ${fmt.money(equity)}${dscr === null ? '' : `, DSCR ${fmt.ratio(dscr)}`}`;
 }
@@ -130,7 +131,7 @@ export function renderHome(container, ctx) {
       place({ id: 'home-markets', title: 'Markets', href: '#/markets', now: marketsNow(), about: 'Which places and property types are worth buying in today.' }),
       place({ id: 'home-compare', title: 'Compare', href: '#/compare', now: deals.length > 1 ? `${count(deals.length, 'deal', 'deals')} side by side` : 'Needs two deals', about: 'Every number for every deal in one table, best and worst marked.' }),
       place({ id: 'home-criteria', title: 'Buying criteria', onclick: (e) => ctx.openCriteria(e.currentTarget), now: criteriaNow(), about: 'What a deal has to clear, and what a new deal starts with.' }),
-      ctx.owned.length ? place({ id: 'home-owned', title: 'Owned', href: '#/owned', now: ownedNow(ctx.owned), about: 'The deals you closed, added together, against the numbers you bought them on.' }) : null,
+      ctx.owned.length || ctx.soldCount ? place({ id: 'home-owned', title: 'Owned', href: '#/owned', now: ownedNow(ctx.owned, ctx.soldCount), about: 'The deals you closed, added together, against the numbers you bought them on.' }) : null,
       ctx.archivedCount ? place({ id: 'home-archive', title: 'Archived', href: '#/archive', now: count(ctx.archivedCount, 'deal', 'deals'), about: 'Deals you put away. Restore one, or delete it for good.' }) : null,
     ]),
     ...stepsTable(deals, ctx),
