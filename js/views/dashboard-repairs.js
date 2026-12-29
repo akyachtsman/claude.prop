@@ -6,7 +6,7 @@ import { el, render, scrollWrap, field, tableHead } from '../dom.js';
 import * as fmt from '../format.js';
 import { USUAL_REPAIRS, repairsOf, repairsPlan, repairYear } from '../repairs.js';
 import { HOLD_YEARS } from '../model.js';
-import { commitNumericInput, evalMath } from '../mathinput.js';
+import { commitNumericInput } from '../mathinput.js';
 import { numberInput } from './criteria-form.js';
 import { numCell } from './dashboard-dialogs.js';
 
@@ -14,7 +14,7 @@ import { numCell } from './dashboard-dialogs.js';
 export const yearsListed = (years) => (years.length === 1 ? 'year ' : 'years ') + years.map((y) => y.year).join(', ').replace(/, (\d+)$/, ' and $1');
 
 // An amount below zero: asked about on Save. A typo is put back by the box itself (keepNumber).
-const unread = (input) => { const n = evalMath(input.value, true); return !n.empty && !(n.ok && n.value >= 0); };
+const unread = (input) => { const n = commitNumericInput(input.value, { money: true }); return n.unread || n.value < 0; };
 
 // An amount box, read without its commas: "60,0" on the way to 60,000 is 600, so the
 // answer grows with the typing and never drops to nothing between two keys.
