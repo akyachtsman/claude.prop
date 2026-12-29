@@ -9,7 +9,7 @@ import * as fmt from '../format.js';
 import { compute } from '../model.js';
 import { criteria, verdict } from '../criteria.js';
 import { mostToPay, againstAsking } from '../most.js';
-import { cashFit } from '../cash.js';
+import { cashFit, ownCash } from '../cash.js';
 import { STAGES, stageOf, isOpenOffer, isSold, nextStep, isLate } from '../property.js';
 import { openExchanges, replaces } from '../exchange.js';
 import { normalizeMedia } from '../media.js';
@@ -69,10 +69,10 @@ function mostLine(prop) {
   return el('p', { class: 'lcard__most' }, ['Most you can pay: ', el('strong', { text: fmt.money(price) }), gap && `, ${gap.toLowerCase()}`]);
 }
 
-// "Cash needed: $402,000. Fits your cash"; nothing until there is cash to hold it against.
-function cashLine(m) {
-  const fit = cashFit(m.allInCost);
-  return fit && el('p', { class: 'lcard__cash' }, ['Cash needed: ', el('strong', { text: fmt.money(m.allInCost) }), '. ', el('span', { class: fit.ok ? null : 'neg', text: fit.text })]);
+// "Cash needed: $402,000. Fits your cash", or your share of it with partners; nothing until there is cash to hold it against.
+function cashLine(prop, m) {
+  const cash = ownCash(prop, m.allInCost), fit = cashFit(m.allInCost, cash);
+  return fit && el('p', { class: 'lcard__cash' }, [prop.split ? 'Your share of the cash: ' : 'Cash needed: ', el('strong', { text: fmt.money(cash) }), '. ', el('span', { class: fit.ok ? null : 'neg', text: fit.text })]);
 }
 
 // "Large enough for your 1031 exchange", for a deal still being worked on while a
@@ -86,7 +86,7 @@ function replacesLines(prop, exchanges) {
 function committedText(rows) {
   const open = rows.filter(({ p }) => isOpenOffer(p));
   if (!open.length) return '';
-  const total = open.reduce((s, { m }) => s + m.allInCost, 0), have = criteria().cashToInvest;
+  const total = open.reduce((s, { p, m }) => s + ownCash(p, m.allInCost), 0), have = criteria().cashToInvest;
   const left = have - total;
   return `Cash committed: ${fmt.money(total)} across ${open.length} open ${open.length === 1 ? 'offer' : 'offers'}${
     !(have > 0) ? '.' : left >= 0 ? `, ${fmt.money(left)} of ${fmt.money(have)} left.` : `, ${fmt.money(-left)} more than your ${fmt.money(have)}.`}`;
@@ -115,7 +115,7 @@ function card(prop, m, ctx) {
     el('div', { class: 'lcard__status' }, [verdictPill(m), el('span', { class: 'pill lcard__stage', text: isSold(prop) ? 'Sold' : stageOf(prop) })]),
     reason ? el('p', { class: 'lcard__reason', text: reason }) : null,
     mostLine(prop),
-    cashLine(m),
+    cashLine(prop, m),
     ...replacesLines(prop, ctx.exchanges),
     // The six headline numbers the owner reads the list by (§1.6), always the
     // same six: format.js renders "—" for anything not computable, so a card's
@@ -169,7 +169,7 @@ export function renderList(container, ctx) {
   // Each deal's metrics and search text are worked out once per page render,
   // not again on every keystroke in the search box.
   const rows = props.map((p) => ({ p, m: compute(p), text: haystack(p) }));
-  const shows = ({ p, m }) => !show || (show === 'meets' ? verdict(m).pass === true : show === 'cash' ? (cashFit(m.allInCost) || {}).ok === true : stageOf(p) === show);
+  const shows = ({ p, m }) => !show || (show === 'meets' ? verdict(m).pass === true : show === 'cash' ? (cashFit(m.allInCost, ownCash(p, m.allInCost)) || {}).ok === true : stageOf(p) === show);
   const committed = committedText(rows);
   const cards = { ...ctx, exchanges: openExchanges(ctx.sold()) };
   const grid = el('div', { class: 'grid lcard-grid' });

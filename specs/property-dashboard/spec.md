@@ -396,6 +396,17 @@ Every figure is typed in by the person, except the rates FR-68 keeps current; th
   with sold and asking kept apart and fewer than three sales called a hint. No comp is fetched
   from outside, and none changes a KPI, a deal check or the verdict.
 
+### Your share with partners (added 2026-12-28)
+- **FR-66** From Cash to close, a deal can be split with partners: your share of the cash, a preferred
+  return a year (8% to start) and your share of what is above it (the same as your cash when blank). It
+  shows your cash in, your cash each year, your part of the sale and your own IRR, beside the whole deal and
+  the partners. Each year's cash pays the preferred return first; what a year cannot pay is owed, without
+  interest, until a later one or the sale can. The rest is split. The sale is the one in Sell or refinance:
+  it pays what is still owed, returns the cash put in, then splits. A year that loses money is paid in by
+  share of the cash, and that cash earns the preferred return from the next year. Profit shares already paid
+  are not taken back. Before tax. No KPI or verdict changes; with a split saved, only your share is held
+  against your cash to invest. The report can show it, unticked to start. The page itself gains nothing.
+
 ### 1031 exchange dates (added 2026-12-29)
 - **FR-67** A building you own can be marked sold, with the day, the price and the selling costs. It
   leaves the Owned totals and is listed under Sold; undoing it puts it back. When the sale is part of
