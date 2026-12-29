@@ -22,9 +22,9 @@ export function keepNumber(input, money = false) {
     input.value = before;
     input.dispatchEvent(new Event('input', { bubbles: true }));   // a total worked out while typing
     window.House.message(input, why, { after: input });
-    // When it was Save's press that left the box, that press does not save: the message
-    // would close with the window. The next one does.
-    const hold = (e) => { if (e.target.closest('.btn-primary')) e.stopImmediatePropagation(); };
+    // When a press of Save (or Add) left the box, that press does nothing: the message
+    // would go with the window. The next one acts.
+    const hold = (e) => { if (e.target.closest('button:not([data-dialog-close])')) e.stopImmediatePropagation(); };
     box?.addEventListener('click', hold, true);
     ['pointerdown', 'keydown'].forEach((next) => box?.addEventListener(next, () => box.removeEventListener('click', hold, true), { once: true, capture: true }));
   });

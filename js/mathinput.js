@@ -2,8 +2,8 @@
 // field takes percent) and its thousands commas or spaces, a sum may start with "=" as in
 // a spreadsheet, and "950k", "1.3M" or "$1.25 million" is the full amount. A lone "m" is
 // millions only where `money`: "6m" of months is 6.
-const SHORT = /(?<![\d.,])(\d*\.?\d+)\s*(k|thousand|mm|m|mil|million)(?![a-z\d]|\.\d)/gi;
-const SPACED = /(?<![\d.,])\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?!,?\d)/g;   // "1 300 000", never "1500 250" or "5,000 100%"
+const SHORT = /(?<![\d.,])(\d*\.?\d+)\s*(k|thousand|mm|mn?|mil|million)(?![a-z\d]|\.\d)/gi;
+const SPACED = /(?<![\d.,])\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?!,?\d|\s*%)/g;   // "1 300 000", never "1500 250" or "5,000 100%"
 const plain = (raw, money) => String(raw ?? '').trim().replace(/^=/, '').replace(/\u2212/g, '-')
   .replace(SPACED, (n) => n.replace(/\D/g, '')).replace(/[$%]|,(?=\d{3})/g, '')
   .replace(SHORT, (all, n, word) => (!money && /^m$/i.test(word) ? all : String(Math.round(n * (/^[kt]/i.test(word) ? 1e3 : 1e6) * 100) / 100)));
@@ -64,6 +64,8 @@ export function evalMath(raw, money) {
 
   const v = parseExpr();
   if (v === null || i !== toks.length || !Number.isFinite(v)) return { ok: false };
+  // "$1.2M - $1.4M" or "1.2 - 1.4M" is a range, not an amount below zero.
+  if (money && v < 0 && !/^[-(]/.test(s) && /[$a-z]/i.test(raw)) return { ok: false };
   // Snap away binary float noise (0.1 + 0.2 → 0.3) without harming real precision.
   return { ok: true, value: Math.round(v * 1e9) / 1e9 };
 }
@@ -77,9 +79,7 @@ const LEAD = /^([-+]?(?:\d+\.?\d*|\.\d+))(?!\s*[-*/]\s*$)(?:\s*(?:ft|m)2(?!\d))?
 export function commitNumericInput(raw, { money = false } = {}) {
   const r = evalMath(raw, money);
   if (r.empty) return { value: 0, display: '' };
-  // "$1.2M - $1.4M" is a range, not an amount below zero.
-  const range = r.value < 0 && /^[^-(]*\d\s*[km]/i.test(raw) && money;
-  if (r.ok && !range) return { value: r.value, display: String(r.value) };
+  if (r.ok) return { value: r.value, display: String(r.value) };
   const lead = LEAD.exec(plain(raw, money));
   if (lead) return { value: Number(lead[1]), display: String(Number(lead[1])) };
   return { value: 0, display: '', unread: true };

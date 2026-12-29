@@ -53,7 +53,7 @@ test('commitNumericInput maps to {value, display}', () => {
 });
 
 test('a price in thousands or millions is the full amount', () => {
-  for (const [typed, value] of [['950k', 950000], ['1.3M', 1300000], ['1.3m', 1300000], ['$1.3MM', 1300000], ['$1.25 million', 1250000],
+  for (const [typed, value] of [['950k', 950000], ['1.3M', 1300000], ['1.3m', 1300000], ['$1.3MM', 1300000], ['1.3 mn', 1300000], ['$1.25 million', 1250000],
     ['1.3M+50k', 1350000], ['1,300k', 1300000], ['1.115M', 1115000]]) assert.deepEqual(commitNumericInput(typed, { money: true }), { value, display: String(value) }, typed);
   assert.equal(commitNumericInput('10 mo', { money: true }).value, 10);   // a word that starts with m is no million
 });
@@ -62,7 +62,7 @@ test('a sum may start with =, and thousands may be spaced', () => {
   assert.equal(commitNumericInput('=2+2').value, 4);
   assert.equal(commitNumericInput('1 300 000').value, 1300000);
   assert.equal(commitNumericInput('$1 300 000.50').value, 1300000.5);
-  for (const two of ['1500 250 SF', '5,000 100% leased', '$2,500,000 100% occupied']) assert.equal(commitNumericInput(two, { money: true }).unread, true, two);   // two numbers
+  for (const two of ['1500 250 SF', '5,000 100% leased', '5 100% leased', '$2,500,000 100% occupied']) assert.equal(commitNumericInput(two, { money: true }).unread, true, two);   // two numbers
   assert.equal(commitNumericInput('\u22125').value, -5);
   assert.equal(commitNumericInput('100 - 20').value, 80);
 });
@@ -78,8 +78,9 @@ test('a number with only words or signs after it is that number', () => {
 });
 
 test('a price range is no amount, and a credit still is', () => {
-  for (const typed of ['$1.2M - $1.4M', '950k - 1M']) assert.equal(commitNumericInput(typed, { money: true }).unread, true, typed);
-  assert.equal(commitNumericInput('-5000', { money: true }).value, -5000);
+  for (const typed of ['$1.2M - $1.4M', '950k - 1M', '1.2 - 1.4M', '$1.2-1.4 million', '450 - 500k', '$450,000 - $500,000']) assert.equal(commitNumericInput(typed, { money: true }).unread, true, typed);
+  assert.equal(evalMath('1.2M - 1.4M', true).ok, false);   // Markets reads this one
+  for (const credit of ['-5000', '$-5,000', '-$5,000', '-5k']) assert.equal(commitNumericInput(credit, { money: true }).value, -5000, credit);
   assert.equal(commitNumericInput('2000-5000', { money: true }).value, -3000);
   assert.equal(commitNumericInput('1.3M - 50k', { money: true }).value, 1250000);
 });
