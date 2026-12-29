@@ -48,6 +48,11 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
   turns listings (JSON, kept out of this public repo) into the one SQL statement that loads
   `public.prospects`. A listing already there keeps its status, its deal and its first-seen date. A new price, and a
   return after three weeks unseen, is added to its `history`.
+- `.github/scripts/rates-sql.mjs` — run by hand or by the weekly run, never by the app or CI: reads the 10-year
+  Treasury and the 30-year mortgage from their official files and prints the one SQL statement that puts today's
+  rates in the owner's settings row (`app-settings` in `public.properties`, `market.conditions`), dated `ratesAsOf`.
+  It touches no other field, and stamps a new version, so an open tab reloads instead of saving over it.
+  `--preview` prints a statement that only shows the change. Unit-tested in `tests/rates.test.mjs`.
 - `js/model.js` — **pure calc engine** (the fidelity core): `compute(property)` → every KPI +
   5-year pro-forma. Mirrors `specs/property-dashboard/workbook-model.md` with the two
   user-approved corrections, and `offerForTarget()` (the Target CAP/DSCR goal-seek, over both loans).

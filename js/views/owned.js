@@ -8,6 +8,7 @@ import { lenderNeeds, usualExit } from '../exit.js';
 import { conditionsAge, marketData } from '../markets.js';
 import * as fmt from '../format.js';
 import { commitNumericInput } from '../mathinput.js';
+import { keepNumber } from './fields.js';
 import { boughtOn, portfolio } from '../owned.js';
 import { planned } from '../plan.js';
 import { backLink, prospect } from './compare.js';
@@ -30,7 +31,7 @@ const numCell = (text, { bad = false, sub = '' } = {}) => el('td', { class: 'num
 /** The four numbers only the owner knows. Nothing is stored until Save. */
 function openUpdate(p, opener, ctx) {
   const o = p.owned || {};
-  const money = (v) => el('input', { class: 'input', type: 'text', inputmode: 'decimal', autocomplete: 'off', value: Number.isFinite(v) ? fmt.numberField(v) : '' });
+  const money = (v) => keepNumber(el('input', { class: 'input', type: 'text', inputmode: 'decimal', autocomplete: 'off', value: Number.isFinite(v) ? fmt.numberField(v) : '' }), true);
   const day = el('input', { class: 'input', type: 'date', value: boughtOn(p) });
   const value = money(o.valueToday), rent = money(o.rent), expenses = money(o.expenses);
   value.placeholder = `e.g. ${fmt.numberField(planned(p).offer.offerPrice)}`;
@@ -47,7 +48,7 @@ function openUpdate(p, opener, ctx) {
   });
   saveBtn.addEventListener('click', () => {
     // Blank stays unknown: 0 is a year with no rent.
-    const read = (input) => (input.value.trim() === '' ? null : Math.max(0, commitNumericInput(input.value).value));
+    const read = (input) => (input.value.trim() === '' ? null : Math.max(0, commitNumericInput(input.value, { money: true }).value));
     const next = { boughtOn: day.value, valueToday: read(value), rent: read(rent), expenses: read(expenses) };
     if ((next.rent === null) !== (next.expenses === null)) {
       const blank = next.rent === null ? rent : expenses;

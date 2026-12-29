@@ -19,6 +19,7 @@ export function kpiStrip(onChanged) {
     placeAbove(tip, anchor, { gap: 6, margin: 8, align: 'center' });   // flips below if it would leave the viewport
   }
   const hideTip = () => tip.classList.remove('kpi-tip--on');
+  let held = null;   // shows the focused tile's formula again: a pointer leaving another tile never takes it away
 
   const tiles = KPIS.map(({ label, formula }, i) => {
     const value = el('div', { class: 'kpi__value' });
@@ -32,10 +33,11 @@ export function kpiStrip(onChanged) {
       el('span', { class: 'sr-only', id: 'kpi-f' + i, text: 'Formula: ' + formula }),
     ]);
     tile.addEventListener('mouseenter', () => showTip(tile, formula));
-    tile.addEventListener('mouseleave', hideTip);
-    labelBtn.addEventListener('focus', () => showTip(tile, formula));
-    labelBtn.addEventListener('blur', hideTip);
-    labelBtn.addEventListener('keydown', (e) => { if (e.key === 'Escape') hideTip(); });
+    tile.addEventListener('mouseleave', () => (held ? held() : hideTip()));
+    labelBtn.addEventListener('focus', () => { held = () => showTip(tile, formula); held(); });
+    const letGo = () => { held = null; hideTip(); };
+    labelBtn.addEventListener('blur', letGo);
+    labelBtn.addEventListener('keydown', (e) => { if (e.key === 'Escape') letGo(); });
     return { tile, value, note };
   });
   const strip = el('section', { class: 'kpi-strip', 'aria-label': 'Key metrics' }, GROUPS.map((g) =>
