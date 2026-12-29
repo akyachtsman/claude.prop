@@ -65,10 +65,23 @@
   address, alone and once, to the US Census Bureau's address finder (`js/geocode.js`); the answers are
   kept in the account's settings as `places`.
 - The finder answers a browser only as a script, so it runs in an `<iframe sandbox="allow-scripts">`: an
-  opaque origin with no reach into the page, its storage or the session. The two numbers it posts back are
-  checked. Never add `allow-same-origin` to it.
+  opaque origin with no reach into the page, its storage or the session. Each match it posts back, a spot
+  and its address as text, is checked and only ever shown as text. Never add `allow-same-origin` to it.
 - Map pictures load from `tile.openstreetmap.org`, which sees the area viewed and the site's address, once
   something is on the map. Its credit stays visible (their tile policy).
+
+## What Around this address sends (Deal checks, FR-62; the user's go-ahead, 2026-12-28)
+- Nothing until **Look up this address** is pressed, which says what goes where. Then the deal's street address goes to
+  the Census Bureau's address finder (a hyphenated number whole, then its first part), and the spot it gives back, alone, to
+  `hazards.fema.gov` (flood zone) and `tigerweb.geo.census.gov` (people), without a referrer or a sign-in.
+- Those two answer a browser with plain JSON and no key (checked 2026-12-28), so no script of theirs runs. Their
+  answers, and the income's below, are checked in `js/around.js` and `js/income.js`, and only a zone, its kind,
+  three counts, three average incomes and their survey year are kept,
+  with the address the finder matched: the one asked for word for word, or the one the person pressed.
+- Household income is at `api.census.gov`, which refuses a request without a key since 2026-05-12. Each person pastes
+  their own free key once (the user's decision card, 2026-12-28). It is kept in the account's settings as `censusKey`,
+  under the same row rules as the deals, and sent only there, in the address of a request that names the counties
+  around the spot and nothing about the deal. It is never committed, and is in no backup, deal or report.
 
 ## Report links (`#/shared/<token>`, FR-56; the user's decision card, 2026-12-28)
 - `public.shared_reports` (migration `0007_shared_reports`) holds the report as text, never the deal: only the ticked

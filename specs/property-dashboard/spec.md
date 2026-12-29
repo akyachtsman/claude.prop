@@ -407,6 +407,17 @@ Every figure is typed in by the person, except the rates FR-68 keeps current; th
   with sold and asking kept apart and fewer than three sales called a hint. No comp is fetched
   from outside, and none changes a KPI, a deal check or the verdict.
 
+### Around this address (added 2026-12-28)
+- **FR-62** From a deal's Deal checks, a button looks up what is around its street address: the flood
+  zone from FEMA's flood map, said in words beside its letter, and the people living within 1, 3 and
+  5 miles from the 2020 Census. Nothing leaves the app until the button, which says what goes to whom,
+  is pressed. The answer is saved with the deal and belongs to that address: change the address and it
+  is looked up again. Once looked up, Deal checks gains a flood zone check (a high-risk zone fails, a
+  place FEMA has not worked out is not judged) and, for a retail deal, one for at least 25,000 people
+  within 3 miles. No KPI or verdict changes, and nothing is added to the deal's own page. With the person's
+  own free Census key, pasted once in the same window, it also gives the average household income within each
+  distance, from the Census Bureau's survey: all the income there over the number of homes.
+
 ### Your share with partners (added 2026-12-28)
 - **FR-66** From Cash to close, a deal can be split with partners: your share of the cash, a preferred
   return a year (8% to start) and your share of what is above it (the same as your cash when blank). It
@@ -467,7 +478,7 @@ Every figure is typed in by the person, except the rates FR-68 keeps current; th
 ## Non-goals (v1)
 - **NG-1** No backend / multi-device sync in v1 (local-first; Supabase is a
   planned later phase per the owner decision — data.md governs it then).
-- **NG-2** (except FR-29, owner 2026-12-25, and FR-58, owner 2026-12-28) No listing/MLS/comps/rent-estimate data import (paid APIs; out of
+- **NG-2** (except FR-29, owner 2026-12-25, FR-58 and FR-62, owner 2026-12-28) No listing/MLS/comps/rent-estimate data import (paid APIs; out of
   static-tier scope).
 - **NG-3** Lifted by FR-56 (owner 2026-12-28): a shareable report link and a printed report.
 - **NG-4** (except FR-53, FR-54 and FR-63, owner 2026-12-28) No sensitivity sliders / scenario A-B / "profit if sold in year N"

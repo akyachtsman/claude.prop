@@ -9,9 +9,10 @@ import { criteria, verdict } from './criteria.js';
 import { coverage } from './prospects.js';
 
 /** The address to look up, or '' without a street number: one number of a range,
- *  no suite. "1815-1817 Del Paso Blvd, Suite 2" → "1815 Del Paso Blvd, …". */
+ *  no suite. "1815-1817 Del Paso Blvd, Suite 2" → "1815 Del Paso Blvd, …". "500-E Main St"
+ *  is '': it may be E Main St, another street than Main St. */
 export function lookupAddress({ address, city, state, zip }) {
-  const m = String(address || '').trim().match(/^(\d+[a-z]?)(?:\s*[-–&]\s*\d+[a-z]?)*\s+([^#,]+)/i);
+  const m = String(address || '').trim().match(/^(\d+[a-z]?)(?:\s*[-–&]\s*\d+[a-z]?|-[a-df-mo-rt-vx-z])*\s+([^#,]+)/i);
   if (!m || !(city || zip)) return '';
   const street = m[2].replace(/\s+(unit|suite|ste|apt|bldg)\b.*$/i, '').trim();
   return [`${m[1]} ${street}`, city, [state || 'CA', zip].filter(Boolean).join(' ')].filter(Boolean).join(', ');

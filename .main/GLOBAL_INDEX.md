@@ -42,3 +42,6 @@ Each departs from a shared rule by the user's decision.
   its compact cards, 26px fields and small buttons (Details, Photos, Undo, Redo, Edit) so all
   15 KPIs, the deal strip and every card fit one 1440×900 screen (S11). On touch they are 44px.
   Picking "Full house look" reopens it.
+- **A person's own Census key** (claude.directives `.main/CODE_RULES.md` §3, the one key a browser may
+  hold; user's decision card, 2026-12-28). Household income needs a free key each person pastes once
+  and keeps in their own account ([SECURITY.md](SECURITY.md)). It unlocks public figures only.

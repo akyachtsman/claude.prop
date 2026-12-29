@@ -1,6 +1,7 @@
 // checks.js — the deal checks: pass-or-fail rules beside the headline KPIs, in
-// three groups: the deal's own numbers, today's rates (js/markets.js conditions)
-// and, once a market is chosen for the deal, that market's figures. Pure:
+// groups: the deal's own numbers, today's rates (js/markets.js conditions), that
+// market's figures once a market is chosen for the deal, and what is around its
+// address once that has been looked up (js/around.js). Pure:
 // no DOM, no storage. The dashboard's Deal checks dialog lists all that apply;
 // Compare and Archive add the ones with a `column`, plus the share that passed.
 //
@@ -10,6 +11,7 @@ import * as fmt from './format.js';
 import { compute } from './model.js';
 import { NO_CASH_IN, UNKNOWN_DEBT } from './criteria.js';
 import { payingTenants as paying, rentOf, shareEndingBy, averageYearsLeft, firstLoanDue, monthsOn } from './leases.js';
+import { CHECK_RING, aboutPeople, aroundOf, livesOnNeighbours, peopleWords } from './around.js';
 import { MARKET_BARS, loanCost, marketData, marketOf, todaysLoan } from './markets.js';
 
 /** Every threshold, in one place. */
@@ -32,6 +34,7 @@ export const BARS = {
   costBand: 0.20,           // tax and insurance within this share of the market's
   homeRentBand: 0.10,       // a home's rent within this share of the market's
   buyersMonths: 5,          // months of homes for sale that favour a buyer, at least
+  peopleNearby: 25000,      // living within CHECK_RING miles of a shop, at least
 };
 
 /** 'multifamily' | 'residential' | 'commercial', from the deal's Type. Imports
@@ -278,6 +281,19 @@ export const CHECKS = [
     why: 'Months of homes for sale at the current pace. With 5 or more, sellers negotiate.',
     measure: (p, m, now, { k }) => (isKnown(k.monthsSupply) ? { value: k.monthsSupply, bar: BARS.buyersMonths } : none(ADD_FIGURE)),
     show: (v) => `${v.toFixed(1)} months`, barText: (b) => `at least ${b}` },
+  { key: 'floodZone', group: 'address', label: 'Flood zone', better: 'down',
+    why: "FEMA's flood map. In a high-risk zone a federally backed lender requires flood insurance: put it in the expenses. The spot is estimated along the street: near the edge of a zone, look at the map itself.",
+    measure: (p) => {
+      const { flood } = aroundOf(p);
+      if (!flood) return none('Look up the address again.');
+      return flood.kind === 'unknown' ? none('FEMA has not worked out the risk here.') : { value: flood.kind === 'high' ? 1 : 0, bar: 0 };
+    },
+    show: (v) => (v ? 'High risk' : 'Not high risk'), barText: (b, v) => (v ? 'a zone that is not high risk' : '') },
+  { key: 'peopleNearby', group: 'address', label: 'Enough people nearby', better: 'up', when: livesOnNeighbours,
+    why: `People living within ${CHECK_RING} miles, from the 2020 Census. A shop lives on who is nearby.`,
+    // the rounded count, so what is judged is what is shown
+    measure: (p) => { const { people } = aroundOf(p); return people ? { value: aboutPeople(people[CHECK_RING]), bar: BARS.peopleNearby } : none('Look up the address again.'); },
+    show: peopleWords, barText: (b) => `at least ${fmt.integer(b)}` },
 ];
 
 // The hair of tolerance keeps a value typed at the bar itself (0.0704 against
@@ -288,14 +304,15 @@ function passes(better, value, bar) {
   return better === 'up' ? value >= bar - HAIR : value <= bar + HAIR;
 }
 
-const applies = (c, cls, market) => (!c.only || [].concat(c.only).includes(cls)) && (c.group !== 'market' || market);
+const applies = (c, p, cls, market) => (!c.only || [].concat(c.only).includes(cls)) && (!c.when || c.when(p))
+  && (c.group !== 'market' || market) && (c.group !== 'address' || aroundOf(p));
 
 /** The checks that apply to a deal, judged: { key, group, label, why, value,
  *  barValue, text, bar, pass, missing }. `m` is compute(p). pass is null when
  *  the deal lacks what the check needs, and `missing` says what. */
 export function dealChecks(p, m, now = new Date()) {
   const cls = propertyClass(p), k = marketOf(p), c = marketData().conditions;
-  return CHECKS.filter((x) => applies(x, cls, k)).map((x) => {
+  return CHECKS.filter((x) => applies(x, p, cls, k)).map((x) => {
     const { value, bar, missing } = x.measure(p, m, now, { c, k });
     const known = Number.isFinite(value);
     return { key: x.key, group: x.group || 'deal', label: x.label, why: x.why, value: known ? value : null, barValue: known ? bar : null,
