@@ -9,6 +9,7 @@
 
 import { DEFAULTS } from './criteria.js';
 import { openDeadlines } from './escrow.js';
+import { exchangeSteps, soldOf } from './exchange.js';
 
 /** The second financing slot every property carries: 0% LTV, so it adds $0 of
  *  debt and changes no KPI until it is filled in (S33; S5 holds). */
@@ -146,12 +147,16 @@ export const stageOf = (p) => (p.track && p.track.stage) || STAGES[0];
 export const isOpenOffer = (p) => ['Offer made', 'Under contract'].includes(stageOf(p));
 export const inEscrow = (p) => stageOf(p) === 'Under contract';
 
+/** A closed deal with the day it was sold typed in (js/exchange.js). */
+export const isSold = (p) => isActive(p) && stageOf(p) === 'Closed' && !!soldOf(p).on;
+
 /** What is next on the deal, soonest first and undated last: the step typed on
- *  it and, while it is under contract, each escrow date still to meet. */
+ *  it, while it is under contract each escrow date still to meet, and once it is
+ *  sold each date of its 1031 exchange. */
 export function nextSteps(p) {
   const { next, nextDate } = p.track || {};
   const typed = { key: 'next', text: (next || '').trim(), date: nextDate || '' };
-  return [...(typed.text || typed.date ? [typed] : []), ...(inEscrow(p) ? openDeadlines(p) : [])]
+  return [...(typed.text || typed.date ? [typed] : []), ...(inEscrow(p) ? openDeadlines(p) : []), ...(isSold(p) ? exchangeSteps(p) : [])]
     .sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999'));
 }
 /** The first of them: { text, date }, each '' when not set. */

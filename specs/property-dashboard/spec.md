@@ -408,6 +408,21 @@ Every figure is typed in by the person, except the rates FR-68 keeps current; th
   are not taken back. Before tax. No KPI or verdict changes; with a split saved, only your share is held
   against your cash to invest. The report can show it, unticked to start. The page itself gains nothing.
 
+### 1031 exchange dates (added 2026-12-29)
+- **FR-67** A building you own can be marked sold, with the day, the price and the selling costs. It
+  leaves the Owned totals and is listed under Sold; undoing it puts it back. When the sale is part of
+  a 1031 exchange, the last day to name a replacement (45 days after the sale) and to close on it
+  (180 days) join the next steps on Home and the calendar file, reminded 14 and 30 days ahead, until
+  each is ticked done. When April 15 of the next year comes before the 180th day, that day is there
+  too: the exchange ends then unless the tax return is extended (26 CFR 1.1031(k)-1(b)(2)). April 15
+  is an individual's due date, without weekend shifts. An archived building's dates
+  wait until it is restored, like its other next steps. While the exchange is open, deals not yet closed
+  say whether their offer price is at least the sale price less the selling costs (one split with
+  partners says instead that your share may not count), and listings the
+  same for their asking price while they are New or Kept, but a listing only until a replacement is
+  named or the 45 days are over. It is a planning
+  estimate, not tax advice, and says so wherever the dates are explained. Nothing is added to a deal's own page.
+
 ### Methodology & content
 - **FR-22** A methodology panel explains WACC, IRR, NPV, the NPV=0 break-even,
   and the discounting factor — carried **verbatim from the workbook notes**
