@@ -80,10 +80,10 @@ export async function updatePassword(password) {
   return outcome(await supabase.auth.updateUser({ password }));
 }
 
-/** Sign out here and in every open tab. The library refuses while it cannot renew the sign-in,
- *  so then, or after 3 seconds, the sign-in is taken out of this browser first. */
+/** Sign out here, in every open tab and at the account service. The library refuses when it cannot
+ *  renew the sign-in, after trying for up to half a minute; the sign-in then leaves this browser only. */
 export async function signOut() {
-  const { trouble } = await Promise.race([getSession(), new Promise((r) => setTimeout(r, 3000, { trouble: 'slow' }))]);
+  const { trouble } = await getSession();
   if (trouble) { try { localStorage.removeItem(supabase.auth.storageKey); } catch (e) { /* nothing is kept here */ } }
   return outcome(await supabase.auth.signOut());
 }
@@ -129,10 +129,8 @@ export async function importListing(url) {
   return { ok: true, property: data.property };
 }
 
-/** Subscribe to auth changes. cb(event, session). Returns an unsubscribe fn.
- *  The library starts with "no session" when it could not renew one, too: that person is still signed in. */
+/** Subscribe to auth changes. cb(event, session). Returns an unsubscribe fn. */
 export function onAuthChange(cb) {
-  const { data } = supabase.auth.onAuthStateChange((event, session) =>
-    cb(event, event === 'INITIAL_SESSION' && !session ? heldSession() : session));
+  const { data } = supabase.auth.onAuthStateChange(cb);
   return () => data.subscription.unsubscribe();
 }

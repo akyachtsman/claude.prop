@@ -104,7 +104,11 @@ function renderControl(session) {
   if (session && session.user) {
     slot.appendChild(el('span', { class: 'account__email', text: session.user.email }));
     slot.appendChild(el('button', { class: 'menu-item', type: 'button', text: 'Sign out',
-      onclick: () => signOut() }));
+      onclick: async () => {
+        const slow = setTimeout(toast, 1000, 'Signing out…');
+        await signOut();
+        clearTimeout(slow);
+      } }));
   }
   // Logged out: nothing here — the full-page auth gate owns sign-in.
 }
@@ -278,7 +282,7 @@ function renderReset(host) {
     const done = H.busy(btn, 'Saving…');
     const { session, trouble } = await getSession();
     const r = session && session.user.id === uid ? await updatePassword(password.value)
-      : { error: trouble || 'Your sign-in has ended. Choose Not now, then Forgot password? to get a new link.' };
+      : { error: trouble || 'Your sign-in has ended. To get a new link, choose Forgot password? on the sign-in page.' };
     if (!r.ok) {
       const why = r.error || 'Could not set the password.';
       if (resetting !== uid) { toast(`Your password was not changed. ${why}`, { error: true }); return; }   // left by Not now meanwhile
@@ -394,6 +398,12 @@ export async function initAccount({ rerender: rr }) {
   await new Promise((resolve) => {
     const done = () => { if (!booted) { booted = true; resolve(); } };
     const onEvent = async (event, sess) => {
+      if (event === 'INITIAL_SESSION' && !sess) {
+        // Also what the library says first when it could not renew a sign-in. A tab with the
+        // form, or let past it by Not now, is on that account already and stays there.
+        const held = heldSession(), here = resetting || store.sessionUid();
+        if (held && held.user.id === here) sess = held;
+      }
       const uid = sess && sess.user ? sess.user.id : null;
       if (event === 'SIGNED_OUT') endEveryReset();
       if (resetting && uid === resetting) {
@@ -408,9 +418,9 @@ export async function initAccount({ rerender: rr }) {
       if (formEnds) endReset();
       // PASSWORD_RECOVERY: another tab opened a reset link. The form is that tab's; here it is a sign-in.
       const signedIn = event === 'SIGNED_IN' || event === 'PASSWORD_RECOVERY';
-      // Supabase repeats SIGNED_IN every time the tab is looked at again. The
-      // account is already applied then: only look for edits made elsewhere.
-      if (signedIn && booted && uid && uid === store.sessionUid()) { pickUpChanges(); return; }
+      // Supabase repeats SIGNED_IN every time the tab is looked at again, and its first word can come
+      // after Not now. The account is already applied then: only look for edits made elsewhere.
+      if ((signedIn || event === 'INITIAL_SESSION') && booted && uid && uid === store.sessionUid()) { pickUpChanges(); return; }
       if (formEnds || signedIn || event === 'INITIAL_SESSION' || event === 'SIGNED_OUT') {
         await useSession(sess);
         if (sess && linkFailed) { toast(`${linkFailed} To get a new one, sign out and choose Forgot password?`, { error: true }); linkFailed = null; }

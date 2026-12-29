@@ -13,7 +13,7 @@ const json = (status, body) => ({ status, contentType: 'application/json', body:
 
 /** The account service and database for a whole browser. `service` is live: change it mid-test. */
 async function standIn(context) {
-  const service = { saved: [], slow: 0, slowLink: 0, slowSave: 0, refuse: null, linkDead: false, down: false, fault: null, deal: 'Alpha' };
+  const service = { saved: [], slow: 0, slowLink: 0, slowSave: 0, refuse: null, linkDead: false, down: false, fault: null, deal: 'Alpha', slowRenew: 0, renewDead: false, signOuts: 0 };
   let n = 0;
   const session = (id) => {
     n += 1;
@@ -29,6 +29,11 @@ async function standIn(context) {
     if (service.fault) return route.fulfill(json(500, { code: 'unexpected_failure', message: service.fault }));
     if (url.includes('token?grant_type=pkce') && service.slowLink) await new Promise((r) => setTimeout(r, service.slowLink));
     if (url.includes('token?grant_type=pkce')) return route.fulfill(service.linkDead ? json(404, { code: 'flow_state_not_found', message: 'invalid flow state' }) : json(200, session(TEST_UID)));
+    if (url.includes('token?grant_type=refresh_token')) {
+      if (service.slowRenew) await new Promise((r) => setTimeout(r, service.slowRenew));
+      return route.fulfill(service.renewDead ? json(400, { code: 'refresh_token_not_found', message: 'Invalid Refresh Token' }) : json(200, session(TEST_UID)));
+    }
+    if (url.includes('v1/logout')) service.signOuts += 1;
     if (url.includes('token?grant_type=password')) return route.fulfill(json(200, session(JSON.parse(req.postData()).email === 'other@example.com' ? OTHER_UID : TEST_UID)));
     if (/\/user\b/.test(url)) {
       const id = (req.headers().authorization || '').replace('Bearer ', '').split('.')[0];
@@ -58,6 +63,13 @@ const notNow = (tab) => tab.locator('.authgate__link', { hasText: 'Not now' });
 const onForm = (tab) => expect(title(tab)).toHaveText('Set a new password');
 const inApp = async (tab) => { await expect(tab.locator('.account__email')).toHaveCount(1); await expect(tab.locator('.topbar__nav')).toBeVisible(); await expect(title(tab)).toHaveCount(0); };
 const atGate = (tab) => expect(title(tab)).toHaveText('Sign in to your portfolio');
+
+/** The sign-in this browser keeps is old: the library renews it before its next use. */
+const dueForRenewal = (tab) => tab.evaluate((k) => { const s = JSON.parse(localStorage.getItem(k)); s.expires_at = 1; localStorage.setItem(k, JSON.stringify(s)); }, SESSION);
+async function signOut(tab) {
+  await tab.click('#topbar-menu');
+  await tab.locator('#topbar-account button', { hasText: 'Sign out' }).click();
+}
 
 async function open(context, path = './') {
   const tab = await context.newPage();
@@ -186,8 +198,7 @@ test('S91 reset link — signing out in another tab ends the form, and so does a
   await asleep.goto('about:blank');
   const other = await open(context);
   await inApp(other);
-  await other.click('#topbar-menu');
-  await other.locator('#topbar-account button', { hasText: 'Sign out' }).click();
+  await signOut(other);
   await atGate(other);
   await atGate(link);
   // A tab asleep meanwhile does not ask again, even once the same person is back in.
@@ -196,8 +207,7 @@ test('S91 reset link — signing out in another tab ends the form, and so does a
   await asleep.goBack({ waitUntil: 'load' });
   await inApp(asleep);
   await asleep.close();
-  await other.click('#topbar-menu');
-  await other.locator('#topbar-account button', { hasText: 'Sign out' }).click();
+  await signOut(other);
   await atGate(link);
   await link.reload({ waitUntil: 'load' });
   await atGate(link);
@@ -242,6 +252,16 @@ test('S91 reset link — a refused password or a lost connection says so, keeps 
   await expect(cleared.locator('.authgate .inline-msg.err')).toContainText('Your sign-in has ended');
   await notNow(cleared).click();
   await atGate(cleared);
+  expect(service.saved).toHaveLength(1);
+  // The sign-in found to be over while saving: the sign-in page is what shows, and says why.
+  const over = await openLink(context, 'three');
+  await onForm(over);
+  service.renewDead = true;
+  await dueForRenewal(over);
+  await box(over).fill('another new one');
+  await save(over).click();
+  await atGate(over);
+  await expect(over.locator('.toast.err')).toContainText('Your password was not changed. Your sign-in has ended. To get a new link, choose Forgot password?');
   expect(service.saved).toHaveLength(1);
 });
 
@@ -315,7 +335,7 @@ test('S91 reset link — with no connection and the sign-in due for renewal, the
   await expect.poll(() => tab.evaluate((id) => (localStorage.getItem('propanalytics.cloud.' + id) || '').includes('Alpha'), TEST_UID)).toBe(true);
   await other.close();
   service.down = true;
-  await tab.evaluate((k) => { const s = JSON.parse(localStorage.getItem(k)); s.expires_at = 1; localStorage.setItem(k, JSON.stringify(s)); }, SESSION);
+  await dueForRenewal(tab);
   // Left at once, or after a try at saving: the deals open within seconds, not after the renewal's half minute.
   // A reload keeps the form, before and after the library has given up on the renewal.
   await Promise.all([early, late].map((t) => t.reload({ waitUntil: 'load' })));
@@ -334,6 +354,8 @@ test('S91 reset link — with no connection and the sign-in due for renewal, the
   await expect(tab.locator('#view')).toContainText('Alpha');
   await expect(late.locator('.authgate .inline-msg.err')).toHaveCount(0);
   await late.waitForFunction(() => performance.now() > 40_000, null, { timeout: 45_000 });
+  await inApp(early);                                   // its library has given up too: the deals stay open
+  await expect(early.locator('#view')).toContainText('Alpha');
   await onForm(late);
   await notNow(late).click();
   await inApp(late);
@@ -345,9 +367,8 @@ test('S91 reset link — with no connection and the sign-in due for renewal, the
   });
   expect(said).toContain('check your connection');
   await inApp(late);
-  await late.click('#topbar-menu');
-  await late.locator('#topbar-account button', { hasText: 'Sign out' }).click();
-  for (const t of [late, early, direct, tab]) await atGate(t);
+  await signOut(late);
+  for (const t of [late, early, direct, tab]) await expect(title(t)).toHaveText('Sign in to your portfolio', { timeout: 45_000 });
   expect(await late.evaluate(([k, id]) => [localStorage.getItem(k), localStorage.getItem('propanalytics.cloud.' + id)], [SESSION, TEST_UID])).toEqual([null, null]);
   expect(service.saved).toEqual([]);
 });
@@ -393,6 +414,24 @@ test('S91 reset link — deals that come late after Not now are drawn without lo
   await inApp(idle);
   await expect(idle.locator('#view')).toContainText('Alpha');
   await expect(idle.locator('#view')).toContainText('Beta');
+  // Nor does the library's own late start, after a reload with the sign-in due, touch what is typed.
+  service.slow = 0;
+  const slowStart = await openLink(context, 'four');
+  await onForm(slowStart);
+  await slowStart.evaluate(() => { location.hash = '#/p/a'; });
+  service.slowRenew = 7000;
+  await dueForRenewal(slowStart);
+  await slowStart.reload({ waitUntil: 'load' });
+  await onForm(slowStart);
+  const renewed = slowStart.waitForResponse((r) => r.url().includes('grant_type=refresh_token'), { timeout: 15_000 });
+  await notNow(slowStart).click();
+  await slowStart.click('.topbar__edit');
+  const price = slowStart.locator('input[aria-label="Offer price"]');
+  await price.fill('888');
+  await renewed;
+  await slowStart.waitForTimeout(800);
+  await expect(price).toHaveValue('888');
+  await expect(price).toBeFocused();
 });
 
 test('S91 reset link — one that could not be opened says why, and a dead one leaves a form that still works', async ({ context }) => {
@@ -422,18 +461,16 @@ test('S91 reset link — one that could not be opened says why, and a dead one l
   await expect(full.locator('.toast.err, .authgate .inline-msg.err')).toContainText('could not be opened, and it works only once. The storage is full.');
 });
 
-test('S91 sign out — with no connection and the sign-in due for renewal, it is done within seconds in every tab', async ({ context }) => {
+test('S91 sign out — a slow renewal is waited for, so the account service hears of it too', async ({ context }) => {
   const service = await standIn(context);
   const tab = await open(context), other = await open(context);
   await signIn(tab);
   await inApp(tab);
   await inApp(other);
-  service.down = true;
-  await tab.evaluate((k) => { const s = JSON.parse(localStorage.getItem(k)); s.expires_at = 1; localStorage.setItem(k, JSON.stringify(s)); }, SESSION);
-  await tab.click('#topbar-menu');
-  await tab.locator('#topbar-account button', { hasText: 'Sign out' }).click();
-  await atGate(tab);
-  await atGate(other);
-  await tab.reload({ waitUntil: 'load' });
-  await atGate(tab);
+  service.slowRenew = 4000;
+  await dueForRenewal(tab);
+  await signOut(tab);
+  await expect(tab.locator('.toast', { hasText: 'Signing out…' })).toBeVisible();
+  for (const t of [tab, other]) await expect(title(t)).toHaveText('Sign in to your portfolio', { timeout: 10_000 });
+  expect(service.signOuts).toBe(1);
 });
