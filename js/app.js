@@ -303,7 +303,9 @@ function showArchive() {
       const sent = store.remove(p.id), landing = store.landed(p.id);
       if (sent) toast(`${p.name || 'Property'} deleted.`);
       redraw();
-      if (!emptied || (sent && await landing)) return;
+      const landed = sent && await landing;
+      if (landed && canKeep()) deleteFilesOf(p.id).catch(() => {});   // one sent from the deal's page meanwhile
+      if (!emptied || landed) return;
       // Refused here (offline) or there; the store said so, but not that its files went.
       // It may be gone all the same, and only the answer lost.
       if (!await store.refresh().then(() => store.isOnline() && !store.get(p.id), () => false)) toast(`The files of ${name} are deleted, but it is still here. Delete it again once you're back online.`, { error: true });

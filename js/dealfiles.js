@@ -50,11 +50,11 @@ export function judge(bytes, { name, size }, box) {
  *  it is when it is plain; one from a hand-made backup may hold anything. */
 export function folderOf(uid, dealId) {
   const id = String(dealId);
-  return `${uid}/${/^[\w-]{1,100}$/.test(id) ? id : 'x' + [...new TextEncoder().encode(id)].map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 200)}`;
+  return `${uid}/${/^[\w-]{1,100}$/.test(id) ? id : 'x' + [...new TextEncoder().encode(id)].map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 800)}`;
 }
 export const pathFor = (uid, dealId, kind, random = crypto.randomUUID()) => `${folderOf(uid, dealId)}/${random}.${kind}`;
 
-const PATH = /^[0-9a-f-]{36}\/[\w-]{1,201}\/[0-9a-f-]{36}\.([a-z]{3,4})$/;
+const PATH = /^[0-9a-f-]{36}\/[\w-]{1,801}\/[0-9a-f-]{36}\.([a-z]{3,4})$/;
 const kindAt = (path) => { const hit = PATH.exec(typeof path === 'string' ? path : ''); return hit && TYPES[hit[1]] ? hit[1] : null; };
 
 /** The files a deal's record names, each { path, name, size, on }; one whose path is
@@ -71,15 +71,15 @@ export function photoPath(ref) {
 }
 
 /** Every kept file a deal names, its documents and its photos. */
-export const pathsOf = (p) => [...filesOf(p.log && p.log.files).map((f) => f.path), ...((p.media && p.media.photos) || []).map(photoPath).filter(Boolean)];
+export const pathsOf = (p) => [...filesOf(p.log && p.log.files).map((f) => f.path), ...(p.media && Array.isArray(p.media.photos) ? p.media.photos : []).map(photoPath).filter(Boolean)];
 
 /** `p` without the kept files in `gone` (a Set of paths): an older state of the deal
  *  that Undo brings back must not name a file deleted since. */
 export function withoutFiles(p, gone) {
   if (!pathsOf(p).some((path) => gone.has(path))) return p;
   const next = { ...p };
-  if (p.log && p.log.files) next.log = { ...p.log, files: p.log.files.filter((f) => !gone.has(f.path)) };
-  if (p.media && p.media.photos) next.media = { ...p.media, photos: p.media.photos.filter((ref) => !gone.has(photoPath(ref))) };
+  if (p.log && Array.isArray(p.log.files)) next.log = { ...p.log, files: p.log.files.filter((f) => !gone.has(f.path)) };
+  if (p.media && Array.isArray(p.media.photos)) next.media = { ...p.media, photos: p.media.photos.filter((ref) => !gone.has(photoPath(ref))) };
   return next;
 }
 

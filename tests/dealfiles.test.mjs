@@ -42,6 +42,10 @@ test('paths: under the account, then the deal, with a name that says nothing', (
   // A deal id from a hand-made backup cannot climb out of its folder or share another's.
   for (const odd of ['../x', 'a/b', '', 'a b', 'é']) assert.match(folderOf(UID, odd), new RegExp(`^${UID}/x[0-9a-f]*$`));
   assert.notEqual(folderOf(UID, 'a/b'), folderOf(UID, 'a b'));
+  const long = '/'.repeat(120);   // two that start alike do not share a folder, and what is in it is read back
+  assert.notEqual(folderOf(UID, `${long}1`), folderOf(UID, `${long}2`));
+  assert.equal(pathsOf({ media: { photos: [photoRef(pathFor(UID, long, 'jpg'))] } }).length, 1);
+  assert.deepEqual(pathsOf({ media: { photos: 'https://example.com/a.jpg' }, log: { files: {} } }), []);   // a hand-made backup may hold anything
 });
 
 test('filesOf and photos: only kept files\u2019 own paths are read back', () => {
