@@ -6,6 +6,7 @@
 
 import { el, render } from '../dom.js';
 import { safeImageUrl as safeUrl } from '../media.js';
+import { TARGETS_ON } from '../config.js';
 import { sourceName } from '../prospects.js';
 import { byPlace, mapItems, placeItems, toneWord } from '../places.js';
 import { findPlaces } from '../geocode.js';
@@ -42,10 +43,10 @@ export function renderMap(container, ctx) {
   function draw() {
     const items = mapItems(ctx.deals(), listings), sorted = placeItems(items, ctx.places());
     if (!items.length) {
-      window.House.empty(host, { title: 'Nothing to map yet.', text: 'Your deals, and the listings in Targets you have not dismissed, appear here.' });
+      window.House.empty(host, { title: 'Nothing to map yet.', text: TARGETS_ON ? 'Your deals, and the listings in Targets you have not dismissed, appear here.' : 'Your deals appear here.' });
       return;
     }
-    const canvas = el('div', { class: 'map-canvas', role: 'region', 'aria-label': 'Map of your deals and listings' });
+    const canvas = el('div', { class: 'map-canvas', role: 'region', 'aria-label': TARGETS_ON ? 'Map of your deals and listings' : 'Map of your deals' });
     render(host, [
       listingsFailed ? el('p', { class: 'view-note', role: 'status', text: "Couldn't load your listings, so only your deals are here." }) : null,
       sorted.toAsk.length ? askCard(sorted) : null,
@@ -83,7 +84,7 @@ export function renderMap(container, ctx) {
     const of = (tone) => placed.filter((x) => x.tone === tone).length;
     return el('ul', { class: 'map-legend', 'aria-label': 'What the pins mean' }, [
       ...Object.keys(MARKS).map((tone) => el('li', {}, [el('span', { class: `map-pin map-pin--${tone} map-pin--deal`, 'aria-hidden': 'true', text: MARKS[tone] }), `${toneWord(tone)} (${of(tone)})`])),
-      el('li', { text: 'Square: your deals. Round: listings, by loan coverage.' }),
+      TARGETS_ON ? el('li', { text: 'Square: your deals. Round: listings, by loan coverage.' }) : null,
       byPlace(placed).some((s) => s.items.length > 1) ? el('li', { text: 'A number: that many at one address.' }) : null,
     ]);
   }
