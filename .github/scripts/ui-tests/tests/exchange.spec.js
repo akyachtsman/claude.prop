@@ -25,7 +25,8 @@ test('S84 1031 exchange — a building marked sold leaves Owned, and its dates a
   const listing = (id, name, price) => ({ ...sampleProspects()[1], id, name, price, status: 'new' });
   const closed = { track: { stage: 'Closed', next: '', nextDate: '' }, owned: { boughtOn: '2020-05-01' } };
   const { rows } = await installSignedIn(page, {
-    seed: [deal('a', 'Alpha', closed), deal('b', 'Bravo', closed), deal('c', 'Charlie')],
+    seed: [deal('a', 'Alpha', closed), deal('b', 'Bravo', closed), deal('c', 'Charlie'),
+      deal('d', 'Delta', { offer: { ...sampleProperty().offer, offerPrice: 2000000 }, split: { cash: 0.25, pref: 0.08, profit: null } })],
     prospects: [listing('l1', 'Big St', 2000000), listing('l2', 'Small St', 900000), { ...listing('l3', 'Gone St', 3000000), status: 'dismissed' }],
   });
   await page.goto('./#/p/a', { waitUntil: 'load' });
@@ -108,6 +109,8 @@ test('S84 1031 exchange — a building marked sold leaves Owned, and its dates a
   await page.goto('./#/properties', { waitUntil: 'load' });
   const card = (name) => page.locator('.lcard', { hasText: name });
   await expect(card('Charlie')).toContainText('$100,000 short for your 1031 exchange, on its own.');
+  // Large enough on its price, but bought with partners.
+  await expect(card('Delta').locator('.lcard__replaces')).toHaveText('With partners, your share may not count for your 1031 exchange. Ask your tax adviser.');
   await expect(card('Alpha').locator('.lcard__stage')).toHaveText('Sold');
   await expect(card('Bravo').locator('.lcard__replaces')).toHaveCount(0);
   await expect(page.locator('#nav-owned')).toHaveText('Owned (1)');

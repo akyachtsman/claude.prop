@@ -76,10 +76,12 @@ function cashLine(prop, m) {
 }
 
 // "Large enough for your 1031 exchange", for a deal still being worked on while a
-// 1031 exchange is open.
+// 1031 exchange is open. A share in a partnership does not count, whatever the price.
 function replacesLines(prop, exchanges) {
-  if (['Closed', 'Passed'].includes(stageOf(prop))) return [];
-  return replaces(prop.offer.offerPrice, exchanges).map((text) => el('p', { class: 'lcard__replaces', text: `${text}.` }));
+  if (['Closed', 'Passed'].includes(stageOf(prop)) || !exchanges.length) return [];
+  const said = prop.split ? ['With partners, your share may not count for your 1031 exchange. Ask your tax adviser']
+    : replaces(prop.offer.offerPrice, exchanges);
+  return said.map((text) => el('p', { class: 'lcard__replaces', text: `${text}.` }));
 }
 
 /** What the open offers would take together, against the cash to invest: '' with none open. */
