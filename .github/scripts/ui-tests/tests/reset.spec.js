@@ -693,6 +693,9 @@ test('S91 reset link — a slow save for one account leaves the form of another,
   await second.waitForTimeout(1500);
   await onForm(second);
   await expect(box(second)).toHaveValue('for the other');
+  await second.reload({ waitUntil: 'load' });   // the save was another account's: this one still has to be asked
+  await onForm(second);
+  await box(second).fill('for the other');
   await save(second).click();
   await inApp(second);
   await expect(second.locator('.account__email')).toHaveText('other@example.com');

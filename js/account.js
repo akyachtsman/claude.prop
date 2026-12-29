@@ -171,7 +171,7 @@ function renderControl(session) {
 // the password is saved here or in another tab, by Not now, or when the account signs out or
 // gives way to another one. Every form has Not now, so no tab depends on another to get out.
 const RESET_KEY = 'propanalytics.reset';           // this tab's, so a reload keeps the form
-const RESET_DONE = 'propanalytics.resetDone';      // this browser's last saved password or sign-out: a tab asleep then does not ask again
+const RESET_DONE = 'propanalytics.resetDone';      // this browser's last sign-out and, by account, last saved password: a tab asleep then does not ask again
 let resetting = null;         // the account id the form is for, or null
 let updated = false;          // a password was saved, here or in another tab, since this one was sent
 let resetCard = null;         // the form itself, kept so drawing the page again never empties it
@@ -180,19 +180,21 @@ function startReset(uid) {
   resetting = uid;
   try { sessionStorage.setItem(RESET_KEY, JSON.stringify({ uid, at: Date.now() })); } catch (e) { /* a reload then opens the deals */ }
 }
-// The account this tab still has to ask for, unless every form was ended since.
+// The account this tab still has to ask for, unless its form was ended since.
 function keptReset() {
   try {
     const { uid, at } = JSON.parse(sessionStorage.getItem(RESET_KEY)) || {};
-    return at > Number(localStorage.getItem(RESET_DONE)) ? uid : null;
+    const ended = (key) => Number(localStorage.getItem(key));
+    return at > ended(RESET_DONE) && at > ended(`${RESET_DONE}.${uid}`) ? uid : null;
   } catch (e) { return null; }
 }
 function endReset() {
   resetting = null; resetCard = null;
   try { sessionStorage.removeItem(RESET_KEY); } catch (e) { /* nothing was kept */ }
 }
-function endEveryReset() {
-  try { localStorage.setItem(RESET_DONE, String(Date.now())); } catch (e) { /* the tabs awake are told anyway */ }
+/** Every tab's form for this account, or with none named, for any: a sign-out ends them all. */
+function endResets(uid) {
+  try { localStorage.setItem(uid ? `${RESET_DONE}.${uid}` : RESET_DONE, String(Date.now())); } catch (e) { /* the tabs awake are told anyway */ }
 }
 async function leaveReset() {
   if (!resetting) return;                     // another way out was quicker
@@ -346,7 +348,7 @@ function renderReset(host) {
       if (resetting !== uid) { if (!updated) toast(`Your password was not changed. ${why}`, { error: true }); return; }   // left by Not now meanwhile
       done(); H.message(btn, why); return;
     }
-    endEveryReset();
+    endResets(uid);
     toast('New password saved.');
     await leaveReset();
   };
@@ -465,7 +467,7 @@ export async function initAccount({ rerender: rr }) {
       }
       const uid = sess && sess.user ? sess.user.id : null;
       if (event === 'INITIAL_SESSION' || event === 'SIGNED_OUT') openedWith = uid;
-      if (event === 'SIGNED_OUT') endEveryReset();
+      if (event === 'SIGNED_OUT') endResets();
       if (event === 'USER_UPDATED') updated = true;
       if (resetting && uid === resetting) {
         // Whatever is said again about this account, the form stays. A saved password ends it,
