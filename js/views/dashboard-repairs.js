@@ -19,9 +19,10 @@ const unread = (input) => { const n = evalMath(input.value); return !n.empty && 
 // The answer in a sentence or two.
 function answer(r, reserve) {
   if (!r.cost && !reserve) return 'Type what a repair costs, or a set-aside, to see whether the cash flow covers it.';
+  const it = r.cost ? 'them' : 'it';
   const what = r.cost ? `Big repairs take ${fmt.money(r.cost)} over ${HOLD_YEARS} years${r.fromReserve ? `, and the set-aside pays ${fmt.money(r.fromReserve)} of it` : ''}.`
     : `The set-aside takes ${fmt.money(reserve * HOLD_YEARS)} over ${HOLD_YEARS} years, with no repair planned yet.`;
-  return `${what} ${r.releasing ? "With re-leasing, the deal's" : "The deal's"} cash flow ${!r.short.length ? 'covers every year' : r.short.length === HOLD_YEARS ? `covers none of the ${HOLD_YEARS} years` : `does not cover ${yearsListed(r.short)}`}.`;
+  return `${what} ${r.releasing ? "With re-leasing, the deal's" : "The deal's"} cash flow ${!r.short.length ? `covers ${it} every year` : r.short.length === HOLD_YEARS ? `covers ${it} in none of the ${HOLD_YEARS} years` : `does not cover ${it} in ${yearsListed(r.short)}`}.`;
 }
 
 function planTable(r) {
