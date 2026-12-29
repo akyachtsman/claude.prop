@@ -34,6 +34,7 @@ export function openSale(p, opener, ctx) {
   const draw = () => {
     const x = exchangeOf(read());
     clock.hidden = !exchange.box.checked;
+    ticks.hidden = fresh && !(x && isLate(x.nameBy));
     extended.node.hidden = !(x && x.taxDay);
     render(figures, facts([
       ['Name it by', x ? fmt.shortDate(x.nameBy) : '—', '45 days after the sale closed.'],
@@ -42,10 +43,11 @@ export function openSale(p, opener, ctx) {
       ['Buy for at least', x && x.atLeast ? fmt.money(x.atLeast) : '—', 'To put off all of the tax: the sale price less the selling costs, with all the cash going into it.'],
     ]));
   };
-  // What is done is ticked later, from the Sold table.
+  // What is done is ticked later, from the Sold table, or at once for a sale already past its first date.
+  const ticks = el('div', {}, [named.node, extended.node, bought.node]);
   const clock = el('div', { class: 'sale-clock' }, [
     figures,
-    fresh ? null : el('div', {}, [named.node, extended.node, bought.node]),
+    ticks,
     el('p', { class: 'view-note', text: `The money has to be held by an exchange company you hired before the sale closed. ${ESTIMATE}` }),
   ]);
   [on, price, costs].forEach((input) => input.addEventListener('input', draw));
@@ -77,6 +79,7 @@ export function openSale(p, opener, ctx) {
     if (next.on > today) return refuse(on, 'That day has not come yet. Mark it sold once the sale has closed.');
     if (next.on < boughtOn(p)) return refuse(on, `You bought it on ${fmt.shortDate(boughtOn(p))}. Enter a later day.`);
     if (next.exchange && !next.price) return refuse(price, 'Enter the sale price: the replacement is held against it.');
+    if (next.exchange && next.costs >= next.price) return refuse(costs, 'The selling costs have to be less than the sale price.');
     save(next);
   });
   if (undo) undo.addEventListener('click', async () => {

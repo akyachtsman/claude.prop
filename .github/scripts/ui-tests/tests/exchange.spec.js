@@ -48,12 +48,19 @@ test('S84 1031 exchange — a building marked sold leaves Owned, and its dates a
   await box.getByLabel('Sale closed on').fill('2020-04-01');
   await act.click();
   await expect(box).toContainText('You bought it on May 1, 2020.');
+  const bought = box.getByLabel(/^Replacement bought/);
+  await box.getByLabel('Sale closed on').fill('2021-02-01');                 // long over: it can be ticked done at once
+  await expect(bought).toBeVisible();
   const on = await day(page, -10);
   await box.getByLabel('Sale closed on').fill(on);
   await act.click();
   await expect(box).toContainText('Enter the sale price');
   await box.getByLabel('Sale price $').fill('1,500,000');
+  await box.getByLabel('Selling costs $').fill('1500000');
+  await act.click();
+  await expect(box).toContainText('have to be less than the sale price');
   await box.getByLabel('Selling costs $').fill('100000');
+  await expect(bought).toBeHidden();
   await expect(box.locator('dd').nth(2)).toHaveText('$1,400,000');
   await expect(box).toContainText('not tax advice');
   expect(await fitProblems(box, { timeout: 10_000 })).toEqual([]);

@@ -356,7 +356,8 @@ Every figure is typed in by the person; nothing is fetched (NG-2 stands).
   (180 days) join the next steps on Home and the calendar file, reminded 14 and 30 days ahead, until
   each is ticked done. When April 15 of the next year comes before the 180th day, that day is there
   too: the exchange ends then unless the tax return is extended (26 CFR 1.1031(k)-1(b)(2)). April 15
-  is an individual's due date, without weekend shifts. While the exchange is open, deals not yet closed
+  is an individual's due date, without weekend shifts. An archived building's dates
+  wait until it is restored, like its other next steps. While the exchange is open, deals not yet closed
   say whether their offer price is at least the sale price less the selling costs, and listings the
   same for their asking price while they are New or Kept, but a listing only until a replacement is
   named or the 45 days are over. It is a planning
