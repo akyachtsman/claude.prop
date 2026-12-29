@@ -73,7 +73,7 @@ export function logButton({ prop, onEdit }) {
     // Each returns false when what is typed cannot be added, and says why there.
     const noteTyped = () => words.value.trim() !== '' || (isPriced(kind.value) && price.value.trim() !== '');
     function addNote() {
-      const amount = isPriced(kind.value) ? Math.max(0, commitNumericInput(price.value).value) : 0;
+      const amount = isPriced(kind.value) ? Math.max(0, commitNumericInput(price.value, { money: true }).value) : 0;
       const bad = !noteTyped() ? [words, 'Write what happened first.'] : isPriced(kind.value) && !amount ? [price, `Enter the ${kind.value.toLowerCase()} price.`]
         : !on.value ? [on, 'Pick the day it happened.'] : null;
       if (bad) { window.House.message(...bad); bad[0].focus(); return false; }

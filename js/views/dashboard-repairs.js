@@ -13,14 +13,14 @@ import { numCell } from './dashboard-dialogs.js';
 /** "year 2", "years 2, 3 and 5". */
 export const yearsListed = (years) => (years.length === 1 ? 'year ' : 'years ') + years.map((y) => y.year).join(', ').replace(/, (\d+)$/, ' and $1');
 
-// Something typed that is not an amount: asked about on Save, never kept as part of one.
-const unread = (input) => { const n = evalMath(input.value); return !n.empty && !(n.ok && n.value >= 0); };
+// An amount below zero: asked about on Save. A typo is put back by the box itself (keepNumber).
+const unread = (input) => { const n = evalMath(input.value, true); return !n.empty && !(n.ok && n.value >= 0); };
 
 // An amount box, read without its commas: "60,0" on the way to 60,000 is 600, so the
 // answer grows with the typing and never drops to nothing between two keys.
 function amountBox(start) {
   const { input } = numberInput('money', start, true), shown = input.value;
-  return { input, value: () => (input.value === shown ? start : Math.max(0, commitNumericInput(input.value.replace(/,/g, '')).value)) };
+  return { input, value: () => (input.value === shown ? start : Math.max(0, commitNumericInput(input.value.replace(/,/g, ''), { money: true }).value)) };
 }
 
 // The answer in a sentence or two.

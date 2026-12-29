@@ -20,7 +20,8 @@ function toRow(property) {
 }
 function fromRow(row) {
   // Prefer the embedded object; fall back to a minimal shape if a row predates it.
-  return row && row.data ? row.data : { id: row.id, name: row.name };
+  // The row's id is text; one inside `data` may be a number from a hand-written backup.
+  return row && row.data ? { ...row.data, id: row.id } : { id: row.id, name: row.name };
 }
 
 // Normalize a Supabase error so the store can tell an expired session (auth/401)

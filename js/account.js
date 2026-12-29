@@ -61,7 +61,7 @@ function confirmUpload(n) {
 // ── apply a session to the store (initial fetch + reconcile) ────────────────
 async function applySession(session) {
   if (!session || !session.user) { store.setSession(null); return; }
-  store.setSession(session, cloudOps, { notify: toast, onAuthLost, onResync: () => rerender({ refresh: true }) });
+  store.setSession(session, cloudOps, { notify: toast, onAuthLost, onResync });
   try {
     await store.fetchAll();                 // initial cloud pull → cache
   } catch (e) {
@@ -253,7 +253,7 @@ window.addEventListener('offline', refreshOnline);
 window.addEventListener('online', async () => {
   refreshOnline();
   if (store.backendKind() === 'cloud') {
-    try { await store.refresh(); due = true; repaintIfDue(); } catch (e) { /* stay on cache */ }
+    try { await store.refresh(); redraw(); } catch (e) { /* stay on cache */ }
   }
 });
 
@@ -263,14 +263,24 @@ window.addEventListener('online', async () => {
 const REFRESH_EVERY_MS = 5000;
 let refreshedAt = 0;
 let later = null;   // a return too soon after the last fetch looks again when it may
+const inDialog = () => !!document.querySelector('dialog[open]');
 const isTyping = () => {
   const a = document.activeElement;
-  return !!document.querySelector('dialog[open]') || (!!a && a.matches('input, textarea') && a.value !== a.defaultValue);
+  return inDialog() || (!!a && a.matches('input, textarea') && a.value !== a.defaultValue);
 };
 // `due`: newer data was fetched but not drawn yet, because someone was typing.
 let due = false;
 function repaintIfDue() {
   if (!due || isTyping()) return;
+  due = false;
+  rerender({ refresh: true });
+}
+function redraw() { due = true; repaintIfDue(); }
+// A save that failed: the screen still shows what was refused, so it is drawn again
+// even under typing. Waiting would only get the next edit refused too.
+function onResync() {
+  due = true;
+  if (inDialog()) return;
   due = false;
   rerender({ refresh: true });
 }
@@ -294,9 +304,10 @@ window.addEventListener('focus', pickUpChanges);
 // nothing left to fetch, only this screen to draw again.
 window.addEventListener('storage', (e) => {
   if (!e.key || e.key !== store.cacheKey() || e.newValue === null) return;
-  due = true;
-  repaintIfDue();
+  redraw();
 });
+// Closing the page would lose an edit still on its way to the account.
+window.addEventListener('beforeunload', (e) => { if (store.isSaving()) e.preventDefault(); });
 // Typing ended, or a dialog closed. Next turn, so its own save goes first.
 document.addEventListener('focusout', () => { if (due) setTimeout(repaintIfDue); });
 document.addEventListener('close', () => { if (due) setTimeout(repaintIfDue); }, true);

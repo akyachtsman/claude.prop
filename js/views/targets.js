@@ -99,7 +99,7 @@ export function renderTargets(container, ctx) {
     };
     const numberFilter = (key, placeholder, toValue, shown) => {
       const input = el('input', { class: 'input', type: 'text', inputmode: 'decimal', autocomplete: 'off', placeholder, value: filters[key] ? shown(filters[key]) : '' });
-      input.addEventListener('input', () => setFilter({ [key]: Math.max(0, toValue(commitNumericInput(input.value).value)) || 0 }));
+      input.addEventListener('input', () => setFilter({ [key]: Math.max(0, toValue(commitNumericInput(input.value, { money: key === 'maxPrice' }).value)) || 0 }));
       input.addEventListener('blur', () => { input.value = filters[key] ? shown(filters[key]) : ''; });
       return input;
     };

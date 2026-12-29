@@ -457,6 +457,29 @@ test('S10 export/import round-trip — data restores identically', async ({ page
   await expect(offer).toHaveValue('$1,300,000');
 });
 
+test('S10b a deal with parts missing, or a mangled link, never leaves a blank page', async ({ page }) => {
+  // One such deal used to blank Properties, Compare and the map for every other deal.
+  await installSignedIn(page, { seed: [LAND_DEAL, { id: 'bare', name: 'From an old backup', info: {}, updatedAt: 'v1' }] });
+  await openList(page);
+  await expect(page.locator('.lcard__name')).toHaveText(['Corner lot', 'From an old backup']);
+  await page.goto('./#/compare', { waitUntil: 'load' });
+  await expect(page.locator('.row-open')).toHaveCount(2);
+  await page.goto('./#/p/bare', { waitUntil: 'load' });
+  await page.click('.topbar__edit');
+  await setField(page, 'input[aria-label="Offer price"]', '500000');
+  await expect(page.locator('input[aria-label="Offer price"]')).toHaveValue('$500,000');
+  await page.goto('./#/p/%E0%A4%A', { waitUntil: 'load' });
+  await expect(page.locator('.toast', { hasText: 'no longer exists' })).toBeVisible();
+  await expect(page.locator('.lcard')).toHaveCount(2);
+  // a very long name with no spaces stays inside the top bar
+  await page.goto('./#/p/land', { waitUntil: 'load' });
+  await page.click('.switcher__name');
+  await page.locator('dialog.rename-modal[open] input').fill('Longname'.repeat(40));
+  await page.locator('dialog.rename-modal[open] button', { hasText: 'Save' }).click();
+  await expect(page.locator('.switcher__name')).toContainText('LongnameLongname');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
 test('S11 one-screen — dashboard fits 1440×900 with no vertical scroll', async ({ page }) => {
   await loadSample(page);
   const fits = await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight);
@@ -607,6 +630,11 @@ test('S13 KPI formula popup — hovering a metric reveals its formula, clamped t
   const capLabel = page.locator('.kpi__info', { hasText: /^CAP$/ });
   await expect(capLabel).toHaveJSProperty('tagName', 'BUTTON');
   await capLabel.focus();
+  await expect(tip).toHaveText('NOI ÷ Offer Price');
+  await expect(tip).toBeVisible();
+  // a mouse resting on another number and then leaving it does not take it away
+  await page.locator('.kpi--info').last().hover();
+  await page.mouse.move(0, 0);
   await expect(tip).toHaveText('NOI ÷ Offer Price');
   await expect(tip).toBeVisible();
   await page.keyboard.press('Escape');
@@ -1013,6 +1041,92 @@ test('S47 two devices — an edit made elsewhere is picked up, and an older scre
   elsewhere(444000, 'v5');
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await expect(offer).toHaveValue('$444,000', { timeout: 8000 });
+
+  // (e) a number just entered is no longer being typed in: another tab's save shows at
+  // once, so the next edit here builds on it instead of being refused
+  await offer.fill('555000');
+  await offer.press('Enter');
+  await expect.poll(() => rows.get('land').data.offer.offerPrice).toBe(555000);
+  await page.evaluate(() => {
+    const key = Object.keys(localStorage).find((k) => k.startsWith('propanalytics.cloud.'));
+    const deals = JSON.parse(localStorage.getItem(key)).map((d) => (d.id === 'land' ? { ...d, updatedAt: 'v6', offer: { ...d.offer, improvements: 777 } } : d));
+    localStorage.setItem(key, JSON.stringify(deals));
+    window.dispatchEvent(new StorageEvent('storage', { key, newValue: localStorage.getItem(key) }));
+  });
+  await expect(page.locator('input[aria-label="Improvements"]')).toHaveValue('$777');
+  // nor is the next box, only stepped into
+  const row = rows.get('land');                      // that save reached the account too
+  rows.set('land', { ...row, data: { ...row.data, updatedAt: 'v6', offer: { ...row.data.offer, improvements: 777 } } });
+  await offer.fill('556000');
+  await page.locator('input[aria-label="Fees"]').focus();
+  await expect.poll(() => rows.get('land').data.offer.offerPrice).toBe(556000);
+  await page.evaluate(() => {
+    const key = Object.keys(localStorage).find((k) => k.startsWith('propanalytics.cloud.'));
+    const deals = JSON.parse(localStorage.getItem(key)).map((d) => (d.id === 'land' ? { ...d, updatedAt: 'v7', offer: { ...d.offer, improvements: 888 } } : d));
+    localStorage.setItem(key, JSON.stringify(deals));
+    window.dispatchEvent(new StorageEvent('storage', { key, newValue: localStorage.getItem(key) }));
+  });
+  await expect(page.locator('input[aria-label="Improvements"]')).toHaveValue('$888');
+});
+
+test('S47b a connection lost and found under an open dialog loses nothing, and leaving mid-save asks first', async ({ page, context }) => {
+  const { rows } = await installSignedIn(page, { seed: [LAND_DEAL] });
+  await page.goto('./#/p/land', { waitUntil: 'load' });
+  await page.click('.topbar__edit');
+  await page.locator('button[aria-label="Listing details"]').click();
+  const dlg = page.locator('dialog.desc-modal[open]');
+  await dlg.getByLabel('City').fill('Yuba City');
+  await context.setOffline(true);
+  await expect(page.locator('#offline-banner')).toBeVisible();
+  await context.setOffline(false);
+  await expect(page.locator('#offline-banner')).toBeHidden();
+  await page.waitForTimeout(400);                    // the look for newer deals that follows
+  await dlg.locator('button', { hasText: 'Save' }).click();
+  await expect.poll(() => rows.get('land').data.info.city).toBe('Yuba City');
+  await expect(page.locator('button[aria-label="Undo last change"]')).toBeEnabled();
+  await setField(page, 'input[aria-label="Fees"]', '6000');   // was refused as "changed somewhere else"
+  await expect.poll(() => rows.get('land').data.offer.fees).toBe(6000);
+
+  const asks = () => page.evaluate(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; });
+  expect(await asks()).toBe(false);
+  let answer;
+  const slow = async (route) => {
+    if (route.request().method() === 'PATCH') await new Promise((done) => { answer = done; });
+    await route.fallback();
+  };
+  await page.route('**/rest/v1/properties**', slow);
+  await setField(page, 'input[aria-label="Fees"]', '7000');
+  await expect.poll(() => !!answer).toBe(true);
+  expect(await asks()).toBe(true);
+  answer();
+  await expect.poll(asks).toBe(false);
+  await page.unroute('**/rest/v1/properties**', slow);
+
+  // a save the account refuses is taken off the screen at once, with the next number
+  // already in hand, so the edit after it lands
+  const down = (route) => (route.request().method() === 'PATCH' ? route.fulfill({ status: 500, json: { message: 'down' } }) : route.fallback());
+  await page.route('**/rest/v1/properties**', down);
+  const fees = page.locator('input[aria-label="Fees"]');
+  await fees.fill('8000');
+  await fees.press('Tab');
+  await expect(page.locator('.toast', { hasText: "Couldn't save that change" })).toBeVisible();
+  await expect(fees).toHaveValue('$7,000');
+  await page.unroute('**/rest/v1/properties**', down);
+  await setField(page, 'input[aria-label="Fees"]', '9000');
+  await expect.poll(() => rows.get('land').data.offer.fees).toBe(9000);
+
+  // the account answers nothing, the reload included: the same number typed again is a retry, never
+  // called saved, and the screen goes back to what the account holds
+  const cut = (route) => route.fulfill({ status: 500, json: { message: 'down' } });
+  await page.route('**/rest/v1/properties**', cut);
+  await setField(page, 'input[aria-label="Fees"]', '9100');
+  await expect(page.locator('.toast', { hasText: "Couldn't save that change" })).toBeVisible();
+  await page.waitForTimeout(300);
+  await page.unroute('**/rest/v1/properties**', cut);
+  await setField(page, 'input[aria-label="Fees"]', '9,100');
+  await expect(fees).toHaveValue('$9,000');
+  await setField(page, 'input[aria-label="Fees"]', '9100');
+  await expect.poll(() => rows.get('land').data.offer.fees).toBe(9100);
 });
 
 test('S43 Listing details — the house dialog: labelled fields, Save stores, Cancel discards, typing holds Escape', async ({ page }) => {
@@ -1412,6 +1526,20 @@ test('S48 Money and size fields — formatted at rest, the bare number while edi
   // looking without typing changes nothing
   await offer.focus(); await offer.blur();
   await expect(offer).toHaveValue('$1,200,000');
+  // as people say it, and as a spreadsheet takes it
+  await setField(page, 'input[aria-label="Offer price"]', '950k');
+  await expect(offer).toHaveValue('$950,000');
+  await setField(page, 'input[aria-label="Offer price"]', '1.3M');
+  await expect(offer).toHaveValue('$1,300,000');
+  await setField(page, 'input[aria-label="Fees"]', '=5000+1');
+  await expect(page.locator('input[aria-label="Fees"]')).toHaveValue('$5,001');
+  // a typo keeps the number that was there, and says so; the same number again is no edit
+  await setField(page, 'input[aria-label="Offer price"]', 'abc');
+  await expect(offer).toHaveValue('$1,300,000');
+  await expect(page.locator('.toast', { hasText: 'is not a number' })).toBeVisible();
+  await setField(page, 'input[aria-label="Offer price"]', '1,300,000');
+  await page.click('button[aria-label="Undo last change"]');   // takes back the fees, not nothing
+  await expect(page.locator('input[aria-label="Fees"]')).toHaveValue('$0');
 });
 
 test('S49 Buying criteria — saved for the account, judging every deal, and starting new ones', async ({ page }) => {
@@ -1450,9 +1578,15 @@ test('S49 Buying criteria — saved for the account, judging every deal, and sta
     const held = JSON.parse(localStorage.getItem(key)).map((d) => (d.id === 'app-settings' ? { ...d, values: { ...d.values, minCap: 0.06 } } : d));
     localStorage.setItem(key, JSON.stringify(held));
   });
+  await dlg.getByLabel('Cash to invest $').fill('1.3M+50k');
+  await dlg.getByLabel('Months empty').fill('6m');              // months, not millions
+  await dlg.getByLabel('Loan to value %').fill('abc');          // the old number stays
   await dlg.getByLabel('Minimum IRR %').fill('9');
+  await dlg.getByLabel('Interest rate %').fill('7,2,5');
+  await dlg.locator('button', { hasText: 'Save' }).click();       // held: the typo is pointed at first
+  await expect(dlg.getByText('“7,2,5” is not a number')).toBeVisible();
   await dlg.locator('button', { hasText: 'Save' }).click();
-  await expect.poll(() => rows.get('app-settings').data.values).toMatchObject({ minCap: 0.06, minIrr: 0.09, loan: { rate: 0.0725 } });
+  await expect.poll(() => rows.get('app-settings').data.values).toMatchObject({ minCap: 0.06, minIrr: 0.09, loan: { rate: 0.0725 }, releasing: { monthsEmpty: 6 }, cashToInvest: 1350000 });
 });
 
 test('S58 The most you can pay — on the deal, its card, Compare and Targets, following the buying criteria', async ({ page }) => {
@@ -2661,6 +2795,15 @@ test('S64 Cash to close — the fees by line, and whether each deal and listing 
   await box.getByLabel('Title and escrow').fill('6,000');
   await expect(box.locator('.dialog-facts')).toContainText('$370,480');
   await expect(box.locator('.dialog-facts')).toContainText('$345,480 still to bring after your $25,000 deposit.');
+  // a typo keeps the number that was there, in the total too, and says so
+  await box.getByLabel('Lender points').focus();
+  await box.getByLabel('Title and escrow').fill('60,00');
+  await box.getByLabel('Lender points').focus();
+  await expect(box.getByLabel('Title and escrow')).toHaveValue('6,000');
+  await expect(box.locator('.dialog-facts')).toContainText('$370,480');
+  await expect(box.getByText('“60,00” is not a number')).toBeVisible();      // in the window: a toast is behind it
+  await box.getByLabel('Title and escrow').fill('7,000');
+  await expect(box.getByText('is not a number')).toHaveCount(0);
   await box.locator('button:has-text("Cancel")').click();
   await expect(box).toHaveCount(0);
   await expect(strip.locator('.deal-cell--accent .deal-cell__val')).toHaveText('$355,030');
@@ -2668,6 +2811,16 @@ test('S64 Cash to close — the fees by line, and whether each deal and listing 
   await box.getByLabel('Lender points').fill('1');
   await box.getByLabel('Title and escrow').fill('6,000');
   await box.locator('.btn-primary').click();
+  await expect(strip.locator('.deal-cell--accent .deal-cell__val')).toHaveText('$370,480');
+  // a typo and straight to Save: the window stays, saying so, and the next press saves
+  await button.click();
+  await box.getByLabel('Lender fees').fill('0');
+  await box.getByLabel('Title and escrow').fill('2*');
+  await box.locator('.btn-primary').click();
+  await expect(box.getByText('“2*” is not a number')).toBeVisible();
+  await expect(box.getByLabel('Title and escrow')).toHaveValue('6,000');
+  await box.locator('.btn-primary').click();
+  await expect(box).toHaveCount(0);
   await expect(strip.locator('.deal-cell--accent .deal-cell__val')).toHaveText('$370,480');
   await expect(strip.locator('.deal-cell', { hasText: 'Fees' }).locator('.deal-cell__val')).toHaveText('$15,450');
   await expect(strip.getByLabel('Fees')).toBeHidden();
