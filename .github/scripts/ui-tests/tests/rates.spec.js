@@ -22,6 +22,7 @@ test('S85 Refreshed rates — the deal checks use and date them, the typed natio
 
   await page.goto('./#/markets', { waitUntil: 'load' });
   await expect(page.locator('.banner')).toHaveText(/^The national figures were entered .+, over 30 days ago/);
+  await expect(page.locator('.view-note').first()).toContainText('over the 6.12% Treasury (as of ');
   await page.getByRole('button', { name: 'Market conditions' }).click();
   const form = page.locator('dialog.market-modal[open]');
   await expect(form.getByLabel('10-year Treasury %')).toHaveValue('6.12');

@@ -10,7 +10,8 @@
 // did, which keeps the distance from it last typed in. Nothing else in the settings changes.
 //
 // Safe to run twice. A figure typed in later than the published one stands, a rate left
-// blank stays blank, and settings saved while it runs are not written over (it then writes
+// blank stays blank (a blank Treasury leaves nothing to move the loan rates by, so nothing is
+// written), and settings saved while it runs are not written over (it then writes
 // nothing). Either way it answers one row: written, the date, and each rate before and after.
 
 import { execFileSync } from 'node:child_process';
@@ -54,7 +55,7 @@ export function ratesSql({ treasury, mortgage }, { preview = false } = {}) {
   }
   const start = JSON.stringify(Object.fromEntries(['asOf', ...RATES].map((k) => [k, DEFAULT_CONDITIONS[k]])));
   const was = (k) => `(c->>'${k}')::numeric`;
-  const moved = (k) => `round(${was(k)} + coalesce(${treasury.rate} - ${was('treasury10')}, 0), 4)`;
+  const moved = (k) => `round(${was(k)} + ${treasury.rate} - ${was('treasury10')}, 4)`;
   const side = (from) => `jsonb_build_object(${RATES.map((k) => `'${k}', ${from}->'${k}'`).join(', ')})`;
   return `with held as (
   select u.id as user_id, p.data, '${start}'::jsonb || coalesce(p.data #> '{values,market,conditions}', '{}') as c
@@ -62,10 +63,10 @@ export function ratesSql({ treasury, mortgage }, { preview = false } = {}) {
   left join public.properties p on p.user_id = u.id and p.id = 'app-settings'
 ), next as (
   select *, to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as stamp,
-    '${treasury.date}' > greatest(c->>'asOf', c->>'ratesAsOf') as newer,
+    ${was('treasury10')} is not null and '${treasury.date}' > greatest(c->>'asOf', c->>'ratesAsOf') as newer,
     jsonb_build_object(
       'ratesAsOf', '${treasury.date}',
-      'treasury10', case when ${was('treasury10')} is not null then ${treasury.rate} end,
+      'treasury10', ${treasury.rate},
       'commercialLoan', ${moved('commercialLoan')},
       'apartmentLoan', ${moved('apartmentLoan')},
       'mortgage30', case when ${was('mortgage30')} is not null and '${mortgage.date}' > c->>'asOf' then ${mortgage.rate} else ${was('mortgage30')} end
@@ -83,7 +84,7 @@ export function ratesSql({ treasury, mortgage }, { preview = false } = {}) {
     where p.data = (select data from held)
   returning p.id
 )`}
-select ${preview ? 'false' : 'exists (select 1 from saved)'} as written, newer, '${treasury.date}' as rates_as_of, ${side('c')} as before, ${side('rates')} as after
+select ${preview ? 'false' : 'exists (select 1 from saved)'} as written, newer, '${treasury.date}' as rates_as_of, ${side('c')} as before, case when newer then ${side('rates')} else ${side('c')} end as after
 from next;
 `;
 }
@@ -92,10 +93,13 @@ const read = (url) => execFileSync('curl', ['-sSfL', '--max-time', '40', url], {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const today = new Date().toISOString().slice(0, 10), year = Number(today.slice(0, 4));
-  let treasury = null;
-  try { treasury = newestRate(read(TREASURY(year)), '10 Yr'); }
-  catch (e) { if (!today.includes('-01-')) throw e; }   // a new year's file is empty until its first business day
-  treasury = mustBeRecent('10-year Treasury', treasury || newestRate(read(TREASURY(year - 1)), '10 Yr'), OLDEST.treasury, today);
+  let file;
+  try { file = read(TREASURY(year)); }
+  catch (e) {   // a new year has no file until its first business day; any other failure stops here
+    if (!/error: 404/.test(e.message)) throw e;
+    file = read(TREASURY(year - 1));
+  }
+  const treasury = mustBeRecent('10-year Treasury', newestRate(file, '10 Yr'), OLDEST.treasury, today);
   const mortgage = mustBeRecent('30-year mortgage', newestRate(read(MORTGAGE), 'pmms30'), OLDEST.mortgage, today);
   console.error(`10-year Treasury ${treasury.rate} on ${treasury.date}, 30-year mortgage ${mortgage.rate} on ${mortgage.date}`);
   process.stdout.write(ratesSql({ treasury, mortgage }, { preview: process.argv.includes('--preview') }));

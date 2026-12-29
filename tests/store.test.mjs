@@ -321,6 +321,12 @@ test('a backup over rates only the weekly run put here: they stay, the rest come
   store.saveSettings({ market: { conditions: { ratesAsOf: '2027-01-04', treasury10: 0.051 }, markets: [] } });
   store.importAll(JSON.stringify({ properties: [deal('a')], market: { conditions: { asOf: '2026-12-01', treasury10: 0.03, inflation: 0.02 }, markets: [] } }));
   assert.deepEqual(store.settings().market.conditions, { asOf: '2026-12-01', treasury10: 0.051, inflation: 0.02, ratesAsOf: '2027-01-04' });
+
+  const newer = { asOf: '2027-01-10', treasury10: 0.049 };        // typed in after the run: it stands
+  reset();
+  store.saveSettings({ market: { conditions: { ratesAsOf: '2027-01-04', treasury10: 0.051 }, markets: [] } });
+  store.importAll(JSON.stringify({ properties: [deal('a')], market: { conditions: newer, markets: [] } }));
+  assert.deepEqual(store.settings().market.conditions, newer);
 });
 
 test('landed() tells whether a save reached the account, and a new deal that did not is not kept', async () => {

@@ -4,6 +4,8 @@
 // js/cloud.js. Degrades to in-memory if storage is unavailable/corrupt so the app
 // always runs.
 
+import { ratesDate } from './markets.js';
+
 const LOCAL_KEY = 'propanalytics.v1';
 const SEED_KEY = 'propanalytics.seed.v1';   // marks the one-time demo seed as done
 const SCHEMA = 1;
@@ -45,9 +47,10 @@ function withBackupMarkets(held = {}, market) {
   if (!market || typeof market !== 'object') return null;
   const mine = held.markets || [], ids = new Set(mine.map((k) => k.id));
   const added = (Array.isArray(market.markets) ? market.markets : []).filter((k) => k && k.id && k.name && k.type && !ids.has(k.id));
-  // Rates the weekly run dated, with nothing typed in here: the rest comes from the backup.
-  const ratesOnly = held.conditions && held.conditions.ratesAsOf && !held.conditions.asOf && market.conditions;
-  const conditions = ratesOnly ? { ...market.conditions, ...held.conditions } : held.conditions || market.conditions;
+  const here = held.conditions, theirs = market.conditions;
+  let conditions = here || theirs;
+  // Only the weekly run's rates here, nothing typed in: the rest comes from the backup, rates too if they are newer.
+  if (here && theirs && here.ratesAsOf && !here.asOf) conditions = ratesDate(theirs) >= here.ratesAsOf ? theirs : { ...theirs, ...here };
   if (!added.length && conditions === held.conditions) return null;
   return { ...held, ...(conditions && { conditions }), markets: [...mine, ...added] };
 }

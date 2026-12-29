@@ -181,7 +181,7 @@ Every figure is typed in by the person, except the rates FR-68 keeps current; th
   (Freddie Mac) are read and saved as today's, and the commercial and apartment loan rates, which nobody
   publishes officially, move by as much as the Treasury did. The rates then carry their own date, shown over
   them in Deal checks; the national averages keep the day they were typed in, and their 30-day flag. A rate
-  typed in later than the published one stands, a blank one stays blank, and saving Market conditions by hand
+  typed in later than the published one stands, a blank one stays blank (with the Treasury blank none is changed), and saving Market conditions by hand
   dates everything that day.
 - **FR-32** A market is a place and a property type with its own figures, judged by
   eleven rules (`js/markets.js` `MARKET_BARS`). Yield: M1 cap rate at least the
