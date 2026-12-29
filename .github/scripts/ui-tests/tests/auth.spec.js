@@ -7,7 +7,8 @@ import { test, expect } from '@playwright/test';
 import { SIGN_UPS_OPEN } from '../../../../js/config.js';
 import { installSignedIn, seedLocalDealForReconcile, PROJECT_REF } from './_supabase-mock.js';
 
-test.use({ viewport: { width: 1440, height: 900 }, isMobile: false, hasTouch: false });
+// Density 1 goes with the laptop size (why: property.spec.js).
+test.use({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, isMobile: false, hasTouch: false });
 // ⚠️ THE FILE-SCOPE `test.use({ viewport })` ABOVE REPLACES EVERY PROJECT'S WIDTH,
 // so these scenarios run at 1440x900 in the tablet and phone projects too —
 // verified: S11 ("fits 1440x900, no vertical scroll") passes under

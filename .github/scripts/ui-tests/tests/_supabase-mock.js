@@ -22,7 +22,7 @@ const RECON_KEY = `propanalytics.reconciled.${TEST_UID}`;
  * @param {{ email?: string, seed?: object[], prospects?: object[], reconcile?: boolean }} opts
  *        seed = full property objects; prospects = rows of the prospects table; reconcile=true lets the first-sign-in
  *        gap-seed run (default false → suppressed for deterministic tests).
- * @returns {Promise<{ rows: Map, prospectRows: Map }>}  the live row maps (id -> row)
+ * @returns {Promise<{ rows: Map, prospectRows: Map, shares: Map, files: object }>}  the live row maps (id -> row)
  */
 export async function installSignedIn(page, { email = 'tester@example.com', seed = [], prospects = [], reconcile = false } = {}) {
   await page.addInitScript(([authKey, reconKey, addr, suppress]) => {
@@ -104,6 +104,7 @@ export async function installSignedIn(page, { email = 'tester@example.com', seed
   });
 
   const shares = await installShares(page);
+  const files = await installFiles(page);
 
   // import-listing Edge Function — returns a canned property for a Crexi URL,
   // 400 for anything else (so the URL-import flow is exercised without network).
@@ -133,7 +134,48 @@ export async function installSignedIn(page, { email = 'tester@example.com', seed
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ property }) });
   });
 
-  return { rows, prospectRows, shares };
+  return { rows, prospectRows, shares, files };
+}
+
+/** The kept files (the private bucket `deal-files`), as Storage answers: what an
+ *  account may not reach is refused or missing, never served.
+ *  `stored` is path -> type; set `fail` to 'send', 'full' or 'remove' to refuse those. */
+export async function installFiles(page) {
+  const state = { stored: new Map(), fail: null };
+  let signed = 0;   // as in Storage, no two addresses are the same: WebKit does not ask again for one that failed
+  const own = (path) => path.startsWith(`${TEST_UID}/`);
+  const pixel = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAACgAAAAeCAYAAABe3VzdAAAAW0lEQVR4AezSwQkAIAwEQUlt9mRPNqkVBAL7CWQFX3oQJhf7ntf5xmp+HJAuSEEFqQDN20EFqQDN20EFqQDN20EFqQDN20EFqQDNT+kgdcrzCuY2tRcFa075rw8AAP//3G72ygAAAAZJREFUAwC26F/d7MsUwgAAAABJRU5ErkJggg==', 'base64');
+  await page.route('**/storage/v1/**', (route) => {
+    const req = route.request(), at = decodeURIComponent(new URL(req.url()).pathname.split('storage/v1/object/')[1] || '');
+    const answer = (status, body) => route.fulfill({ status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(body) });
+    const refuse = (statusCode, message) => answer(400, { statusCode, error: 'Refused', message });
+    if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } });
+    if (req.method() === 'GET') {   // an address that was signed
+      const path = at.replace(/^sign\/deal-files\//, '');
+      return state.stored.has(path) ? route.fulfill({ status: 200, contentType: state.stored.get(path).startsWith('image/') ? 'image/png' : state.stored.get(path), body: pixel }) : refuse('404', 'Object not found');
+    }
+    if (req.method() === 'POST' && at === 'sign/deal-files') {
+      const under = new URL(req.url()).pathname.split('storage/v1')[1];   // Storage answers with a path below its own address
+      return answer(200, req.postDataJSON().paths.map((path) => (state.stored.has(path) && own(path) ? { path, signedURL: `${under}/${path}?token=t${signed += 1}`, error: null } : { path, signedURL: null, error: 'Either the object does not exist or you do not have access to it' })));
+    }
+    if (req.method() === 'POST' && at === 'list/deal-files') {
+      const { prefix } = req.postDataJSON();
+      return answer(200, [...state.stored.keys()].filter((k) => own(k) && k.startsWith(`${prefix}/`)).map((k) => ({ name: k.slice(prefix.length + 1), id: k })));
+    }
+    if (req.method() === 'POST' && at.startsWith('deal-files/')) {
+      const path = at.slice('deal-files/'.length);
+      if (state.fail === 'send') return refuse('500', 'Internal');
+      if (state.fail === 'full' || !own(path)) return refuse('403', 'new row violates row-level security policy');
+      state.stored.set(path, req.headers()['content-type']);
+      return answer(200, { Key: at });
+    }
+    if (req.method() === 'DELETE' && at === 'deal-files') {
+      if (state.fail === 'remove') return refuse('500', 'Internal');
+      return answer(200, req.postDataJSON().prefixes.filter((k) => own(k) && state.stored.delete(k)).map((name) => ({ name })));
+    }
+    return refuse('404', 'Not found');
+  });
+  return state;
 }
 
 /** The report links (shared_reports) and read_shared_report(). Pass the Map another

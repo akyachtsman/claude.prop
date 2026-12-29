@@ -137,6 +137,9 @@ const checks = (p, m) => {
 };
 
 const photoOf = (p) => normalizeMedia(p.media).photos[0] || '';
+/** `report` as it goes behind a link: a photo kept in the account opens for its owner
+ *  only, so the link carries the deal's first web photo instead, or none. */
+export const forLink = (report, p) => ({ ...report, photo: report.photo && (normalizeMedia(p.media).photos.find(safeImageUrl) || '') });
 
 /** What can go in, in order. `own` parts are the buyer's own view and start off;
  *  `part` is a detail of the page, not a section; `has` says when there is anything to pick. */

@@ -112,8 +112,8 @@ read-only, later phase.
 
 ### Reading a rent roll or offering memorandum (added 2026-12-28)
 - **FR-57** Import listing or rent roll, on Properties, takes a document the person holds: a PDF, an Excel
-  workbook (`.xlsx`), a CSV file, or a table pasted from one. It is read in the browser and
-  never leaves the device. What was read is shown before anything is saved: the property's
+  workbook (`.xlsx`), a CSV file, or a table pasted from one. It is read in the browser;
+  the file is then kept with its deal, unless that is unticked (FR-65). What was read is shown before anything is saved: the property's
   details (address, type, size, lot, year built, zoning, parking, parcel number, asking price),
   every tenant (name, SF, rent a month, lease end, options, its own yearly increase and whether
   it pays its share of the expenses) and the yearly expenses, each with a tick, beside what the
@@ -300,7 +300,17 @@ Every figure is typed in by the person, except the rates FR-68 keeps current; th
 ### Deal log (added 2026-12-28)
 - **FR-46** A deal keeps dated notes (note, call, site visit, offer, counter; the last two with
   a price), newest first, and named links to its documents. Links are web addresses typed in;
-  no file is uploaded.
+  files are FR-65.
+
+### Files kept with a deal (added 2026-12-28)
+- **FR-65** A deal keeps its own files (owner 2026-12-28; it replaces the choice of 2026-11-03 to keep photos as links
+  only). The Deal log's Documents take PDF, Excel, Word, CSV, text and photo files, and Photos takes JPG, PNG and WebP,
+  each up to 50 MB, by dragging or choosing; links still work beside them. Files are private to the account, 5 GB in all.
+  They are sent on Save, so Cancel leaves nothing behind; a photo is redrawn as a JPG (in Photos, no side over 2,400 px), which leaves out
+  where it was taken. Taking one off deletes it for good, after a confirmation and once the deal is saved without it, and Undo does not bring it back; deleting a
+  deal permanently deletes its files. A document read by Import stays with its deal unless **Keep … with this property** is
+  unticked. No figure changes and the deal's page has nothing new. A shared report link never carries an uploaded photo,
+  and a backup holds the files' names, not the files.
 
 ### Cash to close (added 2026-12-28)
 - **FR-47** A deal's fees can be split into lender points (a share of the loans), title and
