@@ -704,19 +704,23 @@ async function importAgain(held, fresh) {
     footer: [cancelButton(), copyBtn, updateBtn],
   });
   // It stays until the account has the deal: a save that is refused (the store says why) can be pressed again.
-  const act = (save, said) => async () => {
-    const hold = (on) => { d.setBusy(on); copyBtn.disabled = on; updateBtn.disabled = on; };
+  const act = (btn, save, said) => btn.addEventListener('click', async () => {
+    const word = btn.textContent;
+    const hold = (on) => { d.setBusy(on); copyBtn.disabled = on; updateBtn.disabled = on; btn.textContent = on ? 'Saving…' : word; };
     hold(true);
     const p = save(), kept = p && await store.landed(p.id);
     hold(false);
     if (kept) { toast(said); d.close(p.id); }
-  };
-  copyBtn.addEventListener('click', act(() => saveNew(applyDefaults({ ...fresh, id: store.newId() })), 'Listing imported as a separate deal.'));
-  updateBtn.addEventListener('click', act(() => {
+  });
+  act(copyBtn, () => saveNew(applyDefaults({ ...fresh, id: store.newId() })), 'Listing imported as a separate deal.');
+  act(updateBtn, () => {
     const now = store.get(held.id);
-    if (!now) toast('That property no longer exists.', { error: true });
-    return now && store.save(updateFromListing(now, fresh));
-  }, 'Listing details updated.'));
+    if (now) return store.save(updateFromListing(now, fresh));
+    toast('That property no longer exists.', { error: true });
+    d.setBusy(false);
+    d.close();
+    return null;
+  }, 'Listing details updated.');
   const id = await d.done;
   if (id && store.get(id)) offerPapers(id, openProperty);
 }

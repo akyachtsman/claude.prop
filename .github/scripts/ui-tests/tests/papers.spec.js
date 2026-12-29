@@ -136,6 +136,10 @@ test('S87 Targets \u2014 Add to my properties asks for the rent roll; Not now st
   await page.click('#nav-targets');
   await page.click('button[aria-label="Add to my properties: The Plaza"]');
   await papers.locator('input[type=file]').setInputFiles(fixture('offering-memorandum.pdf'));
+  await expect(review).toContainText('so it starts at the asking price, $2,950,000.', { timeout: 20_000 });
+  await review.getByLabel('Take Asking price').uncheck();
+  await expect(review).not.toContainText('starts at the asking price');
+  await review.getByLabel('Take Asking price').check();
   await review.getByRole('button', { name: 'Update property' }).click({ timeout: 20_000 });
   await expect.poll(() => rows.get('target-name-the-plaza').data.offer.offerPrice).toBe(2950000);
   expect(away).toEqual([]);
@@ -225,7 +229,13 @@ test('S87 while it is saving \u2014 a redrawn Targets still asks, a refused upda
   await expect(page.locator('.toast', { hasText: "Couldn't save" })).toBeVisible();
   await expect(again.getByRole('button', { name: 'Update listing details' })).toBeEnabled();
   await expect(papers).toHaveCount(0);
-  await again.getByRole('button', { name: 'Cancel' }).click();
+  // pressed again at once, it is saved: nothing says it was changed somewhere else
+  refuse = false;
+  await again.getByRole('button', { name: 'Update listing details' }).click();
+  await expect(page.locator('.toast', { hasText: 'Listing details updated.' })).toBeVisible();
+  await expect(page.locator('.toast', { hasText: 'somewhere else' })).toHaveCount(0);
+  await papers.getByRole('button', { name: 'Not now' }).click();
+  await page.waitForSelector('.kpi-strip');
 
   await open();
   await box.locator('input[type=file]').setInputFiles({ name: 'photo.jpg', mimeType: 'image/jpeg', buffer: Buffer.from([0xff, 0xd8, 0xff, 0, 0, 0]) });

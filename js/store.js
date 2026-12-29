@@ -208,7 +208,7 @@ function makeCloudBackend(uid, ops, hooks) {
     catch (e) { /* leave the cache; the next boot/online fetch reconciles */ }
   }
 
-  function onWriteError(err) {
+  async function onWriteError(err) {
     if (err && err.isDropped) return;   // its earlier write failed and already said so
     if (err && err.isAuth) {                                         // session expired (T18)
       if (!authLostFired) { authLostFired = true; hooks.onAuthLost(); }
@@ -217,7 +217,7 @@ function makeCloudBackend(uid, ops, hooks) {
     // Online, but the write didn't land. Don't falsely promise a re-sync that no
     // code performs — roll the cache back to the account's truth instead.
     hooks.notify(err && err.isStale ? STALE : "Couldn't save that change, so it was reloaded from your account.", { error: true });
-    resyncFromCloud();
+    await resyncFromCloud();
   }
   // Send one saved record to Supabase, in order behind any earlier write of it.
   // `base` is the version it replaces (undefined for a new deal). Once a write
@@ -236,8 +236,8 @@ function makeCloudBackend(uid, ops, hooks) {
         throw e;
       }
     });
-    done.catch(onWriteError);
-    const landed = done.then(() => true, () => false);
+    // False only once the cache is the account's again, so what is pressed next starts from the truth.
+    const landed = done.then(() => true, (err) => onWriteError(err).then(() => false));
     landing.set(rec.id, landed);
     landed.then(() => { if (landing.get(rec.id) === landed) landing.delete(rec.id); });
   }
