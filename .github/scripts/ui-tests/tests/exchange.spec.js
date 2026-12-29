@@ -148,6 +148,29 @@ test('S84 1031 exchange — a building marked sold leaves Owned, and its dates a
   expect(errors).toEqual([]);
 });
 
+test('S84 1031 exchange, a date gone by — late, in red, on the Sold table', async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto('./', { waitUntil: 'load' });
+  const sold = { on: await day(page, -60), price: 1500000, costs: 0, exchange: true, extended: true };
+  await installSignedIn(page, { seed: [{ ...sampleProperty(), id: 'a', name: 'Alpha', track: { stage: 'Closed', next: '', nextDate: '' }, sold }] });
+  await page.goto('./#/owned', { waitUntil: 'load' });
+  await page.reload({ waitUntil: 'load' });
+  const line = page.locator('.sale-date .targets-sub');
+  await expect(line).toHaveText(['15 days late', 'In 120 days']);
+  const color = (el) => el.evaluate((n) => getComputedStyle(n).color);
+  const red = await page.evaluate(() => { const s = document.createElement('i'); s.style.color = 'var(--color-fail)'; document.body.append(s); return getComputedStyle(s).color; });
+  expect(await color(line.nth(0))).toBe(red);
+  expect(await color(line.nth(1))).not.toBe(red);
+
+  // A five-digit year is a slip, not a day long past.
+  await page.click('button[aria-label="Edit the sale of Alpha"]');
+  const box = page.locator('dialog.owned-modal');
+  await box.getByLabel('Sale closed on').evaluate((n) => { n.removeAttribute('max'); n.value = '12026-01-01'; });
+  await box.locator('.btn-primary').click();
+  await expect(box).toContainText('That day has not come yet.');
+  expect(errors).toEqual([]);
+});
+
 test('S84 1031 exchange, everything sold — Owned is still reached from Home and Properties', async ({ page }) => {
   const errors = watchErrors(page);
   await installSignedIn(page, { seed: [{ ...sampleProperty(), id: 'a', name: 'Alpha', track: { stage: 'Closed', next: '', nextDate: '' }, sold: { on: '2026-01-05', price: 1500000, costs: 0, exchange: false } }] });

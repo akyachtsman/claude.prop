@@ -79,7 +79,8 @@ export function openSale(p, opener, ctx) {
   saveBtn.addEventListener('click', () => {
     const next = read();
     if (!next.on) return refuse(on, 'Enter the day the sale closed.');
-    if (next.on > today) return refuse(on, 'That day has not come yet. Mark it sold once the sale has closed.');
+    // A year typed with five digits sorts before this one.
+    if (next.on > today || next.on.length > 10) return refuse(on, 'That day has not come yet. Mark it sold once the sale has closed.');
     if (next.on < boughtOn(p)) return refuse(on, `You bought it on ${fmt.shortDate(boughtOn(p))}. Enter a later day.`);
     if (next.exchange && !next.price) return refuse(price, 'Enter the sale price: the replacement is held against it.');
     if (next.exchange && next.costs >= next.price) return refuse(costs, 'The selling costs have to be less than the sale price.');

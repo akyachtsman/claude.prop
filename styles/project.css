@@ -827,6 +827,7 @@ body.is-readonly .topbar [data-writes] { opacity: 0.55; pointer-events: none; }
 /* Update stays on screen while a phone scrolls the numbers. */
 .owned-actions { position: sticky; right: 0; text-align: right; background: var(--color-surface); box-shadow: inset 1px 0 0 var(--color-border); }
 .owned-table .targets-sub { font-weight: 400; color: var(--color-text-secondary); }
+.owned-table .targets-sub.neg { color: var(--color-fail); }
 .owned-table td:first-child, .owned-table th:first-child:not([class]) { min-width: 130px; }
 .owned-table td:nth-child(2):not(.num) { min-width: 100px; }
 .table-wrap + .view-note { margin-top: var(--space-3); }
