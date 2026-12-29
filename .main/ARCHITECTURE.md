@@ -61,10 +61,6 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
 - `js/owned.js` — pure: `portfolio()`, the Closed deals added together (FR-42), and `ownedProperty()`, one of them against
   its plan. What the owner typed in is `prop.owned`. The page is `js/views/owned.js` (`#/owned`), from Home and the
   Properties toolbar (`#nav-owned`, hidden at 0).
-- `js/exchange.js` — pure: a building sold (`prop.sold`, absent until typed in) and its 1031 exchange: `exchangeOf()` the
-  45-day, 180-day and tax-return dates and what a replacement has to cost, `exchangeSteps()` for `nextSteps()`, and
-  `replaces()`, what a price means for the exchanges still open (FR-67). `isSold()` is in `js/property.js`; a sold deal is
-  not `isOwned()`. The dialog and the Sold table are `js/views/owned-sold.js`, on Owned.
 - `js/log.js` — pure: a deal's dated notes and document links (`prop.log`, absent until saved), read through `logOf()`
   (FR-46). The dialog is `js/views/dashboard-log.js`, from the Progress card.
 - `js/views/map.js` — the map (`#/map`), from Properties (`#nav-map`) and Targets (`#targets-map`): Leaflet 1.9.4
@@ -97,6 +93,10 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
 - `js/quotes.js` — pure: lenders' quotes for Loan 1 (`prop.quotes`, absent until saved), the deal's figures on each through
   `compute()`, and `onQuote()`, the deal with one as its Loan 1 (FR-54). The dialog is `js/views/dashboard-quotes.js`, opened
   from Lender view, so the page has no button for it.
+- `js/exchange.js` — pure: a building sold (`prop.sold`, absent until typed in) and its 1031 exchange: `exchangeOf()` the
+  45-day, 180-day and tax-return dates and what a replacement has to cost, `exchangeSteps()` for `nextSteps()`, and
+  `replaces()`, what a price means for the exchanges still open (FR-67). `isSold()` is in `js/property.js`; a sold deal is
+  not `isOwned()`. The dialog and the Sold table are `js/views/owned-sold.js`, on Owned.
 - `js/calendar.js` — pure: `calendarEvents()`, the open next steps plus, for owned deals, leases ending and loans due, and
   `calendarFile()`, the `.ics` text (FR-45). The button is `headWithCalendar()` in `js/views/home.js`, on Home and Owned.
 - `js/most.js` — pure: `mostToPay()`, the highest offer that still clears every minimum of the buying criteria, and
