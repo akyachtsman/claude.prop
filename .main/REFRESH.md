@@ -61,6 +61,7 @@ follow the command file and scripts from claude.directives at the pin.
 - `.github/scripts/` keeps only what a directive names: `browser-ladder.js`, `package.json` (its
   `"type": "commonjs"` is needed by every Node script there) and this project's `check-contrast.js`.
   `package-lock.json` there is retired.
+  This project's own, kept: `prospects-sql.mjs`, `rates-sql.mjs`, and `deep-review/` with its own `package-lock.json`.
 
 ## Known output
 - `TOKENS:` checks that `styles/tokens.css` carries every house token name.

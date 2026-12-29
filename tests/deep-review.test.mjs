@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { CAP, openCount, realCost, worstCase } from '../.github/scripts/deep-review/count.mjs';
+import { CAP, LAST_DAY, openCount, realCost, worstCase } from '../.github/scripts/deep-review/count.mjs';
 import { githubStore } from '../.github/scripts/deep-review/github-store.mjs';
 import { STAGES } from '../.github/scripts/deep-review/questions.mjs';
 import { runStage } from '../.github/scripts/deep-review/review.mjs';
@@ -29,7 +29,7 @@ function memoryStore(value) {
   };
 }
 const state = (spent = 0, held = {}) => ({ v: 1, rev: 0, id: 'x', spent, held });
-const open = (store, more = {}) => openCount({ store, box, pause, ...more });
+const open = (store, more = {}) => openCount({ store, box, pause, now: () => LAST_DAY - 1, ...more });
 
 test('a report opens only with the private key, and any change to it shows', () => {
   const { publicKey, privateKey } = generateKeyPairSync('rsa', {
@@ -104,6 +104,11 @@ test('a run has its own limit too', async () => {
   await count.settle(await count.reserve(800), 700);
   await assert.rejects(count.reserve(301), /no room/);
   await count.reserve(300);
+});
+
+test('nothing is set aside from the last day on', async () => {
+  const count = await open(memoryStore(state()), { now: () => LAST_DAY });
+  await assert.rejects(count.reserve(1), /last day/);
 });
 
 test('a save that fails means nothing is sent, now or later', async () => {

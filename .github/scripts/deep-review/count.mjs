@@ -47,7 +47,7 @@ function check(state) {
 
 // store: load() gives { text, tag } or null when there is none; create(text) and save(text, tag)
 // give the new tag, and save fails when the stored copy is no longer the one `tag` names.
-export async function openCount({ store, box, startNew = false, runCap = CAP, pause = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
+export async function openCount({ store, box, startNew = false, runCap = CAP, now = Date.now, pause = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
   const read = (found) => {
     try { return check(box.open(found.text)); } catch { throw new Stop('the count is not readable'); }
   };
@@ -113,7 +113,7 @@ export async function openCount({ store, box, startNew = false, runCap = CAP, pa
       for (;;) {
         const settled = new Promise((go) => waiting.push(go));
         const id = await inTurn(async () => {
-          if (Date.now() >= LAST_DAY) throw Object.assign(new Stop('past the last day'), { fatal: false });
+          if (now() >= LAST_DAY) throw Object.assign(new Stop('past the last day'), { fatal: false });
           if (state.spent + sum(state.held) + amount > CAP || runSpent + liveSum() + amount > runCap) {
             if (live.size) return null;
             throw Object.assign(new Stop('no room left'), { fatal: false });

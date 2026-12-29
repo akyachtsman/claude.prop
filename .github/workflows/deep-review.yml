@@ -1,7 +1,7 @@
 name: Deep review
 
-# Started by hand, from main only. Nothing a pull request or a fork does can start it, so the
-# secret it uses is never within their reach. How it works: .github/scripts/deep-review/README.md
+# Started by hand, from main only: no pull request or push starts it, and a fork never gets the
+# secret. Someone who may push here could still write a workflow that reads it. How it works: .github/scripts/deep-review/README.md
 on:
   workflow_dispatch:
     inputs:

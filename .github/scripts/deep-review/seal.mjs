@@ -21,7 +21,7 @@ function decrypt(key, box) {
 }
 
 // Encryption keeps the length, and a longer report says more was found: spaces fill it to a round size.
-const ROUND = 512 * 1024;
+const ROUND = 8 * 1024 * 1024;
 export function seal(publicPem, report) {
   const text = report + ' '.repeat(ROUND - (Buffer.byteLength(report) % ROUND));
   const key = randomBytes(32);

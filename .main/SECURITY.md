@@ -131,6 +131,7 @@
   run by hand through `execute_sql` with the user's approval: 21 checks on a made-up deal, always undone (19 of 19 passed on the live database, 2026-12-28, before the last two were added). Run it after a
   change to a policy, a grant or `read_shared_report()`.
 - The deep review (`.github/scripts/deep-review/README.md`) is the only holder of an Actions secret of its own,
-  `RULES_TEST_API_KEY`: started by hand from `main`, never by a pull request, and its reports are sealed.
+  `RULES_TEST_API_KEY`: started by hand from `main`, never by a pull request,
+  and its reports are sealed. As with any repository secret, whoever may push a branch here could use it; a fork cannot.
 - The password-reset email round-trip: manual. The user sets Auth Site URL + Redirect URLs to the
   Pages URL and `http://localhost:8099`.
