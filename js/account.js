@@ -87,7 +87,7 @@ export const files = { send: signedInOnly(fileOps.send), addresses: signedInOnly
 // store calls this when a write-through hits a 401 (session expired mid-edit).
 function onAuthLost() {
   toast('Signed out. Sign in again to keep saving.', { error: true });
-  signOut();                                // clears tokens → fires SIGNED_OUT → switch to local
+  return signOut();                         // clears tokens → fires SIGNED_OUT → switch to local
 }
 
 // ── topbar control ──────────────────────────────────────────────────────────

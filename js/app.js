@@ -705,6 +705,10 @@ function goneFrom(id) {
   return true;
 }
 
+// Whether a save just made reached the account. One that takes very long counts as on its
+// way: the store still says so, and takes it back, if it fails after all.
+const arrived = (id) => Promise.race([store.landed(id), new Promise((r) => { setTimeout(r, 20000, true); })]);
+
 // What a document says, ticked by the person, onto a new deal or one already here.
 // `was` is an earlier answer that could not be saved, to start from. `file` is the
 // document itself, kept with the deal when that is ticked (FR-65); each answer that is not
@@ -718,40 +722,55 @@ async function takeReading(reading, fileName, into, was, file, newId = store.new
   const start = file && canKeep() ? await file.slice(0, 4096).arrayBuffer().catch(() => null) : null;
   const { kind } = start ? judge(new Uint8Array(start), file, DOCUMENTS) : {};
   const keep = kind ? (id, onPart) => keepFile(id || newId, { blob: file, kind, name: file.name }, onPart) : null;
-  const choice = await reviewReading({ reading, fileName, deals: activeDeals(), blank, into, was, keep });
-  if (!choice) return false;
+  const result = await reviewReading({ reading, fileName, deals: activeDeals(), blank, into, was, keep, take: (choice) => keepReading(choice, blank) });
+  if (!result) return false;
+  if (result.again && account && account.needsAuthScreen()) return false;   // signed out meanwhile: the sign-in page is what shows
+  if (result.again) return takeReading(reading, fileName, ...result.again, file, newId);   // not saved: what was read is not lost
+  result.open();
+  return true;
+}
+
+// Saves that answer while the review waits. Resolves to { open }, which shows the deal, or,
+// where it did not reach the account (the store says why), { again: [into, was] }.
+async function keepReading(choice, blank) {
+  // The details are ticked for one version of a deal: another one starts those anew.
+  const anew = { ...choice, ticks: { ...choice.ticks, info: null } };
   const { kept } = choice, withKept = (p) => (kept ? withFile(p, kept) : p);
   const settle = (dealId) => { if (kept) settleFiles(dealId, { kept: [kept.path] }); };   // a save the account refuses takes its file back
-  const again = (target, answer) => { if (kept) takeBack(choice.deal ? choice.deal.id : newId, [kept.path]); return takeReading(reading, fileName, target, answer, file, newId); };
+  const unsaved = (dealId, again) => { if (kept) takeBack(dealId, [kept.path]); return { again }; };
   if (!choice.deal) {
-    const p = saveNew({ ...withKept(applyReading(blank(), choice.taken)), name: choice.name || 'New property' });
-    if (!p) return again('', choice);   // not saved: what was read is not lost
+    const fresh = blank(), p = saveNew({ ...withKept(applyReading(fresh, choice.taken)), name: choice.name || 'New property' });
+    if (!p) return unsaved(fresh.id, ['', choice]);
     settle(p.id);
-    if (store.isStorageOK()) toast('Property added.'); else warnStorage();
-    openProperty(p.id);
-    return true;
+    if (!(await arrived(p.id))) return { again: ['', choice] };
+    return { open: () => { if (store.isStorageOK()) toast('Property added.'); else warnStorage(); openProperty(p.id); } };
   }
   const id = choice.deal.id, held = store.get(id);
-  if (goneFrom(id)) return again('', { ...choice, ticks: { ...choice.ticks, info: null } });   // the details were ticked for that deal
+  if (goneFrom(id)) return unsaved(id, ['', anew]);
   // Changed in another tab while the review was open: what it was held against is gone.
   if (held.updatedAt !== choice.deal.updatedAt) {
     toast('That property was changed meanwhile. Look over the figures again.', { error: true });
-    return again(id, { ...choice, ticks: { ...choice.ticks, info: null } });   // its details may be filled in now
+    return unsaved(id, [id, anew]);
   }
   const before = deepCopy(held);
   normalizeLoans(before);
   const saved = store.save(withKept(applyReading(before, choice.taken)));
-  if (!saved) return again(id, choice);   // offline reject (store toasts): what was read is not lost
+  if (!saved) return unsaved(id, [id, choice]);
   settle(id);
-  // One change, so Undo on the deal's page takes the whole reading back.
-  const sameHistory = historyId === id && committedState && committedState.updatedAt === held.updatedAt;
-  undoStack = [...(sameHistory ? undoStack : []), before];
-  redoStack = [];
-  historyId = id;
-  committedState = deepCopy(saved);
-  if (store.isStorageOK()) toast('Property updated.'); else warnStorage();
-  if (location.hash === '#/p/' + encodeURIComponent(id)) showDashboard(id, { refresh: true }); else openProperty(id);
-  return true;
+  if (!(await arrived(id))) {
+    const now = store.get(id);
+    return { again: [id, now && now.updatedAt === held.updatedAt ? choice : anew] };
+  }
+  return { open: () => {
+    // One change, so Undo on the deal's page takes the whole reading back.
+    const sameHistory = historyId === id && committedState && committedState.updatedAt === held.updatedAt;
+    undoStack = [...(sameHistory ? undoStack : []), before];
+    redoStack = [];
+    historyId = id;
+    committedState = deepCopy(saved);
+    if (store.isStorageOK()) toast('Property updated.'); else warnStorage();
+    if (location.hash === '#/p/' + encodeURIComponent(id)) showDashboard(id, { refresh: true }); else openProperty(id);
+  } };
 }
 
 // The listing is already here as a deal someone may have worked on, so nothing is

@@ -121,3 +121,66 @@ test('S74 import \u2014 a rent roll or offering memorandum is read on the device
   expect(away).toEqual([]);
   expect(errors).toEqual([]);
 });
+
+test('S74 slow and refused saves \u2014 What was read waits for the account, and a refused save loses nothing', async ({ page }) => {
+  test.setTimeout(60_000);
+  const { rows } = await installSignedIn(page, { seed: [sampleProperty()] });
+  const review = page.locator('dialog.review-modal'), refused = page.locator('.toast', { hasText: "Couldn't save" });
+  let letGo, refuse = true, held = new Promise((r) => { letGo = r; });
+  await page.route('**/rest/v1/properties**', async (route) => {
+    if (!['POST', 'PATCH'].includes(route.request().method())) return route.fallback();
+    await held;
+    return refuse ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"boom"}' }) : route.fallback();
+  });
+  const before = JSON.stringify([...rows.values()].map((r) => r.data));
+  await page.goto('./', { waitUntil: 'load' });
+  await page.click('#nav-properties');
+  await page.waitForSelector('.lcard');
+  await page.click('.toolbar button:text-is("Import listing or rent roll")');
+  await page.fill('.import-ta', 'Tenant\tSF\tMonthly Rent\nSample One\t1,000\t2,000\nSample Two\t900\t1,500');
+  await page.click('.import-modal .dialog-footer .btn-primary');
+  for (const [into, button] of [['715 Plumas St \u2014 Commercial', 'Update property'], ['A new property', 'Add property']]) {
+    refuse = true;
+    await review.getByLabel('Put it in').selectOption({ label: into });
+    if (into === 'A new property') await review.getByLabel('Name', { exact: true }).fill('Twice Tried');
+    await review.getByLabel('Take Sample Two').uncheck();
+    await review.getByRole('button', { name: button }).click();
+    await expect(review.getByRole('button', { name: 'Saving\u2026' })).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await expect(review).toHaveCount(1);                                   // busy: nothing throws it away
+    await expect(page.locator('.toast', { hasText: /Property (added|updated)/ })).toHaveCount(0);
+    letGo();
+    await expect(refused).toBeVisible();
+    await expect(review.getByRole('button', { name: button })).toBeEnabled();
+    await expect(review.getByLabel('Put it in').locator('option:checked')).toHaveText(into);
+    await expect(review.getByLabel('Take Sample Two')).not.toBeChecked();
+    if (into === 'A new property') await expect(review.getByLabel('Name', { exact: true })).toHaveValue('Twice Tried');
+    expect(JSON.stringify([...rows.values()].map((r) => r.data))).toBe(before);
+    held = new Promise((r) => { letGo = r; });
+    await expect(refused).toHaveCount(0, { timeout: 15_000 });
+  }
+  // pressed again, it goes through
+  refuse = false; letGo();
+  await review.getByRole('button', { name: 'Add property' }).click();
+  await page.waitForSelector('.kpi-strip');
+  await expect(review).toHaveCount(0);
+  await expect(page.locator('.toast', { hasText: 'Property added.' })).toBeVisible();
+  const made = [...rows.values()].filter((r) => r.name === 'Twice Tried');
+  expect(made.map((r) => r.data.tenants.map((t) => t.name))).toEqual([['Sample One']]);
+});
+
+test('S74 signed out while saving \u2014 the sign-in page shows, with no What was read over it', async ({ page }) => {
+  await installSignedIn(page, { seed: [sampleProperty()] });
+  await page.route('**/rest/v1/properties**', (route) => (['POST', 'PATCH'].includes(route.request().method())
+    ? route.fulfill({ status: 401, contentType: 'application/json', body: '{"code":"PGRST301","message":"JWT expired"}' }) : route.fallback()));
+  await page.goto('./', { waitUntil: 'load' });
+  await page.click('#nav-properties');
+  await page.waitForSelector('.lcard');
+  await page.click('.toolbar button:text-is("Import listing or rent roll")');
+  await page.fill('.import-ta', 'Tenant\tSF\tMonthly Rent\nSample One\t1,000\t2,000\nSample Two\t900\t1,500');
+  await page.click('.import-modal .dialog-footer .btn-primary');
+  await page.locator('dialog.review-modal').getByRole('button', { name: 'Add property' }).click();
+  await expect(page.locator('.toast', { hasText: 'Signed out.' })).toBeVisible();
+  await expect(page.locator('input[type=password]').first()).toBeVisible();
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
+});

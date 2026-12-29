@@ -176,7 +176,7 @@ function makeCloudBackend(uid, ops, hooks) {
   const failed = new Map();   // id -> how many of its writes failed (later queued ones are dropped)
   let writes = 0;             // writes queued so far: tells pull() whether one started meanwhile
 
-  let authLostFired = false;
+  let authLostFired = false, resyncing = null;   // resyncing: the sign-out or reload a failed write set off
 
   // Chain async op after any prior op for the same id (in order), regardless of
   // the prior outcome, so upsert N always lands before N+1. Different ids run
@@ -210,21 +210,21 @@ function makeCloudBackend(uid, ops, hooks) {
   // Pull the account's truth back into the cache after a failed write, so the
   // cache stays a faithful mirror of the cloud (there is no offline write queue
   // by design — spec Q3).
-  async function resyncFromCloud() {
-    try { await pull(); hooks.onResync(); }
-    catch (e) { /* leave the cache; the next boot/online fetch reconciles */ }
+  function resyncFromCloud() {
+    resyncing = pull().then(() => { hooks.onResync(); }).catch(() => { /* leave the cache; the next boot/online fetch reconciles */ });
+    return resyncing;
   }
 
   function onWriteError(err) {
-    if (err && err.isDropped) return;   // its earlier write failed and already said so
+    if (err && err.isDropped) return resyncing;   // its earlier write failed and already said so
     if (err && err.isAuth) {                                         // session expired (T18)
-      if (!authLostFired) { authLostFired = true; hooks.onAuthLost(); }
-      return;
+      if (!authLostFired) { authLostFired = true; resyncing = hooks.onAuthLost(); }
+      return resyncing;
     }
     // Online, but the write didn't land. Don't falsely promise a re-sync that no
     // code performs — roll the cache back to the account's truth instead.
     hooks.notify(err && err.isStale ? STALE : "Couldn't save that change, so it was reloaded from your account.", { error: true });
-    resyncFromCloud();
+    return resyncFromCloud();
   }
   // Send one saved record to Supabase, in order behind any earlier write of it.
   // `base` is the version it replaces (undefined for a new deal). Once a write
@@ -245,10 +245,10 @@ function makeCloudBackend(uid, ops, hooks) {
     });
     watch(rec.id, done);
   }
-  // Tell the user when a write fails, and landed() either way.
+  // Tell the user when a write fails, and landed() either way. A failed write counts as
+  // over once the account's own version is back in the cache.
   function watch(id, done) {
-    done.catch(onWriteError);
-    const landed = done.then(() => true, () => false);
+    const landed = done.then(() => true, async (e) => { await onWriteError(e); return false; });
     landing.set(id, landed);
     landed.then(() => { if (landing.get(id) === landed) landing.delete(id); });
   }

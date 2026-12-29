@@ -13,14 +13,15 @@ const MONEY = new Set(['askingPrice']), COUNT = new Set(['rentableSF', 'units'])
 const show = (key, v) => (v === '' || v === null || v === undefined || v === 0 ? '—' : MONEY.has(key) ? fmt.money(v) : COUNT.has(key) ? fmt.integer(v) : String(v));
 const place = (street, { city, state, zip }) => [street, city, [state, zip].filter(Boolean).join(' ')].filter(Boolean).join(', ') || '—';
 
-/** Ask what to take. Resolves to null (cancelled) or { deal, name, taken }: `deal` is
- *  null for a new property, `taken` holds the ticked rows for applyReading(). `was` is an
+/** Ask what to take. The button hands { deal, name, taken } to `take` and waits, busy, for its
+ *  answer, which this resolves to (null: cancelled). `deal` is null for a new property,
+ *  `taken` holds the ticked rows for applyReading(). `was` is an
  *  earlier answer to the same reading, to start from its name and ticks. `into` is
  *  the id of the deal to start on, '' for a new property; without it, the one at the
  *  address that was read. `keep(id, onPart)`, when there is one, puts the document
  *  itself with that deal (null: the new one), on the button and before anything is
  *  saved; the answer's `kept` is what the deal holds of it. */
-export function reviewReading({ reading, fileName, deals, blank, into: chosen, was, keep }) {
+export function reviewReading({ reading, fileName, deals, blank, into: chosen, was, take, keep }) {
   const { info, expenses, stated, notes } = reading;
   const into = el('select', { class: 'input' }, [
     el('option', { value: '', text: 'A new property' }),
@@ -140,19 +141,23 @@ export function reviewReading({ reading, fileName, deals, blank, into: chosen, w
   save.addEventListener('click', async () => {
     // Offline nothing can be saved: the review stays as it is until the connection is back.
     if (document.body.classList.contains('is-readonly')) { toast('You\u2019re offline. Reconnect, then press it again.', { error: true }); return; }
-    const deal = target(), answer = { deal, name: name.value.trim(), taken: taken(), ticks: ticked(), by: by.value, keeping: keepBox.checked };
+    const choice = { deal: target(), name: name.value.trim(), taken: taken(), ticks: ticked(), by: by.value, keeping: keepBox.checked };
+    const words = save.textContent, inside = d.box.querySelector('.dialog-body');
+    d.setBusy(true); inside.inert = true;
+    save.disabled = true;
     if (keepRow && keepBox.checked) {
-      const words = save.textContent, controls = [...d.box.querySelectorAll('input, select')];
       window.House.message(keepRow, '');
-      d.setBusy(true); save.disabled = true; save.textContent = 'Uploading\u2026'; controls.forEach((n) => { n.disabled = true; });
-      try { answer.kept = await keep(deal ? deal.id : null, (part) => { save.textContent = `Uploading\u2026 ${Math.round(part * 100)}%`; }); }
+      save.textContent = 'Uploading\u2026';
+      try { choice.kept = await keep(choice.deal ? choice.deal.id : null, (part) => { save.textContent = `Uploading\u2026 ${Math.round(part * 100)}%`; }); }
       catch (e) {
         window.House.message(keepRow, `${fileName} could not be kept${e.isFull ? ": your account's 5 GB for files is full" : ''}. Try again, or untick this to go on without it.`);
+        d.setBusy(false); inside.inert = false; save.disabled = false; save.textContent = words;
+        return;
       }
-      d.setBusy(false); save.disabled = false; save.textContent = words; controls.forEach((n) => { n.disabled = false; });
-      if (!answer.kept) return;
     }
-    d.close(answer);
+    save.textContent = 'Saving\u2026';
+    let result = { again: [choice.deal ? choice.deal.id : '', choice] };
+    try { result = await take(choice); } finally { d.setBusy(false); d.close(result); }
   });
-  return d.done.then((v) => (v && v.taken ? v : null));
+  return d.done.then((v) => (v && (v.open || v.again) ? v : null));
 }

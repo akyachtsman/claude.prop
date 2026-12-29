@@ -128,7 +128,8 @@ read-only, later phase.
   occupancy are shown beside what the deal works out to from what was read, and change no
   figure. A PDF that is pictures of pages, a file with nothing readable, and a file that is not
   one of the four kinds each say so and save nothing. Nothing is added to the property analysis
-  page: on an existing deal the reading is one change, undone by Undo there.
+  page: on an existing deal the reading is one change, undone by Undo there. The review stays open,
+  busy, until the account has the save; a refused save leaves what was read and ticked as it was.
   **Known limits** (arash, 2026-12-29: live with rare layouts unsupported; the person checks the
   figures against the document). Shown as a note in the review: a table of unit types gives no
   tenants; of several rent rolls only the longest is used; a list of tenants with no headings
