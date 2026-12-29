@@ -7,7 +7,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { CAP, openCount } from './count.mjs';
 import { githubStore } from './github-store.mjs';
 import { STAGES } from './questions.mjs';
-import { runStage, sourceText } from './review.mjs';
+import { chosen, runStage, sourceText } from './review.mjs';
 import { lockBox, seal } from './seal.mjs';
 
 const { RULES_TEST_API_KEY: apiKey, GITHUB_TOKEN: token, GITHUB_REPOSITORY: repo, STAGE, ONLY = '', START_COUNT, OUT } = process.env;
@@ -26,6 +26,8 @@ const write = () => {
 try {
   const stage = Object.hasOwn(STAGES, STAGE) ? STAGES[STAGE] : null;
   if (!stage || !apiKey) throw new Error('nothing to run');
+  const only = ONLY.split(',').map((id) => id.trim()).filter(Boolean);
+  const total = chosen(stage, only).length * 2;   // before the count, which a first run creates
   step = 'source';
   const paths = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' }).split('\0')
     .filter((path) => stage.files.some((want) => want.test(path))).sort();
@@ -40,13 +42,12 @@ try {
   step = 'review';
   // No retries inside the library: every attempt has to be set aside first.
   const client = new Anthropic({ apiKey, maxRetries: 0, timeout: HOURS, logLevel: 'off' });
-  const total = ONLY ? ONLY.split(',').length : stage.questions.length;
   const result = await runStage({
-    client, count, stage, source, only: ONLY ? ONLY.split(',').map((id) => id.trim()) : [], until: Date.now() + 4 * HOURS,
+    client, count, stage, source, only, until: Date.now() + 4 * HOURS,
     onItem: (items) => {
       report = { ...report, items, after: count.summary() };
       write();
-      console.log(`${items.length} of ${total * 2} requests done`);
+      console.log(`${items.length} of ${total} requests done`);
     },
   });
   report = { ...report, ...result, after: count.summary() };

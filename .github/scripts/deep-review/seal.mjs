@@ -20,7 +20,10 @@ function decrypt(key, box) {
   return Buffer.concat([cipher.update(Buffer.from(box.body, 'base64')), cipher.final()]).toString('utf8');
 }
 
-export function seal(publicPem, text) {
+// Encryption keeps the length, and a longer report says more was found: spaces fill it to a round size.
+const ROUND = 512 * 1024;
+export function seal(publicPem, report) {
+  const text = report + ' '.repeat(ROUND - (Buffer.byteLength(report) % ROUND));
   const key = randomBytes(32);
   const wrapped = publicEncrypt({ key: createPublicKey(publicPem), ...OAEP }, key).toString('base64');
   return JSON.stringify({ v: 1, key: wrapped, ...encrypt(key, text) });
@@ -28,7 +31,7 @@ export function seal(publicPem, text) {
 
 export function unseal(privatePem, sealed) {
   const box = JSON.parse(sealed);
-  return decrypt(privateDecrypt({ key: privatePem, ...OAEP }, Buffer.from(box.key, 'base64')), box);
+  return decrypt(privateDecrypt({ key: privatePem, ...OAEP }, Buffer.from(box.key, 'base64')), box).trimEnd();
 }
 
 export function lockBox(secret) {

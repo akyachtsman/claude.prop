@@ -38,6 +38,7 @@ test('a report opens only with the private key, and any change to it shows', () 
   const sealed = seal(publicKey, 'words é');
   assert.ok(!sealed.includes('words'));
   assert.equal(unseal(privateKey, sealed), 'words é');
+  assert.equal(seal(publicKey, 'x'.repeat(90_000)).length, sealed.length, 'the size says nothing');
   const changed = JSON.parse(sealed);
   changed.body = Buffer.from('other!!').toString('base64');
   assert.throws(() => unseal(privateKey, JSON.stringify(changed)));
@@ -199,6 +200,12 @@ test('turned away costs nothing and is tried again; a lost connection stays coun
 test('an answer cut off at its limit is kept and checked, but marked', async () => {
   const { items } = await run(standIn([says('one def', { stop_reason: 'max_tokens' }), says('CONFIRMED')]), { only: ['a'] });
   assert.deepEqual(items.map((i) => [i.text, i.error]), [['one def', 'ended with max_tokens'], ['CONFIRMED', undefined]]);
+});
+
+test('a question whose first answer was lost is asked again as it was', async () => {
+  const client = standIn([new Error('lost'), says('NOTHING FOUND')]);
+  await run(client, { only: ['a'] });
+  assert.equal(client.asked[1].messages[0].content, 'A?');
 });
 
 test('a paid answer is kept when its cost cannot be saved, and nothing more is sent', async () => {

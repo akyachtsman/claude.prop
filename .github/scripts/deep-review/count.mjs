@@ -113,7 +113,7 @@ export async function openCount({ store, box, startNew = false, runCap = CAP, pa
       for (;;) {
         const settled = new Promise((go) => waiting.push(go));
         const id = await inTurn(async () => {
-          if (Date.now() >= LAST_DAY) throw new Stop('past the last day');
+          if (Date.now() >= LAST_DAY) throw Object.assign(new Stop('past the last day'), { fatal: false });
           if (state.spent + sum(state.held) + amount > CAP || runSpent + liveSum() + amount > runCap) {
             if (live.size) return null;
             throw Object.assign(new Stop('no room left'), { fatal: false });

@@ -12,10 +12,15 @@ export function sourceText(files) {
   return files.map(({ path, text }) => `<file path="${path}">\n${text}\n</file>`).join('\n\n');
 }
 
-export async function runStage({ client, count, stage, source, only = [], together = 3, onItem = () => {}, now = Date.now,
-  until = Infinity, pause = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
+export function chosen(stage, only) {
   const questions = only.length ? stage.questions.filter((q) => only.includes(q.id)) : stage.questions;
   if (!questions.length || (only.length && questions.length !== new Set(only).size)) throw new Stop('unknown question');
+  return questions;
+}
+
+export async function runStage({ client, count, stage, source, only = [], together = 3, onItem = () => {}, now = Date.now,
+  until = Infinity, pause = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
+  const questions = chosen(stage, only);
   const system = [{ type: 'text', text: SYSTEM },
     { type: 'text', text: source, cache_control: { type: 'ephemeral', ttl: '1h' } }];
   const items = [];
@@ -86,7 +91,9 @@ export async function runStage({ client, count, stage, source, only = [], togeth
 
   async function both({ id, text }) {
     const found = await put({ id, kind: 'found' }, text);
-    if (!stopped) await put({ id, kind: 'checked' }, found.text && found.text !== NOTHING ? CHECK(text, found.text) : AGAIN(text));
+    // With no answer to check, the question itself is asked once more.
+    const next = !found.text ? text : found.text === NOTHING ? AGAIN(text) : CHECK(text, found.text);
+    if (!stopped) await put({ id, kind: 'checked' }, next);
   }
 
   // The first one alone, so the others read the source from the cache instead of each paying to write it.
