@@ -58,6 +58,9 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
 - `js/releasing.js` — pure: `releasingCost()`, what the leases ending in the 5-year hold cost to re-let, by year, against
   `proforma.operating` (FR-41). Its numbers are `criteria().releasing` or the deal's own `prop.releasing`. The dialog is
   `js/views/dashboard-rollover.js`, from the Income card.
+- `js/repairs.js` — pure: `repairsPlan()`, the big repairs and the yearly set-aside with `releasingCost()`'s years against the
+  cash flow (FR-61). Kept as `prop.repairs`, absent until saved, read through `repairsOf()`. Its part of the Lease rollover
+  dialog is `js/views/dashboard-repairs.js`; the dialog owns Save.
 - `js/owned.js` — pure: `portfolio()`, the Closed deals added together (FR-42), and `ownedProperty()`, one of them against
   its plan. What the owner typed in is `prop.owned`. The page is `js/views/owned.js` (`#/owned`), from Home and the
   Properties toolbar (`#nav-owned`, hidden at 0).

@@ -232,6 +232,16 @@ Every figure is typed in by the person; nothing is fetched (NG-2 stands).
   years are not covered. The four numbers come from Buying criteria (6 months, $20, 6%,
   5 years to start) unless the deal has its own. No KPI, return or verdict changes.
 
+### Big repairs (added 2026-12-29)
+- **FR-61** Under the cost of re-leasing, Lease rollover takes the big repairs a building needs in
+  the 5-year hold (each a name, a cost and a year from 1 to 5; roof, heating and cooling, and
+  parking lot are offered until some are saved) and a set-aside in dollars a year. Each year the set-aside goes in
+  first, repairs are paid from it, and the cash flow after debt pays the rest, the set-aside and
+  re-leasing; the years it does not cover are named. Costs are as typed, with no inflation.
+  The day the chosen year ends is what is kept, so a repair draws nearer as time passes, as a
+  lease does; one already past counts in year 1.
+  A deal with no tenants has it too. No KPI, return or verdict changes.
+
 ### Owned (added 2026-12-28)
 - **FR-42** Deals at the Closed stage are added together on Owned: value, debt still owed,
   equity, income after debt and one DSCR over all the loan payments; loans coming due by
