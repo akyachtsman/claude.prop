@@ -52,11 +52,11 @@ test('S78 Big repairs — with a set-aside and re-leasing against the cash flow,
   await line(0).getByLabel('Cost $').fill('60,000');
   await line(0).getByLabel('Year').selectOption('3');
   await line(1).getByLabel('Cost $').fill('15,000');
-  await expect(said).toHaveText("Big repairs take $75,000 over 5 years. With re-leasing, the deal's cash flow does not cover them in year 3.");
+  await expect(said).toHaveText("Big repairs take $75,000 over 5 years. With re-leasing, the deal's cash flow does not cover the cash needed in year 3.");
   await line(2).getByLabel('Cost $').fill('12,000');
   await line(2).getByLabel('Year').selectOption('5');
   await box.getByLabel('Set aside each year $').fill('10,000');
-  await expect(said).toHaveText("Big repairs take $87,000 over 5 years, and the set-aside pays $42,000 of it. With re-leasing, the deal's cash flow does not cover them in years 2 and 3.");
+  await expect(said).toHaveText("Big repairs take $87,000 over 5 years, and the set-aside pays $42,000 of it. With re-leasing, the deal's cash flow does not cover the cash needed in years 2 and 3.");
   await expect(year(0).locator('td')).toHaveText(['$15,000Heating and cooling', '$10,000$0 left in it', '—', '$15,000', '$44,000', '$29,000']);
   await expect(year(1).locator('td')).toHaveText(['—', '—$10,000 left in it', '$39,200', '$49,200', '$44,000', '-$5,200']);
   await expect(year(2).locator('td')).toHaveText(['$60,000Roof', '$20,000$0 left in it', '—', '$50,000', '$44,000', '-$6,000']);
@@ -87,7 +87,7 @@ test('S78 Big repairs — with a set-aside and re-leasing against the cash flow,
 
   // Reopened, then on another device; Cancel changes nothing.
   await open.click();
-  await expect(said).toContainText('does not cover them in years 2 and 3');
+  await expect(said).toContainText('does not cover the cash needed in years 2 and 3');
   await box.locator('button:has-text("Cancel")').click();
   await page.evaluate(() => localStorage.clear());
   await page.goto('./', { waitUntil: 'load' });
@@ -108,7 +108,8 @@ test('S78 Big repairs — with a set-aside and re-leasing against the cash flow,
   await expect(box).toContainText('Enter an amount, like 60,000.');
   await box.getByLabel('Set aside each year $').fill('10,000');
   await line(0).getByLabel('Cost $').fill('60 000');
-  await expect(said).toHaveText(/^Big repairs take \$27,000 /);               // nor counted as $60 meanwhile
+  await expect(said).toHaveText('One of these amounts cannot be read. Enter it like 60,000.');
+  await expect(box.locator('.repairs-table')).toHaveCount(0);                // no answer that leaves it out
   await box.locator('.btn-primary').click();
   await expect(box).toContainText('Enter an amount, like 60,000.');
   await line(0).getByLabel('Cost $').fill('-60000');
@@ -131,7 +132,7 @@ test('S78 Big repairs — with a set-aside and re-leasing against the cash flow,
   await expect(box).toContainText('No tenant pays rent yet.');
   await expect(box.locator('button:has-text("Use my usual numbers")')).toHaveCount(0);
   await line(0).getByLabel('Cost $').fill('1000');
-  await expect(said).toHaveText("Big repairs take $1,000 over 5 years. The deal's cash flow does not cover them in year 1.");
+  await expect(said).toHaveText("Big repairs take $1,000 over 5 years. The deal's cash flow does not cover the cash needed in year 1.");
   await box.locator('.btn-primary').click();
   await expect.poll(() => rows.get('b').data.repairs).toEqual({ rows: [{ name: 'Roof', cost: 1000, by: endOf(1) }], reserve: 0 });
   expect(rows.get('b').data.releasing).toEqual(own);                         // saving repairs leaves these alone
