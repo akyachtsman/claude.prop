@@ -171,19 +171,27 @@ test('S87 slow and refused saves \u2014 two listings added at once are asked abo
   await expect(page.locator('h1')).toHaveText('Targets');
   await expect(page.locator(':focus')).toHaveCount(1);
 
+  // an import still being saved is asked about at once, and can be left; refused, the question goes away
+  let free;
+  const slow = new Promise((r) => { free = r; });
+  await page.route('**/rest/v1/properties**', async (route) => {
+    if (route.request().method() !== 'POST' || !refuse) return route.fallback();
+    await slow;
+    return route.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"boom"}' });
+  });
+  const listing = async () => { await page.click('#nav-properties'); await page.waitForSelector('.lcard'); await page.click('.toolbar button:has-text("Import")'); await page.fill('.import-ta', CREXI); await page.click('.import-modal .dialog-footer .btn-primary'); };
   refuse = true;
-  await page.click('#nav-properties');
-  await page.waitForSelector('.lcard');
-  await page.click('.toolbar button:has-text("Import")');
-  await page.fill('.import-ta', CREXI);
-  await page.click('.import-modal .dialog-footer .btn-primary');
+  await listing();
+  await expect(papers).toContainText('3091 Marysville Boulevard is in your properties.');
+  free();
   await expect(page.locator('.toast', { hasText: "Couldn't save" })).toBeVisible();
   await expect(papers).toHaveCount(0);
-  await expect(page.locator('.import-modal .dialog-footer .btn-primary')).toBeEnabled();   // still there, to press again
+  await expect(page.locator('h1')).toHaveText('Properties');               // no deal to open
   expect(rows.size).toBe(2);
   refuse = false;
-  await page.click('.import-modal .dialog-footer .btn-primary');
+  await listing();
   await expect(papers).toContainText('3091 Marysville Boulevard is in your properties.');
+  await expect.poll(() => rows.size).toBe(3);
 
   // the deal goes to Archived elsewhere while its rent roll is asked for: that is said, not a second deal offered in silence
   await page.evaluate(() => {
@@ -196,7 +204,7 @@ test('S87 slow and refused saves \u2014 two listings added at once are asked abo
   await expect(page.locator('dialog.review-modal').getByLabel('Put it in').locator('option:checked')).toHaveText('A new property');
 });
 
-test('S87 while it is saving \u2014 a redrawn Targets still asks, a refused update can be pressed again, and Import closes after a file it could not read', async ({ page, baseURL }) => {
+test('S87 while it is saving \u2014 a redrawn Targets still asks, a refused update takes its question away, and Import closes after a file it could not read', async ({ page, baseURL }) => {
   test.setTimeout(60_000);
   await boot(page, baseURL, { prospects: sampleProspects() });
   const papers = page.locator('dialog.papers-modal'), again = page.locator('dialog.reimport-modal'), box = page.locator('dialog.import-modal');
@@ -216,7 +224,18 @@ test('S87 while it is saving \u2014 a redrawn Targets still asks, a refused upda
   await expect.poll(() => old.evaluate((n) => n.isConnected)).toBe(false);   // the list was drawn again
   letGo();
   await expect(papers).toContainText('200 Low St is in your properties.');
+  // Not now works while a file is still being read, and the file is then let go
+  let load;
+  const reader = new Promise((r) => { load = r; });
+  await page.route('**/pdf.min.mjs', async (route) => { await reader; return route.fallback(); });
+  await papers.locator('input[type=file]').setInputFiles(fixture('offering-memorandum.pdf'));
+  await expect(papers.getByRole('button', { name: /^Reading/ })).toBeDisabled();
   await papers.getByRole('button', { name: 'Not now' }).click();
+  await expect(papers).toHaveCount(0);
+  const read = page.waitForResponse(/pdf\.worker/);
+  load();
+  await read;
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
 
   const open = async () => { await page.click('#nav-properties'); await page.waitForSelector('.lcard'); await page.click('.toolbar button:has-text("Import")'); await expect(box).toBeVisible(); };
   const listing = async () => { await open(); await page.fill('.import-ta', CREXI); await box.locator('.dialog-footer .btn-primary').click(); };
@@ -227,15 +246,8 @@ test('S87 while it is saving \u2014 a redrawn Targets still asks, a refused upda
   refuse = true;
   await again.getByRole('button', { name: 'Update listing details' }).click();
   await expect(page.locator('.toast', { hasText: "Couldn't save" })).toBeVisible();
-  await expect(again.getByRole('button', { name: 'Update listing details' })).toBeEnabled();
   await expect(papers).toHaveCount(0);
-  // pressed again at once, it is saved: nothing says it was changed somewhere else
-  refuse = false;
-  await again.getByRole('button', { name: 'Update listing details' }).click();
-  await expect(page.locator('.toast', { hasText: 'Listing details updated.' })).toBeVisible();
-  await expect(page.locator('.toast', { hasText: 'somewhere else' })).toHaveCount(0);
-  await papers.getByRole('button', { name: 'Not now' }).click();
-  await page.waitForSelector('.kpi-strip');
+  await page.waitForSelector('.kpi-strip');                                // the deal itself is still here, and opens
 
   await open();
   await box.locator('input[type=file]').setInputFiles({ name: 'photo.jpg', mimeType: 'image/jpeg', buffer: Buffer.from([0xff, 0xd8, 0xff, 0, 0, 0]) });

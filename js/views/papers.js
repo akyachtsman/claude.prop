@@ -24,7 +24,7 @@ export async function readPages(box, name, getPages) {
 
 /** The box (design.md §13): a file chosen or dropped is read, `onStart()` first, then
  *  `onRead(reading, fileName)`, with null when it could not be. */
-export function docDrop({ onStart, onRead }) {
+export function docDrop({ onStart = () => {}, onRead }) {
   const picker = el('input', { type: 'file', accept: ACCEPT, hidden: true });
   const chooseBtn = el('button', { class: 'btn', type: 'button', text: 'Choose file', onclick: () => picker.click() });
   const box = el('div', { class: 'upload import-upload' }, [
@@ -50,13 +50,13 @@ export function docDrop({ onStart, onRead }) {
 }
 
 /** Ask for the rent roll or memorandum of `deal`, just made from a listing. Resolves to
- *  { reading, fileName }, or null for Not now. The app never fetches the file: the
+ *  { reading, fileName }, or null: Not now, also while a file is still being read, or the
+ *  deal was not saved after all (`landed` says false). The app never fetches the file: the
  *  listing is a link the person opens. */
-export function askForPapers(deal) {
+export function askForPapers(deal, landed) {
   const url = safeUrl(deal.info.source);
   const drop = docDrop({
-    onStart: () => d.setBusy(true),
-    onRead: (reading, fileName) => { d.setBusy(false); if (reading) d.close({ reading, fileName }); },
+    onRead: (reading, fileName) => { if (reading) d.close({ reading, fileName }); },
   });
   const d = houseDialog({
     title: 'Add its rent roll', className: 'papers-modal', initialFocus: drop.chooseBtn,
@@ -69,5 +69,6 @@ export function askForPapers(deal) {
     footer: [cancelButton('Not now')],
   });
   noFileDrop(d.box);
+  landed.then((ok) => { if (!ok) d.close(); });
   return d.done.then((v) => (v && v.reading ? v : null));
 }

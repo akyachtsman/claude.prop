@@ -578,11 +578,11 @@ function openImport() {
   const say = (text) => window.House.message(input, text);
   const busy = (on) => { d.setBusy(on); importBtn.disabled = on; blankBtn.disabled = on; drop.chooseBtn.disabled = on; importBtn.textContent = on ? 'Importing…' : 'Import'; };
   const review = (reading, name) => { d.setBusy(false); d.close(); takeReading(reading, name); };
-  const finish = async (property) => {
+  const finish = (property) => {
     const fresh = applyEstimates(property);   // the listing function prices insurance at one flat rate
     const held = sameListing(store.list(), fresh);
     const saved = held ? null : saveNew(applyDefaults(fresh));
-    if (!held && !(saved && await store.landed(saved.id))) { busy(false); return; }    // not in the account: the store said why
+    if (!held && !saved) { busy(false); return; }    // offline reject (store toasts)
     d.setBusy(false);
     d.close();
     if (held) { importAgain(held, fresh); return; }
@@ -624,12 +624,14 @@ function openImport() {
 
 // A deal just made from a listing has no rent yet: ask for the document that has it, and
 // read that onto the same deal (FR-59), which then opens. `after(id)` when there is
-// nothing to add; Cancel in What was read asks again.
+// nothing to add; Cancel in What was read asks again. Called right after the save, it does not
+// wait for the account: the question goes away by itself if the save is refused (the store says why).
 async function offerPapers(id, after = () => {}) {
-  const deal = store.get(id);
-  if (!deal || isArchived(deal) || !deal.tenants.every(isBlankTenant)) { after(id); return; }
-  const got = await askForPapers(deal);
-  if (!got) after(id);
+  const landed = store.landed(id), deal = store.get(id);
+  if (!deal) return;
+  if (isArchived(deal) || !deal.tenants.every(isBlankTenant)) { after(id); return; }
+  const got = await askForPapers(deal, landed);
+  if (!got) { if (store.get(id)) after(id); }
   else if (!(await takeReading(got.reading, got.fileName, id))) await offerPapers(id, after);
 }
 
@@ -704,26 +706,19 @@ async function importAgain(held, fresh) {
     ],
     footer: [cancelButton(), copyBtn, updateBtn],
   });
-  // It stays until the account has the deal: a save that is refused (the store says why) can be pressed again.
-  const act = (btn, save, said) => btn.addEventListener('click', async () => {
-    const word = btn.textContent;
-    const hold = (on) => { d.setBusy(on); copyBtn.disabled = on; updateBtn.disabled = on; btn.textContent = on ? 'Saving…' : word; };
-    hold(true);
-    const p = save(), kept = p && await store.landed(p.id);
-    hold(false);
-    if (kept) { toast(said); d.close(p.id); }
-  });
-  act(copyBtn, () => saveNew(applyDefaults({ ...fresh, id: store.newId() })), 'Listing imported as a separate deal.');
-  act(updateBtn, () => {
+  copyBtn.addEventListener('click', () => d.close('copy'));
+  updateBtn.addEventListener('click', () => d.close('update'));
+  const choice = await d.done;
+  if (choice === 'copy') {
+    const p = saveNew(applyDefaults({ ...fresh, id: store.newId() }));
+    if (p) { toast('Listing imported as a separate deal.'); offerPapers(p.id, openProperty); }
+  } else if (choice === 'update') {
     const now = store.get(held.id);
-    if (now) return store.save(updateFromListing(now, fresh));
-    toast('That property no longer exists.', { error: true });
-    d.setBusy(false);
-    d.close();
-    return null;
-  }, 'Listing details updated.');
-  const id = await d.done;
-  if (id && store.get(id)) offerPapers(id, openProperty);
+    if (!now) { toast('That property no longer exists.', { error: true }); return; }
+    if (!store.save(updateFromListing(now, fresh))) return;
+    toast('Listing details updated.');
+    offerPapers(held.id, openProperty);
+  }
 }
 
 // ── export / import ──────────────────────────────────────────────────────
