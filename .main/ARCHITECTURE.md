@@ -87,6 +87,8 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
 - `js/exit.js` — pure: `sale()` at the end of each year 1 to 10, and `refinance()` in the chosen one (FR-53), from
   `proforma.operating` and `remainingBalance()`; the typed terms are `prop.exit`, only what differs from `usualExit()`.
   The dialog is `js/views/dashboard-exit.js`, from the Pro-Forma card.
+- `js/choices.js` — pure: `choices()`, an owned building held, sold or refinanced today (FR-63), from its `ownedProperty()`
+  row, today's loan (`js/markets.js`) and `newLoan()` in `js/exit.js`, which sizes both features' loans. A table on Owned.
 - `js/cash.js` — pure: the fees line by line (`offer.feeLines`, absent until filled in; `offer.fees` is the "Other" line),
   `feesTotal()` for `compute()`, `cashNeeded()` and `cashFit()` against the criteria's `cashToInvest` (FR-47). The dialog
   is `js/views/dashboard-cash.js`, from the deal strip.

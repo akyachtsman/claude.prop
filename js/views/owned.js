@@ -6,6 +6,9 @@ import { el, render, scrollWrap, houseDialog, field, cancelButton, primaryButton
 import * as fmt from '../format.js';
 import { commitNumericInput } from '../mathinput.js';
 import { boughtOn, portfolio } from '../owned.js';
+import { choices } from '../choices.js';
+import { lenderNeeds, usualExit } from '../exit.js';
+import { conditionsAge, marketData } from '../markets.js';
 import { backLink, prospect } from './compare.js';
 import { facts } from './dashboard-dialogs.js';
 import { leaseTable } from './dashboard-rollover.js';
@@ -86,6 +89,32 @@ function planTable(rows) {
   ])));
 }
 
+// Each building three ways, today: kept, sold, or with a new loan (js/choices.js).
+function choicesTable(rows) {
+  const none = (sub) => numCell('—', { sub });
+  return table(['Property', 'Hold: equity earns', 'Sell: you keep', 'Refinance: you take out', 'Income after new loan'], 1, rows.map((r) => {
+    const { earns, sell, refi } = choices(r);
+    return el('tr', {}, [
+      el('th', { scope: 'row', text: nameOf(r.p) }),
+      earns === null ? none('no equity') : numCell(fmt.percent2(earns), { bad: earns < 0, sub: `${fmt.money(r.afterDebt)} a year${r.actual ? '' : ' as planned'}` }),
+      sell ? numCell(fmt.money(sell.net), { bad: sell.net < 0, sub: `after ${fmt.money(sell.costs)} to sell` }) : none('no value yet'),
+      ...(refi ? [
+        numCell(fmt.money(refi.out), { bad: refi.out < 0, sub: refi.loan > 0 ? `${fmt.money(refi.loan)} loan at ${fmt.percent2(refi.rate)}` : 'no income to carry a loan' }),
+        numCell(fmt.money(refi.after), { bad: refi.after < 0, sub: `${fmt.money(r.afterDebt)} now` }),
+      ] : [none(sell ? 'no rate on Markets' : 'no value yet'), none('')]),
+    ]);
+  }));
+}
+function choicesNotes(rows) {
+  const t = usualExit(), c = marketData().conditions;
+  const undated = rows.filter((r) => !r.start && r.debt > 0).map((r) => nameOf(r.p));
+  return [
+    `Below zero is money to pay in. A sale counts ${fmt.percent(t.selling)} to sell. A new loan is the smaller of ${fmt.percent(t.ltv)} of the value and what the income carries at ${fmt.ratio(lenderNeeds())} DSCR, less ${fmt.percent(t.costs)} in costs. A property with its own numbers for these in Sell or refinance uses those.`,
+    `Loan rates are the ones on Markets, entered ${fmt.shortDate(c.asOf)}.${conditionsAge(c).stale ? ' They are over 30 days old: update them there first.' : ''} Before tax, without any fee for paying a loan off early.`,
+    undated.length ? `The whole loan counts as still owed on ${undated.join(', ')}: press Update to enter the day you bought it.` : null,
+  ].filter(Boolean);
+}
+
 export function renderOwned(container, ctx) {
   const deals = ctx.owned();
   if (!deals.length) {
@@ -110,6 +139,9 @@ export function renderOwned(container, ctx) {
     ])]),
     el('h2', { class: 'home-head', text: 'Properties' }),
     propertiesTable(all.rows, ctx),
+    el('h2', { class: 'home-head', text: 'Hold, sell or refinance' }),
+    choicesTable(all.rows),
+    ...choicesNotes(all.rows).map(note),
     el('h2', { class: 'home-head', text: 'Against the plan' }),
     known.length ? planTable(known) : null,
     waiting ? note(`${waiting === 1 ? '1 property has' : `${waiting} properties have`} no actual rent and expenses yet. Press Update to enter the last 12 months.`)
