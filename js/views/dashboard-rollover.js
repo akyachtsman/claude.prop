@@ -32,7 +32,7 @@ export function leaseTable(years) {
 const listed = (years) => years.map((y) => y.year).join(', ').replace(/, (\d+)$/, ' and $1');
 // The answer in a sentence, then what was left out of it.
 function answer(c, m) {
-  if (!c.need) return `No dated lease ends in the next ${HOLD_YEARS} years, so there is nothing to re-lease.`;
+  if (!c.need) return `No dated lease ends in the next ${HOLD_YEARS} years, so there is nothing to re-lease.${m.debtKnown ? '' : ` ${UNKNOWN_DEBT}`}`;
   const total = `Re-leasing takes ${fmt.money(c.need)} over ${HOLD_YEARS} years. `;
   return total + (!m.debtKnown ? UNKNOWN_DEBT : c.short.length ? `The deal's cash flow does not cover it in ${c.short.length === 1 ? 'year' : 'years'} ${listed(c.short)}.` : "The deal's cash flow covers it every year.");
 }
