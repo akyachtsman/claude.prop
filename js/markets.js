@@ -111,6 +111,10 @@ export function neededCap(type, c) {
   return known(c.treasury10, cost) ? Math.max(c.treasury10 + MARKET_BARS.yieldSpread, cost) : null;
 }
 
+/** The day the rates are from: the weekly run dates them itself (`ratesAsOf`,
+ *  .github/scripts/rates-sql.mjs); saving the form drops that, and `asOf` covers all. */
+export const ratesDate = (c) => c.ratesAsOf || c.asOf;
+
 /** Whole days since the conditions were entered, and whether that is too long. */
 export function conditionsAge(c, now = new Date()) {
   const days = Math.floor((now - new Date(c.asOf)) / 86400000);

@@ -889,6 +889,7 @@ test('S31 import — one box takes a Crexi URL (server) or LoopNet page source (
   await loadSample(page);                 // boots the signed-in app
   const box = 'textarea[aria-label="Listing URL, page source or table"]';
   const openImport = async () => { await openList(page); await page.waitForSelector('.lcard'); await page.click('.toolbar button:text-is("Import listing or rent roll")'); await expect(page.locator('.import-modal')).toBeVisible(); };
+  const notNow = () => page.click('.papers-modal .dialog-footer button:text-is("Not now")');
 
   // (a) unsupported input surfaces an error, no navigation
   await openImport();
@@ -905,7 +906,8 @@ test('S31 import — one box takes a Crexi URL (server) or LoopNet page source (
   // (c) a Crexi URL imports via the (stubbed) Edge Function and opens the property
   await page.fill(box, 'https://www.crexi.com/properties/2606773/california-3091-marysville-boulevard');
   await page.click('.import-modal .dialog-footer .btn-primary');
-  await expect(page.locator('.import-modal .inline-msg.ok')).toContainText(/import successful/i);   // confirmed before the detail screen
+  await expect(page.locator('.toast', { hasText: 'Listing imported.' })).toBeVisible();   // confirmed before the detail screen
+  await notNow();                         // S87: its rent roll is asked for first
   await page.waitForSelector('.kpi-strip');
   await expect(page.locator('button[aria-label^="Photos"]')).toContainText('2');
   await page.click('button[aria-label="Listing details"]');
@@ -919,6 +921,7 @@ test('S31 import — one box takes a Crexi URL (server) or LoopNet page source (
   const source = `<!DOCTYPE html><html><body><img src="https://images1.loopnet.com/i2/H/110/1835-Fulton-Ave-Sacramento-CA-Building-Photo-1-Large.jpg"><script type="application/ld+json">${ld}</script></body></html>`;
   await page.fill(box, source);
   await page.click('.import-modal .dialog-footer .btn-primary');
+  await notNow();
   await page.waitForSelector('.kpi-strip');
   await page.click('button[aria-label="Listing details"]');
   await expect(page.locator('input[aria-label="Subtype"]')).toHaveValue('Storefront Retail/Office');
@@ -947,6 +950,7 @@ test('S31 import — one box takes a Crexi URL (server) or LoopNet page source (
   await expect(page.locator('input[aria-label="Asking"]')).toHaveValue('$990,000');
   await expect(page.locator('input[aria-label="Tenant name"]').first()).toHaveValue('Corner Bakery');
   await again('Add a separate deal');
+  await notNow();
   await page.waitForSelector('.kpi-strip');
   await expect(offer).toHaveValue('$990,000');
   await page.click('#nav-properties');
@@ -2153,6 +2157,7 @@ test('S55 Targets — Keep, Dismiss and Restore move a listing, Add to my proper
   await tab('Kept').click();
   await page.click('button[aria-label="Add to my properties: Corner Shops"]');
   await expect(page.locator('.toast', { hasText: 'Corner Shops added to your properties.' })).toBeVisible();
+  await page.click('.papers-modal .dialog-footer button:text-is("Not now")');   // S87: its rent roll is asked for
   await expect(page.locator('[role="tabpanel"]:visible')).toContainText('Nothing kept yet.');
   await expect.poll(() => rows.size).toBe(1);
   const deal = rows.get('target-100-high-sacramento').data;
@@ -2165,6 +2170,7 @@ test('S55 Targets — Keep, Dismiss and Restore move a listing, Add to my proper
   await tab('New').click();
   await page.click('button[aria-label="Add to my properties: 200 Low St"]');
   await expect(page.locator('.toast', { hasText: '200 Low St added to your properties.' })).toBeVisible();
+  await page.click('.papers-modal .dialog-footer button:text-is("Not now")');   // S87: its rent roll is asked for
   await expect(tab('New')).toHaveText('New (2)');
   await expect(tab('Kept')).toHaveText('Kept (0)');
   await expect.poll(() => rows.size).toBe(2);
@@ -2215,6 +2221,7 @@ test('S55 Targets — a refused change leaves the listing where it was, a failed
   failDeal = false;
   await page.click('button[aria-label="Add to my properties: Corner Shops"]');
   await expect(page.locator('[role="tab"]', { hasText: 'Added' })).toHaveText('Added (1)');
+  await page.click('.papers-modal .dialog-footer button:text-is("Not now")');   // S87: its rent roll is asked for
   expect(rows.size).toBe(1);
 
   fail = true;
@@ -2506,7 +2513,7 @@ test('S61 Owned — closed deals added together, loans and leases by year, and e
   await expect(props.locator('tbody tr')).toHaveText([/Alpha.*Jun 1.*as planned/, /Bravo.*—.*as planned/]);
   await expect(page.locator('main')).toContainText('2 properties have no actual rent and expenses yet');
   await expect(page.locator('main')).toContainText('1 loan is not shown');              // Bravo has no date
-  await expect(page.locator('.owned-table').nth(1)).toContainText('2036Alpha, Loan 1$725,708');
+  await expect(page.locator('.owned-table', { hasText: 'Balance owed then' })).toContainText('2036Alpha, Loan 1$725,708');
   await expect(page.locator('.rollover-table tbody tr').first()).toContainText('perfection (Alpha), perfection (Alpha), perfection (Bravo), perfection (Bravo)');
 
   // Actual figures: both or neither, and they replace the plan in the totals.
@@ -2522,7 +2529,7 @@ test('S61 Owned — closed deals added together, loans and leases by year, and e
   await expect(box).toHaveCount(0);
   await expect(totals.first()).toHaveText('$2,800,000');
   await expect(totals.last()).toHaveText('0.96');                                       // (62,127 + 80,000) over two years of payments
-  await expect(page.locator('.owned-table').nth(1).locator('tbody tr')).toHaveText([/Bravo.*\$100,000planned \$85,500.*\$20,000planned \$23,373.*\$80,000planned \$62,127.*1\.08planned 0\.84/]);
+  await expect(page.locator('.owned-table', { hasText: 'Rent collected' }).locator('tbody tr')).toHaveText([/Bravo.*\$100,000planned \$85,500.*\$20,000planned \$23,373.*\$80,000planned \$62,127.*1\.08planned 0\.84/]);
 
   // Changed on another device while the box is open here: refused, and the newer one kept.
   await expect.poll(() => rows.get('b').data.owned?.rent).toBe(100000);

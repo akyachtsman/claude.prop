@@ -134,6 +134,14 @@ read-only, later phase.
   is not found; expenses with no period, or headed "T3", are taken as a year's; rents or
   expenses that miss the document's own total are flagged, not mended. Not noted: a rare layout
   may still be misread, so the figures want checking.
+- **FR-59** A listing and its papers in one go (arash, 2026-12-29). Once a listing has become a deal, from
+  Import or from Add to my properties on Targets, one step asks for its rent roll or offering
+  memorandum. The file is read and shown as in FR-57, already pointed at that deal, so the listing's
+  details stay and the tenants and expenses are filled in. Not now goes on without it: to the deal
+  from Import, back to the list from Targets. Cancel in What was read asks again. A deal that has a
+  tenant is not asked about, and the question goes away if the deal is not saved after all. Where the
+  listing gave no price, the document's asking price is the offer too. The app never fetches the file (NG-2, and the sites' own terms): the
+  step links to the listing, which the person opens. Nothing is added to the property analysis page.
 
 ### Comparison
 - **FR-18** Select 2+ saved properties and view them **side by side**: every
@@ -166,7 +174,7 @@ read-only, later phase.
   the seller's number and changes no KPI.
 
 ### Markets (added 2026-12-25)
-Every figure is typed in by the person; nothing is fetched (NG-2 stands).
+Every figure is typed in by the person, except the rates FR-68 keeps current; the app itself fetches nothing (NG-2 stands).
 - **FR-31** One saved record of today's conditions: 10-year Treasury, loan rates,
   inflation, US population and job growth, and national cap rate, rent growth,
   vacancy and construction by property type, with the date entered. Over 30 days
@@ -177,6 +185,12 @@ Every figure is typed in by the person; nothing is fetched (NG-2 stands).
   (IntellCRE medians), vacancy, rents and construction (CoStar, CBRE, Cushman &
   Wakefield, Marcus & Millichap, Census, Cotality). A figure nobody publishes
   starts blank.
+- **FR-68** Kept current: once a week the 10-year Treasury (Treasury.gov) and the 30-year mortgage
+  (Freddie Mac) are read and saved as today's, and the commercial and apartment loan rates, which nobody
+  publishes officially, move by as much as the Treasury did. The rates then carry their own date, shown over
+  them in Deal checks; the national averages keep the day they were typed in, and their 30-day flag. A rate
+  typed in later than the published one stands, a blank one stays blank (with the Treasury blank none is changed), and saving Market conditions by hand
+  dates everything that day.
 - **FR-32** A market is a place and a property type with its own figures, judged by
   eleven rules (`js/markets.js` `MARKET_BARS`). Yield: M1 cap rate at least the
   Treasury plus 2 points; M2 cap rate at least a year of payments on today's loan.
@@ -232,6 +246,16 @@ Every figure is typed in by the person; nothing is fetched (NG-2 stands).
   years are not covered. The four numbers come from Buying criteria (6 months, $20, 6%,
   5 years to start) unless the deal has its own. No KPI, return or verdict changes.
 
+### Big repairs (added 2026-12-29)
+- **FR-61** Under the cost of re-leasing, Lease rollover takes the big repairs a building needs in
+  the 5-year hold (each a name, a cost and a year from 1 to 5; roof, heating and cooling, and
+  parking lot are offered until some are saved) and a set-aside in dollars a year. Each year the set-aside goes in
+  first, repairs are paid from it, and the cash flow after debt pays the rest, the set-aside and
+  re-leasing; the years it does not cover are named. Costs are as typed, with no inflation.
+  The day the chosen year ends is what is kept, so a repair draws nearer as time passes, as a
+  lease does; one already past counts in year 1.
+  A deal with no tenants has it too. No KPI, return or verdict changes.
+
 ### Owned (added 2026-12-28)
 - **FR-42** Deals at the Closed stage are added together on Owned: value, debt still owed,
   equity, income after debt and one DSCR over all the loan payments; loans coming due by
@@ -239,6 +263,16 @@ Every figure is typed in by the person; nothing is fetched (NG-2 stands).
   the day bought, today's value, and the last 12 months' rent and expenses; with both of
   those a property is shown against its plan (FR-64). Until then the
   plan is what is added up, and it says so. A loan that has paid itself off costs nothing more.
+
+### Hold, sell or refinance (added 2026-12-28)
+- **FR-63** Owned shows each building three ways, as of today: held, what a year's income after debt is as a
+  share of the equity in it; sold, what is left of its value after the cost of selling and the loans; and
+  refinanced, what a new loan pays out (or asks for) after its costs and the old loans, with the income left
+  after its payments. The value, debt and income are the ones Owned already shows, the last 12 months' where
+  typed in, else the plan. The rate and the years it is paid off over are today's for the property's type, from Market
+  conditions; the cost of selling, share of value and loan costs are those of Sell or refinance (FR-53), the
+  deal's own where it has them. The loan is held to the same DSCR. Before tax, without early-payoff fees.
+  Nothing is typed in or saved for it, and a deal's own page does not change.
 
 ### Targets filters (added 2026-12-28)
 - **FR-43** Targets can be narrowed by lowest cap rate, highest price, type and city, in
@@ -405,7 +439,7 @@ Every figure is typed in by the person; nothing is fetched (NG-2 stands).
 - **NG-2** (except FR-29, owner 2026-12-25, and FR-58, owner 2026-12-28) No listing/MLS/comps/rent-estimate data import (paid APIs; out of
   static-tier scope).
 - **NG-3** Lifted by FR-56 (owner 2026-12-28): a shareable report link and a printed report.
-- **NG-4** (except FR-53 and FR-54, owner 2026-12-28) No sensitivity sliders / scenario A-B / "profit if sold in year N"
+- **NG-4** (except FR-53, FR-54 and FR-63, owner 2026-12-28) No sensitivity sliders / scenario A-B / "profit if sold in year N"
   in v1 (deferred per research.md §5; would deviate from exact-workbook math).
 - **NG-5** No authentication / multi-user in v1.
 - **NG-6** No more than 2 loans (matches the workbook).
