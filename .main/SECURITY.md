@@ -19,8 +19,8 @@
   reopen, change both together.
 - A password is at least 12 characters: the same number in the Email provider's settings and `MIN_PASSWORD`
   (`js/account.js`).
-- **Not live yet (2026-12-28):** both Supabase settings are the user's to change, and `import-listing`'s own sign-in
-  check (below) is live only once the user approves its deploy. When they are, S77 gains a check of each and this line goes.
+- **Pending (2026-12-28):** both Supabase settings are the user's to change. When sign-ups are off, S77 gains a check that
+  Supabase and `SIGN_UPS_OPEN` agree, and this line goes.
 
 ## The one outbound integration
 - The `import-listing` Edge Function (server side, so no secret in the browser) fetches only known
@@ -91,8 +91,8 @@
   the advisor names only the two accepted lints. Its behavior (another user, a visitor, a wrong, expired or
   switched-off token, a deleted deal) was proven on a scratch Postgres 16, not on the live database.
 - S77 asks the real database, signed out, after every deploy (`qa-live`): the three tables refuse, an unknown link gets
-  nothing. It only reads. What one signed-in account sees of another's is `supabase/checks/shared_reports_access.sql`,
-  run by hand through `execute_sql` with the user's approval: 20 checks on a made-up deal, always undone. Run it after a
+  nothing, the importer turns the visitor away. It only reads. What one signed-in account sees of another's is `supabase/checks/shared_reports_access.sql`,
+  run by hand through `execute_sql` with the user's approval: 20 checks on a made-up deal, always undone (19 of 19 passed on the live database, 2026-12-28, before the last was added). Run it after a
   change to a policy, a grant or `read_shared_report()`.
 - The password-reset email round-trip: manual. The user sets Auth Site URL + Redirect URLs to the
   Pages URL and `http://localhost:8099`.

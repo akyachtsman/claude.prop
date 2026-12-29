@@ -1,7 +1,7 @@
 -- shared_reports_access.sql — who can reach a report link and a deal, asked of the real
 -- access rules as three people: the owner, another signed-in person, a visitor.
 --
--- It leaves nothing behind: it works on a made-up deal of its own, never reads a real
+-- It leaves nothing behind: it works on a made-up deal and listing of its own, never reads a real
 -- one's contents, and ALWAYS ends in an error, which undoes all of it. The error's text is the result:
 --   "ACCESS CHECK PASSED: 20 of 20 ..."  or  "ACCESS CHECK FAILED: <which one>".
 -- Run it whole, after any change to a policy, a grant or read_shared_report(). It deletes nothing: who may delete is
@@ -45,7 +45,8 @@ begin
       if has_table_privilege('anon', 'public.' || tab, try) then raise exception 'ACCESS CHECK FAILED: a visitor holds % on %', try, tab; end if;
     end loop;
     foreach try in array array['truncate', 'references', 'trigger'] loop
-      if has_table_privilege('authenticated', 'public.' || tab, try) then raise exception 'ACCESS CHECK FAILED: a signed-in person holds % on %', try, tab; end if;
+      if has_table_privilege('authenticated', 'public.' || tab, try)
+        or try = 'references' and has_any_column_privilege('authenticated', 'public.' || tab, 'references') then raise exception 'ACCESS CHECK FAILED: a signed-in person holds % on %', try, tab; end if;
     end loop;
     if current_setting('server_version_num')::int >= 170000 then   -- the right is new in Postgres 17
       foreach try in array array['anon', 'authenticated'] loop
@@ -64,6 +65,7 @@ begin
   perform set_config('request.jwt.claims', json_build_object('sub', owner_id, 'role', 'authenticated')::text, true);
   set local role authenticated;
   insert into public.properties (id, name, data) values (deal, 'Access check', '{}');
+  insert into public.prospects (id, name) values (deal, 'Access check');
   insert into public.shared_reports (deal_id, report) values (deal, body) returning token into link;
   select count(*) into n from public.shared_reports s where s.token = link and s.user_id = owner_id
     and s.expires_at between now() + interval '29 days' and now() + interval '31 days';

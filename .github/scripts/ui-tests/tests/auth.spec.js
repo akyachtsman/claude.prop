@@ -4,6 +4,7 @@
 // leak), a working password sign-in, the forgot-password send state, the
 // signed-in chrome, offline read-only, and the first-sign-in account seed.
 import { test, expect } from '@playwright/test';
+import { SIGN_UPS_OPEN } from '../../../../js/config.js';
 import { installSignedIn, seedLocalDealForReconcile, PROJECT_REF } from './_supabase-mock.js';
 
 test.use({ viewport: { width: 1440, height: 900 }, isMobile: false, hasTouch: false });
@@ -62,7 +63,7 @@ test('S23 auth gate — logged out shows only the sign-in wall (email+password);
   await expect(page.locator('.authgate input[type="email"]')).toBeVisible();
   await expect(page.locator('.authgate input[type="password"]')).toBeVisible();
   await expect(page.locator('.authgate__link', { hasText: 'Forgot password?' })).toBeVisible();
-  await expect(page.locator('.authgate__link')).toHaveText(['Forgot password?']);   // no way to make an account
+  await expect(page.locator('.authgate__link')).toHaveText(SIGN_UPS_OPEN ? ['Create an account', 'Forgot password?'] : ['Forgot password?']);
   // §12: each field's label sits above it and stays shown (the placeholder is
   // never the label); §18: an error sits under the field it is about.
   await expect(page.locator('.authgate .field .label')).toHaveText(['Email', 'Password']);
@@ -99,15 +100,16 @@ test('S24 password sign-in — valid credentials sign in and reveal the app', as
 test('S24 create an account — offered only while sign-ups are open, and then it asks to confirm the email', async ({ page }) => {
   await stubLoggedOut(page);
   const link = page.locator('.authgate__link', { hasText: 'Create an account' });
+  let open = false;   // both settings of the switch, whichever the app has now
+  await page.route('**/js/config.js', async (r) => {
+    const res = await r.fetch();
+    await r.fulfill({ response: res, body: (await res.text()).replace(/SIGN_UPS_OPEN = \w+/, `SIGN_UPS_OPEN = ${open}`) });
+  });
   await page.goto('./', { waitUntil: 'load' });
   await expect(page.locator('.authgate__link', { hasText: 'Forgot password?' })).toBeVisible();
   await expect(link).toHaveCount(0);
-  // The same page with the switch on, as it will be when the app is open to others.
+  open = true;
   const sent = [];
-  await page.route('**/js/config.js', async (r) => {
-    const res = await r.fetch();
-    await r.fulfill({ response: res, body: (await res.text()).replace('SIGN_UPS_OPEN = false', 'SIGN_UPS_OPEN = true') });
-  });
   await page.route('**/auth/v1/signup**', (r) => {
     sent.push(JSON.parse(r.request().postData()).email);
     r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: '00000000-0000-0000-0000-000000000002', email: 'new@example.com', aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {} }) });
