@@ -7,6 +7,7 @@ import { el, render, houseDialog, scrollWrap, field, cancelButton, primaryButton
 import * as fmt from '../format.js';
 import { compute } from '../model.js';
 import { rentPer } from '../stabilized.js';
+import { TARGETS_ON } from '../config.js';
 import { KINDS, ENOUGH, compsOf, compProblem, compsSummary, listingComp, parseComps, similarListings } from '../comps.js';
 import { numberInput } from './criteria-form.js';
 
@@ -87,6 +88,7 @@ export function openComps({ prop, onEdit, loadListings }, opener) {
 
   // Asking prices, from Targets. They count unless ticked off.
   async function paintListings() {
+    if (!TARGETS_ON) return undefined;
     const note = (text) => render(listings, [el('p', { class: 'view-note', text })]);
     if (!loadListings) return note('Sign in to see asking prices from Targets.');
     note('Loading asking prices from Targets…');

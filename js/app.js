@@ -22,6 +22,7 @@ import { renderMap } from './views/map.js';
 import { verdictPill } from './views/verdict-pill.js';
 import { openCriteria } from './views/criteria-form.js';
 import { importer } from './views/import.js';
+import { TARGETS_ON } from './config.js';
 import { exportData, importData } from './views/backup.js';
 import { prospectDeal, dealFor } from './prospects.js';
 import { isOwned } from './owned.js';
@@ -82,7 +83,7 @@ function parseHash() {
   if (h.startsWith('owned')) return { route: 'owned' };
   if (h.startsWith('markets')) return { route: 'markets' };
   if (h.startsWith('map')) return { route: 'map' };
-  if (h.startsWith('targets')) return { route: 'targets' };
+  if (TARGETS_ON && h.startsWith('targets')) return { route: 'targets' };
   if (h.startsWith('properties')) return { route: 'list' };
   if (h.startsWith('analysis')) return { route: 'analysis' };
   return { route: 'home' };
@@ -371,7 +372,7 @@ function showMap() {
     signedIn: signedIn(),
     online: store.isOnline,
     deals: activeDeals,
-    loadListings: () => account.prospects.fetchAll(),
+    loadListings: async () => (TARGETS_ON ? account.prospects.fetchAll() : []),
     places: () => (store.settings() || {}).places,
     savePlaces: (found) => store.sessionUid() === uid && store.saveSettings({ places: { ...(store.settings() || {}).places, ...found } }),
     open: openProperty,
@@ -545,7 +546,7 @@ function showDashboard(id, opts = {}) {
     setLocked: (on) => { unlockedId = on ? null : id; },
     setHeaderVerdict: (m) => paintVerdict(verdictHost, m),
     redraw: () => showDashboard(id, { refresh: true }),
-    loadListings: signedIn() ? () => account.prospects.fetchAll() : null,   // asking prices for the deal's comps
+    loadListings: signedIn() ? () => account.prospects.fetchAll() : null,   // asking prices for the deal's comps, with Targets on
     censusKey: { get: () => (store.settings() || {}).censusKey || '', save: (key) => saveCensusKey(key, uid) },
     openReport: () => navigate('#/report/' + encodeURIComponent(id)),
     // Returns whether it was saved: the dashboard then says so beside the cell.
@@ -649,6 +650,7 @@ function seedDemos() {
 }
 
 // ── boot ──────────────────────────────────────────────────────────────
+document.getElementById('nav-targets').hidden = !TARGETS_ON;
 document.getElementById('btn-export').addEventListener('click', exportData);
 document.getElementById('btn-import').addEventListener('click', () => importData(() => { goList(); router(); }));
 if (!store.probe() && parseHash().route !== 'shared') toast("Saving is off: the browser is in private mode or storage is full. Make a backup to keep your data.", { error: true });
