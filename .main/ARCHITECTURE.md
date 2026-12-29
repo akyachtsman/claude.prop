@@ -48,6 +48,11 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
   turns listings (JSON, kept out of this public repo) into the one SQL statement that loads
   `public.prospects`. A listing already there keeps its status, its deal and its first-seen date. A new price, and a
   return after three weeks unseen, is added to its `history`.
+- `.github/scripts/rates-sql.mjs` — run by hand or by the weekly run, never by the app or CI: reads the 10-year
+  Treasury and the 30-year mortgage from their official files and prints the one SQL statement that puts today's
+  rates in the owner's settings row (`app-settings` in `public.properties`, `market.conditions`), dated `ratesAsOf`.
+  It touches no other field, and stamps a new version, so an open tab reloads instead of saving over it.
+  `--preview` prints a statement that only shows the change. Unit-tested in `tests/rates.test.mjs`.
 - `js/model.js` — **pure calc engine** (the fidelity core): `compute(property)` → every KPI +
   5-year pro-forma. Mirrors `specs/property-dashboard/workbook-model.md` with the two
   user-approved corrections, and `offerForTarget()` (the Target CAP/DSCR goal-seek, over both loans).
@@ -58,6 +63,9 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
 - `js/releasing.js` — pure: `releasingCost()`, what the leases ending in the 5-year hold cost to re-let, by year, against
   `proforma.operating` (FR-41). Its numbers are `criteria().releasing` or the deal's own `prop.releasing`. The dialog is
   `js/views/dashboard-rollover.js`, from the Income card.
+- `js/repairs.js` — pure: `repairsPlan()`, the big repairs and the yearly set-aside with `releasingCost()`'s years against the
+  cash flow (FR-61). Kept as `prop.repairs`, absent until saved, read through `repairsOf()`. Its part of the Lease rollover
+  dialog is `js/views/dashboard-repairs.js`; the dialog owns Save.
 - `js/owned.js` — pure: `portfolio()`, the Closed deals added together (FR-42), and `ownedProperty()`, one of them against
   its plan. What the owner typed in is `prop.owned`. The page is `js/views/owned.js` (`#/owned`), from Home and the
   Properties toolbar (`#nav-owned`, hidden at 0).
@@ -89,6 +97,8 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
 - `js/exit.js` — pure: `sale()` at the end of each year 1 to 10, and `refinance()` in the chosen one (FR-53), from
   `proforma.operating` and `remainingBalance()`; the typed terms are `prop.exit`, only what differs from `usualExit()`.
   The dialog is `js/views/dashboard-exit.js`, from the Pro-Forma card.
+- `js/choices.js` — pure: `choices()`, an owned building held, sold or refinanced today (FR-63), from its `ownedProperty()`
+  row, today's loan (`js/markets.js`) and `newLoan()` in `js/exit.js`, which sizes both features' loans. A table on Owned.
 - `js/cash.js` — pure: the fees line by line (`offer.feeLines`, absent until filled in; `offer.fees` is the "Other" line),
   `feesTotal()` for `compute()`, `cashNeeded()` and `cashFit()` against the criteria's `cashToInvest` (FR-47). The dialog
   is `js/views/dashboard-cash.js`, from the deal strip.
@@ -143,6 +153,8 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
   `js/docfile.js` picks by the file's own first bytes and gives the reason when it cannot. PDFs go through pdf.js 6.5.438
   (`js/vendor/pdf.min.mjs`, `pdf.worker.min.mjs`, npm's `legacy/build` unchanged), loaded only when one is chosen.
   Nothing is saved before `js/views/import-review.js`; `takeReading()` in `js/app.js` saves it.
+- `js/views/papers.js` — the file box Import uses (`docDrop()`), and `askForPapers()`, the step that asks for a rent roll
+  once a listing is a deal (FR-59). `offerPapers()` in `js/app.js` runs it, for Import and Targets, on a deal with no tenant yet.
 - `js/supabase.js` — the Supabase client (from `./vendor/supabase-js.js`), auth
   (`signIn` / `signUp` / `resetPassword` / `updatePassword`; the gate has sign-in, create-account
   and forgot modes plus a recovery form) and `importListing(url)`, which calls

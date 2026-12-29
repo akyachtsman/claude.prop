@@ -48,3 +48,11 @@ test('Owned: the plan, what was paid and the loans hold still; the leases follow
   assert.deepEqual([portfolio([closed], NOW).leases.length, portfolio([after.p], NOW).leases.length], [2, 0]);
   assert.equal(ownedProperty(at('Closed'), NOW).plan.income, before.plan.income);   // none kept yet: the page
 });
+
+test('a closed deal with parts missing is copied whole, so its plan can be worked out', () => {
+  const { loans, ...bare } = at('Closed', { tenants: [null] });
+  const saved = keepPlan({ ...bare, loans: [], tenants: [] }, bare);
+  assert.deepEqual(saved.plan.tenants, []);
+  assert.ok(Array.isArray(saved.plan.loans));
+  assert.doesNotThrow(() => compute(planned(saved)));
+});
