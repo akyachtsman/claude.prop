@@ -6,10 +6,12 @@ import { el, render, houseDialog, field, cancelButton, primaryButton, viewOnlyOf
 import * as fmt from '../format.js';
 import { commitNumericInput } from '../mathinput.js';
 import { ESTIMATE, soldOf, exchangeOf } from '../exchange.js';
+import { boughtOn } from '../owned.js';
 import { isLate } from '../property.js';
 import { prospect } from './compare.js';
 import { facts } from './dashboard-dialogs.js';
 import { away, tick } from './dashboard-escrow.js';
+import { headWithCalendar } from './home.js';
 import { unchanged } from './markets.js';
 import { nameOf, numCell, table } from './owned.js';
 
@@ -73,10 +75,15 @@ export function openSale(p, opener, ctx) {
     const next = read();
     if (!next.on) return refuse(on, 'Enter the day the sale closed.');
     if (next.on > today) return refuse(on, 'That day has not come yet. Mark it sold once the sale has closed.');
+    if (next.on < boughtOn(p)) return refuse(on, `You bought it on ${fmt.shortDate(boughtOn(p))}. Enter a later day.`);
     if (next.exchange && !next.price) return refuse(price, 'Enter the sale price: the replacement is held against it.');
     save(next);
   });
-  if (undo) undo.addEventListener('click', () => save(null));
+  if (undo) undo.addEventListener('click', async () => {
+    const yes = await window.House.confirm({ title: `${name} is not sold?`, body: 'The sale and what you ticked are cleared, and it counts in your Owned totals again.',
+      confirm: 'Not sold', kind: 'danger', opener: undo });
+    if (yes) save(null);
+  });
 }
 
 // A date of the exchange: the day, and how far off it is, or that it is done.
@@ -92,7 +99,7 @@ export function soldSection(sold, ctx) {
   const rows = sold.map((p) => ({ p, s: soldOf(p) })).sort((a, b) => b.s.on.localeCompare(a.s.on));
   const none = () => el('td', { text: '—' });
   return [
-    el('h2', { class: 'home-head', text: 'Sold' }),
+    headWithCalendar('Sold', sold),
     table(['Property', 'Name a replacement by', 'Close on it by', 'Buy for at least', 'Sold', 'Actions'], 3, rows.map(({ p, s }) => {
       const x = exchangeOf(s), ended = s.bought ? 'Bought' : '';
       return el('tr', {}, [

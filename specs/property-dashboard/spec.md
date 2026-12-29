@@ -358,7 +358,8 @@ Every figure is typed in by the person; nothing is fetched (NG-2 stands).
   too: the exchange ends then unless the tax return is extended (26 CFR 1.1031(k)-1(b)(2)). April 15
   is an individual's due date, without weekend shifts. While the exchange is open, deals not yet closed
   say whether their offer price is at least the sale price less the selling costs, and listings the
-  same for their asking price, until a replacement is named or the 45 days are over. It is a planning
+  same for their asking price while they are New or Kept, but a listing only until a replacement is
+  named or the 45 days are over. It is a planning
   estimate, not tax advice, and says so wherever the dates are explained. Nothing is added to a deal's own page.
 
 ### Methodology & content

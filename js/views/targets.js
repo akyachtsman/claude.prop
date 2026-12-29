@@ -270,7 +270,8 @@ function cell(r, [label, , text, isNum], exchanges) {
     label === 'First seen' ? el('span', { class: 'targets-sub', text: weeksListed(r.p) }) : null,
     label === 'Price' && priceChange(r.p) ? el('span', { class: 'targets-sub' + (priceChange(r.p).startsWith('Down') ? ' targets-cut' : ''), text: priceChange(r.p) }) : null,
     label === 'Price' ? cashNote(r.p) : null,
-    ...(label === 'Price' ? replaces(num(r.p.price), exchanges).map((said) => el('span', { class: 'targets-sub targets-replaces', text: said })) : []),
+    // Only while it can still be picked: not one put away, or a deal already.
+    ...(label === 'Price' && ['new', 'kept'].includes(r.p.status) ? replaces(num(r.p.price), exchanges).map((said) => el('span', { class: 'targets-sub targets-replaces', text: said })) : []),
     ...(label === 'Price' ? otherPrices(r.p).map((l) => el('span', { class: 'targets-sub', text: `${sourceName(l.source)}: ${fmt.money(Number(l.price))}` })) : []),
   ]);
 }

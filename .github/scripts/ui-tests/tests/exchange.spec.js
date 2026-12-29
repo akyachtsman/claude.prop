@@ -23,10 +23,10 @@ test('S84 1031 exchange — a building marked sold leaves Owned, and its dates a
   const errors = watchErrors(page);
   const deal = (id, name, over = {}) => ({ ...sampleProperty(), id, name, ...over });
   const listing = (id, name, price) => ({ ...sampleProspects()[1], id, name, price, status: 'new' });
-  const closed = { track: { stage: 'Closed', next: '', nextDate: '' } };
+  const closed = { track: { stage: 'Closed', next: '', nextDate: '' }, owned: { boughtOn: '2020-05-01' } };
   const { rows } = await installSignedIn(page, {
     seed: [deal('a', 'Alpha', closed), deal('b', 'Bravo', closed), deal('c', 'Charlie')],
-    prospects: [listing('l1', 'Big St', 2000000), listing('l2', 'Small St', 900000)],
+    prospects: [listing('l1', 'Big St', 2000000), listing('l2', 'Small St', 900000), { ...listing('l3', 'Gone St', 3000000), status: 'dismissed' }],
   });
   await page.goto('./#/p/a', { waitUntil: 'load' });
   await expect(page.locator('.kpi__value')).toHaveCount(15);
@@ -45,6 +45,9 @@ test('S84 1031 exchange — a building marked sold leaves Owned, and its dates a
   await box.getByLabel('Sale closed on').fill(await day(page, 3));
   await act.click();
   await expect(box).toContainText('That day has not come yet.');
+  await box.getByLabel('Sale closed on').fill('2020-04-01');
+  await act.click();
+  await expect(box).toContainText('You bought it on May 1, 2020.');
   const on = await day(page, -10);
   await box.getByLabel('Sale closed on').fill(on);
   await act.click();
@@ -70,6 +73,9 @@ test('S84 1031 exchange — a building marked sold leaves Owned, and its dates a
   await expect(sold).toHaveText(/Alpha.*In 35 days.*In 170 days.*\$1,400,000.*for \$1,500,000/);
   await noSideways(page);
   await expect.poll(() => rows.get('a').data.sold?.price).toBe(1500000);
+  const head = page.locator('.home-head--action', { hasText: 'Sold' });
+  const [own] = await Promise.all([page.waitForEvent('download'), head.locator('button').click()]);
+  expect(readFileSync(await own.path(), 'utf8')).toContain('1031 exchange: name the replacement');
 
   // Home, and the calendar file.
   await page.goto('./#/', { waitUntil: 'load' });
@@ -92,6 +98,10 @@ test('S84 1031 exchange — a building marked sold leaves Owned, and its dates a
   const row = (name) => page.locator('.targets-table tbody tr', { hasText: name });
   await expect(row('Big St')).toContainText('Large enough for your 1031 exchange');
   await expect(row('Small St')).toContainText('$500,000 short for your 1031 exchange, on its own');
+  await page.click('#targets-tab-dismissed');
+  await expect(row('Gone St')).toBeVisible();
+  await expect(page.locator('.targets-replaces')).toHaveCount(0);
+  await page.click('#targets-tab-new');
   await noSideways(page);
 
   // The deal's own page has not moved.
@@ -111,10 +121,15 @@ test('S84 1031 exchange — a building marked sold leaves Owned, and its dates a
   await expect(row('Big St')).toBeVisible();
   await expect(page.locator('.targets-replaces')).toHaveCount(0);
 
-  // Not sold after all: back in Owned as it was.
+  // Not sold after all, once asked: back in Owned as it was.
   await page.goto('./#/owned', { waitUntil: 'load' });
   await page.click('button[aria-label="Edit the sale of Alpha"]');
+  const ask = page.locator('dialog[open]', { hasText: 'Alpha is not sold?' });
   await box.locator('button:has-text("Not sold")').click();
+  await ask.locator('button:has-text("Cancel")').click();
+  await expect(box.getByLabel('Sale price $')).toHaveValue('1,500,000');
+  await box.locator('button:has-text("Not sold")').click();
+  await ask.locator('.btn-danger').click();
   await expect(page.locator('.owned-totals dd').first()).toHaveText('$2,600,000');
   await expect(sold).toHaveCount(0);
   await page.goto('./#/', { waitUntil: 'load' });
