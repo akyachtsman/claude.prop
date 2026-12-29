@@ -123,7 +123,7 @@ export function logButton({ prop, onEdit }) {
       const off = before.files.filter((f) => !files.some((x) => x.path === f.path));
       const kept = await saveFiles({ dialog: d, save, upload, dealId: prop.id, off });
       if (!kept) return;
-      if (!button.isConnected) {   // Back was pressed while it was uploading: another page is up, or this one anew
+      if (kept.length && !button.isConnected) {   // Back was pressed while it was uploading: another page is up, or this one anew
         settle(prop.id, kept, []); d.close(); toast('You left the deal, so its log was not saved.', { error: true }); return;
       }
       const next = logOf({ log: { notes, links, files: [...files, ...kept] } });

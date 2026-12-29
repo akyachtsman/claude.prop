@@ -27,7 +27,7 @@ import { reviewReading } from './views/import-review.js';
 import { prospectDeal, dealFor } from './prospects.js';
 import { isOwned } from './owned.js';
 import { withFile } from './log.js';
-import { canKeep, deleteFilesOf, keepFile, settleFiles, sinceDeleted, tidy, useFiles } from './filestore.js';
+import { canKeep, deleteFilesOf, keepFile, settleFiles, sinceDeleted, takeBack, useFiles } from './filestore.js';
 import { DOCUMENTS, judge, pathsOf } from './dealfiles.js';
 import { newProperty, normalizeLoans, applyEstimates, sameListing, updateFromListing, isActive, isArchived } from './property.js';
 
@@ -288,10 +288,11 @@ function showArchive() {
       // Its files can take a while: until they are gone, nothing else is done with it.
       const redraw = () => { if (parseHash().route === 'archive') showArchive(); };
       // Its files first, and any its record no longer names: once the deal is gone, no page can reach them.
+      let emptied = false;
       if (store.isOnline() && canKeep()) {
         removing.add(p.id);
         opener.closest('.row-actions').querySelectorAll('.btn').forEach((b) => { b.disabled = true; });
-        try { await deleteFilesOf(p.id); }
+        try { await deleteFilesOf(p.id); emptied = pathsOf(now).length > 0; }
         catch (e) { toast(`Couldn't delete the files of ${name}, so it is still here. Try again.`, { error: true }); redraw(); return; }
         finally { removing.delete(p.id); }
       }
@@ -301,7 +302,7 @@ function showArchive() {
       const sent = store.remove(p.id), landing = store.landed(p.id);
       if (sent) toast(`${p.name || 'Property'} deleted.`);
       redraw();
-      if (!pathsOf(now).length || (sent && await landing)) return;
+      if (!emptied || (sent && await landing)) return;
       // Refused here (offline) or there; the store said so, but not that its files went.
       // It may be gone all the same, and only the answer lost.
       if (!await store.refresh().then(() => store.isOnline() && !store.get(p.id), () => false)) toast(`The files of ${name} are deleted, but it is still here. Delete it again once you're back online.`, { error: true });
@@ -695,7 +696,7 @@ async function takeReading(reading, fileName, into, was, file, newId = store.new
   if (!choice) return;
   const { kept } = choice, withKept = (p) => (kept ? withFile(p, kept) : p);
   const settle = (dealId) => { if (kept) settleFiles(dealId, { kept: [kept.path] }); };   // a save the account refuses takes its file back
-  const again = (target, answer) => { if (kept) tidy([kept.path]); takeReading(reading, fileName, target, answer, file, newId); };
+  const again = (target, answer) => { if (kept) takeBack(choice.deal ? choice.deal.id : newId, [kept.path]); takeReading(reading, fileName, target, answer, file, newId); };
   if (!choice.deal) {
     const p = saveNew({ ...withKept(applyReading(blank(), choice.taken, { offerToo: true })), name: choice.name || 'New property' });
     if (p) { settle(p.id); if (store.isStorageOK()) toast('Property added.'); else warnStorage(); openProperty(p.id); } else again('', choice);   // not saved: what was read is not lost

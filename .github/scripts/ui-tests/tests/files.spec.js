@@ -256,7 +256,7 @@ test('S82 A file is deleted only once the deal without it is saved, and one sent
   await expect.poll(names).toEqual([SHEET.name]);
   await expect.poll(() => [...files.stored.keys()]).toEqual([deal().log.files[0].path]);
 
-  // The save landed and its answer was lost: nothing the deal still names is touched, and it says so.
+  // The save landed and its answer was lost: the account is asked, and what it no longer names goes.
   let lost = false;
   await page.route('**/rest/v1/properties**', async (route) => {
     if (route.request().method() !== 'PATCH' || lost) return route.fallback();
@@ -264,13 +264,12 @@ test('S82 A file is deleted only once the deal without it is saved, and one sent
     rows.set('a', { ...rows.get('a'), ...route.request().postDataJSON() });
     return route.abort();
   });
-  const [stays] = deal().log.files;
   await log.click();
   await box.locator(`button[aria-label="Remove ${SHEET.name}"]`).click();
   await save.click();
   await page.locator('dialog.dialog[open]').last().locator('.btn-delete').click();
-  await expect(page.locator('.toast.err', { hasText: `${SHEET.name} could not be deleted` })).toBeVisible();
-  expect([...files.stored.keys()]).toEqual([stays.path]);
+  await expect.poll(() => files.stored.size).toBe(0);
+  expect(lost).toBe(true);
   await expect(log).toHaveText('Log');
   await log.click();
   await box.locator('input[type=file]').setInputFiles(PDF);
@@ -285,7 +284,7 @@ test('S82 A file is deleted only once the deal without it is saved, and one sent
   await page.locator('dialog.dialog[open]').last().locator('.btn-delete').click();
   await expect(page.locator('.toast.err', { hasText: `${PDF.name} could not be deleted` })).toBeVisible();
   await expect.poll(names).toEqual([]);
-  expect(files.stored.size).toBe(2);
+  expect(files.stored.size).toBe(1);
   files.fail = null;
   await page.goto('./#/properties');
   await page.locator('button[aria-label^="Archive "]').click();
@@ -328,7 +327,8 @@ test('S82 Save waits for files still being read, and a file dropped beside the b
 });
 
 test('S82 Deleting a deal permanently holds what changed while its files went: the page that is up, and the deal', async ({ page }) => {
-  const { files, rows } = await openDeal(page, { archived: true, log: { notes: [], links: [], files: [{ path: `${TEST_UID}/a/11111111-1111-4111-8111-111111111111.pdf`, name: 'Lease.pdf', size: 1000, on: '2026-12-28' }] } });
+  const lease = `${TEST_UID}/a/11111111-1111-4111-8111-111111111111.pdf`;
+  const { files, rows } = await openDeal(page, { archived: true, log: { notes: [], links: [], files: [{ path: lease, name: 'Lease.pdf', size: 1000, on: '2026-12-28' }] } });
   let letGo;
   await page.route('**/storage/v1/object/list/**', async (route) => { await new Promise((done) => { letGo = done; }); return route.fallback(); });
   const ask = async () => {
@@ -352,6 +352,16 @@ test('S82 Deleting a deal permanently holds what changed while its files went: t
   await archive(true);
   await page.goto('./#/properties');
   await page.goto('./#/archive');
+  // Offline before it is confirmed: nothing went, and nothing says so.
+  files.stored.set(lease, 'application/pdf');
+  await page.locator('.archive-del').click();
+  await page.context().setOffline(true);
+  await page.locator('dialog.dialog[open] .btn-delete').click();
+  await expect(page.locator('.toast.err', { hasText: "You're offline" })).toBeVisible();
+  await expect(page.locator('.toast.err', { hasText: 'are deleted' })).toHaveCount(0);
+  expect(files.stored.size).toBe(1);
+  await page.context().setOffline(false);
+  files.stored.clear();   // so the list held below is asked for once
   let down = true;
   // The files went and the account then failed to delete the deal: it comes back, and that is said.
   await page.route('**/rest/v1/properties**', (route) => (down && route.request().method() === 'DELETE' ? route.abort() : route.fallback()));

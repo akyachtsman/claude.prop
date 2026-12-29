@@ -116,7 +116,7 @@ function openGallery() {
     const off = prop.media.photos.filter((ref) => photoPath(ref) && !photos.includes(ref)).map((ref) => ({ path: photoPath(ref), name: 'this photo' }));
     const kept = await saveFiles({ dialog: d, save, upload, dealId: prop.id, off });
     if (!kept) return;
-    if (!photosBtn.isConnected) {   // Back was pressed while it was uploading: another page is up, or this one anew
+    if (kept.length && !photosBtn.isConnected) {   // Back was pressed while it was uploading: another page is up, or this one anew
       settle(prop.id, kept, []); d.close(); toast('You left the deal, so its photos were not saved.', { error: true }); return;
     }
     photos.push(...kept.map((f) => photoRef(f.path)));

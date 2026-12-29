@@ -4,7 +4,7 @@
 
 import { el, render, toast } from '../dom.js';
 import { PICTURES, acceptOf, judge, sizeText } from '../dealfiles.js';
-import { canKeep, keepFile, readyPhoto, settleFiles, tidy } from '../filestore.js';
+import { canKeep, keepFile, readyPhoto, settleFiles, takeBack } from '../filestore.js';
 
 /** `takes` is DOCUMENTS or PICTURES (js/dealfiles.js); `words` say what to drag here;
  *  `onChange` runs when a file is added or taken off. */
@@ -84,7 +84,7 @@ export function uploadBox({ takes, words, onChange }) {
           catch (e) {
             say(e.isFull ? `${f.name} was not kept: your account's 5 GB for files is full. Delete some first.`
               : `${f.name} could not be uploaded. Check your connection and press Save again.`);
-            tidy(kept.map((k) => k.path));   // not waited for: the connection may be what failed
+            takeBack(dealId, kept.map((k) => k.path));   // not waited for: the connection may be what failed
             return null;
           }
           before += f.blob.size;
@@ -128,6 +128,6 @@ export async function settle(dealId, kept, off) {
   try { await settleFiles(dealId, { kept: kept.map((f) => f.path), off: off.map((f) => f.path) }); }
   catch (e) {
     const one = off.length === 1;
-    toast(`${one ? off[0].name.replace(/^this photo$/, 'This photo') : 'Some files'} could not be deleted from your account. ${one ? 'It is' : 'They are'} off the deal, and ${one ? 'goes' : 'go'} for good when the deal is deleted.`, { error: true });
+    toast(`${one ? off[0].name.replace(/^this photo$/, 'This photo') : 'Some files'} could not be deleted from your account. ${one ? 'It is' : 'They are'} off the deal, and ${one ? 'goes' : 'go'} for good at the latest when the deal is deleted.`, { error: true });
   }
 }
