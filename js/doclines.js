@@ -22,10 +22,10 @@ export function gridPage(rows, where) {
 // the headings. Such a row is put back where there is one way to do it, and unless "000" makes it
 // certain the review says so. A row that has as many cells as the headings stays as it came. `quotes` says which cells stood in quotes: those are
 // whole. `rows.over` counts the rows that can be read two ways.
-const HEADING = /\b(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sept?(ember)?|oct(ober)?|nov(ember)?|dec(ember)?)\b|tenant|name|rent|unit|suite|\bsf\b|\bsq|area|size|lease|amount|month|annual|year|total|expense|category|account|item|description|budget|actual|cost|\bytd\b|\bq[1-4]\b|\bt-?\d{1,2}\b|\bfy\s?'?\d{2,4}\b|\b(19|20)\d\d\b/i;
+const HEADING = /^\W*(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sept?(ember)?|oct(ober)?|nov(ember)?|dec(ember)?)\W*(\d{2,4})?\W*$|tenant|name|rent|unit|suite|\bsf\b|\bsq|area|size|lease|amount|month|annual|year|total|expense|category|account|item|description|budget|actual|cost|\bytd\b|\bq[1-4]\b|\bt-?\d{1,2}\b|\bfy\s?'?\d{2,4}\b|\b(19|20)\d\d\b/i;
 const AMOUNT = /\b(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sept?(ember)?|oct(ober)?|nov(ember)?|dec(ember)?)\b|rent(?!able)|amount|annual|month|year|total|cost|budget|actual|\bytd\b|\bq[1-4]\b|\bt-?\d{1,2}\b|\bfy\s?'?\d{2,4}\b|\bsf\b|\bsq|area|size|\b(19|20)\d\d\b/i;   // headings that figures stand under
 // "Lot size (acres)" or "Cap rate" beside one figure; not a tenant named "Green Acres".
-const LABEL = /^\W*((lot|land|site|parcel|total)\s+)?((size|area)\s*)?(\(|in\s+)?acre(s|age)?\W*$|^\W*([\w-]+\s+)?(cap rate|ratio|factor|dscr|percent)\W*$/i;
+const LABEL = /^\W*((lot|land|site|parcel|total|gross|net|usable)\s+){0,2}((size|area)\s*)?(\(|in\s+)?acre(s|age)?\W*$|^\W*([\w-]+\s+){0,3}(cap rate|ratio|factor|dscr|percent)\W*$/i;
 const MONEY = /\b(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sept?(ember)?|oct(ober)?|nov(ember)?|dec(ember)?)\b|rent(?!able)|rate|price|amount|annual|month|year|total|cost|charge|deposit|security|cam\b|nnn|tax|insur|fee|balance|income|budget|actual|expense|psf|\bper\b|[$/]|\d/i;
 const CODE = /^\W*(unit|suite|ste|space|apt|bay|no|number|id|code|bldg|building|floor)\b|#/i;   // their "001" is no part of a figure
 const figure = (c) => /\d/.test(c) && (/\$/.test(c) || !/[a-z]/i.test(c)) && !/^\s*(19|20)\d\d\s*$/.test(c);

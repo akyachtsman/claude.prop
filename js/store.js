@@ -176,7 +176,7 @@ function makeCloudBackend(uid, ops, hooks) {
   const failed = new Map();   // id -> how many of its writes failed (later queued ones are dropped)
   let writes = 0;             // writes queued so far: tells pull() whether one started meanwhile
 
-  let authLostFired = false;
+  let authLostFired = false, resyncing = null;   // resyncing: the sign-out or reload a failed write set off
 
   // Chain async op after any prior op for the same id (in order), regardless of
   // the prior outcome, so upsert N always lands before N+1. Different ids run
@@ -210,7 +210,6 @@ function makeCloudBackend(uid, ops, hooks) {
   // Pull the account's truth back into the cache after a failed write, so the
   // cache stays a faithful mirror of the cloud (there is no offline write queue
   // by design — spec Q3).
-  let resyncing = null;
   function resyncFromCloud() {
     resyncing = pull().then(() => { hooks.onResync(); }).catch(() => { /* leave the cache; the next boot/online fetch reconciles */ });
     return resyncing;
@@ -219,8 +218,8 @@ function makeCloudBackend(uid, ops, hooks) {
   function onWriteError(err) {
     if (err && err.isDropped) return resyncing;   // its earlier write failed and already said so
     if (err && err.isAuth) {                                         // session expired (T18)
-      if (!authLostFired) { authLostFired = true; return hooks.onAuthLost(); }
-      return;
+      if (!authLostFired) { authLostFired = true; resyncing = hooks.onAuthLost(); }
+      return resyncing;
     }
     // Online, but the write didn't land. Don't falsely promise a re-sync that no
     // code performs — roll the cache back to the account's truth instead.

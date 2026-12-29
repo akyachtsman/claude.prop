@@ -1047,6 +1047,7 @@ test('figures a CSV file writes its own way: "1.500", and "$2,000" with no quote
   // A cost table headed by months, and a name with "Acres" in it.
   assert.deepEqual(await costs('Tenant,SF,Monthly Rent\nAlpha,800,950\nBeta,900,975\n\nOperating Costs,Jan,Feb,Mar,Apr\nTaxes,1000,250,300,310\nInsurance,100,200,300,400'), [5580, 3000]);
   assert.deepEqual(await costs('Expense,Amount\nTaxes,125,400\nInsurance,30,500'), [125400, 30500]);
+  assert.deepEqual(await rents("Tenant,Suite,Monthly Rent\nMay's Salon,Suite 2,TBD,note\nAlpha,3,$25,500\nBeta,4,$30,500").then((r) => r.slice(-2).map((t) => t.at(-1))), [25500, 30500]);
   assert.deepEqual((await read('Asking Price;2500000;x\nLot Acres;1.250;survey')).info.filter((x) => x.key === 'lotSize').map((x) => x.value), ['1.250 acres']);
   assert.deepEqual(await rents('Tenant;SF;Monthly Rent\nGreen Acres Florist;1.000;2.000\nBeta;900;1.500'), [[1000, 2000], [900, 1500]]);
   const wide = Date.now();
