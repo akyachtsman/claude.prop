@@ -130,11 +130,11 @@ test('S82 Photos — uploaded photos sit beside links, show on the card and the 
 
 test('S82 Deleting a deal permanently deletes its files, and a file that is gone says so', async ({ page }) => {
   const errors = watchErrors(page);
-  const path = `${TEST_UID}/a/11111111-1111-4111-8111-111111111111.pdf`, lost = path.replace('1111.pdf', '2222.pdf');
+  const under = (id) => `${TEST_UID}/${id}/11111111-1111-4111-8111-111111111111.pdf`, path = under('a'), lost = path.replace('1111.pdf', '2222.pdf');
   const file = (at, name) => ({ path: at, name, size: 1000, on: '2026-12-28' });
   const { files, rows } = await openDeal(page, { log: { notes: [], links: [], files: [file(path, 'Lease.pdf'), file(lost, 'Lost.pdf')] } });
   files.stored.set(path, 'application/pdf');
-  files.stored.set(path.replace('/a/', '/b/'), 'application/pdf');   // another deal's
+  files.stored.set(under('b'), 'application/pdf');   // another deal's
   await page.locator('.escrow-btn', { hasText: 'Log (2)' }).click();
   await expect(page.locator('.log-modal')).toContainText('Lost.pdf: this file is no longer in your account.');
   await page.locator('.log-modal button:has-text("Cancel")').click();
@@ -153,7 +153,7 @@ test('S82 Deleting a deal permanently deletes its files, and a file that is gone
   await page.locator('.archive-del').click();
   await page.locator('dialog.dialog[open] .btn-delete').click();
   await expect.poll(() => rows.size).toBe(0);
-  expect([...files.stored.keys()]).toEqual([path.replace('/a/', '/b/')]);
+  expect([...files.stored.keys()]).toEqual([under('b')]);
   expect(errors).toEqual([]);
 });
 

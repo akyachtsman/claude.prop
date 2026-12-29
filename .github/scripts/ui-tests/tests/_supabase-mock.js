@@ -144,7 +144,7 @@ export async function installFiles(page) {
   const own = (path) => path.startsWith(`${TEST_UID}/`);
   const pixel = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAACgAAAAeCAYAAABe3VzdAAAAW0lEQVR4AezSwQkAIAwEQUlt9mRPNqkVBAL7CWQFX3oQJhf7ntf5xmp+HJAuSEEFqQDN20EFqQDN20EFqQDN20EFqQDN20EFqQDNT+kgdcrzCuY2tRcFa075rw8AAP//3G72ygAAAAZJREFUAwC26F/d7MsUwgAAAABJRU5ErkJggg==', 'base64');
   await page.route('**/storage/v1/**', (route) => {
-    const req = route.request(), at = decodeURIComponent(new URL(req.url()).pathname.split('/storage/v1/object/')[1] || '');
+    const req = route.request(), at = decodeURIComponent(new URL(req.url()).pathname.split('storage/v1/object/')[1] || '');
     const answer = (status, body) => route.fulfill({ status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(body) });
     const refuse = (statusCode, message) => answer(400, { statusCode, error: 'Refused', message });
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } });
