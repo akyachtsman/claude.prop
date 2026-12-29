@@ -80,7 +80,8 @@ export function mostToPay(p) {
   const set = SURPLUS.filter((s) => criteria()[s.min] > 0);
   if (!set.length) return none('Set a minimum in Buying criteria.');
   if (!(compute(p).totalRent > 0)) return none('Add rent to see it.');
-  if (waiting(compute(atOffer(p, FAR))) === UNKNOWN_DEBT) return none(UNKNOWN_DEBT);
+  const waits = waiting(compute(atOffer(p, FAR)));
+  if (waits === UNKNOWN_DEBT) return none(waits);
   let lowest = null;
   for (const line of set) {
     const at = limitOf(p, line, criteria()[line.min]);
@@ -91,7 +92,7 @@ export function mostToPay(p) {
   for (let price = Math.floor(lowest.at / STEP) * STEP + STEP, tries = 0; price > 0 && tries < 4; price -= STEP, tries += 1) {
     if (verdict(compute(atOffer(p, price))).pass) return { price, limit: lowest.label, missing: '' };
   }
-  return none('No price meets your criteria.');
+  return none(waits || 'No price meets your criteria.');
 }
 
 /** How a price sits against asking: "31% below asking", '' without both. */

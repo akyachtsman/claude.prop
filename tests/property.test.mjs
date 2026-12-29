@@ -143,7 +143,7 @@ test('borrowing more than the whole cost has no return on cash, rather than a lo
   assert.deepEqual([m.cashOnCash, m.returnOnCost], [null, null]);
   setCriteria({ minCap: 0.07, minDscr: 0, minCashOnCash: 0.08 });
   assert.deepEqual([verdict(m).pass, verdict(m).reason], [null, 'The loans cover the whole cost, so there is no cash to earn a return on.']);
-  assert.equal(mostToPay(p).price, null, 'and no price is offered on the strength of it');
+  assert.deepEqual([mostToPay(p).price, mostToPay(p).missing], [null, verdict(m).reason], 'and no price is offered on the strength of it');
   setCriteria({ minCap: 0.07, minDscr: 0 });
   assert.equal(verdict(m).pass, true, 'no minimum looks at the cash');
   setCriteria(null);

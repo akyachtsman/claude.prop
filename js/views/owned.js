@@ -106,7 +106,7 @@ export function renderOwned(container, ctx) {
     el('h1', { text: 'Owned' }),
     el('div', { class: 'card owned-totals' }, [facts([
       ['Value', fmt.money(all.value), 'What each is worth today, or what you paid.'],
-      ['Debt', fmt.money(all.debt), 'Still owed on the loans today.'],
+      ['Debt', fmt.money(all.debt), paid('Still owed on the loans today.')],
       ['Equity', fmt.money(all.equity), 'Value less debt.'],
       ['Income after debt', fmt.money(all.afterDebt), paid('A year, after expenses and loan payments.')],
       ['Combined DSCR', fmt.ratio(all.dscr), paid('All the income ÷ all the loan payments.')],
