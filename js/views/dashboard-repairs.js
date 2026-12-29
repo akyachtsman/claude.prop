@@ -14,14 +14,17 @@ import { numCell } from './dashboard-dialogs.js';
 /** "year 2", "years 2, 3 and 5". */
 export const yearsListed = (years) => (years.length === 1 ? 'year ' : 'years ') + years.map((y) => y.year).join(', ').replace(/, (\d+)$/, ' and $1');
 
+// The box as the answer, Save and keepNumber all read it. Only a number still being typed
+// is read without its commas: "60,0" on the way to 60,000 is 600, so the answer grows with
+// the typing and never drops to nothing between two keys.
+const read = (text) => commitNumericInput(text, { money: true });
+const amount = (text) => { const n = read(text); return Math.max(0, (n.unread ? read(text.replace(/,/g, '')) : n).value); };
 // An amount below zero: asked about on Save. A typo is put back by the box itself (keepNumber).
-const unread = (input) => { const n = commitNumericInput(input.value, { money: true }); return n.unread || n.value < 0; };
+const unread = (input) => { const n = read(input.value); return n.unread || n.value < 0; };
 
-// An amount box, read without its commas: "60,0" on the way to 60,000 is 600, so the
-// answer grows with the typing and never drops to nothing between two keys.
 function amountBox(start) {
   const { input } = numberInput('money', start, true), shown = input.value;
-  return { input, value: () => (input.value === shown ? start : Math.max(0, commitNumericInput(input.value.replace(/,/g, ''), { money: true }).value)) };
+  return { input, value: () => (input.value === shown ? start : amount(input.value)) };
 }
 
 // The answer in a sentence or two.

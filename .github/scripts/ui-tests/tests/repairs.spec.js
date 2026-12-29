@@ -141,6 +141,8 @@ test('S78 Big repairs — with a set-aside and re-leasing against the cash flow,
   await line(0).getByLabel('Cost $').fill('1000');
   await line(0).getByLabel('Cost $').fill('1.2M');
   await expect(said).toContainText('Big repairs take $1,200,000 ');
+  await line(0).getByLabel('Cost $').fill('1,000,-');
+  await expect(said).toContainText('Big repairs take $1,000 ');
   await line(0).getByLabel('Cost $').fill('1,000 est.');                      // counted with its note, so saved with it
   await expect(said).toHaveText("Big repairs take $1,000 over 5 years. The deal's cash flow does not cover the cash needed in year 1.");
   await box.locator('.btn-primary').click();
