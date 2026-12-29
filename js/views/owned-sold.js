@@ -73,7 +73,7 @@ export function openSale(p, opener, ctx) {
   const refuse = (input, why) => { window.House.message(input, why); input.focus(); };
   const save = (next) => {
     const now = ctx.current(p);
-    if (!unchanged(p.sold, now ? now.sold : null, on)) return;
+    if (!unchanged(p.sold, now ? now.sold : 'deleted', on)) return;
     if (ctx.saveSale(now, next)) d.close();
   };
   saveBtn.addEventListener('click', () => {

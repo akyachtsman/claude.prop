@@ -145,6 +145,19 @@ test('S84 1031 exchange — a building marked sold leaves Owned, and its dates a
   await page.goto('./#/', { waitUntil: 'load' });
   await expect(page.locator('#home-owned')).toContainText('2 properties');
   await expect(page.locator('.home-steps')).toHaveCount(0);
+
+  // Deleted on another device while its box is open: nothing is saved over it.
+  await page.goto('./#/owned', { waitUntil: 'load' });
+  await sell.click();
+  await box.getByLabel('Sale closed on').fill(on);
+  await box.getByLabel('Sale price $').fill('1,500,000');
+  rows.delete('a');
+  const fetched = page.waitForResponse((r) => r.url().includes('rest/v1/properties') && r.request().method() === 'GET');
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await fetched;
+  await expect.poll(() => page.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith('propanalytics.cloud') && localStorage[k].includes('"Alpha"')))).toBe(false);
+  await act.click();
+  await expect(box).toContainText('changed on another device');
   expect(errors).toEqual([]);
 });
 
