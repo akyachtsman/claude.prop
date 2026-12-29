@@ -123,6 +123,8 @@ offline, no mandatory login just to look around).
     The gate has sign in / create account / forgot-password modes; "Forgot
     password" emails a reset link that returns to a set-new-password (recovery)
     screen. This supersedes the "magic-link email only" non-goal below.
+  - **Amendment (2026-12-28, owner): new accounts are closed for now.** The
+    create-account mode stays in the code, off (`SIGN_UPS_OPEN` in `js/config.js`).
 - **Q6 → Session persists** until explicit sign-out.
 
 ## Constitution constraints (binding — cited)

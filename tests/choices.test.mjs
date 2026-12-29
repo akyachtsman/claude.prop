@@ -41,6 +41,7 @@ test('value typed in and what is still owed are the ones on Owned; no equity ear
   const r = ownedProperty(p, NOW), c = choices(r);
   near(c.sell.net, 1450000 * 0.94 - r.debt); near(c.earns, r.afterDebt / r.equity, 1e-12);
   assert.equal(of(example({ owned: { valueToday: 1100000 } })).earns, null);
+  assert.equal(choices({ ...r, afterDebt: NaN }).earns, null);      // a loan with no years: its payment is not known
   const empty = of(example({ offer: { offerPrice: 0 } }));
   assert.deepEqual(empty, { earns: null, sell: null, refi: null });
 });

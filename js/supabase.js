@@ -75,18 +75,19 @@ export async function getSession() {
  * Returns { ok, property } or { ok:false, error }.
  */
 export async function importListing(url) {
-  const session = await getSession();
-  const token = (session && session.access_token) || SUPABASE_PUBLISHABLE_KEY;
+  const offline = { ok: false, error: 'Network error — check your connection and try again.' };
+  const { data: { session }, error } = await supabase.auth.getSession();
+  // No session with an error of the network's kind: the sign-in is still there, but could not be renewed.
+  if (!session) return error && error.name === 'AuthRetryableFetchError' ? offline : { ok: false, error: 'Sign in again to import a listing.' };
   let res;
   try {
     res = await fetch(`${SUPABASE_URL}/functions/v1/import-listing`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: `Bearer ${token}` },
+      headers: { 'Content-Type': 'application/json', apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: `Bearer ${session.access_token}` },
       body: JSON.stringify({ url }),
     });
-  } catch {
-    return { ok: false, error: 'Network error — check your connection and try again.' };
-  }
+  } catch { return offline; }
+  if (res.status === 401) return { ok: false, error: 'Your sign-in has ended. Choose Sign out, then sign in again to import.' };
   let data = {};
   try { data = await res.json(); } catch { /* non-JSON error body */ }
   if (!res.ok || !data.property) return { ok: false, error: data.error || `Import failed (${res.status}).` };

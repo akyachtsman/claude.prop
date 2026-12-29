@@ -121,7 +121,10 @@ export async function saveFiles({ dialog, save, upload, dealId, off }) {
   })) return null;
   if (!upload.count()) return [];
   busy('Uploading…');
-  try { return await upload.send(dealId); } finally { busy(''); }
+  let sent = null;
+  try { sent = await upload.send(dealId); } finally { busy(''); }
+  if (!sent && !canKeep()) dialog.close();   // signed out meanwhile: the sign-in page is what shows
+  return sent;
 }
 
 /** Straight after the dialog's change was saved or refused: delete what was taken off,

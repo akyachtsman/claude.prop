@@ -167,13 +167,13 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
   once a listing is a deal (FR-59). `offerPapers()` in `js/app.js` runs it, for Import and Targets, on a deal with no tenant yet.
 - `js/supabase.js` — the Supabase client (from `./vendor/supabase-js.js`), auth
   (`signIn` / `signUp` / `resetPassword` / `updatePassword`; the gate has sign-in, create-account
-  and forgot modes plus a recovery form) and `importListing(url)`, which calls
+  (only while `SIGN_UPS_OPEN`) and forgot modes plus a recovery form) and `importListing(url)`, which calls
   the Edge Function; the client saves the result through the normal RLS store.
-- `js/config.js` — the public Supabase URL + publishable key.
+- `js/config.js` — the public Supabase URL + publishable key, and `SIGN_UPS_OPEN`.
 - `supabase/functions/import-listing/` — Edge Function: takes a listing URL, fetches the provider
   API **server-side** (browsers can't, cross-origin), normalizes to a property, returns
   `{ property }`. Only known provider hosts (Crexi now), from an id parsed out of the URL; never
-  an arbitrary URL (no SSRF).
+  an arbitrary URL (no SSRF). `signed-in.mjs` asks the sign-in service who is calling: a signed-in person only.
 - `js/sample.js` — the sample deal + `EXPECTED` fixture (drives the fidelity test).
 - `js/property.js` — pure record shape: `newProperty()` (the one blank-property template, used by
   `+ Add property` and the LoopNet import), `normalizeLoans()` (the Loan 2 backfill),

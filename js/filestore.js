@@ -37,6 +37,7 @@ export async function addressesOf(paths) {
   return new Map(paths.filter((p) => known.get(p) && known.get(p).until > now).map((p) => [p, known.get(p).url]));
 }
 
+const retries = new WeakMap();   // image -> asks once more for what it shows
 /** Show a photo of the deal in `img`: a web address at once, a kept file once its
  *  address is known. One that cannot be shown, asked for once more with a new address,
  *  tells the image so, as a dead link does. */
@@ -46,27 +47,33 @@ export function showPhoto(img, ref) {
   if (!path) { img.src = ref; return; }
   img.removeAttribute('src');
   const still = () => img.dataset.photo === ref;   // the viewer may have stepped on
-  const load = () => addressesOf([path]).then((at) => { if (still()) { if (at.has(path)) img.src = at.get(path); else img.dispatchEvent(new Event('error')); } },
-    () => { if (still() && !again()) img.dispatchEvent(new Event('error')); });
   let tried = false;
-  function again() {
+  const again = () => {
     if (tried) return false;
     tried = true; known.delete(path); setTimeout(load, 1000);
     return true;
-  }
-  // Before the image's own listeners, which take it off the page.
-  img.addEventListener('error', (e) => { if (e.isTrusted && still() && again()) e.stopImmediatePropagation(); }, true);
+  };
+  const load = () => addressesOf([path]).then((at) => { if (still()) { if (at.has(path)) img.src = at.get(path); else img.dispatchEvent(new Event('error')); } },
+    () => { if (still() && !again()) img.dispatchEvent(new Event('error')); });
+  // Before the image's own listeners, which take it off the page. One a picture, whatever it showed before.
+  if (!retries.has(img)) img.addEventListener('error', (e) => { if (e.isTrusted && retries.get(img)()) e.stopImmediatePropagation(); }, true);
+  retries.set(img, () => still() && again());
   load();
 }
 
 let sending = 0;   // files on their way
-/** Send one file into the deal's folder: { path, name, size, on }, what the deal keeps. */
+/** Send one file into the deal's folder: { path, name, size, on }, what the deal keeps.
+ *  Throws `isAuth` when the account was signed out meanwhile. */
 export async function keepFile(dealId, { blob, kind, name }, onPart) {
-  const path = pathFor(uidNow(), dealId, kind);
+  const uid = uidNow(), signedOut = () => Object.assign(new Error('Signed out'), { isAuth: true });
+  if (!uid) throw signedOut();
+  const path = pathFor(uid, dealId, kind);
   sending += 1;
   try { await ops.send(path, blob, TYPES[kind], onPart); }
   catch (e) { takeBack(dealId, [path]); throw e; }   // it may have arrived and only the answer been lost
   finally { sending -= 1; }
+  // Signed out while it was sent: nothing can be saved to name it.
+  if (uidNow() !== uid) { takeBack(dealId, [path]); throw signedOut(); }
   sweep();
   return { path, name, size: blob.size, on: new Date().toLocaleDateString('en-CA') };
 }

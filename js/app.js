@@ -721,7 +721,11 @@ async function takeReading(reading, fileName, into, was, file, newId = store.new
   // Nor is one that was moved or changed on the device since it was read.
   const start = file && canKeep() ? await file.slice(0, 4096).arrayBuffer().catch(() => null) : null;
   const { kind } = start ? judge(new Uint8Array(start), file, DOCUMENTS) : {};
-  const keep = kind ? (id, onPart) => keepFile(id || newId, { blob: file, kind, name: file.name }, onPart) : null;
+  const keep = kind ? (id, onPart) => {
+    // An answer that seemed not to be saved, but was: the deal names the file already.
+    const held = was && was.kept && store.get(id || newId);
+    return held && pathsOf(held).includes(was.kept.path) ? was.kept : keepFile(id || newId, { blob: file, kind, name: file.name }, onPart);
+  } : null;
   const result = await reviewReading({ reading, fileName, deals: activeDeals(), blank, into, was, keep, take: (choice) => keepReading(choice, blank) });
   if (!result) return false;
   if (result.again && account && account.needsAuthScreen()) return false;   // signed out meanwhile: the sign-in page is what shows
@@ -735,7 +739,7 @@ async function takeReading(reading, fileName, into, was, file, newId = store.new
 async function keepReading(choice, blank) {
   // The details are ticked for one version of a deal: another one starts those anew.
   const anew = { ...choice, ticks: { ...choice.ticks, info: null } };
-  const { kept } = choice, withKept = (p) => (kept ? withFile(p, kept) : p);
+  const { kept } = choice, withKept = (p) => (kept && !pathsOf(p).includes(kept.path) ? withFile(p, kept) : p);
   const settle = (dealId) => { if (kept) settleFiles(dealId, { kept: [kept.path] }); };   // a save the account refuses takes its file back
   const unsaved = (dealId, again) => { if (kept) takeBack(dealId, [kept.path]); return { again }; };
   if (!choice.deal) {

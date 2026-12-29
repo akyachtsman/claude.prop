@@ -10,6 +10,7 @@
 - **Login gate** (2026-07-16). The whole app is behind an email + password sign-in. Logged out
   shows only the sign-in wall; the app and all data need a Supabase session. One exception (user's decision card, 2026-12-28,
   "Link you can switch off"): a report's link, `#/shared/<token>`, opens that one frozen report ([SECURITY.md](SECURITY.md)).
+  New accounts are closed for now (user's decision card, 2026-12-28, "Close sign-ups"); they reopen when the app is sold to others.
 - **Local browser runs** (2026-10-15). No `PW_EXECUTABLE` hatch in the kit config. The one way to
   use the sandbox's Chromium is a git-excluded local wrapper config ([SANDBOX.md](SANDBOX.md)).
 - **`.claude/settings.json`** (2026-10-13). Take `templates/claude-settings.json` whole. An `allow`

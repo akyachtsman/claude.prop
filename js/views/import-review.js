@@ -8,6 +8,7 @@ import * as fmt from '../format.js';
 import { compute } from '../model.js';
 import { applyReading, costRow, coveredBy, dealAt, infoLabel, keepTerms, rentsBy } from '../docread.js';
 import { leaseSummary } from '../leases.js';
+import { canKeep } from '../filestore.js';
 
 const MONEY = new Set(['askingPrice']), COUNT = new Set(['rentableSF', 'units']);
 const show = (key, v) => (v === '' || v === null || v === undefined || v === 0 ? '—' : MONEY.has(key) ? fmt.money(v) : COUNT.has(key) ? fmt.integer(v) : String(v));
@@ -150,6 +151,7 @@ export function reviewReading({ reading, fileName, deals, blank, into: chosen, w
       save.textContent = 'Uploading\u2026';
       try { choice.kept = await keep(choice.deal ? choice.deal.id : null, (part) => { save.textContent = `Uploading\u2026 ${Math.round(part * 100)}%`; }); }
       catch (e) {
+        if (e.isAuth || !canKeep()) { d.setBusy(false); d.close(); return; }   // signed out meanwhile: the sign-in page is what shows
         window.House.message(keepRow, `${fileName} could not be kept${e.isFull ? ": your account's 5 GB for files is full" : ''}. Try again, or untick this to go on without it.`);
         d.setBusy(false); inside.inert = false; save.disabled = false; save.textContent = words;
         return;

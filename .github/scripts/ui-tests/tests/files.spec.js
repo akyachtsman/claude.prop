@@ -605,3 +605,72 @@ test('S82 A photo whose address or picture fails once is asked for again, on the
     }
   }
 });
+
+const ROLL = { name: 'roll.csv', mimeType: 'text/csv', buffer: Buffer.from('Tenant,SF,Monthly Rent\nInvented Cafe,1200,2400\nInvented Books,900,1800\nTotal,2100,4200\n') };
+async function readRoll(page) {
+  await page.goto('./#/properties');
+  await page.locator('.toolbar button', { hasText: 'Import' }).first().click();
+  await page.locator('.import-modal input[type=file]').setInputFiles(ROLL);
+  await expect(page.locator('.review-modal')).toBeVisible();
+}
+
+for (const where of ['Import', 'the Deal log', 'Import, and it arrives all the same']) {
+  test(`S82 Signed out while a file is sent from ${where} \u2014 the sign-in page shows, with no window over it and nothing saved`, async ({ page }) => {
+    const { files, rows } = await openDeal(page), arrives = where.endsWith('same');
+    let letGo;
+    const wait = new Promise((done) => { letGo = done; });
+    await page.route('**/storage/v1/object/deal-files/**', async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      if (arrives) { await wait; return route.fallback(); }
+      return route.fulfill({ status: 400, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"statusCode":"401","error":"Unauthorized","message":"jwt expired"}' });
+    });
+    const box = page.locator(where === 'the Deal log' ? '.log-modal' : '.review-modal'), save = box.locator('.dialog-footer .btn-primary');
+    if (where === 'the Deal log') {
+      await page.locator('.escrow-btn', { hasText: 'Log' }).click();
+      await box.locator('input[type=file]').setInputFiles(PDF);
+      await expect(box.locator('.upload-list li')).toHaveCount(1);
+    } else await readRoll(page);
+    await save.click();
+    if (arrives) {
+      await expect(save).toContainText('Uploading');
+      await page.locator('#topbar-account button', { hasText: 'Sign out' }).evaluate((b) => b.click());
+      await expect(page.locator('input[type=password]').first()).toBeAttached();
+      letGo();
+    }
+    await expect(box).toHaveCount(0);
+    await expect(page.locator('input[type=password]').first()).toBeVisible();
+    await expect(page.locator('dialog[open]')).toHaveCount(0);
+    // Nothing was saved to the device instead of the account.
+    expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain('Invented');
+    expect([files.stored.size, rows.size]).toEqual([arrives ? 1 : 0, 1]);   // the one that arrived goes at the next sign-in's upload
+  });
+}
+
+test('S82 Import \u2014 a save that landed though its answer was lost keeps one copy of the document', async ({ page }) => {
+  const { files, rows } = await openDeal(page);
+  let lose = false;
+  await page.route('**/rest/v1/properties**', (route) => {
+    const req = route.request();
+    if (!lose || !['POST', 'PATCH'].includes(req.method())) return route.fallback();
+    lose = false;
+    const sent = [JSON.parse(req.postData())].flat()[0], id = sent.id || new URL(req.url()).searchParams.get('id').slice(3);
+    rows.set(id, { ...rows.get(id), ...sent, id });
+    return route.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"Internal"}' });
+  });
+  const review = page.locator('.review-modal'), save = review.locator('.dialog-footer .btn-primary');
+  for (const into of ['', 'a']) {
+    await readRoll(page);
+    await review.locator('select').first().selectOption(into);
+    lose = true;
+    await save.click();
+    await expect(page.locator('.toast.err', { hasText: "Couldn't save that change" }).last()).toBeVisible();
+    await expect(save).toBeEnabled();
+    expect(lose).toBe(false);
+    await save.click();
+    await expect(review).toHaveCount(0);
+    const deal = into ? rows.get('a') : [...rows.values()].find((r) => r.id !== 'a');
+    await expect.poll(() => deal.data.log.files.length).toBe(1);
+  }
+  expect(rows.size).toBe(2);
+  expect([...files.stored.keys()].sort()).toEqual([...rows.values()].map((r) => r.data.log.files[0].path).sort());
+});

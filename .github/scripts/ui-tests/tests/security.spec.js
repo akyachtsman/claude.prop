@@ -1,5 +1,6 @@
 // security.spec.js — S76: what stays on the device after Sign out, and report links that
 // ended or were mistyped. S77: what the real database answers someone who is not signed in.
+// S89: what Import says when the sign-in has ended.
 
 import { test, expect } from './lib/fixtures.js';
 import { installSignedIn, installShares, CLOUD_KEY } from './_supabase-mock.js';
@@ -60,6 +61,24 @@ test('S76 Report links — an ended one says so and can be removed, and opens no
   expect(shares.size).toBe(0);
 });
 
+test('S89 Import after the sign-in ended — says so and what to do, and keeps the link typed', async ({ page, renderWitness }) => {
+  renderWitness();
+  await installSignedIn(page, { seed: [alpha()] });
+  await page.route('**/functions/v1/import-listing', (r) => r.fulfill({ status: 401, contentType: 'application/json', body: '{"error":"no"}' }));
+  await page.goto('./#/properties', { waitUntil: 'load' });
+  await expect(page.locator('.lcard')).toContainText('Alpha');
+  await page.getByRole('button', { name: 'Import', exact: false }).first().click();
+  const link = page.locator('.import-modal textarea'), url = 'https://www.crexi.com/properties/1/x';
+  await link.fill(url);
+  await page.click('.import-modal .dialog-footer .btn-primary');
+  await expect(page.locator('.import-modal .inline-msg.err')).toHaveText('Your sign-in has ended. Choose Sign out, then sign in again to import.');
+  await expect(link).toHaveValue(url);
+  // Signed out in another tab meanwhile: there is no Sign out to choose, only signing in.
+  await page.evaluate(() => Object.keys(localStorage).filter((k) => /^sb-.*-auth-token$/.test(k)).forEach((k) => localStorage.removeItem(k)));
+  await page.click('.import-modal .dialog-footer .btn-primary');
+  await expect(page.locator('.import-modal .inline-msg.err')).toHaveText('Sign in again to import a listing.');
+});
+
 // Every other scenario answers for the database itself. This one asks the real one, with
 // what any visitor to the public page holds. It only reads. It runs against the deployed
 // site alone, so a pull request never depends on the database being reachable.
@@ -79,4 +98,7 @@ test('S77 Live access — signed out, the real database gives nothing away', asy
   const files = await request.post(`${SUPABASE_URL}/storage/v1/object/list/deal-files`, { headers, data: { prefix: '', limit: 1 } });
   expect(files.status()).toBe(200);
   expect(await files.json()).toEqual([]);
+  // The importer answers a signed-in person only. The address is no listing, so nothing is fetched either way.
+  const imported = await request.post(`${SUPABASE_URL}/functions/v1/import-listing`, { headers, data: { url: 'https://example.com/' } });
+  expect(imported.status()).toBe(401);
 });
