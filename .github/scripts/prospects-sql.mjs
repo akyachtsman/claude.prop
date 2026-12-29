@@ -56,7 +56,10 @@ export function mergeListings(listings) {
     for (const k of Object.keys(row)) if (had[k] === null) had[k] = row[k];
     had.links.push(...row.links);
   }
-  return [...byId.values()];
+  const rows = [...byId.values()];
+  // A cap rate from a site that states no price goes with the property's own.
+  for (const { price, links } of rows) for (const l of links) if (l.capRate && !l.capPrice) l.capPrice = price;
+  return rows;
 }
 
 // Is new link n the same listing as stored link l? An alert email's link hides
@@ -73,7 +76,7 @@ export function loadSql(rows) {
   // Every site's link, the stored ones first and brought up to date. A property
   // listed again on a site under a new number: the new link takes the old one's place.
   // A cap rate keeps the price it was stated at (capPrice): a later price alone leaves both standing, a
-  // later cap rate alone is taken at the price then held, and a relisting that states none takes both over.
+  // later cap rate alone is taken at the price then held (its site's, else the property's), and a relisting that states none takes both over.
   const quoted = "jsonb_strip_nulls(jsonb_build_object('capRate', l->'capRate', 'capPrice', case when l->>'capRate' is not null then coalesce(l->'capPrice', l->'price') end))";
   const merged = `(
     select l || ${quoted} || coalesce((select jsonb_strip_nulls(case when n->>'listingId' is null then n - 'url' else n end
@@ -106,7 +109,8 @@ on conflict (user_id, id) do update set
   history = p.history || case when ${back} or ${price} is distinct from p.price
     then jsonb_build_array(jsonb_strip_nulls(jsonb_build_object('on', current_date, 'price', ${price}, 'back', case when ${back} then p.last_seen end)))
     else '[]'::jsonb end,
-  links = (select coalesce(jsonb_agg(s.link order by s.ord), '[]'::jsonb) from ${merged}),
+  links = (select coalesce(jsonb_agg(case when s.link->>'capRate' is not null and s.link->>'capPrice' is null
+    then s.link || jsonb_strip_nulls(jsonb_build_object('capPrice', ${price})) else s.link end order by s.ord), '[]'::jsonb) from ${merged}),
   last_seen = current_date,
   updated_at = now()
 returning p.id, p.name, p.price, (p.xmax = 0) as is_new;
