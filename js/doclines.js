@@ -109,12 +109,19 @@ export function parseDelimited(text) {
   if (sep === ',') return rejoin(rows, quotes);
   // "1.500,00" is how much of Europe writes 1,500.00, with semicolons between the cells; "1.500"
   // is 1,500 there too, unless other figures have a dot before their cents or a comma in their
-  // thousands. A percentage or a price per SF has decimals of its own and tells nothing here.
-  const small = new Set(rows.slice(0, 20).filter(isHead).flatMap((r) => r.flatMap((c, k) => (/psf|(\/|\bper\b)\s*r?(sf|sq)/i.test(c) ? [k] : []))));
-  const own = (c, k) => small.has(k) || /%/.test(c);
-  const any = (re) => rows.some((r) => r.some((c, k) => !own(c, k) && re.test(c.trim())));
+  // thousands. A percentage, a price per SF and "$1.500k" have decimals of their own and tell nothing here.
+  const filled = (r) => (r || []).filter((c) => c.trim()).length;
+  let small = [], wasHead = false;
+  const smalls = rows.map((r, i) => {   // the price-per-SF columns of the table each row stands in
+    const top = filled(r) > 1 && isHead(r) && (named(r) || filled(rows[i - 1]) < 2);
+    if (top) small = [...(wasHead ? small : []), ...r.flatMap((c, k) => (/psf|(\/|\bper\b)\s*r?(sf|sq)/i.test(c) ? [k] : []))];
+    wasHead = top;
+    return small;
+  });
+  const own = (c, k, i) => smalls[i].includes(k) || /%|\d\s*(k|m|mm|mn|mil|million|thousand)(?![\w²])/i.test(c);
+  const any = (re) => rows.some((r, i) => r.some((c, k) => !own(c, k, i) && re.test(c.trim())));
   if (sep === ';' && (any(/\d\.\d{3},\d{2}\b/) || (any(/^\D*[1-9]\d{0,2}(\.\d{3})+\D*$/) && !any(/^\D*\d+\.\d{1,2}\D*$|\d,\d{3}\b/)))) {
-    return rows.map((r) => r.map((c, k) => (own(c, k) && !/\d\.\d{3},\d/.test(c) ? c.replace(/^(\D*\d+),(\d+\D*)$/, '$1.$2') : /^\D*\d{1,3}(\.\d{3})*(,\d+)?\D*$/.test(c) ? c.replace(/[.€£]/g, '').replace(',', '.') : c)));
+    return rows.map((r, i) => r.map((c, k) => (own(c, k, i) && !/\d\.\d{3},\d/.test(c) ? c.replace(/^(\D*\d+),(\d+\D*)$/, '$1.$2') : /^\D*\d{1,3}(\.\d{3})*(,\d+)?\D*$/.test(c) ? c.replace(/[.€£]/g, '').replace(',', '.') : c)));
   }
   return rows;
 }
