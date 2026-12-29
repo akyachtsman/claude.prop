@@ -93,6 +93,6 @@ export const aboutPeople = (n) => { const to = n < 1000 ? 10 : 100; return Math.
 
 /** A shop lives on who is nearby; the people check is for these deals only. */
 export function livesOnNeighbours({ info }) {
-  const type = dealType(info.propertyType);
-  return (type === 'Commercial' ? dealType(info.subtype) : type) === 'Retail';   // an import can say only "Commercial"
+  const type = String(info.propertyType || '').trim(), isShop = (words) => dealType(words) === 'Retail' || /shopping|strip (mall|cent)/i.test(words);
+  return isShop(type) || (/^(commercial)?$/i.test(type) && isShop(String(info.subtype || '')));   // an import can say only "Commercial"
 }

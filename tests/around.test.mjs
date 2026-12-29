@@ -83,7 +83,10 @@ test('the checks appear once the address is looked up, and the people one for sh
   const close = check(deal(found({ people: { 1: 1, 3: 24980, 5: 90000 } })), 'peopleNearby');
   assert.deepEqual([close.pass, close.text], [true, 'About 25,000']);
   assert.equal(check(deal(found(), { propertyType: 'Office' }), 'peopleNearby'), undefined);
-  assert.equal(livesOnNeighbours(deal(null, { propertyType: 'Commercial', subtype: 'Strip retail center' })), true);
+  const shop = (propertyType, subtype = '') => livesOnNeighbours(deal(null, { propertyType, subtype }));
+  assert.deepEqual([shop('Commercial', 'Strip retail center'), shop('Commercial', 'Shopping Center'), shop('', 'Retail'), shop('Shopping Center')], [true, true, true, true]);
+  // A Type the person chose wins over the subtype the listing came with.
+  assert.deepEqual([shop('Residential', 'Retail'), shop('Office', 'Retail'), shop('Commercial', 'Office'), shop('Commercial')], [false, false, false, false]);
 });
 
 test('a deal not looked up is judged exactly as before', () => {

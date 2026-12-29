@@ -187,3 +187,26 @@ test('S79 Around this address — an old answer keeps its own day, and a refused
   await expect(page.locator('.toast')).toContainText('changed somewhere else');
   await expect(page.locator('.switcher__name')).toContainText('From the other tab');
 });
+
+test('S79 Around this address — leaving the deal while it is being looked up saves nothing', async ({ page, renderWitness }) => {
+  renderWitness();
+  let answer;
+  const hold = new Promise((r) => { answer = r; });
+  const { asked } = await installMapServices(page, { [ADDRESS]: AT }, { hold });
+  await installAround(page, { flood: LOW, people: PEOPLE });
+  const { rows } = await installSignedIn(page, { seed: [deal(), { ...deal(), id: 'b', name: 'Bravo' }] });
+  await page.goto('./#/p/b', { waitUntil: 'load' });
+  await expect(page.locator('.switcher__name')).toContainText('Bravo');
+  await page.evaluate(() => { location.hash = '#/p/a'; });
+  await expect(page.locator('.switcher__name')).toContainText('Alpha');
+  await page.locator('.checks-btn').click();
+  await page.locator('.checks-modal .around-lines button').click();
+  await page.locator('.around-modal .btn-primary').click();
+  await expect.poll(() => asked.length).toBe(1);
+  await page.goBack();
+  await expect(page.locator('.switcher__name')).toContainText('Bravo');
+  answer();
+  await expect(page.locator('.around-modal')).toHaveCount(0);
+  await expect(page.locator('button[aria-label="Undo last change"]')).toBeDisabled();
+  expect([rows.get('a').data.around, rows.get('b').data.around]).toEqual([undefined, undefined]);
+});
