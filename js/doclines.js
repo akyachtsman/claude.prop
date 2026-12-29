@@ -22,8 +22,9 @@ export function gridPage(rows, where) {
 // the headings. Such a row is put back where there is one way to do it, and unless "000" makes it
 // certain the review says so. A row that has as many cells as the headings stays as it came. `quotes` says which cells stood in quotes: those are
 // whole. `rows.over` counts the rows that can be read two ways.
-const HEADING = /tenant|name|rent|unit|suite|\bsf\b|\bsq|area|size|lease|amount|month|annual|year|total|expense|category|account|\b(19|20)\d\d\b/i;
-const AMOUNT = /rent(?!able)|amount|annual|month|year|total|cost|budget|actual|\bsf\b|\bsq|area|size|\b(19|20)\d\d\b/i;   // headings that figures stand under
+const HEADING = /tenant|name|rent|unit|suite|\bsf\b|\bsq|area|size|lease|amount|month|annual|year|total|expense|category|account|item|description|budget|actual|cost|\bytd\b|\bq[1-4]\b|\bt-?\d{1,2}\b|\b(19|20)\d\d\b/i;
+const AMOUNT = /rent(?!able)|amount|annual|month|year|total|cost|budget|actual|\bytd\b|\bq[1-4]\b|\bt-?\d{1,2}\b|\bsf\b|\bsq|area|size|\b(19|20)\d\d\b/i;   // headings that figures stand under
+const MONEY = /rent(?!able)|rate|price|amount|annual|month|year|total|cost|charge|deposit|security|cam\b|nnn|tax|insur|fee|balance|income|budget|actual|expense|psf|\bper\b|[$/]|\d/i;
 const CODE = /^\W*(unit|suite|ste|space|apt|bay|no|number|id|code|bldg|building|floor)\b|#/i;   // their "001" is no part of a figure
 const figure = (c) => /\d/.test(c) && (/\$/.test(c) || !/[a-z]/i.test(c)) && !/^\s*(19|20)\d\d\s*$/.test(c);
 const named = (r) => r.filter((c) => HEADING.test(c)).length > 1;
@@ -37,7 +38,7 @@ function rejoin(rows, quotes) {
     const n = full(r);
     if (costsBegin(r)) head = null;
     // Headings may take a few rows, of which the longest counts; "Beta,Vacant,MTM" is none.
-    else if (n >= 2 && isHead(r) && (!head || (band ? r.length > head.length : named(r) && r.some((c) => AMOUNT.test(c)) && !/vacant|available/i.test(r.join(' '))) || (n > 2 && full(head) < 3))) head = r;
+    else if (n >= 2 && (isHead(r) || (!head && !r.some(figure))) && (!head || (band ? r.length > head.length : named(r) && r.some((c) => AMOUNT.test(c)) && !/vacant|available/i.test(r.join(' '))) || (n > 2 && full(head) < 3))) head = r;
     band = n > 0 && !costsBegin(r) && !r.some(figure);
     return head;
   });
@@ -58,16 +59,23 @@ function rejoin(rows, quotes) {
       && (/^\s*\(?-?\$?\s?[1-9]\d{0,2}$/.test(row[k - 1]) || (/^\d{3}$/.test(row[k - 1]) && fits(k - 1)));
     const zero = (k, col) => /^000/.test(row[k]) || (/^0/.test(row[k]) && !(top && CODE.test(top[col] || '')));
     const loose = row.some((c, k) => fits(k) && cash(row[k - 1]));   // a "$950" with three digits after it
-    const done = (out) => { if (out.some((c) => !row.includes(c) && !/^[^,]+(,000)+(\.\d+)?\)?\s*$/.test(c))) over += 1; return out; };
-    // A row that fills its headings stays, but a comma may still have moved its cells where the last
-    // one could be missing, or where dollars stand under "SF" or a bare "900" under "Lease End".
-    const doubt = () => {
-      const ends = AMOUNT.test(top[full(top) - 1]);
-      const off = (c, k) => (cash(c) && /\bsf\b|\bsq|area|size|tenant|name|unit|suite/i.test(top[k]) && !/rent|rate|price|psf|\bper\b|[$/]/i.test(top[k]))
-        || (/^\s*\d{1,3}(\.\d+)?\s*$/.test(c) && /\b(end|ends|expir\w*|start|commence\w*|dates?|until|through|thru)\b/i.test(top[k]));
-      return row.some((c, k) => fits(k) && (/^000/.test(c) || ((cash(row[k - 1]) || !ends) && !neat(top, k - 1)))) || (row.some((_, k) => fits(k)) && row.some(off));
+    // Certain only where every piece put back is a "000" and none is left that could go on another.
+    const done = (out) => {
+      const put = row.filter((c) => c.trim()).length - out.filter((c) => c.trim()).length;
+      if ((put && row.filter((_, k) => fits(k)).length > put) || out.some((c) => !row.includes(c) && !/^[^,]+(,000)+(\.\d+)?\)?\s*$/.test(c))) over += 1;
+      return out;
     };
-    if (top && row.length === top.length) { if (doubt()) over += 1; return row; }
+    // A row that fills its headings stays, but a comma may still have moved its cells where the last
+    // one could be missing, where dollars stand under "SF" or a bare "900" under "Lease End", or a
+    // "2" before three digits stands for a size or a rent.
+    const doubt = (trust) => {
+      const ends = AMOUNT.test(top[full(top) - 1]);
+      const off = (c, k) => (cash(c) && !MONEY.test(top[k] || ''))
+        || (/^\s*\d{1,3}(\.\d+)?\s*$/.test(c) && /\b(end|ends|expir\w*|start|commence\w*|dates?|until|through|thru|notes?|comments?|remarks?)\b/i.test(top[k] || ''));
+      const slight = (k) => /^\D*\d{1,2}$/.test(row[k]) && AMOUNT.test(top[k] || '');
+      return row.some((c, k) => fits(k) && (/^000/.test(c) || slight(k - 1) || ((cash(row[k - 1]) || !ends) && !(trust && neat(top, k - 1))))) || (row.some((_, k) => fits(k)) && row.some(off));
+    };
+    if (top && row.length === top.length) { if (doubt(true)) over += 1; return row; }
     // Only what has to be one figure: "$2" before "000", and what stands between them in "$1,250,000".
     let last = 0;
     const kept = row.reduce((out, c, k) => {
@@ -101,7 +109,7 @@ function rejoin(rows, quotes) {
     const long = full(kept) > full(top);
     const more = kept.length > top.length, way = exact && more && (long || loose) ? back(row.length, top.length) : long ? back(full(row), full(top)) : null;
     if (way) return done(way);
-    if (long || loose || (more && doubt())) over += 1;
+    if (long || loose || (more && doubt(false))) over += 1;
     return done(kept);
   });
   return Object.assign(mended, { over });
@@ -141,6 +149,7 @@ export function parseDelimited(text) {
   let small = new Set(), band = [];
   const smalls = rows.map((r, i) => {   // the price-per-SF columns of the table each row stands in; its headings may take a few rows
     if (!filled(r) || r.some(figure)) { band = []; return small; }
+    if (band.length > 5) return small;   // a list of words, not headings
     band.push(r);
     if (costsBegin(r)) small = new Set();
     if (band.some((x) => filled(x) > 1 && isHead(x) && (named(x) || filled(rows[i - band.length]) < 2))) {

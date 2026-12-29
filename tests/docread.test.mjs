@@ -1019,6 +1019,8 @@ test('figures a CSV file writes its own way: "1.500", and "$2,000" with no quote
   assert.deepEqual([await told('Expense,Annual,Notes\nTaxes,$12,500\nInsurance,$3,500'), await told('Tenant,Monthly Rent,SF\nAlpha,$25,500'), await told('Tenant,Monthly Rent,SF\nAlpha,$950,500\nBeta,$1200,900')], [true, true, false]);
   assert.deepEqual(await rents('Tenant,SF,Monthly Rent\nAlpha,1000,950\nBeta,900,975,\nGamma,800,900'), [[1000, 950], [900, 975], [800, 900]]);
   assert.deepEqual([await told('Tenant,SF,Monthly Rent,Notes\nAlpha,800,25,000\nBeta,900,975,ok'), await told('Tenant,SF,Monthly Rent,Notes\nAlpha,25,000,950\nBeta,900,975,ok'), await told('Tenant,SF,Monthly Rent\nAlpha,800,950,\nBeta,900,975,')], [true, true, false]);
+  for (const rows of ['101,Beta,2,500,$1,000\n102,Alpha,600,$900,ok', '101,Beta,2,500,1,000\n102,Gamma,600,12,000,ok', '101,Gamma,1,200,$900,\n102,Alpha,2500,$900,', '101,Gamma,1,200,$900\n102,Alpha,2500,$900,ok', '101,Gamma,1,200,900\n102,Alpha,2500,900,ok']) assert.ok(await told(`Unit,Tenant,Size,Monthly Rent,Notes\n${rows}`), rows);
+  assert.equal(await told('Unit,Beds,SF,Monthly Rent\n101,2,950,1400\n102,1,700,1200'), false);
   // A cell with no heading, or a row of words, moves nothing.
   assert.deepEqual(await rents('Tenant,SF,Monthly Rent\nAlpha,800,950,MTM\nBeta,900,975,MTM'), [[800, 950], [900, 975]]);
   assert.deepEqual((await rents('Tenant,SF,Monthly Rent,Lease End\nAlpha,800,950,6/30/2028\nVacant Suite 4,Available for Lease\nGamma,900,975\nDelta,700,875')).slice(-2), [[900, 975], [700, 875]]);
@@ -1027,6 +1029,10 @@ test('figures a CSV file writes its own way: "1.500", and "$2,000" with no quote
   assert.deepEqual(await costs(`${roll}Operating Expenses\nTaxes,$12,500\nInsurance,$3,500\nUtilities,$2,400`), [12500, 3500, 2400]);
   assert.deepEqual(await costs('Tenant;SF;Annual Rent/SF\nAlpha;1.000,00;24,00\nBeta;900;24,00\n\nOperating Expenses\nTaxes;;12.000\nInsurance;;3.000'), [12000, 3000]);
   assert.deepEqual(await costs('Tenant;Rent/SF;SF;Monthly Rent\nAlpha;1,50;800;1.200,00\nBeta;1,25;900;1.125,00\nRunning costs\nTaxes;12.000\nInsurance;3.500'), [12000, 3500]);
+  assert.deepEqual([await costs('Expense,T12,Budget\nTaxes,900,950\nInsurance,300,400'), await told('Expense,T12,Budget\nTaxes,900,950\nInsurance,300,400')], [[900, 300], false]);
+  const words = `Name;Note\n${'abc;def\n'.repeat(20000)}`, start = Date.now();
+  parseDelimited(words); parseDelimited(words.replace(/;/g, ','));
+  assert.ok(Date.now() - start < 2000, 'a long list of words does not hold the page');
   assert.deepEqual(await costs('Taxes,12,000\nInsurance,3,500\nUtilities,950'), [12000, 3500, 950]);
   assert.ok(await told('Taxes,12,000\nInsurance,3,500\nUtilities,950'));
   assert.deepEqual((await read('Unit;Tenant;SF;Monthly Rent\n1;J.C. Penney No. 12;600;1.500\n2;Bldg 2.1 Cafe;700;1.800')).tenants.map((t) => [t.tenant.name, t.tenant.monthlyIncome]), [['J.C. Penney No. 12', 1500], ['Bldg 2.1 Cafe', 1800]]);
