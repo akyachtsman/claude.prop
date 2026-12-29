@@ -7,7 +7,7 @@
 import * as fmt from './format.js';
 
 export const NAME_DAYS = 45, CLOSE_DAYS = 180;
-export const ESTIMATE = 'A planning estimate, not tax advice. Check the dates with your exchange company or tax adviser.';
+export const ESTIMATE = "A planning estimate, not tax advice. It goes by a person's tax return, due April 15; a partnership's or S corporation's is due March 15. Check the dates with your exchange company or tax adviser.";
 
 const dayAfter = (day, n) => new Date(Date.parse(day) + n * 864e5).toISOString().slice(0, 10);
 const dayOf = (now) => now.toLocaleDateString('en-CA');
