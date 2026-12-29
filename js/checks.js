@@ -294,8 +294,9 @@ export const CHECKS = [
     show: (v) => (v ? 'High risk' : 'Not high risk'), barText: (b, v) => (v ? 'a zone that is not high risk' : '') },
   { key: 'peopleNearby', group: 'address', label: 'Enough people nearby', better: 'up', when: livesOnNeighbours,
     why: `People living within ${CHECK_RING} miles, from the 2020 Census. A shop lives on who is nearby.`,
-    measure: (p) => { const { people } = aroundOf(p); return people ? { value: people[CHECK_RING], bar: BARS.peopleNearby } : none('Look up the address again.'); },
-    show: (v) => `About ${fmt.integer(aboutPeople(v))}`, barText: (b) => `at least ${fmt.integer(b)}` },
+    // the rounded count, so what is judged is what is shown
+    measure: (p) => { const { people } = aroundOf(p); return people ? { value: aboutPeople(people[CHECK_RING]), bar: BARS.peopleNearby } : none('Look up the address again.'); },
+    show: (v) => `About ${fmt.integer(v)}`, barText: (b) => `at least ${fmt.integer(b)}` },
 ];
 
 // The hair of tolerance keeps a value typed at the bar itself (0.0704 against

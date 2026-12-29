@@ -15,7 +15,7 @@ const deal = (around, info = {}) => {
   return { ...s, info: { ...s.info, propertyType: 'Retail', address: '1600 Pennsylvania Ave NW', city: 'Washington', state: 'DC', zip: '20500', ...info }, ...(around ? { around } : {}) };
 };
 const ADDRESS = aroundAddress(deal());
-const found = (over = {}) => ({ address: ADDRESS, on: '2026-12-28', flood: { zone: 'X', kind: 'low' }, people: { 1: 9000, 3: 30000, 5: 80000 }, ...over });
+const found = (over = {}) => ({ address: ADDRESS, flood: { zone: 'X', kind: 'low', on: '2026-12-28' }, people: { 1: 9000, 3: 30000, 5: 80000, on: '2026-12-01' }, ...over });
 const check = (p, key) => dealChecks(p, compute(p)).find((c) => c.key === key);
 
 test('FEMA answers are read by what they mean for the building', () => {
@@ -61,6 +61,7 @@ test('only the spot is asked about, longitude first', () => {
 test('what was found belongs to the address it was found for', () => {
   assert.equal(aroundOf(deal()), null);
   assert.equal(aroundOf(deal(found())).people[3], 30000);
+  assert.deepEqual([aroundOf(deal(found())).flood.on, aroundOf(deal(found())).people.on], ['2026-12-28', '2026-12-01']);
   assert.equal(aroundOf(deal(found(), { address: '1 Other St' })), null);
   assert.equal(aroundOf(deal(found(), { address: '', city: '' })), null);
   const odd = aroundOf(deal(found({ flood: { zone: 'X', kind: 'nonsense' }, people: { 1: 5 } })));
@@ -77,7 +78,10 @@ test('the checks appear once the address is looked up, and the people one for sh
   assert.equal(check(deal(found({ flood: { zone: 'D', kind: 'unknown' } })), 'floodZone').pass, null);
   assert.equal(check(deal(found({ flood: null })), 'floodZone').pass, null);
   assert.equal(check(deal(found()), 'peopleNearby').pass, true);
-  assert.equal(check(deal(found({ people: { 1: 1, 3: 24999, 5: 90000 } })), 'peopleNearby').pass, false);
+  assert.equal(check(deal(found({ people: { 1: 1, 3: 24949, 5: 90000 } })), 'peopleNearby').pass, false);
+  // Judged as shown: never "About 25,000, needs at least 25,000" and a fail.
+  const close = check(deal(found({ people: { 1: 1, 3: 24980, 5: 90000 } })), 'peopleNearby');
+  assert.deepEqual([close.pass, close.text], [true, 'About 25,000']);
   assert.equal(check(deal(found(), { propertyType: 'Office' }), 'peopleNearby'), undefined);
   assert.equal(livesOnNeighbours(deal(null, { propertyType: 'Commercial', subtype: 'Strip retail center' })), true);
 });

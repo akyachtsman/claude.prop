@@ -15,18 +15,18 @@ export const aroundAddress = (p) => lookupAddress(p.info || {});
 
 const isCount = (v) => Number.isFinite(v) && v >= 0;
 
-/** What is kept for the deal's address as it is now, or null: { on, flood, people }.
- *  `flood` is { zone, kind }, or null when FEMA did not answer; `people` is
- *  { 1, 3, 5 }, or null when the Census Bureau did not. An answer about another
- *  address says nothing about this one. */
+/** What is kept for the deal's address as it is now, or null: { flood, people }.
+ *  `flood` is { zone, kind, on }, or null when FEMA did not answer; `people` is
+ *  { 1, 3, 5, on }, or null when the Census Bureau did not. Each has its own day,
+ *  since one can be asked again without the other answering. An answer about
+ *  another address says nothing about this one. */
 export function aroundOf(p) {
   const a = p.around;
   if (!a || !a.address || a.address !== aroundAddress(p)) return null;
   const f = a.flood, n = a.people;
   return {
-    on: a.on || '',
-    flood: f && FLOOD_WORDS[f.kind] ? { zone: String(f.zone || ''), kind: f.kind } : null,
-    people: n && RINGS.every((r) => isCount(n[r])) ? n : null,
+    flood: f && FLOOD_WORDS[f.kind] ? { zone: String(f.zone || ''), kind: f.kind, on: f.on || '' } : null,
+    people: n && RINGS.every((r) => isCount(n[r])) ? { ...n, on: n.on || '' } : null,
   };
 }
 

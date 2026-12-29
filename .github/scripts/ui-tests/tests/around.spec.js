@@ -96,7 +96,7 @@ test('S79 Around this address — the answer is the same on reopening, after Und
   page.on('request', (r) => { if (/census\.gov|fema\.gov/.test(r.url())) outside.push(r.url()); });
   await installMapServices(page, { [ADDRESS]: AT });
   await installAround(page, { flood: LOW, people: PEOPLE });
-  const { rows } = await installSignedIn(page, { seed: [{ ...deal(), around: { address: ADDRESS, on: '2026-12-01', flood: { zone: 'AE', kind: 'high' }, people: null } }] });
+  const { rows } = await installSignedIn(page, { seed: [{ ...deal(), around: { address: ADDRESS, flood: { zone: 'AE', kind: 'high', on: '2026-12-01' }, people: null } }] });
   const checks = page.locator('.checks-btn'), lines = page.locator('.checks-modal .around-lines'), box = page.locator('.around-modal');
   await page.goto('./#/p/a', { waitUntil: 'load' });
   await checks.click();
@@ -137,7 +137,7 @@ test('S79 Around this address — an address nobody knows, and a deal without on
   renderWitness();
   const spots = await installAround(page, { flood: LOW, people: PEOPLE });
   await installMapServices(page, {});
-  const { rows } = await installSignedIn(page, { seed: [deal(), { ...deal({ address: '', city: '' }), id: 'b', name: 'Bravo' }] });
+  const { rows } = await installSignedIn(page, { seed: [deal(), { ...deal({ address: '', city: '' }), id: 'b', name: 'Bravo' }, { ...deal({ address: 'Highway 99 and Bogue Rd' }), id: 'c', name: 'Charlie' }] });
   const open = async (id) => {
     await page.goto(`./#/p/${id}`, { waitUntil: 'load' });
     await page.locator('.checks-btn').click();
@@ -153,4 +153,37 @@ test('S79 Around this address — an address nobody knows, and a deal without on
   await open('b');
   await expect(box).toContainText('This deal has no street address yet.');
   await expect(box.locator('.btn-primary')).toHaveCount(0);
+  await box.locator('button[aria-label="Close"]').click();
+  await open('c');
+  await expect(box).toContainText('The address finder needs a street number');
+});
+
+test('S79 Around this address — an old answer keeps its own day, and a refused save closes the window with nothing kept', async ({ page, renderWitness }) => {
+  test.setTimeout(60_000);
+  renderWitness();
+  await installMapServices(page, { [ADDRESS]: AT });
+  await installAround(page, { flood: FAILED, people: PEOPLE });
+  const { rows } = await installSignedIn(page, { seed: [{ ...deal(), around: { address: ADDRESS, flood: { zone: 'AE', kind: 'high', on: '2026-12-01' }, people: null } }] });
+  const box = page.locator('.around-modal'), press = box.locator('.btn-primary');
+  const open = async () => { await page.locator('.checks-btn').click(); await page.locator('.checks-modal .around-lines button').click(); };
+  await page.goto('./#/p/a', { waitUntil: 'load' });
+  await open();
+  await press.click();
+  await expect(press).toBeDisabled();
+  await expect(press).toHaveText('Looking up…');
+  await expect(box.locator('[role="status"]')).toHaveText('FEMA did not answer. Try again in a few minutes.', { timeout: 10000 });
+  await expect(press).toHaveText('Look it up again');
+  await expect(box).toContainText('FEMA’s flood map, looked up Dec 1');
+  await expect.poll(() => rows.get('a').data.around.people?.[3]).toBe(30044);
+  expect(rows.get('a').data.around.flood.on).toBe('2026-12-01');
+
+  // The same deal saved in another tab meanwhile: this answer is not kept over it.
+  await page.evaluate(() => {
+    const key = Object.keys(localStorage).find((k) => k.startsWith('propanalytics.cloud.'));
+    localStorage.setItem(key, JSON.stringify(JSON.parse(localStorage.getItem(key)).map((d) => ({ ...d, name: 'From the other tab', updatedAt: 'v9' }))));
+  });
+  await press.click();
+  await expect(box).toHaveCount(0, { timeout: 15000 });
+  await expect(page.locator('.toast')).toContainText('changed somewhere else');
+  await expect(page.locator('.switcher__name')).toContainText('From the other tab');
 });

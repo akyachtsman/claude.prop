@@ -22,7 +22,9 @@ export function aroundLines(prop, open) {
   ]);
 }
 
-function answer({ on, flood, people: n }) {
+const lookedUp = ({ on }) => (on ? `, looked up ${fmt.shortDate(on)}` : '');
+
+function answer({ flood, people: n }) {
   return [
     flood ? el('p', { class: 'releasing-answer', text: `${floodName(flood)}.` }) : null,
     flood ? el('p', { text: FLOOD_WORDS[flood.kind][1] }) : null,
@@ -31,15 +33,19 @@ function answer({ on, flood, people: n }) {
       el('tbody', {}, RINGS.map((r) => el('tr', {}, [el('th', { scope: 'row', text: `Within ${miles(r)}` }), el('td', { class: 'num', text: people(n[r]) })]))),
     ])) : null,
     el('p', { class: 'view-note', text: [
-      flood && 'Flood zone from FEMA’s flood map, for a spot placed along the street: near the edge of a zone, look at the map itself.',
-      n && 'People from the 2020 Census, in a straight line from the address.',
-      on && `Looked up ${fmt.shortDate(on)}.`].filter(Boolean).join(' ') }),
+      flood && `Flood zone from FEMA’s flood map${lookedUp(flood)}, for a spot placed along the street: near the edge of a zone, look at the map itself.`,
+      n && `People from the 2020 Census${lookedUp(n)}, in a straight line from the address.`].filter(Boolean).join(' ') }),
     flood ? el('p', {}, el('a', { class: 'link-open', href: 'https://msc.fema.gov/portal/home', target: '_blank', rel: 'noopener noreferrer', text: 'Open FEMA’s flood map' })) : null,
   ];
 }
 
 const today = () => new Date().toLocaleDateString('en-CA');
 const missed = (flood, n) => (flood && n ? '' : `${!flood && !n ? 'FEMA and the Census Bureau' : flood ? 'The Census Bureau' : 'FEMA'} did not answer. Try again in a few minutes.`);
+
+// Why there is nothing to look up.
+const noAddress = ({ info }) => (String(info.address || '').trim()
+  ? 'The address finder needs a street number and a city or ZIP, such as 100 Main St, Sacramento. Complete the address in Listing details, then come back.'
+  : 'This deal has no street address yet. Add its address and city in Listing details, then come back.');
 
 /** ctx: { prop, onEdit } */
 export function openAround({ prop, onEdit }, opener) {
@@ -49,29 +55,31 @@ export function openAround({ prop, onEdit }, opener) {
 
   function paint() {
     const a = aroundOf(prop);
-    render(found, a ? answer(a) : address ? [] : [el('p', { text: 'This deal has no street address yet. Add its address and city in Listing details, then come back.' })]);
+    render(found, a ? answer(a) : address ? [] : [el('p', { text: noAddress(prop) })]);
     if (a) button.textContent = 'Look it up again';
   }
   button.addEventListener('click', async () => {
     if (!navigator.onLine) { said.textContent = "You're offline. Reconnect to look it up."; return; }
-    button.disabled = true;
+    const ready = window.House.busy(button, 'Looking up…');
     said.textContent = 'Asking FEMA and the Census Bureau…';
     const got = await lookAround(address);
     if (!d.box.isConnected) return;              // closed meanwhile: nothing is changed behind it
-    button.disabled = false;
+    ready();
     if (got.place !== 'found') {
       said.textContent = got.place === 'unknown' ? 'The address finder does not know this address. Check it in Listing details.' : "Couldn't reach the address finder. Try again.";
       return;
     }
-    // What one service did not answer this time keeps what it said before.
-    const before = aroundOf(prop) || {}, flood = got.flood || before.flood || null, n = got.people || before.people || null;
+    // What one service did not answer this time keeps what it said before, and its day.
+    const before = aroundOf(prop) || {}, on = today();
+    const flood = got.flood ? { ...got.flood, on } : before.flood || null, n = got.people ? { ...got.people, on } : before.people || null;
     const why = missed(got.flood, got.people);
     said.textContent = why;
     if (!got.flood && !got.people) return;
-    prop.around = { address, on: today(), flood, people: n };
-    const saved = onEdit();                      // a refused save says so itself
+    prop.around = { address, flood, people: n };
+    // Not saved: a message says why, and a newer copy of the deal may be behind this window.
+    if (!onEdit()) { d.close(); return; }
     paint();
-    if (!why && saved) said.textContent = 'Saved with this deal.';
+    if (!why) said.textContent = 'Saved with this deal.';
   });
 
   const d = houseDialog({
