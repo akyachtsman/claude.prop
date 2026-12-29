@@ -8,9 +8,10 @@ import { test as base, expect } from './lib/fixtures.js';
 const LOCAL = /^(localhost|127\.0\.0\.1)$/;
 const files = new Map();   // address -> { status, headers, body }, for this worker
 
-async function answer(route) {
+async function answer(route, offline) {
   const url = route.request().url().split('#')[0];
   if (route.request().method() !== 'GET') return route.fallback();
+  if (offline) return route.abort('internetdisconnected');   // memory must not hide what a person offline misses
   try {
     if (!files.has(url)) {
       const res = await route.fetch();
@@ -20,7 +21,8 @@ async function answer(route) {
       files.set(url, file);
     }
     await route.fulfill(files.get(url));
-  } catch {
+  } catch (error) {
+    console.log(`[_site.js] ${url} did not load: ${error.message.split('\n')[0]}`);
     await route.abort().catch(() => {});   // the page sees a file that did not load, as it would without this
   }
 }
@@ -33,10 +35,13 @@ export const test = base.extend({
     const open = browser.newContext;
     browser.newContext = async (...options) => {
       const context = await open.apply(browser, options);
-      await context.route((url) => url.href.startsWith(site), answer);
+      let offline = Boolean(options[0]?.offline);
+      const setOffline = context.setOffline;
+      context.setOffline = (on) => { offline = on; return setOffline.call(context, on); };
+      await context.route((url) => url.href.startsWith(site), (route) => answer(route, offline));
       const close = context.close;
       context.close = async (...reason) => {   // a file still on its way must not fail the next test
-        await context.unrouteAll({ behavior: 'ignoreErrors' });
+        await context.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => {});   // closed already
         return close.apply(context, reason);
       };
       return context;
