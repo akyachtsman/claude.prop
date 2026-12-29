@@ -76,7 +76,8 @@ export function loadSql(rows) {
   // Every site's link, the stored ones first and brought up to date. A property
   // listed again on a site under a new number: the new link takes the old one's place.
   // A stored cap rate keeps the price it was stated at (capPrice) through later prices. One stated in this
-  // load loses the old price here, and links below gives it today's. A new number starts over.
+  // load loses the old price here, and links below gives it the one its site was last seen at, else the
+  // property's. A new number starts over.
   const held = "l || jsonb_strip_nulls(jsonb_build_object('capPrice', case when l->>'capRate' is not null then coalesce(l->'capPrice', l->'price', to_jsonb(p.price)) end))";
   const stated = "jsonb_strip_nulls(n - 'capPrice')";
   const merged = `(
