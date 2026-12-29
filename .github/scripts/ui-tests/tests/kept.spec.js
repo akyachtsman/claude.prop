@@ -8,7 +8,8 @@ test('S86 Kept listings at your price — Home counts them, the Kept tab marks t
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-  const listing = (id, name, over) => ({ ...sampleProspects()[1], id, name, price: 1000000, cap_rate: 0.1, status: 'kept', ...over });
+  const listing = (id, name, over = {}) => ({ ...sampleProspects()[1], id, name, price: 1000000, cap_rate: 0.1, status: 'kept', ...over,
+    links: over.links || [{ source: 'crexi', listingId: id, url: `https://www.crexi.com/properties/${id}`, price: 1000000, capRate: 'cap_rate' in over ? over.cap_rate : 0.1 }] });
   await installSignedIn(page, { prospects: [
     listing('a', 'Reached St'),
     // Cut to under its $1,125,000 with no new cap rate stated: the income is still the one quoted at $1,500,000.

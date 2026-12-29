@@ -16,14 +16,18 @@ test('a listing asking the most to pay or less is at your price; a dollar more i
 
 test('a cap rate exactly on the minimum is at your price at every round price', () => {
   setCriteria({ minDscr: 0 });
-  for (let price = 100000; price <= 2000000; price += 12300) assert.equal(atYourPrice({ price, cap_rate: 0.08 }), 'At your price', String(price));
+  for (let price = 100000; price <= 2000000; price += 12300) assert.equal(atYourPrice({ price, cap_rate: 0.08, links: [link('crexi', { price, capRate: 0.08 })] }), 'At your price', String(price));
 });
 
 test('no cap rate, no price or no minimum: never marked', () => {
   assert.equal(atYourPrice({ price: 100, cap_rate: null, links: [link('loopnet', { price: 100 })] }), '');
   assert.equal(atYourPrice({ price: null, cap_rate: 0.2, links: [link('crexi', { capRate: 0.2 })] }), '');
   setCriteria({ minCap: 0, minDscr: 0 });
-  assert.equal(atYourPrice({ price: 100, cap_rate: 0.2 }), '');
+  assert.equal(atYourPrice({ price: 100, cap_rate: 0.2, links: [link('crexi', { price: 100, capRate: 0.2 })] }), '');
+});
+
+test('a cap rate left by a listing since replaced marks nothing', () => {
+  assert.equal(atYourPrice({ price: 3000000, cap_rate: 0.09, links: [link('crexi', { listingId: '2', price: 3000000 })] }), '');
 });
 
 test('two sites at two prices: the income is the cap rate at its own site’s price', () => {

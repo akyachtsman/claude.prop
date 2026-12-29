@@ -71,10 +71,11 @@ export function mostForListing(p) {
 }
 
 /** "At your price" when a listing asks the most to pay or less, "At your price on
- *  Crexi" when only that site does; '' otherwise, and always without a cap rate. */
+ *  Crexi" when only that site does; '' otherwise, and always unless one of its links
+ *  states a cap rate (a listing that was replaced can leave its own on the row). */
 export function atYourPrice(p) {
   const most = mostForListing(p), meets = (price) => Number(price) > 0 && Number(price) <= most;
-  if (most === null) return '';
+  if (most === null || !(p.links || []).some((l) => l.capRate > 0)) return '';
   if (meets(p.price)) return 'At your price';
   const link = (p.links || []).find((l) => meets(l.price));
   return link ? `At your price on ${sourceName(link.source)}` : '';
