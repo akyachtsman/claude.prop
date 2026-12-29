@@ -38,15 +38,25 @@ export async function addressesOf(paths) {
 }
 
 /** Show a photo of the deal in `img`: a web address at once, a kept file once its
- *  address is known. One that cannot be shown tells the image so, as a dead link does. */
+ *  address is known. One that cannot be shown, asked for once more with a new address,
+ *  tells the image so, as a dead link does. */
 export function showPhoto(img, ref) {
   const path = photoPath(ref);
   img.dataset.photo = ref;
   if (!path) { img.src = ref; return; }
   img.removeAttribute('src');
   const still = () => img.dataset.photo === ref;   // the viewer may have stepped on
-  addressesOf([path]).then((at) => { if (still()) { if (at.has(path)) img.src = at.get(path); else img.dispatchEvent(new Event('error')); } },
-    () => { if (still()) img.dispatchEvent(new Event('error')); });
+  const load = () => addressesOf([path]).then((at) => { if (still()) { if (at.has(path)) img.src = at.get(path); else img.dispatchEvent(new Event('error')); } },
+    () => { if (still() && !again()) img.dispatchEvent(new Event('error')); });
+  let tried = false;
+  function again() {
+    if (tried) return false;
+    tried = true; known.delete(path); setTimeout(load, 1000);
+    return true;
+  }
+  // Before the image's own listeners, which take it off the page.
+  img.addEventListener('error', (e) => { if (e.isTrusted && still() && again()) e.stopImmediatePropagation(); }, true);
+  load();
 }
 
 let sending = 0;   // files on their way

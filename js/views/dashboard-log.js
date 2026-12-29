@@ -57,8 +57,10 @@ export function logButton({ prop, onEdit }) {
       noteList.hidden = !notes.length;
       linkList.hidden = !links.length;
     }
+    const opens = new Map();   // path -> what opens the file in its row
     function paintFiles() {
-      render(fileList, files.map((f) => row(f.name, [el('div', { class: 'log-file' }, [fileLink(f), el('span', { class: 'view-note', text: `${sizeText(f.size)}${f.on ? `, added ${fmt.shortDate(f.on)}` : ''}` })])],
+      files.forEach((f) => opens.set(f.path, fileLink(f)));
+      render(fileList, files.map((f) => row(f.name, [el('div', { class: 'log-file' }, [opens.get(f.path), el('span', { class: 'view-note', text: `${sizeText(f.size)}${f.on ? `, added ${fmt.shortDate(f.on)}` : ''}` })])],
         () => take(() => { files = files.filter((x) => x !== f); }, name))));
       fileList.hidden = !files.length;
     }
@@ -119,10 +121,13 @@ export function logButton({ prop, onEdit }) {
     if (files.length) {
       const askAddresses = () => addressesOf(files.map((f) => f.path)).then((found) => {
         if (at && files.every((f) => at.get(f.path) === found.get(f.path))) return;
-        const removes = () => [...fileList.querySelectorAll('.log-remove')], held = removes().indexOf(document.activeElement);
         if (!at) window.House.message(fileList, '');
-        at = found; paintFiles(); viewOnlyOffline(d);
-        if (held >= 0) removes()[held].focus();
+        at = found;
+        for (const f of files) {   // in place: the rows, and the keyboard's place in them, stay
+          const was = opens.get(f.path), now = fileLink(f);
+          if (was.href && now.href) was.href = now.href;
+          else { was.replaceWith(now); opens.set(f.path, now); }
+        }
       }, () => { if (!at) window.House.message(fileList, "Your files can't be opened right now. Check your connection, then open the log again."); });
       askAddresses();
       const again = setInterval(askAddresses, 5 * 60 * 1000);   // an address dies after an hour; the log may stay open longer

@@ -35,6 +35,7 @@ test('judge: says why a file is refused, and the size limit is the storage\u2019
   assert.ok(sql.includes(String(MOST_MB * 1024 * 1024)));
   assert.deepEqual([...sql.split('array[')[1].split(']')[0].matchAll(/'([^']+)'/g)].map((m) => m[1]).sort(), Object.values(TYPES).sort());
   assert.match(acceptOf(PICTURES), /^\.jpg,\.png,\.webp,\.jpeg,image\/jpeg/);
+  assert.match(acceptOf(DOCUMENTS), /\.xlsm,\.tsv,/);   // what Import takes, the log offers
 });
 
 test('paths: under the account, then the deal, with a name that says nothing', () => {
@@ -65,6 +66,7 @@ test('withFile and withoutFiles: one file on, and a deleted one off an older sta
   assert.deepEqual(pathsOf(deal), [f.path, jpg]);
   assert.equal(withoutFiles(deal, new Set(['other'])), deal);
   const left = withoutFiles(deal, new Set([f.path, jpg]));
+  assert.deepEqual(withoutFiles({ log: { files: [null, f] } }, new Set([f.path])).log.files, []);   // a hand-made backup
   assert.deepEqual([logOf(left).files, left.media.photos], [[], ['https://a.com/1.jpg']]);
   assert.deepEqual(pathsOf(deal), [f.path, jpg]);   // the one passed in is not changed
   assert.deepEqual(pathsOf({ id: 'old' }), []);

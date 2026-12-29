@@ -19,7 +19,7 @@ const PHOTOS = ['jpg', 'png', 'webp'];
 export const DOCUMENTS = { kinds: Object.keys(TYPES), limits: `PDF, Excel, Word, CSV or a photo, up to ${MOST_MB} MB`, not: 'is not a PDF, Excel, Word or CSV file, or a photo' };
 export const PICTURES = { kinds: PHOTOS, limits: `JPG, PNG or WebP, up to ${MOST_MB} MB`, not: 'is not a JPG, PNG or WebP photo' };
 // The first kinds are named by type too: a phone offers its camera and photos for those.
-export const acceptOf = ({ kinds }) => [...kinds.map((k) => `.${k}`), ...(kinds.includes('jpg') ? ['.jpeg'] : []), ...kinds.map((k) => TYPES[k])].join(',');
+export const acceptOf = ({ kinds }) => [...kinds.map((k) => `.${k}`), ...(kinds.includes('jpg') ? ['.jpeg'] : []), ...(kinds.includes('xlsx') ? ['.xlsm', '.tsv'] : []), ...kinds.map((k) => TYPES[k])].join(',');
 
 /** What a file is, by its own first bytes, its name only choosing between the kinds
  *  that start alike. Null when it is none of TYPES. */
@@ -78,7 +78,7 @@ export const pathsOf = (p) => [...filesOf(p.log && p.log.files).map((f) => f.pat
 export function withoutFiles(p, gone) {
   if (!pathsOf(p).some((path) => gone.has(path))) return p;
   const next = { ...p };
-  if (p.log && Array.isArray(p.log.files)) next.log = { ...p.log, files: p.log.files.filter((f) => !gone.has(f.path)) };
+  if (p.log && Array.isArray(p.log.files)) next.log = { ...p.log, files: p.log.files.filter((f) => f && !gone.has(f.path)) };
   if (p.media && Array.isArray(p.media.photos)) next.media = { ...p.media, photos: p.media.photos.filter((ref) => !gone.has(photoPath(ref))) };
   return next;
 }

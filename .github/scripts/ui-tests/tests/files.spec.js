@@ -578,6 +578,30 @@ test('S82 A log left open for an hour still opens its files', async ({ page }) =
   await expect(link).toHaveAttribute('href', /token=1$/);
   await page.clock.runFor('30:00');
   await expect(link).toHaveAttribute('href', /token=1$/);
+  await link.focus();
   await page.clock.runFor('26:00');
   await expect(link).toHaveAttribute('href', /token=2$/);
+  await expect(link).toBeFocused();
+});
+
+test('S82 A photo whose address or picture fails once is asked for again, on the card and in the report', async ({ page }) => {
+  const path = `${TEST_UID}/a/22222222-2222-4222-8222-222222222222.jpg`;
+  const { files } = await openDeal(page, { media: { photos: [`file:${path}`] } });
+  files.stored.set(path, 'image/jpeg');
+  let refuse = [];
+  await page.route((url) => url.pathname.includes('sign/deal-files'), (route) => {
+    const what = route.request().method() === 'POST' ? 'sign' : 'picture';
+    if (!refuse.includes(what)) return route.fallback();
+    refuse = refuse.filter((x) => x !== what);
+    return route.abort();
+  });
+  for (const what of ['sign', 'picture']) {
+    for (const [at, photo] of [['#/properties', '.lcard__photo'], ['#/report/a', '.report-photo']]) {
+      await page.goto(`./${at}`);
+      refuse = [what];
+      await page.reload();
+      await expect.poll(() => page.locator(photo).evaluateAll((all) => all.map((i) => i.naturalWidth > 0)), `${what} ${at}`).toEqual([true]);
+      expect(refuse).toEqual([]);
+    }
+  }
 });

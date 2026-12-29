@@ -47,7 +47,8 @@
 - A file is judged by its own first bytes, never its name. HTML and SVG are not kept, so nothing kept can run as a page.
 - An uploaded photo, in Photos or in the Deal log, is redrawn as a JPG first, which leaves out where it was taken.
 - Taking a file off a deal deletes it for good, after a confirmation, and so does deleting the deal permanently. Undo never
-  brings one back. It is deleted only after the deal without it has reached the account (`settleFiles()`). A backup holds the files' names, not the files.
+  brings one back. It is deleted only after the deal without it has reached the account (`settleFiles()`). A backup holds the files' names, not the files;
+  loading one leaves the files added since in the account, named by no deal, until that deal is deleted permanently.
 - A report's link never carries a kept photo or its path (`forLink()`).
 
 ## What the map sends (`#/map`, FR-52; the owner's go-ahead, 2026-12-28)
