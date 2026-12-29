@@ -631,6 +631,19 @@ test('S13 KPI formula popup — hovering a metric reveals its formula, clamped t
     await page.mouse.move(0, 0);
     await expect(tip).toBeHidden();
   }
+  // Tabbing through the labels scrolls tiles under a mouse that is not moving: the
+  // formula shown is always the focused label's.
+  await page.setViewportSize({ width: 500, height: 300 });
+  await capLabel.focus();
+  await page.mouse.move(250, 150);
+  for (let i = 1; i < await page.locator('.kpi__info').count(); i++) {
+    await page.keyboard.press('Tab');
+    const label = page.locator('.kpi__info').nth(i);
+    await expect(label).toBeFocused();
+    await page.evaluate(() => new Promise((r) => setTimeout(r, 120)));   // the browser re-aims the mouse just after a scroll
+    expect('Formula: ' + await tip.textContent()).toBe(await label.locator('xpath=following-sibling::*[@class="sr-only"]').textContent());
+    await expect(tip).toBeVisible();
+  }
 });
 
 test('S14 pro-forma horizon — slider extends to 10 years with a boundary and 10-yr stats', async ({ page }) => {
