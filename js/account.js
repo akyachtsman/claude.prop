@@ -75,7 +75,7 @@ async function applySession(session) {
 
 // Make `session` this tab's: the account with its deals, or signed out.
 async function useSession(session) {
-  if (session) { await applySession(session); renderControl(session); }
+  if (session) { const ready = applySession(session); renderControl(session); await ready; }   // Sign out is there while the deals load
   else { store.forgetAccounts(); renderControl(null); }
   refreshOnline();
 }

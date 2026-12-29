@@ -11,6 +11,7 @@ import { nextSteps, isLate } from '../property.js';
 import { portfolio } from '../owned.js';
 import { calendarEvents, calendarFile } from '../calendar.js';
 import { atYourPrice } from '../prospects.js';
+import { TARGETS_ON } from '../config.js';
 import { firstRun } from './list.js';
 
 const STEPS_SHOWN = 5;
@@ -127,7 +128,7 @@ export function renderHome(container, ctx) {
     el('div', { class: 'grid home-grid' }, [
       place({ id: 'home-analysis', title: 'Analysis', href: '#/analysis', now: analysisNow(ctx.lastDeal), about: 'The full numbers for one deal. Opens the one you looked at last.' }),
       place({ id: 'home-properties', title: 'Properties', href: '#/properties', now: dealsNow(deals), about: 'The deals you are working on, each judged against your criteria.' }),
-      place({ id: 'home-targets', title: 'Targets', href: '#/targets', now: targetsNow(ctx), about: 'Listings from LoopNet and Crexi, waiting for you to keep or dismiss.' }),
+      TARGETS_ON ? place({ id: 'home-targets', title: 'Targets', href: '#/targets', now: targetsNow(ctx), about: 'Listings from LoopNet and Crexi, waiting for you to keep or dismiss.' }) : null,
       place({ id: 'home-markets', title: 'Markets', href: '#/markets', now: marketsNow(), about: 'Which places and property types are worth buying in today.' }),
       place({ id: 'home-compare', title: 'Compare', href: '#/compare', now: deals.length > 1 ? `${count(deals.length, 'deal', 'deals')} side by side` : 'Needs two deals', about: 'Every number for every deal in one table, best and worst marked.' }),
       place({ id: 'home-criteria', title: 'Buying criteria', onclick: (e) => ctx.openCriteria(e.currentTarget), now: criteriaNow(), about: 'What a deal has to clear, and what a new deal starts with.' }),

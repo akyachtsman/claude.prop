@@ -56,7 +56,7 @@ const box = (tab) => tab.getByLabel('New password');
 const save = (tab) => tab.locator('.authgate__send');
 const notNow = (tab) => tab.locator('.authgate__link', { hasText: 'Not now' });
 const onForm = (tab) => expect(title(tab)).toHaveText('Set a new password');
-const inApp = async (tab) => { await expect(tab.locator('.topbar__nav')).toBeVisible(); await expect(title(tab)).toHaveCount(0); };
+const inApp = async (tab) => { await expect(tab.locator('.account__email')).toHaveCount(1); await expect(tab.locator('.topbar__nav')).toBeVisible(); await expect(title(tab)).toHaveCount(0); };
 const atGate = (tab) => expect(title(tab)).toHaveText('Sign in to your portfolio');
 
 async function open(context, path = './') {
@@ -295,17 +295,22 @@ test('S91 reset link — with no connection and the sign-in due for renewal, the
   const service = await standIn(context);
   const tab = await openLink(context);
   await onForm(tab);
+  const direct = await openLink(context, 'two');
+  await onForm(direct);
   const other = await open(context);
   await inApp(other);
   await expect.poll(() => tab.evaluate((id) => (localStorage.getItem('propanalytics.cloud.' + id) || '').includes('Alpha'), TEST_UID)).toBe(true);
   await other.close();
   service.down = true;
   await tab.evaluate((k) => { const s = JSON.parse(localStorage.getItem(k)); s.expires_at = 1; localStorage.setItem(k, JSON.stringify(s)); }, SESSION);
+  // Left at once, or after a try at saving: the deals open within seconds, not after the renewal's half minute.
+  await notNow(direct).click();
+  await inApp(direct);
+  await expect(direct.locator('#view')).toContainText('Alpha');
   await box(tab).fill('a brand new one');
   await save(tab).click();
   await expect(tab.locator('.authgate .inline-msg.err')).toContainText('check your connection', { timeout: 45_000 });
   await notNow(tab).click();
-  await expect(title(tab)).toHaveCount(0, { timeout: 8000 });   // not the renewal's half minute
   await inApp(tab);
   await expect(tab.locator('#view')).toContainText('Alpha');
   expect(service.saved).toEqual([]);

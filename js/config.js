@@ -16,3 +16,8 @@ export const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_rkz5kMusAPXep8d8LTbXZQ_5
 // Whether the sign-in page offers Create an account. It only shows or hides the way in: the
 // lock is Supabase's own setting, and the two change together (.main/SECURITY.md → Accounts).
 export const SIGN_UPS_OPEN = false;
+
+// Parts of the app a setup can go without. Off, a part is not offered anywhere: no link, no
+// card, no window, and its address opens Home. What an account already holds is not touched.
+export const TARGETS_ON = true;          // Targets, and the listings it lends to the map and to Comps
+export const LISTING_IMPORT_ON = true;   // Import from a Crexi link or LoopNet page source; documents and tables stay
