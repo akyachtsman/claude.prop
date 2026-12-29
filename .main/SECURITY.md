@@ -6,8 +6,7 @@
   signed in, in per-user cloud rows under RLS.
 - Signing out takes the account's deals off the device (`forgetAccounts()` in `js/store.js`); a fetch or save still on
   its way cannot put them back. Deals saved without an account (`propanalytics.v1`) stay.
-- No service-role or secret key ever ships in client code: only the public URL + publishable key
-  (`js/config.js`).
+- The public URL and the publishable key are in `js/config.js`.
 - On public Pages the sign-in wall is a UI curtain, not file security; the real protection is
   per-user RLS on the data.
 - Export/import is user-initiated JSON; import validates shape + schema version and never silently
@@ -29,8 +28,6 @@
 - Listing text and links in `public.prospects` were written by other people: shown through
   `textContent`, linked only when `safeImageUrl()` finds a web address, and loaded as one quoted JSON
   value (`.github/scripts/prospects-sql.mjs`).
-- Deploying it stays behind the `ask` gate (`mcp__Supabase__deploy_edge_function` in
-  `.claude/settings.json`).
 
 ## Documents (`#/properties` → Import listing or rent roll, FR-57)
 - A rent roll or offering memorandum is read on the device; S74 fails on any request to another site. The file itself is
@@ -102,16 +99,13 @@
 - What comes back is rebuilt by `readReport()` (text only, a photo only at a web address) before it is drawn, since
   any account can write any row of its own.
 
-## Supabase Defaults (`data.md`; project `yucnxlimmrgzbqtdizle`, Postgres 17.6)
+## Supabase Defaults (claude.directives `.main/SUPABASE_AUDIT.md`; project `yucnxlimmrgzbqtdizle`, Postgres 17.6)
 1. **Default grants.** Migration `0004_revoke_default_table_privileges` revokes `TRUNCATE`,
    `REFERENCES`, `TRIGGER` and `MAINTAIN` from `anon` / `authenticated` on every `public` table
    and in `postgres`'s default privileges (version `20261029231356`). `authenticated` keeps
    `SELECT` / `INSERT` / `UPDATE` / `DELETE`. Accepted residual: `supabase_admin`'s defaults
    ([PROJECT.md](PROJECT.md)). Re-run both check queries after any new table.
-2. **pg_net:** N/A, not installed (nor `pg_cron` or `pg_graphql`). If it is ever enabled, record
-   `net.http_request_queue`'s unrevocable `PUBLIC` grant here with the three rules: never expose
-   `net`, `extensions`, `cron` or `vault` through the Data API; never enable `pg_graphql` without
-   re-running this audit; never write a function in an exposed schema that reads `net.*`.
+2. **pg_net:** N/A, not installed (nor `pg_cron` or `pg_graphql`).
 3. **Leaked-password protection:** applies (email + password). The organization is on the Pro
    plan, so it is not an accepted risk. It is on (*Prevent use of leaked passwords*, Email
    provider's Auth settings); the security advisor shows no `auth_leaked_password_protection`.

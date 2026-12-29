@@ -10,7 +10,6 @@
   no build). Data: browser `localStorage`, or per-user Supabase rows and a private file bucket under RLS when signed in
   (Supabase project "property dashboard", `yucnxlimmrgzbqtdizle`); one Edge Function, `import-listing`.
 - **Build:** none
-- **Branch policy:** Develop on a `claude/<name>` feature branch; PRs target `main`
 - **Release gate:** merge to `main`
 - **Login:** the whole app sits behind an email + password sign-in ([RULINGS.md](RULINGS.md)).
 
