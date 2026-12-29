@@ -56,9 +56,13 @@
   the Census Bureau's address finder (a hyphenated number whole, then its first part), and the spot it gives back, alone, to
   `hazards.fema.gov` (flood zone) and `tigerweb.geo.census.gov` (people), without a referrer or a sign-in.
 - Those two answer a browser with plain JSON and no key (checked 2026-12-28), so no script of theirs runs. Their
-  answers are checked in `js/around.js` and only a zone, its kind and three counts are kept,
+  answers, and the income's below, are checked in `js/around.js` and `js/income.js`, and only a zone, its kind,
+  three counts, three average incomes and their survey year are kept,
   with the address the finder matched: the one asked for word for word, or the one the person pressed.
-- `api.census.gov` (household income) refuses a request without a key since 2026-05-12. A key is never committed.
+- Household income is at `api.census.gov`, which refuses a request without a key since 2026-05-12. Each person pastes
+  their own free key once (the user's decision card, 2026-12-28). It is kept in the account's settings as `censusKey`,
+  under the same row rules as the deals, and sent only there, in the address of a request that names the counties
+  around the spot and nothing about the deal. It is never committed, and is in no backup, deal or report.
 
 ## Report links (`#/shared/<token>`, FR-56; the user's decision card, 2026-12-28)
 - `public.shared_reports` (migration `0007_shared_reports`) holds the report as text, never the deal: only the ticked

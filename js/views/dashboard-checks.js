@@ -28,11 +28,11 @@ function groups(prop, checks) {
 /** { card, paint(m) }: the card, and the refresh the dashboard calls with each
  *  new compute() result. The dialog also leads to the deal's comps, and to what is around
  *  its address; either takes its place. */
-export function checksCard({ prop, onEdit, loadListings }) {
+export function checksCard({ prop, onEdit, loadListings, censusKey }) {
   const btn = el('button', { class: 'photos-btn checks-btn', type: 'button', 'aria-haspopup': 'dialog' });
   btn.addEventListener('click', () => {
     const toComps = async () => { d.close(); await d.done; openComps({ prop, onEdit, loadListings }, btn); };
-    const toAround = async () => { d.close(); await d.done; openAround({ prop, onEdit }, btn); };
+    const toAround = async () => { d.close(); await d.done; openAround({ prop, onEdit, censusKey }, btn); };
     const d = houseDialog({
       title: 'Deal checks', className: 'checks-modal', opener: btn,
       // worked out now: this press may be what commits an edit, before the page repaints

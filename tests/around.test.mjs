@@ -6,11 +6,12 @@ import { sampleProperty } from '../js/sample.js';
 import { compute } from '../js/model.js';
 import { checkTally, dealChecks } from '../js/checks.js';
 import { buildReport, startingPicks } from '../js/report.js';
-import { FLOOD_WORDS, aboutPeople, aroundAddress, aroundOf, firstOfRange, floodUrl, isSameAddress, livesOnNeighbours, milesApart, peopleUrl, peopleWords, readFlood, readPeople } from '../js/around.js';
+import { FLOOD_WORDS, aboutPeople, aroundAddress, aroundOf, firstOfRange, floodUrl, isSameAddress, livesOnNeighbours, milesApart, peopleUrl, peopleWords, peopleIn, readBlocks, readFlood } from '../js/around.js';
 
 const AT = [38.8977, -77.0365];
 const zone = (FLD_ZONE, ZONE_SUBTY = null, SFHA_TF = 'F') => ({ attributes: { FLD_ZONE, ZONE_SUBTY, SFHA_TF } });
 const area = (miles, POP100) => ({ attributes: { INTPTLAT: `+${AT[0] + miles / 69.09}`, INTPTLON: '-077.0365000', POP100 } });
+const readPeople = (answer, at) => peopleIn(readBlocks(answer, at));
 const deal = (around, info = {}) => {
   const s = sampleProperty();
   return { ...s, info: { ...s.info, propertyType: 'Retail', address: '1600 Pennsylvania Ave NW', city: 'Washington', state: 'DC', zip: '20500', ...info }, ...(around ? { around } : {}) };

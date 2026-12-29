@@ -139,7 +139,7 @@ export function primaryButton(text) {
 /** Signed in and offline nothing can be saved, so a dialog opens to look at only. */
 export function viewOnlyOffline(d) {
   if (!document.body.classList.contains('is-readonly')) return;
-  d.box.querySelectorAll('input, select, textarea, .btn-primary, .gallery__del, .gallery__add .btn, .log-remove, .log-add .btn, .quotes-add, .quotes-table .btn').forEach((n) => { n.disabled = true; });
+  d.box.querySelectorAll('input, select, textarea, .btn-primary, .gallery__del, .gallery__add .btn, .log-remove, .log-add .btn, .quotes-add, .quotes-table .btn, .around-key .btn').forEach((n) => { n.disabled = true; });
 }
 
 /** A file let go over `box` does not open in place of the app; dragged text still lands. */

@@ -25,7 +25,7 @@ export const firstOfRange = (address) => (/^\w+-/.test(address) ? address.replac
 // How the finder writes a street type spelled out. Only that, and only at the end
 // or before a direction: "North St" is not N ST, so any other difference is for the person.
 const SIDE = /^[NS]?[EW]?$/;
-const TYPES = { STREET: 'ST', AVENUE: 'AVE', BOULEVARD: 'BLVD', ROAD: 'RD', DRIVE: 'DR', LANE: 'LN', COURT: 'CT', PLACE: 'PL', HIGHWAY: 'HWY', PARKWAY: 'PKWY' };
+const TYPES = { STREET: 'ST', AVENUE: 'AVE', BOULEVARD: 'BLVD', ROAD: 'RD', DRIVE: 'DR', LANE: 'LN', COURT: 'CT', PLACE: 'PL', HIGHWAY: 'HWY', PARKWAY: 'PKWY', CIRCLE: 'CIR', TERRACE: 'TER', TRAIL: 'TRL' };
 const CODES = { ...STATE_NAMES, alaska: 'AK', hawaii: 'HI', 'district of columbia': 'DC' };
 const stateOf = (t) => { const s = t.replace(/[\d.-]/g, '').trim(); return CODES[s.toLowerCase()] || s.toUpperCase(); };
 const numberOf = (street) => street.trim().split(' ', 1)[0].toUpperCase();
@@ -43,20 +43,22 @@ export function isSameAddress(asked, matched) {
 
 const isCount = (v) => Number.isFinite(v) && v >= 0;
 
-/** What is kept for the deal's address as it is now, or null: { place, flood, people }.
+/** What is kept for the deal's address as it is now, or null: { place, flood, people, income }.
  *  `place` is the address as the finder writes it.
  *  `flood` is { zone, kind, on }, or null when FEMA did not answer; `people` is
- *  { 1, 3, 5, on }, or null when the Census Bureau did not. Each has its own day,
+ *  { 1, 3, 5, on }, or null when the Census Bureau did not; `income` the same in dollars
+ *  a year, a ring null without figures, or null without the person's key. Each has its own day,
  *  since one can be asked again without the other answering. An answer about
  *  another address says nothing about this one. */
 export function aroundOf(p) {
   const a = p.around;
   if (!a || !a.address || plain(a.address) !== plain(aroundAddress(p))) return null;   // "Main St." is still "main st"
-  const f = a.flood, n = a.people;
+  const f = a.flood, n = a.people, i = a.income;
   return {
     place: String(a.place || ''),
     flood: f && FLOOD_WORDS[f.kind] ? { zone: String(f.zone || ''), kind: f.kind, on: f.on || '' } : null,
     people: n && RINGS.every((r) => isCount(n[r])) ? { ...n, on: n.on || '' } : null,
+    income: i && RINGS.some((r) => isCount(i[r])) ? { ...i, on: i.on || '' } : null,
   };
 }
 
@@ -71,7 +73,11 @@ const pointQuery = ([lat, lng], rest) => new URLSearchParams({
   returnGeometry: 'false', f: 'json', ...rest,
 });
 export const floodUrl = (at) => `${FEMA}?${pointQuery(at, { outFields: 'FLD_ZONE,ZONE_SUBTY,SFHA_TF' })}`;
-export const peopleUrl = (at) => `${CENSUS}?${pointQuery(at, { outFields: 'INTPTLAT,INTPTLON,POP100', distance: String(Math.max(...RINGS)), units: 'esriSRUnit_StatuteMile' })}`;
+/** `named`: with each area's own number too, which the income needs (js/income.js). */
+export const peopleUrl = (at, named) => areasUrl(CENSUS, at, named);
+/** The same for whole block groups, 2020 like the blocks. */
+export const groupsUrl = (at) => areasUrl(CENSUS.replace(/12\/query$/, '11/query'), at, true);
+const areasUrl = (layer, at, named) => `${layer}?${pointQuery(at, { outFields: `${named ? 'GEOID,' : ''}INTPTLAT,INTPTLON,POP100`, distance: String(Math.max(...RINGS)), units: 'esriSRUnit_StatuteMile' })}`;
 
 // Both services report a failure inside a normal answer, and stop at a limit without failing.
 function rowsOf(answer) {
@@ -111,12 +117,17 @@ export function milesApart([a, b], [c, d]) {
   return 2 * EARTH_MILES * Math.asin(Math.sqrt(h));
 }
 
-/** The Census Bureau's answer → { 1, 3, 5 }: the people in every census block whose
- *  middle is within that many miles. Throws when the answer is not one. */
-export function readPeople(answer, at) {
-  const areas = rowsOf(answer).map((a) => ({ n: Number(a.POP100), miles: milesApart(at, [Number(a.INTPTLAT), Number(a.INTPTLON)]) }));
-  if (!areas.length || areas.some((x) => !isCount(x.n) || !Number.isFinite(x.miles))) throw new Error('No usable answer');
-  return Object.fromEntries(RINGS.map((r) => [r, areas.reduce((s, x) => (x.miles <= r ? s + x.n : s), 0)]));
+/** The Census Bureau's answer → the blocks: [{ id, n: people, miles: from `at` }]. Throws
+ *  when the answer is not one. */
+export function readBlocks(answer, at) {
+  const blocks = rowsOf(answer).map((a) => ({ id: String(a.GEOID || ''), n: Number(a.POP100), miles: milesApart(at, [Number(a.INTPTLAT), Number(a.INTPTLON)]) }));
+  if (!blocks.length || blocks.some((x) => !isCount(x.n) || !Number.isFinite(x.miles))) throw new Error('No usable answer');
+  return blocks;
+}
+/** The blocks → { 1, 3, 5 }: the people in every census block whose
+ *  middle is within that many miles. */
+export function peopleIn(blocks) {
+  return Object.fromEntries(RINGS.map((r) => [r, blocks.reduce((s, x) => (x.miles <= r ? s + x.n : s), 0)]));
 }
 
 /** A count from areas cut at their middles is an estimate: to the nearest hundred, or ten when small. */

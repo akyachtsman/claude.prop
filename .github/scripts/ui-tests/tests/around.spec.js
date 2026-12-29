@@ -66,7 +66,7 @@ test('S79 Around this address — nothing is sent until the button, then the flo
 
   // One service down, asked four times: what the other said is kept, and the gap is named.
   await box.locator('.btn-primary').click();
-  await expect(box.locator('[role="alert"]')).toHaveText('The Census Bureau did not answer. Try again in a few minutes.', { timeout: 10000 });
+  await expect(box.locator('[role="alert"]').first()).toHaveText('The Census Bureau did not answer. Try again in a few minutes.', { timeout: 10000 });
   expect(spots.filter((u) => u.includes('tigerweb'))).toHaveLength(4);
   await expect(box.locator('.releasing-answer')).toHaveText('High-risk flood zone (zone AE).');
   await expect(box).toContainText('People nearby not known yet: the Census Bureau did not answer.');
@@ -76,7 +76,7 @@ test('S79 Around this address — nothing is sent until the button, then the flo
   // Again, with both answering.
   say.flood = LOW; say.people = PEOPLE;
   await box.locator('.btn-primary').click();
-  await expect(box.locator('[role="status"]')).toHaveText('Saved with this deal.');
+  await expect(box.locator('[role="status"]').first()).toHaveText('Saved with this deal.');
   await expect(box.locator('.releasing-answer')).toHaveText('Low flood risk (zone X).');
   await expect(box.locator('tbody tr')).toHaveText(['Within 1 mileAbout 9,000', 'Within 3 milesAbout 30,000', 'Within 5 milesAbout 60,000']);
   await expect.poll(() => rows.get('a').data.around?.people?.[3]).toBe(30044);
@@ -104,7 +104,7 @@ test('S79 Around this address — the answer is the same on reopening, after Und
   await expect(lines).toContainText('High-risk flood zone (zone AE). People nearby not known yet.');
   await lines.locator('button').click();
   await box.locator('.btn-primary').click();
-  await expect(box.locator('[role="status"]')).toHaveText('Saved with this deal.');
+  await expect(box.locator('[role="status"]').first()).toHaveText('Saved with this deal.');
   await box.locator('button[aria-label="Close"]').click();
 
   const says = async (text) => {
@@ -135,7 +135,7 @@ test('S79 Around this address — the answer is the same on reopening, after Und
   // The same answer again leaves nothing for Undo to take back.
   await lines.locator('button').click();
   await box.locator('.btn-primary').click();
-  await expect(box.locator('[role="status"]')).toHaveText('Saved with this deal.');
+  await expect(box.locator('[role="status"]').first()).toHaveText('Saved with this deal.');
   await expect(page.locator('button[aria-label="Undo last change"]')).toBeDisabled();
   expect(errors).toEqual([]);
 });
@@ -153,7 +153,7 @@ test('S79 Around this address — an address nobody knows, and a deal without on
   const box = page.locator('.around-modal');
   await open('a');
   await box.locator('.btn-primary').click();
-  await expect(box.locator('[role="alert"]')).toHaveText('The address finder does not know this address. Check it in Listing details.');
+  await expect(box.locator('[role="alert"]').first()).toHaveText('The address finder does not know this address. Check it in Listing details.');
   await expect(box.locator('.btn-primary')).toBeFocused();
   expect(spots).toEqual([]);
   expect(rows.get('a').data.around).toBeUndefined();
@@ -201,11 +201,11 @@ test('S79 Around this address — without an exact match the places found are of
   expect(rows.get('a').data.around).toBeUndefined();
   Object.assign(say, { flood: FAILED, people: FAILED });                          // neither answers: the choice is still there
   await picks.last().click();
-  await expect(box.locator('[role="alert"]')).toHaveText('FEMA and the Census Bureau did not answer. Try again in a few minutes.', { timeout: 10000 });
+  await expect(box.locator('[role="alert"]').first()).toHaveText('FEMA and the Census Bureau did not answer. Try again in a few minutes.', { timeout: 10000 });
   await expect(picks).toHaveText([N, S]);
   Object.assign(say, { flood: LOW, people: PEOPLE });
   await picks.last().click();
-  await expect(box.locator('[role="status"]')).toHaveText('Saved with this deal.');
+  await expect(box.locator('[role="status"]').first()).toHaveText('Saved with this deal.');
   await expect(box).toContainText(`Found as ${S}.`);
   await expect(picks).toHaveCount(0);
   await expect.poll(() => rows.get('a').data.around?.place).toBe(S);
@@ -214,7 +214,7 @@ test('S79 Around this address — without an exact match the places found are of
   say.flood = FAILED;
   await press.click();
   await picks.first().click();
-  await expect(box.locator('[role="alert"]')).toHaveText('FEMA did not answer. Try again in a few minutes.', { timeout: 10000 });
+  await expect(box.locator('[role="alert"]').first()).toHaveText('FEMA did not answer. Try again in a few minutes.', { timeout: 10000 });
   await expect(box).toContainText('Flood zone not known yet');
   await expect.poll(() => rows.get('a').data.around.place).toBe(N);
   expect(rows.get('a').data.around.flood).toBeNull();
@@ -234,7 +234,7 @@ test('S79 Around this address — an old answer keeps its own day, and a refused
   await press.click();
   await expect(press).toBeDisabled();
   await expect(press).toHaveText('Looking up…');
-  await expect(box.locator('[role="alert"]')).toHaveText('FEMA did not answer. Try again in a few minutes.', { timeout: 10000 });
+  await expect(box.locator('[role="alert"]').first()).toHaveText('FEMA did not answer. Try again in a few minutes.', { timeout: 10000 });
   await expect(press).toHaveText('Look it up again');
   await expect(box).toContainText('FEMA’s flood map, looked up Dec 1');
   await expect.poll(() => rows.get('a').data.around.people?.[3]).toBe(30044);
@@ -278,4 +278,117 @@ test('S79 Around this address — leaving the deal while it is being looked up s
   await expect(page.locator('.toast')).toContainText('nothing was saved');
   await expect(page.locator('button[aria-label="Undo last change"]')).toBeDisabled();
   expect([rows.get('a').data.around, rows.get('b').data.around]).toEqual([undefined, undefined]);
+});
+
+test('S79 Around this address — household income comes only with the person\'s own Census key, which goes nowhere else', async ({ page, renderWitness }) => {
+  test.setTimeout(60_000);
+  renderWitness();
+  const errors = watchErrors(page), KEY = '0123456789abcdef0123456789abcdef01234567', asked = [], others = [];
+  let answers = true;
+  const areas = (whole) => ({ features: PEOPLE.features.map(({ attributes }, i) => ({ attributes: { ...attributes, GEOID: `0610105050${i}1` + (whole ? '' : '001') } })) });
+  await installMapServices(page, { [ADDRESS]: AT });
+  await installAround(page, { flood: LOW, people: areas() });
+  await page.route(/tigerweb.*MapServer\/11\//, (route) => route.fulfill({ contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(areas(true)) }));
+  await page.route('https://api.census.gov/**', (route) => {
+    asked.push(route.request().url());
+    if (!answers) return route.abort();        // what a browser makes of the answer to a wrong key
+    return route.fulfill({ contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify([
+      ['B19025_001E', 'B11001_001E', 'state', 'county', 'tract', 'block group'],
+      ...[84000, 60000, 90000].map((each, i) => [String(each * 1000), '1000', '06', '101', `0505${String(i).padStart(2, '0')}`, '1'])]) });
+  });
+  page.on('request', (r) => { if (!r.url().startsWith('https://api.census.gov/') && `${r.url()} ${r.postData() || ''}`.includes(KEY)) others.push(r.url()); });
+  const { rows } = await installSignedIn(page, { seed: [deal()] });
+  const box = page.locator('.around-modal'), press = box.locator('.btn-primary'), key = box.getByLabel('Census key');
+  await page.goto('./#/p/a', { waitUntil: 'load' });
+  await page.locator('.checks-btn').click();
+  await page.locator('.checks-modal .around-lines button').click();
+  await expect(press).toBeFocused();                                             // not the key's box
+  await press.click();
+  await expect(box.locator('[role="status"]').first()).toHaveText('Saved with this deal.');
+  await expect(box.locator('thead th')).toHaveCount(2);
+  expect(asked).toEqual([]);
+
+  await key.fill('not a key');
+  await box.getByRole('button', { name: 'Save key' }).click();
+  await expect(box.locator('.around-key [role="alert"]')).toHaveText('That is not a Census key: one is 40 characters, all of them 0 to 9 or a to f.');
+  await key.fill(` ${KEY} `);
+  await key.press('Enter');
+  await expect(box.locator('.around-key [role="status"]')).toHaveText('Key saved. Look the address up to see the income.');
+  await expect(key).toHaveCount(0);
+  await page.keyboard.press('Enter');                                            // a second Enter removes nothing
+  await expect(box.getByRole('button', { name: 'Remove key' })).toBeVisible();
+  await expect(box).toContainText('and your key with the names of the counties around it to the Census Bureau');
+  await press.click();
+  await expect(box.locator('thead th')).toHaveText(['Distance', 'People living there', 'Average household income']);
+  await expect(box.locator('tbody tr').first()).toHaveText('Within 1 mileAbout 9,000About $84,000');
+  expect(asked).toHaveLength(1);
+  expect(asked[0]).toContain(KEY);
+  expect(asked[0]).not.toMatch(/Plumas|Alpha|39\.13/);
+  await expect.poll(() => rows.get('a').data.around.income?.[1]).toBe(84000);
+  expect(JSON.stringify(rows.get('a').data)).not.toContain(KEY);
+  expect(others.filter((u) => !/supabase/.test(u))).toEqual([]);                  // only the account it is saved with
+
+  // A key that stops working: what was found before stays, and the message says what to check.
+  answers = false;
+  await press.click();
+  await expect(box.locator('[role="alert"]').first()).toHaveText('No income came back. Try again in a few minutes. If it happens again, check your Census key.', { timeout: 15000 });
+  await expect(box.locator('tbody tr').first()).toContainText('About $84,000');
+  await box.getByRole('button', { name: 'Remove key' }).click();
+  await expect(key).toBeFocused();
+  // Pasted and looked up without Save key: it is kept first, and used.
+  answers = true;
+  const before = asked.length;
+  await expect(box).not.toContainText('and your key');
+  await key.fill(KEY);
+  await expect(box).toContainText('and your key with the names of the counties around it to the Census Bureau');
+  await press.click();
+  await expect(box.locator('[role="status"]').first()).toHaveText('Saved with this deal.');
+  expect(asked).toHaveLength(before + 1);
+  await expect(box.getByRole('button', { name: 'Remove key' })).toBeVisible();
+  await page.keyboard.press('Escape');                                           // nothing typed is left to lose
+  await expect(box).toHaveCount(0);
+  await page.locator('.checks-btn').click();
+  await expect(page.locator('.checks-modal .around-lines')).toContainText('Average household income there about');
+  expect(errors.filter((e) => !/ERR_FAILED|access control|Failed to load|due to/i.test(e))).toEqual([]);
+});
+
+test('S79 Around this address — a key pasted before pressing one of the places found is kept and used', async ({ page, renderWitness }) => {
+  renderWitness();
+  const KEY = '0123456789abcdef0123456789abcdef01234567', asked = [];
+  await installMapServices(page, { [ADDRESS]: [[...AT, '715 N PLUMAS ST, YUBA CITY, CA, 95991'], [...AT, '715 S PLUMAS ST, YUBA CITY, CA, 95991']] });
+  await installAround(page, { flood: LOW, people: { features: PEOPLE.features.map(({ attributes }) => ({ attributes: { ...attributes, GEOID: '061010505001001' } })) } });
+  await page.route(/tigerweb.*MapServer\/11\//, (route) => route.abort());
+  await page.route('https://api.census.gov/**', (route) => { asked.push(route.request().url()); return route.fulfill({ contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify([['B19025_001E', 'B11001_001E', 'state', 'county', 'tract', 'block group'], ['84000000', '1000', '06', '101', '050500', '1']]) }); });
+  await installSignedIn(page, { seed: [deal()] });
+  const box = page.locator('.around-modal');
+  await page.goto('./#/p/a', { waitUntil: 'load' });
+  await page.locator('.checks-btn').click();
+  await page.locator('.checks-modal .around-lines button').click();
+  await box.locator('.btn-primary').click();
+  await expect(box.locator('.around-pick button')).toHaveCount(2);
+  await box.getByLabel('Census key').fill(KEY);
+  // Both places pressed while the key is still being saved: one lookup, and the button comes back.
+  await page.route('**/rest/v1/**', async (route) => { if (route.request().method() !== 'GET') await new Promise((done) => setTimeout(done, 700)); return route.fallback(); });
+  await box.locator('.around-pick button').evaluateAll((all) => all.forEach((b) => b.click()));
+  // The key worked and the map of areas did not: the key is not blamed.
+  await expect(box.locator('[role="alert"]').first()).toHaveText('No income came back. Try again in a few minutes.', { timeout: 10000 });
+  await expect(box.getByRole('button', { name: 'Remove key' })).toBeVisible();
+  expect(asked[0]).toContain(KEY);
+  await expect(box.locator('.btn-primary')).toBeEnabled();
+});
+
+test('S79 Around this address — signed out while saving the key: the window closes and the key is not kept on the device', async ({ page }) => {
+  const KEY = '0123456789abcdef0123456789abcdef01234567';
+  await installSignedIn(page, { seed: [deal()] });
+  const box = page.locator('.around-modal');
+  await page.goto('./#/p/a', { waitUntil: 'load' });
+  await page.locator('.checks-btn').click();
+  await page.locator('.checks-modal .around-lines button').click();
+  await page.route('**/rest/v1/**', (route) => (route.request().method() !== 'GET'
+    ? route.fulfill({ status: 401, contentType: 'application/json', body: '{"code":"PGRST301","message":"JWT expired"}' }) : route.fallback()));
+  await box.getByLabel('Census key').fill(KEY);
+  await box.getByRole('button', { name: 'Save key' }).click();
+  await expect(page.locator('input[type=password]').first()).toBeVisible();
+  await expect(box).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem('propanalytics.v1') || '')).not.toContain(KEY);
 });

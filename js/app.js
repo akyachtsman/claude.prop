@@ -225,6 +225,13 @@ function saveSettings(values, said) {
   router({ refresh: true });
   return true;
 }
+// Resolves to 'saved', 'memory' (this visit only) or false, when a message has said why.
+async function saveCensusKey(key, uid) {
+  if (store.sessionUid() !== uid) { toast('You were signed out. Sign in again to change the key.', { error: true }); return false; }
+  const kept = store.saveSettings({ censusKey: key });
+  if (!kept || !(await store.landed(kept.id))) return false;
+  return signedIn() || store.isStorageOK() ? 'saved' : 'memory';
+}
 function saveCriteria(changes) {
   setCriteria(store.settings());   // the ones saved now, which another tab may have changed
   const { loan, assumptions, releasing } = criteria();
@@ -505,6 +512,7 @@ function showDashboard(id, opts = {}) {
   center.appendChild(verdictHost);
   center.appendChild(actionsHost);
 
+  const uid = store.sessionUid();   // a window can outlast a sign-out: its key is this account's only
   renderDashboard(view, {
     property: working,
     actionsHost,
@@ -515,6 +523,7 @@ function showDashboard(id, opts = {}) {
     setHeaderVerdict: (m) => paintVerdict(verdictHost, m),
     redraw: () => showDashboard(id, { refresh: true }),
     loadListings: signedIn() ? () => account.prospects.fetchAll() : null,   // asking prices for the deal's comps
+    censusKey: { get: () => (store.settings() || {}).censusKey || '', save: (key) => saveCensusKey(key, uid) },
     openReport: () => navigate('#/report/' + encodeURIComponent(id)),
     // Returns whether it was saved: the dashboard then says so beside the cell.
     onCommit: () => commitWorking() === 'saved',

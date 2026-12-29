@@ -137,7 +137,8 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
   `js/views/dashboard-comps.js`, opened from Deal checks, never from the dashboard itself.
 - `js/around.js` — pure: the flood zone and the people near a deal's address (`prop.around`, absent until looked up,
   read through `aroundOf()`, which ignores an answer for another address), and the two checks' data (FR-62).
-  `js/nearby.js` asks FEMA and the Census Bureau, only on the button ([SECURITY.md](SECURITY.md)). The dialog is
+  `js/income.js` — pure: the average household income near it, asked for only with the person's Census key
+  (settings' `censusKey`). `js/nearby.js` asks FEMA and the Census Bureau, only on the button ([SECURITY.md](SECURITY.md)). The dialog is
   `js/views/dashboard-around.js`, opened from Deal checks, never from the dashboard itself.
 - `js/leases.js`, `js/lender.js`, `js/csv.js` — pure: lease figures (also behind the lease checks), the
   lender's view, CSV text.

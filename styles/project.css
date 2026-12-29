@@ -1056,6 +1056,11 @@ body.is-shared :is(.topbar__nav, .topbar__menu, .topbar__center, .offline-banner
 :is(.comps-lines, .around-lines) p { margin: 0; }
 .around-lines { margin-top: var(--space-4); }
 .around-said:empty { position: absolute; }   /* no gap for it, and still announced */
+.around-key { margin-top: var(--space-4); }
+.around-key h3 { margin: 0 0 var(--space-1); font-size: var(--font-base); }
+.around-key__row { display: flex; align-items: flex-end; gap: var(--space-2); }
+.around-key__row .field { flex: 1; min-width: 0; }
+.around-key__row .btn { flex: none; }
 .around-pick { display: grid; gap: var(--space-2); justify-items: start; }
 .around-pick:empty { display: none; }
 .around-pick p { margin: 0; }

@@ -404,7 +404,9 @@ Every figure is typed in by the person, except the rates FR-68 keeps current; th
   is pressed. The answer is saved with the deal and belongs to that address: change the address and it
   is looked up again. Once looked up, Deal checks gains a flood zone check (a high-risk zone fails, a
   place FEMA has not worked out is not judged) and, for a retail deal, one for at least 25,000 people
-  within 3 miles. No KPI or verdict changes, and nothing is added to the deal's own page.
+  within 3 miles. No KPI or verdict changes, and nothing is added to the deal's own page. With the person's
+  own free Census key, pasted once in the same window, it also gives the average household income within each
+  distance, from the Census Bureau's survey: all the income there over the number of homes.
 
 ### Your share with partners (added 2026-12-28)
 - **FR-66** From Cash to close, a deal can be split with partners: your share of the cash, a preferred

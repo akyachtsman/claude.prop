@@ -2,9 +2,11 @@
 // only when the person presses the button that says so. The address goes to the
 // Census Bureau's address finder; the spot it gives back, and nothing else, goes to
 // FEMA's flood map and the Census Bureau's map. All three are free and need no key.
+// With the person's own free key, the Bureau is also asked for the incomes of the counties around.
 
 import { findPlaces } from './geocode.js';
-import { firstOfRange, floodUrl, isSameAddress, peopleUrl, readFlood, readPeople } from './around.js';
+import { firstOfRange, floodUrl, groupsUrl, isSameAddress, peopleIn, peopleUrl, readBlocks, readFlood } from './around.js';
+import { INCOME_YEAR, incomeNear, incomeUrls, readIncome } from './income.js';
 
 const WAIT_MS = 10000;
 
@@ -21,12 +23,12 @@ async function ask(url) {
 // question is put again after a short wait before it counts as not answered. One that
 // hangs is not put again, since the other service's answer waits with it.
 const PAUSES_MS = [300, 900, 1800], ENOUGH_MS = 9000;
-async function askUntil(url, read) {
+async function askUntil(url, read, pauses = PAUSES_MS) {
   const start = Date.now();
   for (let i = 0; ; i++) {
     try { return read(await ask(url)); } catch (e) {
-      if (i === PAUSES_MS.length || Date.now() - start > ENOUGH_MS) return null;
-      await new Promise((r) => setTimeout(r, PAUSES_MS[i]));
+      if (i === pauses.length || Date.now() - start > ENOUGH_MS) return null;
+      await new Promise((r) => setTimeout(r, pauses[i]));
     }
   }
 }
@@ -47,8 +49,21 @@ export async function findSpots(address) {
   return [...spots.values()];
 }
 
-/** What is around a spot: { flood, people }, either null when that service did not answer. */
-export async function lookAround(at) {
-  const [flood, people] = await Promise.all([askUntil(floodUrl(at), readFlood), askUntil(peopleUrl(at), (a) => readPeople(a, at))]);
-  return { flood, people };
+// Asked twice at most: a key that is wrong fails every time, and the rest waits with it.
+async function askIncome(blocks, at, key) {
+  const once = PAUSES_MS.slice(0, 1);
+  const [all, ...answers] = await Promise.all([askUntil(groupsUrl(at), (a) => readBlocks(a, at), once), ...incomeUrls(blocks, key).map((url) => askUntil(url, readIncome, once))]);
+  if (!all) return undefined;
+  return answers.every(Boolean) ? { ...incomeNear(blocks, all, answers.flat()), year: INCOME_YEAR } : null;
+}
+
+/** What is around a spot: { flood, people, income }, each null when it was not answered;
+ *  income undefined when what failed did not depend on the key.
+ *  `key` is the person's Census key; without one the income is not asked for. */
+export async function lookAround(at, key = '') {
+  const [flood, [people, income]] = await Promise.all([askUntil(floodUrl(at), readFlood), (async () => {
+    const blocks = await askUntil(peopleUrl(at, !!key), (a) => readBlocks(a, at));
+    return blocks ? [peopleIn(blocks), key ? await askIncome(blocks, at, key) : null] : [null, null];
+  })()]);
+  return { flood, people, income };
 }
