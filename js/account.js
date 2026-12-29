@@ -89,9 +89,11 @@ async function applySession(session) {
 
 // Make `session` this tab's: the account with its deals, or signed out.
 async function useSession(session) {
-  if (session) { const ready = applySession(session); renderControl(session); await ready; }   // Sign out is there while the deals load
-  else { store.forgetAccounts(); renderControl(null); }
+  let ready;
+  if (session) ready = applySession(session); else store.forgetAccounts();
+  renderControl(session);                     // Sign out and the offline notice are there while the deals load
   refreshOnline();
+  await ready;
 }
 
 // The Targets page's account access: an expired session signs out here, as it
@@ -439,15 +441,16 @@ export async function initAccount({ rerender: rr }) {
       // after Not now. The account is already applied then: only look for edits made elsewhere.
       if (!formEnds && (signedIn || event === 'INITIAL_SESSION') && booted && uid && uid === store.sessionUid()) { pickUpChanges(); return; }
       if (formEnds || signedIn || event === 'INITIAL_SESSION' || event === 'SIGNED_OUT') {
-        const ready = useSession(sess);
+        const atStart = !booted, ready = useSession(sess);
         if (formEnds && booted) rerender();    // the form goes at once, however slow the deals are
         await ready;
+        if (uid !== store.sessionUid()) { done(); return; }   // signed out, or another account in, meanwhile
         if (sess && linkFailed) {              // a sign-in made since then needs no other link
           if (opening) toast(`${linkFailed} To get a new one, sign out and choose Forgot password?`, { error: true });
           linkFailed = null;
         }
         if (!booted) done();
-        else if (formEnds) redraw();
+        else if (formEnds || atStart) redraw();   // drawn already with the deals on this device
         else rerender();
         return;
       }

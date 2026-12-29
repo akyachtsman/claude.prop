@@ -442,6 +442,15 @@ test('S91 reset link — deals that come late after Not now are drawn without lo
   await slowStart.waitForTimeout(800);
   await expect(price).toHaveValue('888');
   await expect(price).toBeFocused();
+  // Left with no connection, the deals say so at once: the notice does not wait for the load to fail.
+  await slowStart.close();
+  service.slowRenew = 0;
+  const cut = await openLink(context, 'five');
+  await onForm(cut);
+  await context.setOffline(true);
+  await notNow(cut).click();
+  await expect(cut.locator('#offline-banner')).toBeVisible({ timeout: 2000 });
+  await context.setOffline(false);
 });
 
 test('S91 reset link — one that could not be opened says why, and a dead one leaves a form that still works', async ({ context }) => {
@@ -544,4 +553,35 @@ test('S91 sign out — while the first load is on its way, nothing of the accoun
   await tab.waitForTimeout(500);
   await atGate(tab);
   expect(await tab.evaluate((id) => [localStorage.getItem('propanalytics.reconciled.' + id), localStorage.getItem('propanalytics.v1')], TEST_UID)).toEqual([null, null]);
+});
+
+test('S91 start — a slow first load leaves typing alone, and its end is not told to a person who signed out', async ({ context }) => {
+  const service = await standIn(context);
+  const tab = await open(context);
+  await signIn(tab);
+  await inApp(tab);
+  const loaded = () => tab.waitForResponse((r) => r.url().includes('rest/v1/properties') && r.request().method() === 'GET', { timeout: 15_000 });
+  await tab.goto('./js/config.js', { waitUntil: 'load' });
+  service.slow = 6000;
+  let deals = loaded();
+  await tab.goto('./#/p/a', { waitUntil: 'load' });
+  await tab.click('.topbar__edit');
+  const offer = tab.locator('input[aria-label="Offer price"]');
+  await offer.fill('777');
+  await deals;
+  await tab.waitForTimeout(500);
+  await expect(offer).toHaveValue('777');
+  await expect(offer).toBeFocused();
+  // Signed out before the load ends: what is typed on the sign-in page stays, with no word of the old link.
+  await tab.goto('./js/config.js', { waitUntil: 'load' });
+  deals = loaded();
+  await tab.goto('./?error_code=otp_expired', { waitUntil: 'load' });
+  await inApp(tab);
+  await signOut(tab);
+  await atGate(tab);
+  await tab.getByLabel('Email').fill('me@exam');
+  await deals;
+  await tab.waitForTimeout(500);
+  await expect(tab.getByLabel('Email')).toHaveValue('me@exam');
+  await expect(tab.locator('.toast.err')).toHaveCount(0);
 });
