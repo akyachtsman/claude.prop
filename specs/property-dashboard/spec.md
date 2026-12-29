@@ -307,7 +307,7 @@ Every figure is typed in by the person, except the rates FR-68 keeps current; th
   only). The Deal log's Documents take PDF, Excel, Word, CSV, text and photo files, and Photos takes JPG, PNG and WebP,
   each up to 50 MB, by dragging or choosing; links still work beside them. Files are private to the account, 5 GB in all.
   They are sent on Save, so Cancel leaves nothing behind; a photo is redrawn as a JPG (in Photos, no side over 2,400 px), which leaves out
-  where it was taken. Taking one off deletes it for good, after a confirmation and once the deal is saved without it, and Undo does not bring it back; deleting a
+  where it was taken. The × on an uploaded file or photo asks at once, "Are you sure you want to delete it?" (owner 2026-12-28); Save then deletes it for good, once the deal is saved without it, and Undo does not bring it back; deleting a
   deal permanently deletes its files. A document read by Import stays with its deal unless **Keep … with this property** is
   unticked. No figure changes and the deal's page has nothing new. A shared report link never carries an uploaded photo,
   and a backup holds the files' names, not the files.
