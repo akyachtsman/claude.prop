@@ -3,7 +3,7 @@
 // lives there, so the deal's page has nothing more on it. Nothing is sent before the
 // button that says what goes where; what comes back is saved as one undo step.
 
-import { el, render, houseDialog, scrollWrap, primaryButton, toast, viewOnlyOffline, tableHead } from '../dom.js';
+import { el, render, houseDialog, scrollWrap, cancelButton, primaryButton, toast, viewOnlyOffline, tableHead } from '../dom.js';
 import * as fmt from '../format.js';
 import { CHECK_RING, FLOOD_WORDS, RINGS, aroundAddress, aroundOf, peopleWords } from '../around.js';
 import { sameRecord } from '../markets.js';
@@ -15,7 +15,7 @@ const floodName = ({ zone, kind }) => `${FLOOD_WORDS[kind][0]}${zone ? ` (zone $
 /** Under the comps in the Deal checks dialog: one line of what was found, and the button. */
 export function aroundLines(prop, open) {
   const a = aroundOf(prop);
-  const said = a && [a.flood && `${floodName(a.flood)}.`, a.people && `${peopleWords(a.people[CHECK_RING])} people within ${miles(CHECK_RING)}.`].filter(Boolean).join(' ');
+  const said = a && `${a.flood ? floodName(a.flood) : 'Flood zone not known yet'}. ${a.people ? `${peopleWords(a.people[CHECK_RING])} people within ${miles(CHECK_RING)}` : 'People nearby not known yet'}.`;
   return el('div', { class: 'around-lines' }, [
     el('div', {}, [el('h3', { text: 'Around this address' }), el('p', { class: 'view-note', text: said || 'The flood zone, and how many people live nearby.' })]),
     el('button', { class: 'btn', type: 'button', 'aria-haspopup': 'dialog', text: 'Nearby', onclick: open }),
@@ -27,11 +27,11 @@ const lookedUp = ({ on }) => (on ? `, looked up ${fmt.shortDate(on)}` : '');
 function answer({ flood, people: n }) {
   return [
     flood ? el('p', { class: 'releasing-answer', text: `${floodName(flood)}.` }) : null,
-    flood ? el('p', { text: FLOOD_WORDS[flood.kind][1] }) : null,
+    flood ? el('p', { text: FLOOD_WORDS[flood.kind][1] }) : el('p', { text: 'Flood zone not known yet: FEMA did not answer.' }),
     n ? scrollWrap('table-wrap', el('table', { class: 'table' }, [
       tableHead(['Distance', 'People living there']),
       el('tbody', {}, RINGS.map((r) => el('tr', {}, [el('th', { scope: 'row', text: `Within ${miles(r)}` }), el('td', { class: 'num', text: peopleWords(n[r]) })]))),
-    ])) : null,
+    ])) : el('p', { text: 'People nearby not known yet: the Census Bureau did not answer.' }),
     el('p', { class: 'view-note', text: [
       flood && `Flood zone from FEMA’s flood map${lookedUp(flood)}, for a spot placed along the street: near the edge of a zone, look at the map itself.`,
       n && `People from the 2020 Census${lookedUp(n)}, in a straight line from the address, added up by census area, so an estimate.`].filter(Boolean).join(' ') }),
@@ -45,12 +45,14 @@ const missed = (flood, n) => (flood && n ? '' : `${!flood && !n ? 'FEMA and the 
 // Why there is nothing to look up.
 const noAddress = ({ info }) => (String(info.address || '').trim()
   ? 'The address finder needs a street number, a city and a state, such as 100 Main St, Sacramento, CA. Complete the address in Listing details, then come back.'
-  : 'This deal has no street address yet. Add its address and city in Listing details, then come back.');
+  : 'This deal has no street address yet. Add its address, city and state in Listing details, then come back.');
 
 /** ctx: { prop, onEdit } */
 export function openAround({ prop, onEdit }, opener) {
   const address = aroundAddress(prop);
   const found = el('div', { class: 'aftertax-answer' }), said = el('p', { class: 'view-note around-said', role: 'status' });
+  const wrong = el('p', { class: 'inline-msg err around-said', role: 'alert' });
+  const say = (text, bad) => { said.textContent = bad ? '' : text; wrong.textContent = bad ? text : ''; };
   const button = primaryButton('Look up this address');
 
   function paint() {
@@ -59,9 +61,9 @@ export function openAround({ prop, onEdit }, opener) {
     if (a) button.textContent = 'Look it up again';
   }
   button.addEventListener('click', async () => {
-    if (!navigator.onLine) { said.textContent = "You're offline. Reconnect to look it up."; return; }
+    if (!navigator.onLine) { say("You're offline. Reconnect to look it up.", true); return; }
     const ready = window.House.busy(button, 'Looking up…');
-    said.textContent = 'Asking FEMA and the Census Bureau…';
+    say('Asking FEMA and the Census Bureau…');
     const got = await lookAround(address);
     if (!d.box.isConnected) return;              // closed meanwhile: nothing is changed behind it
     if (!opener.isConnected) {                   // the deal's page was left (Back) or drawn again behind this window
@@ -71,31 +73,31 @@ export function openAround({ prop, onEdit }, opener) {
     }
     ready();
     if (got.place !== 'found') {
-      said.textContent = got.place === 'unknown' ? 'The address finder does not know this address. Check it in Listing details.' : "Couldn't reach the address finder. Try again.";
+      say(got.place === 'unknown' ? 'The address finder does not know this address. Check it in Listing details.' : "Couldn't reach the address finder. Try again.", true);
       return;
     }
     // What one service did not answer this time keeps what it said before, and its day.
     const before = aroundOf(prop) || {}, on = today();
     const flood = got.flood ? { ...got.flood, on } : before.flood || null, n = got.people ? { ...got.people, on } : before.people || null;
     const why = missed(got.flood, got.people);
-    said.textContent = why;
+    say(why, true);
     if (!got.flood && !got.people) return;
     const next = { address, flood, people: n };
     if (!sameRecord(prop.around, next)) prop.around = next;   // the same answer again is no new step for Undo
     const saved = onEdit();                      // when not saved, a message says why
     if (!opener.isConnected) { d.close(); return; }   // refused: a newer copy of the deal has been drawn behind this window
     paint();
-    if (!why && saved) said.textContent = 'Saved with this deal.';
+    if (!why && saved) say('Saved with this deal.');
   });
 
   const d = houseDialog({
     title: 'Around this address', className: 'comps-modal around-modal', opener,
     body: [
-      said,                                       // first, so a phone shows it without scrolling
+      said, wrong,                                // first, so a phone shows them without scrolling
       found,
       address ? el('p', { class: 'view-note', text: `The button sends ${address} to the US Census Bureau’s address finder, then the spot it gives back to FEMA and the Census Bureau. Nothing else goes: no name, price or note.` }) : null,
     ],
-    footer: address ? [button] : [],
+    footer: [cancelButton('Close'), ...(address ? [button] : [])],
   });
   paint();
   viewOnlyOffline(d);

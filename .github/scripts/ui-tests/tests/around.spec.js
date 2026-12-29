@@ -66,9 +66,10 @@ test('S79 Around this address — nothing is sent until the button, then the flo
 
   // One service down, asked four times: what the other said is kept, and the gap is named.
   await box.locator('.btn-primary').click();
-  await expect(box.locator('[role="status"]')).toHaveText('The Census Bureau did not answer. Try again in a few minutes.', { timeout: 10000 });
+  await expect(box.locator('[role="alert"]')).toHaveText('The Census Bureau did not answer. Try again in a few minutes.', { timeout: 10000 });
   expect(spots.filter((u) => u.includes('tigerweb'))).toHaveLength(4);
   await expect(box.locator('.releasing-answer')).toHaveText('High-risk flood zone (zone AE).');
+  await expect(box).toContainText('People nearby not known yet: the Census Bureau did not answer.');
   expect(asked).toEqual([ADDRESS]);
   expect(spots.join(' ')).not.toMatch(/Plumas|Alpha|1300000/);
 
@@ -100,7 +101,7 @@ test('S79 Around this address — the answer is the same on reopening, after Und
   const checks = page.locator('.checks-btn'), lines = page.locator('.checks-modal .around-lines'), box = page.locator('.around-modal');
   await page.goto('./#/p/a', { waitUntil: 'load' });
   await checks.click();
-  await expect(lines).toContainText('High-risk flood zone (zone AE).');
+  await expect(lines).toContainText('High-risk flood zone (zone AE). People nearby not known yet.');
   await lines.locator('button').click();
   await box.locator('.btn-primary').click();
   await expect(box.locator('[role="status"]')).toHaveText('Saved with this deal.');
@@ -152,13 +153,14 @@ test('S79 Around this address — an address nobody knows, and a deal without on
   const box = page.locator('.around-modal');
   await open('a');
   await box.locator('.btn-primary').click();
-  await expect(box.locator('[role="status"]')).toHaveText('The address finder does not know this address. Check it in Listing details.');
+  await expect(box.locator('[role="alert"]')).toHaveText('The address finder does not know this address. Check it in Listing details.');
   expect(spots).toEqual([]);
   expect(rows.get('a').data.around).toBeUndefined();
   await box.locator('button[aria-label="Close"]').click();
   await open('b');
   await expect(box).toContainText('This deal has no street address yet.');
   await expect(box.locator('.btn-primary')).toHaveCount(0);
+  await expect(box.locator('.dialog-footer button')).toHaveText(['Close']);
   await box.locator('button[aria-label="Close"]').click();
   await open('c');
   await expect(box).toContainText('The address finder needs a street number');
@@ -178,11 +180,15 @@ test('S79 Around this address — an old answer keeps its own day, and a refused
   await press.click();
   await expect(press).toBeDisabled();
   await expect(press).toHaveText('Looking up…');
-  await expect(box.locator('[role="status"]')).toHaveText('FEMA did not answer. Try again in a few minutes.', { timeout: 10000 });
+  await expect(box.locator('[role="alert"]')).toHaveText('FEMA did not answer. Try again in a few minutes.', { timeout: 10000 });
   await expect(press).toHaveText('Look it up again');
   await expect(box).toContainText('FEMA’s flood map, looked up Dec 1');
   await expect.poll(() => rows.get('a').data.around.people?.[3]).toBe(30044);
   expect(rows.get('a').data.around.flood.on).toBe('2026-12-01');
+
+  await box.locator('button[aria-label="Close"]').click();
+  await expect(page.locator('.checks-btn')).toBeFocused();
+  await open();
 
   // The same deal saved in another tab meanwhile: this answer is not kept over it.
   await page.evaluate(() => {
