@@ -103,11 +103,11 @@ export function reviewReading({ reading, fileName, deals, blank, into: chosen, w
   function paintSums() {
     const all = taken(), deal = target();
     save.disabled = !(all.info.length + all.tenants.length + all.expenses.length);
-    const after = applyReading(deal || blank(), all, { offerToo: !deal }), m = compute(after);
+    const after = applyReading(deal || blank(), all), m = compute(after);
     const lines = [['NOI, a year', stated.noi, m.noi, fmt.money], ['CAP', stated.cap, m.cap, fmt.percent2], ['Space rented', stated.occupancy, leaseSummary(after, m).occupancy, fmt.percent]].filter(([, said]) => said !== null);
     const rented = after.info.unitsRented, before = deal ? deal.info.unitsRented : null;
-    const twice = coveredBy(deal, all.expenses);
-    render(sums, [...twice.map((c) => el('p', { class: 'view-note', text: `${c.label} is stored but not counted: the deal has one figure for taxes and insurance together.` })), rented !== null && rented !== undefined && rented !== before ? el('p', { class: 'view-note', text: `Units rented becomes ${fmt.integer(rented)} of ${fmt.integer(after.info.units)}.` }) : null, ...(lines.length ? [
+    const twice = coveredBy(deal, all.expenses), offer = after.offer.offerPrice;
+    render(sums, [deal && offer !== deal.offer.offerPrice ? el('p', { class: 'view-note', text: `The deal has no offer price yet, so it starts at the asking price, ${fmt.money(offer)}.` }) : null, ...twice.map((c) => el('p', { class: 'view-note', text: `${c.label} is stored but not counted: the deal has one figure for taxes and insurance together.` })), rented !== null && rented !== undefined && rented !== before ? el('p', { class: 'view-note', text: `Units rented becomes ${fmt.integer(rented)} of ${fmt.integer(after.info.units)}.` }) : null, ...(lines.length ? [
       el('h3', { text: 'The seller\u2019s numbers' }),
       scrollWrap('table-wrap', el('table', { class: 'table review-table' }, [
         tableHead(['', 'The document says', 'This deal works out to']),
