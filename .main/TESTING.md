@@ -115,8 +115,8 @@ context), `auth.spec.js` (S23–S28, the S40 account prompt) and `fit.spec.js` (
 ## Live runs and GitHub's rate limit
 - GitHub Pages answers `429 Rate limit exceeded` to one address that asks for too much, for minutes. A run that fails
   nearly every scenario and then recovers is that: the failure's picture says so. Visitors are not affected.
-- So every spec takes `test` from `tests/_site.js`: on the deployed site each worker asks for a file once and answers from
-  memory after that. A new spec imports it from there too.
+- So every spec takes `test` from `tests/_site.js`: on the deployed site each Chromium worker asks for a file once and answers from
+  memory after that; WebKit, slow enough to stay under the limit, asks every time. A new spec imports it from there too.
 
 ## Signed-in boot and auth stubs
 - Because of the login gate, **all UI scenarios run signed-in**: `property.spec.js` and the

@@ -1,8 +1,9 @@
-// _site.js — the `test` every spec uses. Against the deployed site a worker asks for each file
-// of the app once and answers from memory after that. A page is about 90 files and every test
-// starts with an empty browser, so the suite asked GitHub Pages for tens of thousands in 20
-// minutes, and it answered "429 Rate limit exceeded" for minutes at a time (2026-12-28). Each
-// file still comes from the live site. A local server is asked every time.
+// _site.js — the `test` every spec uses. Against the deployed site, a Chromium worker asks for
+// each file of the app once and answers from memory after that. A page is about 90 files, every
+// test starts with an empty browser, and Chromium gets through a test a second, so GitHub Pages
+// answered "429 Rate limit exceeded" for minutes at a time (2026-12-28). Each file still comes
+// from the live site. WebKit asks every time: it is too slow to reach the limit, and answering
+// it from memory doubled its page loads. A local server is asked every time too.
 import { test as base, expect } from './lib/fixtures.js';
 
 const LOCAL = /^(localhost|127\.0\.0\.1)$/;
@@ -31,9 +32,9 @@ async function answer(route, state) {
 export const test = base.extend({
   offlineNoted: [async ({ offline }, use) => { offlineHere = offline; await use(); offlineHere = false; }, { auto: true }],
   // Every context: the tests' own, and the ones a test opens for a visitor.
-  browser: [async ({ browser }, use, { project }) => {
+  browser: [async ({ browser, browserName }, use, { project }) => {
     const site = new URL(project.use.baseURL).href;   // written the way the browser writes it
-    if (LOCAL.test(new URL(site).hostname)) return use(browser);
+    if (browserName !== 'chromium' || LOCAL.test(new URL(site).hostname)) return use(browser);
     const open = browser.newContext;
     browser.newContext = async (options = {}) => {
       const context = await open.call(browser, options);
