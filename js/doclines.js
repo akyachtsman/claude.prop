@@ -19,43 +19,61 @@ export function gridPage(rows, where) {
 }
 
 // "$2,000" with no quotes round it falls apart at its comma, and its row then has more cells than
-// the headings. `quotes` says which cells stood in quotes: those are whole. `rows.over` counts the
-// rows that can be read two ways; they stay as they came.
+// the headings. Such a row is put back where there is one way to do it. A row that has as many
+// cells as the headings stays as it came. `quotes` says which cells stood in quotes: those are
+// whole. `rows.over` counts the rows that can be read two ways, which the review tells of.
+const HEADING = /tenant|name|rent|unit|suite|\bsf\b|\bsq|area|size|lease|amount|month|annual|year|total|expense|category|account|\b(19|20)\d\d\b/i;
+const CODE = /^\W*(unit|suite|ste|space|apt|bay|no|number|id|code|bldg|building|floor)\b|#/i;   // their "001" is no part of a figure
+const figure = (c) => /\d/.test(c) && (/\$/.test(c) || !/[a-z]/i.test(c)) && !/^\s*(19|20)\d\d\s*$/.test(c);
+const named = (r) => r.filter((c) => HEADING.test(c)).length > 1;
+const isHead = (r) => !r.some(figure) && (!/\d/.test(r.join('')) || named(r));
 function rejoin(rows, quotes) {
-  const lone = /^\s*\(?-?\$?\s?\d{1,3}$/, more = /^\d{3}(\.\d+)?\)?\s*$/, cash = (c) => /\$/.test(c), digits = (r) => /\d/.test(r.join(''));
-  const full = (r) => r.findLastIndex((c) => c.trim()) + 1;
+  const full = (r) => r.findLastIndex((c) => c.trim()) + 1, cash = (c) => /\$/.test(c);
   let head = null, over = 0;
-  const heads = rows.map((r) => { const n = full(r); if (n >= 2 && !digits(r) && (n > 2 || !head)) head = r; return head; });
+  const heads = rows.map((r) => { const n = full(r); if (n >= 2 && isHead(r) && (!head || (n > 2 && (named(r) || full(head) < 3)))) head = r; return head; });   // "Beta,Vacant,MTM" is no headings
   // A row as long as its headings, or a longer one that is filled to its end, says that no
   // comma is left over at the ends of the lines: there the count of cells can be trusted.
-  const exact = rows.some((r, i) => heads[i] && digits(r) && r.length >= heads[i].length && (r.length === heads[i].length || r[r.length - 1].trim()));
+  const exact = rows.some((r, i) => heads[i] && r !== heads[i] && r.some(figure) && r.length >= heads[i].length && (r.length === heads[i].length || r[r.length - 1].trim()));
   const mended = rows.map((row, i) => {
-    if (row === heads[i] || !digits(row)) return row;
-    const fits = (k) => k > 0 && more.test(row[k]) && lone.test(row[k - 1]) && !quotes[i][k] && !quotes[i][k - 1];
-    // "$2" before "000" is one figure whatever the count: no cell of its own starts that way.
-    const must = row.map(() => false);
-    row.forEach((c, k) => { if (!cash(c)) return; let end = k; for (let j = k + 1; j < row.length && fits(j); j += 1) if (/^0/.test(row[j])) end = j; must.fill(true, k + 1, end + 1); });
-    const put = (joins) => row.reduce((out, c, k) => { if (joins(k)) out[out.length - 1] += `,${c.trim()}`; else out.push(c); return out; }, []);
-    if (!heads[i]) return put((k) => must[k] || (fits(k) && row.slice(0, k).some((c, j) => cash(c) && row.slice(j + 1, k).every((_, x) => fits(j + 1 + x)))));
-    const kept = put((k) => must[k]), long = full(row), width = full(heads[i]);
-    if (kept.length === heads[i].length) return kept;
+    const top = heads[i];
+    if (row === top || !row.some(figure)) return row;
+    // Whether cell `k` can go on from the one before it: three digits after one to three.
+    const fits = (k) => k > 0 && /^\d{3}(\.\d+)?\)?\s*$/.test(row[k]) && !quotes[i][k] && !quotes[i][k - 1]
+      && (/^\s*\(?-?\$?\s?[1-9]\d{0,2}$/.test(row[k - 1]) || (/^\d{3}$/.test(row[k - 1]) && fits(k - 1)));
+    const zero = (k, col) => /^000/.test(row[k]) || (/^0/.test(row[k]) && !(top && CODE.test(top[col] || '')));
+    const loose = row.some((c, k) => fits(k) && cash(row[k - 1]));   // a "$950" with three digits after it
+    if (top && row.length === top.length) { if (row.some((c, k) => fits(k) && cash(row[k - 1]) && /^000/.test(c))) over += 1; return row; }
+    // Only what has to be one figure: "$2" before "000", and what stands between them in "$1,250,000".
+    let last = 0;
+    const kept = row.reduce((out, c, k) => {
+      if (k > last && cash(c)) for (let j = k + 1; j < row.length && fits(j); j += 1) if (zero(j, out.length + 1)) last = j;
+      if (k <= last && k > 0 && fits(k)) out[out.length - 1] += `,${c.trim()}`; else out.push(c);
+      return out;
+    }, []);
+    if (!top) {
+      // No headings to count by, as in a plain list of costs: a "$12" before three digits is taken as one figure.
+      const whole = row.reduce((out, c, k) => { if (fits(k) && cash(out[out.length - 1])) out[out.length - 1] += `,${c.trim()}`; else out.push(c); return out; }, []);
+      if (whole.length < kept.length) over += 1;
+      return whole;
+    }
+    if (kept.length === top.length) return kept;
     // Every way to put the first `n` cells back to `to` cells; a "$2" left alone before three digits is the worst.
     const back = (n, to) => {
       let ways = [[[row[0]], 0]];
       for (let k = 1; k < n; k += 1) {
         ways = ways.flatMap(([out, left]) => {
-          const last = out[out.length - 1], on = fits(k) && !(cash(last) && last.split(',').length > 2);
-          return [...(on ? [[[...out.slice(0, -1), `${last},${row[k].trim()}`], left]] : []),
-            ...(must[k] || (on && /^0/.test(row[k])) ? [] : [[[...out, row[k]], left + (on && cash(last) && !last.includes(',') ? 1 : 0)]])];
+          const end = out[out.length - 1], on = fits(k) && (end.includes(',') || !/^0/.test(end)) && !(cash(end) && end.split(',').length > 2), code = /^0/.test(row[k]) && !zero(k, out.length);
+          return [...(on ? [[[...out.slice(0, -1), `${end},${row[k].trim()}`], left]] : []),
+            ...(on && zero(k, out.length) ? [] : [[[...out, row[k]], left + (on && !code && cash(end) && !end.includes(',') ? 1 : 0)]])];
         }).filter(([out]) => out.length <= to && out.length + n - k - 1 >= to).slice(0, 500);
       }
       const best = Math.min(...ways.map(([, left]) => left)), at = ways.filter(([, left]) => left === best);
       return at.length === 1 ? at[0][0] : null;
     };
-    const cells = full(kept);
-    const way = exact && kept.length > heads[i].length ? back(row.length, heads[i].length) : cells > width ? back(long, width) : null;
+    const long = full(kept) > full(top);
+    const way = exact && kept.length > top.length ? back(row.length, top.length) : long ? back(full(row), full(top)) : null;
     if (way) return way;
-    if (cells > width || row.some((c, k) => fits(k) && !must[k] && cash(row[k - 1]))) over += 1;
+    if (long || loose) over += 1;
     return kept;
   });
   return Object.assign(mended, { over });
@@ -92,11 +110,11 @@ export function parseDelimited(text) {
   // "1.500,00" is how much of Europe writes 1,500.00, with semicolons between the cells; "1.500"
   // is 1,500 there too, unless other figures have a dot before their cents or a comma in their
   // thousands. A percentage or a price per SF has decimals of its own and tells nothing here.
-  const small = new Set(rows.slice(0, 20).filter((r) => !/\d/.test(r.join(''))).flatMap((r) => r.flatMap((c, k) => (/%|percent|increase|escalat|\brate\b|psf|(\/|\bper\b)\s*(sf|sq)/i.test(c) ? [k] : []))));
+  const small = new Set(rows.slice(0, 20).filter(isHead).flatMap((r) => r.flatMap((c, k) => (/psf|(\/|\bper\b)\s*r?(sf|sq)/i.test(c) ? [k] : []))));
   const own = (c, k) => small.has(k) || /%/.test(c);
   const any = (re) => rows.some((r) => r.some((c, k) => !own(c, k) && re.test(c.trim())));
   if (sep === ';' && (any(/\d\.\d{3},\d{2}\b/) || (any(/^\D*[1-9]\d{0,2}(\.\d{3})+\D*$/) && !any(/^\D*\d+\.\d{1,2}\D*$|\d,\d{3}\b/)))) {
-    return rows.map((r) => r.map((c, k) => (own(c, k) ? c.replace(/^(\D*\d+),(\d+\D*)$/, '$1.$2') : /^\D*\d{1,3}(\.\d{3})*(,\d+)?\D*$/.test(c) ? c.replace(/[.€£]/g, '').replace(',', '.') : c)));
+    return rows.map((r) => r.map((c, k) => (own(c, k) && !/\d\.\d{3},\d/.test(c) ? c.replace(/^(\D*\d+),(\d+\D*)$/, '$1.$2') : /^\D*\d{1,3}(\.\d{3})*(,\d+)?\D*$/.test(c) ? c.replace(/[.€£]/g, '').replace(',', '.') : c)));
   }
   return rows;
 }
