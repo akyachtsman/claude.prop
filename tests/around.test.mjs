@@ -70,8 +70,8 @@ test('a house number with a hyphen is asked for whole, and its first number is o
 test('only the address asked for, word for word, is taken from the finder unasked', () => {
   const same = (pairs) => pairs.map(([a, b]) => isSameAddress(a, b));
   assert.deepEqual(same([
-    ['1600 Pennsylvania Avenue N.W., Washington, DC 20500', '1600 PENNSYLVANIA AVE NW, WASHINGTON, DC, 20500'],
-    ['12 First Street, St. Louis, MO', '12 1ST ST, SAINT LOUIS, MO, 63102'],
+    ['1600 Pennsylvania Ave N.W., Washington, DC 20500', '1600 PENNSYLVANIA AVE NW, WASHINGTON, DC, 20500'],
+    ['100 North Street, Sacramento, CA', '100 NORTH ST, SACRAMENTO, CA, 95814'],
     ['37-12 Prince St, Flushing, NY 11354', '37-12 PRINCE ST, FLUSHING, NY, 11354'],
     ['100 Main St, Yuba City, California 95991', '100 MAIN ST, YUBA CITY, CA, 95991'],
     ["9 O'Farrell St, San Francisco, CA 94102", '9 OFARRELL ST, SAN FRANCISCO, CA, 94102'],
@@ -88,8 +88,11 @@ test('only the address asked for, word for word, is taken from the finder unaske
     ['100 Main St, Yuba City, CA 95991', '102 MAIN ST, YUBA CITY, CA, 95991'],
     ['1234 S 500 E, Salt Lake City, UT', '1234 E 500 S, SALT LAKE CITY, UT, 84102'],
     ['100 W Park Ave, Yuba City, CA 95991', '100 PARK AVE W, YUBA CITY, CA, 95991'],
+    ['100 North St, Sacramento, CA 95814', '100 N ST, SACRAMENTO, CA, 95814'],
+    ['100 E Street, Sacramento, CA 95814', '100 EAST ST, SACRAMENTO, CA, 95814'],
+    ['100 West Ave, Sacramento, CA 95814', '100 W AVE, SACRAMENTO, CA, 95814'],
     ['100 Main St, Yuba City, CA 95991', ''],
-  ]), Array(12).fill(false));
+  ]), Array(15).fill(false));
 });
 
 test('what was found belongs to the address it was found for', () => {
@@ -132,6 +135,7 @@ test('a deal not looked up is judged exactly as before', () => {
 test('a report with the deal checks says how sure the flood zone is, only where one is given', () => {
   const notes = (p) => buildReport(p, { ...startingPicks(), checks: true }, new Date(2026, 11, 28)).sections.find((s) => s.key === 'checks').notes;
   assert.match(notes(deal(found())).join(), /estimated along the street/);
+  assert.match(notes(deal(found({ place: '1600 PENNSYLVANIA AVE NW' }))).join(), /map for 1600 PENNSYLVANIA AVE NW, at/);
   assert.match(check(deal(found()), 'floodZone').why, /estimated along the street/);
   assert.deepEqual([notes(deal()), notes(deal(found({ flood: null })))], [[], []]);
 });

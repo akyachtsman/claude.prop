@@ -22,24 +22,20 @@ export function aroundAddress({ info = {} }) {
  *  "37-12" is one house and 37 another, so what this finds is only ever offered. */
 export const firstOfRange = (address) => (/^\w+-/.test(address) ? address.replace(/-\S*/, '') : '');
 
-// How the finder writes the words people spell out.
-const SHORT = Object.fromEntries(Object.entries({
-  N: 'NORTH', S: 'SOUTH', E: 'EAST', W: 'WEST', NE: 'NORTHEAST', NW: 'NORTHWEST', SE: 'SOUTHEAST', SW: 'SOUTHWEST',
-  ST: 'STREET SAINT', AVE: 'AVENUE AV', BLVD: 'BOULEVARD', RD: 'ROAD', DR: 'DRIVE', LN: 'LANE', CT: 'COURT', PL: 'PLACE', HWY: 'HIGHWAY', PKWY: 'PARKWAY',
-  CIR: 'CIRCLE', SQ: 'SQUARE', TER: 'TERRACE', TRL: 'TRAIL', EXPY: 'EXPRESSWAY', FWY: 'FREEWAY', PLZ: 'PLAZA', WAY: 'WY', ALY: 'ALLEY',
-  '1ST': 'FIRST', '2ND': 'SECOND', '3RD': 'THIRD', '4TH': 'FOURTH', '5TH': 'FIFTH', '6TH': 'SIXTH', '7TH': 'SEVENTH', '8TH': 'EIGHTH', '9TH': 'NINTH', '10TH': 'TENTH',
-}).flatMap(([short, long]) => long.split(' ').map((w) => [w, short])));
+// How the finder writes a street type spelled out. Only that, and only at the end: "North
+// St" is not N ST, so any other difference is for the person to judge.
+const TYPES = { STREET: 'ST', AVENUE: 'AVE', BOULEVARD: 'BLVD', ROAD: 'RD', DRIVE: 'DR', LANE: 'LN', COURT: 'CT', PLACE: 'PL', HIGHWAY: 'HWY', PARKWAY: 'PKWY' };
 const CODES = { ...STATE_NAMES, alaska: 'AK', hawaii: 'HI', 'district of columbia': 'DC' };
 const stateOf = (t) => { const s = t.replace(/[\d.-]/g, '').trim(); return CODES[s.toLowerCase()] || s.toUpperCase(); };
 const numberOf = (street) => street.trim().split(' ', 1)[0].toUpperCase();
-const words = (t) => t.toUpperCase().replace(/['.’]/g, '').split(/[^A-Z0-9]+/).filter(Boolean).map((w) => SHORT[w] || w);
+const plain = (t) => t.toUpperCase().replace(/['.’]/g, '').split(/[^A-Z0-9]+/).filter(Boolean).map((w, i, all) => (i === all.length - 1 && TYPES[w]) || w).join(' ');
 
 /** Whether the finder's match is, word for word, the address asked for. It answers "100
  *  Main St" with 100 MAIN AVE, and "200 N Spring St" with 200 S SPRING ST, when it knows no
  *  better. Only a person can say whether that is the building, so anything else is offered. */
 export function isSameAddress(asked, matched) {
   const [street, ...rest] = asked.split(','), [other, city = '', state = '', otherZip = ''] = matched.split(',');
-  const plain = (t) => words(t).join(' '), zip = (asked.match(/(\d{5})(-\d{4})?\s*$/) || [])[1];
+  const zip = (asked.match(/(\d{5})(-\d{4})?\s*$/) || [])[1];
   return numberOf(street) === numberOf(other) && plain(street) === plain(other) && stateOf(rest.at(-1) || '') === stateOf(state)
     && (zip ? otherZip.trim() === zip : plain(rest[0]) === plain(city));
 }

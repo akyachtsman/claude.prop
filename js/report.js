@@ -14,6 +14,7 @@ import { lenderView } from './lender.js';
 import { verdict, UNKNOWN_DEBT } from './criteria.js';
 import { mostToPay } from './most.js';
 import { dealChecks } from './checks.js';
+import { aroundOf } from './around.js';
 import { normalizeMedia, safeImageUrl } from './media.js';
 import { hasLeaseTerms, hasOwnIncrease, paysShare } from './lease-terms.js';
 import { splitReport } from './split.js';
@@ -126,12 +127,12 @@ function opinion(p, m) {
 
 const RESULT = new Map([[true, 'Pass'], [false, 'Fail'], [null, 'No data']]);
 const checks = (p, m) => {
-  const list = dealChecks(p, m);
+  const list = dealChecks(p, m), { place } = aroundOf(p) || {};
   return {
     table: { heads: ['Check', 'Result', 'This deal', 'Needs'], words: 4,
       rows: list.map((c) => line(c.label, RESULT.get(c.pass), c.pass === null ? c.missing : c.text, c.bar || '—')) },
     notes: list.some((c) => c.key === 'floodZone' && c.pass !== null)
-      ? ["The flood zone is read from FEMA's map at a spot estimated along the street. Near the edge of a zone, look at the map itself."] : [],
+      ? [`The flood zone is read from FEMA's map${place ? ` for ${place},` : ''} at a spot estimated along the street. Near the edge of a zone, look at the map itself.`] : [],
   };
 };
 

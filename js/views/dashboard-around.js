@@ -91,9 +91,8 @@ export function openAround({ prop, onEdit }, opener) {
   });
   // Not the address word for word: nobody but the person knows whether it is the building.
   function choose(spots) {
-    say('');
+    say('The address finder is not sure. Which of these is the building?');
     render(pick, [
-      el('p', { role: 'status', text: 'The address finder has no exact match. Which of these is the building?' }),
       ...spots.map((s) => el('button', { class: 'btn', type: 'button', text: s.name, onclick: () => look(s) })),
       el('p', { class: 'view-note', text: 'If none is, correct the address in Listing details.' }),
     ]);
