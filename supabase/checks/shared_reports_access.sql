@@ -3,9 +3,9 @@
 --
 -- It leaves nothing behind: it works on a made-up deal of its own, never reads a real
 -- one's contents, and ALWAYS ends in an error, which undoes all of it. The error's text is the result:
---   "ACCESS CHECK PASSED: 16 of 16 ..."  or  "ACCESS CHECK FAILED: <which one>".
--- Run it whole, after any change to a policy, a grant or read_shared_report(). It deletes nothing, so switching a
--- link off and deleting its deal are not in it: those were proven on a scratch database (.main/SECURITY.md).
+--   "ACCESS CHECK PASSED: 19 of 19 ..."  or  "ACCESS CHECK FAILED: <which one>".
+-- Run it whole, after any change to a policy, a grant or read_shared_report(). It deletes nothing: who may delete is
+-- read from the rules themselves, and what a deleted link or deal does was proven on a scratch database (.main/SECURITY.md).
 do $check$
 declare
   owner_id uuid := (select user_id from public.properties limit 1);
@@ -18,8 +18,29 @@ declare
   got      jsonb;
   tab      text;
   try      text;
+  tables   text[] := array['properties', 'prospects', 'shared_reports'];
 begin
   if owner_id is null then raise exception 'ACCESS CHECK FAILED: no account has a deal to check with'; end if;
+
+  -- The rules as written: every one on these tables is for the row's own account, and a visitor holds no right to any.
+  select count(*) into n from pg_class c where c.relnamespace = 'public'::regnamespace
+    and c.relname = any (tables) and c.relrowsecurity;
+  if n <> 3 then raise exception 'ACCESS CHECK FAILED: row security is off on one of the tables'; end if;
+  select string_agg(p.tablename || ' "' || p.policyname || '"', ', ') into try from pg_policies p
+    where p.schemaname = 'public' and p.tablename = any (tables)
+      and exists (select 1 from unnest(array[p.qual, p.with_check]) rule
+                  where rule is not null and regexp_replace(rule, '\s|[()]|SELECT| AS uid', '', 'g') <> 'auth.uid=user_id');
+  if try is not null then raise exception 'ACCESS CHECK FAILED: not only for the row''s own account: %', try; end if;
+  passed := passed + 1;
+  foreach tab in array tables loop
+    foreach try in array array['select', 'insert', 'update', 'references'] loop
+      if has_any_column_privilege('anon', 'public.' || tab, try) then raise exception 'ACCESS CHECK FAILED: a visitor holds % on %', try, tab; end if;
+    end loop;
+    foreach try in array array['delete', 'truncate', 'trigger'] loop
+      if has_table_privilege('anon', 'public.' || tab, try) then raise exception 'ACCESS CHECK FAILED: a visitor holds % on %', try, tab; end if;
+    end loop;
+  end loop;
+  passed := passed + 1;
 
   -- The owner: makes a deal and a link to it, and sees that link.
   perform set_config('request.jwt.claims', json_build_object('sub', owner_id, 'role', 'authenticated')::text, true);
@@ -47,7 +68,7 @@ begin
 
   -- Someone else, signed in: none of it is there for them.
   perform set_config('request.jwt.claims', json_build_object('sub', other_id, 'role', 'authenticated')::text, true);
-  foreach tab in array array['properties', 'prospects', 'shared_reports'] loop
+  foreach tab in array tables loop
     execute format('select count(*) from public.%I', tab) into n;
     if n <> 0 then raise exception 'ACCESS CHECK FAILED: another account sees % rows of %', n, tab; end if;
     passed := passed + 1;
@@ -57,6 +78,11 @@ begin
   if n <> 0 then raise exception 'ACCESS CHECK FAILED: another account changed the deal'; end if;
   passed := passed + 1;
   begin
+    insert into public.properties (id, name, data, user_id) values (deal || '-planted', 'Access check', '{}', owner_id);
+    raise exception 'ACCESS CHECK FAILED: another account put a deal in the owner''s';
+  exception when insufficient_privilege then passed := passed + 1;
+  end;
+  begin
     insert into public.shared_reports (deal_id, report) values (deal, body);
     raise exception 'ACCESS CHECK FAILED: another account made a link to the deal';
   exception when foreign_key_violation then passed := passed + 1;
@@ -65,7 +91,7 @@ begin
   -- A visitor: no table at all, and only the exact link.
   perform set_config('request.jwt.claims', '{"role": "anon"}', true);
   set local role anon;
-  foreach tab in array array['properties', 'prospects', 'shared_reports'] loop
+  foreach tab in array tables loop
     begin
       execute format('select count(*) from public.%I', tab) into n;
       raise exception 'ACCESS CHECK FAILED: a visitor can read %', tab;
@@ -86,6 +112,6 @@ begin
   set local role anon;
   if public.read_shared_report(link) is not null then raise exception 'ACCESS CHECK FAILED: an ended link still opens'; end if;
   passed := passed + 1;
-  raise exception 'ACCESS CHECK PASSED: % of 16. Everything it made is undone by this error.', passed;
+  raise exception 'ACCESS CHECK PASSED: % of 19. Everything it made is undone by this error.', passed;
 end
 $check$;

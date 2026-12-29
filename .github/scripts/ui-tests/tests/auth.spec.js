@@ -133,9 +133,18 @@ test('S25 forgot password — "Send reset link" shows the check-your-email state
   await expect(page.locator('.authgate .inline-msg.ok')).toContainText('Check your email');
 });
 
-test('S25 new password — the reset link opens only that form, a short one is refused, and saving it opens the app', async ({ page }) => {
+test('S25 new password — the reset link opens only that form, a short one is refused, and saving it opens the app', async ({ page, context }) => {
   const errors = watchErrors(page);
   await stubLoggedOut(page);
+  // The tab the link was asked for in: it signs in with the link, and never shows the form.
+  const first = await context.newPage(), forms = [];
+  await stubLoggedOut(first);
+  await first.exposeFunction('sawForm', () => forms.push('form'));
+  await first.addInitScript(() => document.addEventListener('DOMContentLoaded', () => new MutationObserver(() => {
+    if (document.querySelector('.authgate__title')?.textContent === 'Set a new password') window.sawForm();
+  }).observe(document.body, { subtree: true, childList: true, characterData: true })));
+  await first.goto('./', { waitUntil: 'load' });
+  await expect(first.locator('.authgate__title')).toHaveText('Sign in to your portfolio');
   const saved = [], loads = [];
   page.on('request', (r) => { if (r.url().includes('rest/v1/')) loads.push(r.url()); });
   await page.route('**/auth/v1/user**', (r) => {
@@ -147,6 +156,7 @@ test('S25 new password — the reset link opens only that form, a short one is r
   await page.goto('./?code=11111111-1111-4111-8111-111111111111', { waitUntil: 'load' });
   await expect(page.locator('.authgate__title')).toHaveText('Set a new password');
   await expect(page.locator('.topbar__nav')).toBeHidden();
+  await expect(first.locator('.topbar__nav')).toBeVisible();
   const field = page.getByLabel('New password'), save = page.locator('.authgate__send');
   await field.fill('elevenchars');
   await save.click();
@@ -158,6 +168,7 @@ test('S25 new password — the reset link opens only that form, a short one is r
   await expect(page.locator('.topbar__nav')).toBeVisible();
   await expect(page.locator('.authgate')).toHaveCount(0);
   expect(saved).toEqual(['twelve chars']);
+  expect(forms).toEqual([]);
   expect(errors).toEqual([]);
 });
 

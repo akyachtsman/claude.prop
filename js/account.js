@@ -15,6 +15,8 @@ const slot = document.getElementById('topbar-account');
 const banner = document.getElementById('offline-banner');
 let rerender = () => {};      // set by init() — re-renders the current view
 let recovering = false;       // true while a password-reset link is being completed
+// This tab was opened by an emailed link (read before the auth library takes ?code off the address).
+let fromLink = new URLSearchParams(location.search).has('code');
 
 // ── first-sign-in reconcile (D6 fixed order: upload wins, then gap-seed) ────
 function fixtures() { return [sampleProperty(), ...demoProperties()]; }
@@ -320,13 +322,17 @@ export async function initAccount({ rerender: rr }) {
     };
     onAuthChange(async (event, sess) => {
       // A reset link sends PASSWORD_RECOVERY, then INITIAL_SESSION and PASSWORD_RECOVERY again in either
-      // order. The form is drawn once and stays until the password is saved, which opens the account.
-      if (event === 'PASSWORD_RECOVERY') {
-        if (!recovering) { recovering = true; rerender(); }
+      // order, and tells every open tab. Only the link's own tab asks for the password: its form is drawn
+      // once and stays until that is saved. For any other tab it is a sign-in.
+      if (event === 'PASSWORD_RECOVERY' && fromLink) {
+        fromLink = false;
+        recovering = true;
+        rerender();
         done();
         return;
       }
       if (recovering && event !== 'SIGNED_OUT') return;
+      if (event === 'PASSWORD_RECOVERY') event = 'SIGNED_IN';
       // Supabase repeats SIGNED_IN every time the tab is looked at again. The
       // account is already applied then: only look for edits made elsewhere.
       if (event === 'SIGNED_IN' && booted && sess && sess.user.id === store.sessionUid()) { pickUpChanges(); return; }
