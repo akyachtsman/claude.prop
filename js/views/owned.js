@@ -98,11 +98,11 @@ function choicesTable(rows) {
     const { earns, sell, refi } = choices(r);
     return el('tr', {}, [
       el('th', { scope: 'row', text: nameOf(r.p) }),
-      earns === null ? none(sell ? 'no equity' : 'no value yet') : numCell(fmt.percent2(earns), { bad: earns < 0, sub: `${fmt.money(r.afterDebt)} a year${r.actual ? '' : ' as planned'}` }),
+      earns === null ? none(!sell ? 'no value yet' : r.equity > 0 ? 'a loan has no type or years' : 'no equity') : numCell(fmt.percent2(earns), { bad: earns < 0, sub: `${fmt.money(r.afterDebt)} a year${r.actual ? '' : ' as planned'}` }),
       sell ? numCell(fmt.money(sell.net), { bad: sell.net < 0, sub: `after ${fmt.money(sell.costs)} to sell` }) : none('no value yet'),
       ...(refi && refi.loan > 0 ? [
         numCell(fmt.money(refi.out), { bad: refi.out < 0, sub: `${fmt.money(refi.loan)} loan at ${fmt.percent2(refi.rate)}` }),
-        numCell(fmt.money(refi.after), { bad: refi.after < 0, sub: `${fmt.money(r.afterDebt)} now${r.actual ? '' : ', as planned'}` }),
+        numCell(fmt.money(refi.after), { bad: refi.after < 0, sub: Number.isFinite(r.afterDebt) ? `${fmt.money(r.afterDebt)} now${r.actual ? '' : ', as planned'}` : '' }),
       ] : [none(!sell ? 'no value yet' : !refi ? 'no rate on Markets' : refi.sizedBy === 'income' ? 'no income to carry a loan' : 'no new loan'), none('')]),
     ]);
   }));
