@@ -138,7 +138,7 @@ export function renderTargets(container, ctx) {
       // Folded, so a phone shows the listings on its first screen.
       el('details', { class: 'view-note targets-how' }, [
         el('summary', { text: "The sellers' own numbers, not checked. How they are scored" }),
-        el('p', { text: `Loan coverage is the advertised cap rate against a loan of ${fmt.percent(ltv)} at ${fmt.percent2(rate)} over ${termYears} years${minDscr > 0 ? `; ${fmt.ratio(minDscr)} or more is green` : ''}. Most to pay is the highest price at which the seller's income still meets your minimum CAP and DSCR on that loan; a kept listing asking that or less is marked. ${cashToInvest > 0 ? 'The cash down is on that loan too, before fees. ' : ''}Change them in Buying criteria.` }),
+        el('p', { text: `Loan coverage is the advertised cap rate against a loan of ${fmt.percent(ltv)} at ${fmt.percent2(rate)} ${termYears > 0 ? `over ${termYears} years` : 'with no years set, so there is none to show'}${minDscr > 0 ? `; ${fmt.ratio(minDscr)} or more is green` : ''}. Most to pay is the highest price at which the seller's income still meets your minimum CAP and DSCR on that loan; a kept listing asking that or less is marked. ${cashToInvest > 0 ? 'The cash down is on that loan too, before fees. ' : ''}Change them in Buying criteria.` }),
       ]),
       ...Object.values(panel),
     ]);

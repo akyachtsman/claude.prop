@@ -32,7 +32,7 @@ test('a loan is only its interest: payments less what comes off the balance', ()
   const p = sampleProperty(), m = compute(p), { years } = run(p);
   const paidDown = m.loans.reduce((s, l) => s + l.amount - remainingBalance(l, 60), 0);
   near(years.reduce((s, y) => s + y.interest, 0), 5 * m.annualDebt - paidDown);
-  years.forEach((y, i) => { assert.equal(y.cash, m.proforma.operating[i]); near(y.income - m.annualDebt, y.cash); });
+  years.forEach((y, i) => { assert.equal(y.cash, m.proforma.operating[i]); near(y.income - m.annualDebt, y.cash); near(y.income, m.noi * (1 + p.assumptions.cashflowAppr) ** i); });
   // Interest only, and a loan paid off after three years.
   near(run(plain({ loans: [{ ltv: 0.5, rate: 0.06, termYears: 25, type: 'IO' }] })).years[4].interest, 30000);
   const short = run(plain({ loans: [{ ltv: 0.1, rate: 0.06, termYears: 3, type: 'CONV' }] })).years;
@@ -50,7 +50,7 @@ test('a loss waits for a profit, once, unless it can be used now', () => {
   assert.equal(now.carried, 0);
   const total = (r) => r.years.reduce((s, y) => s + y.tax, 0);
   near(total(waiting), total(now));
-  near(run(sampleProperty()).carried, 81674, 1);
+  near(run(sampleProperty()).carried, 58680, 1);
 });
 
 test('nothing typed in is never NaN', () => {

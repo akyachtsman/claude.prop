@@ -1,7 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { newProperty, newTenant, isBlankTenant, USUAL_TENANTS, sameListing, updateFromListing, normalizeLoans, wholeDeal, emptyLoan2, applyEstimates, ESTIMATES, STAGES, stageOf, nextStep, isLate, isActive, isArchived } from '../js/property.js';
-import { compute, offerForTarget } from '../js/model.js';
+import { compute } from '../js/model.js';
+import { afterTax } from '../js/aftertax.js';
+import { offerForTarget, mostToPay } from '../js/most.js';
+import { setCriteria, verdict } from '../js/criteria.js';
 import { KPIS } from '../js/kpis.js';
 import { sampleProperty, demoProperties } from '../js/sample.js';
 
@@ -87,20 +90,86 @@ test('offerForTarget: the offer it returns really gives the target, whatever the
     const p = demoProperties()[0];
     p.loans = loans;
     for (const [kind, target] of [['cap', 0.08], ['dscr', 1.25], ['dscr', 2]]) {
-      p.offer.offerPrice = offerForTarget(p, kind, target, compute(p));
-      assert.ok(Math.abs(compute(p)[kind] - target) < 1e-9, `${kind} ${target} with ${JSON.stringify(loans)}`);
+      p.offer.offerPrice = offerForTarget(p, kind, target);
+      assert.ok(Math.abs(compute(p)[kind] - target) < 1e-5, `${kind} ${target} with ${JSON.stringify(loans)}`);
     }
   }
 });
 
+test('offerForTarget: a tax on "use default" moves with the offer, so the target is met and Most you can pay agrees', () => {
+  const p = demoProperties()[0], tax = p.expenses.find((e) => e.key === 'taxes');
+  tax.useDefault = true; tax.amount = 14400;
+  const offer = offerForTarget(p, 'cap', 0.08);
+  assert.equal(offer, 1173912);                                // (114,000 of rent - 6,000) / (8% + 1.2% tax), less $1 for the whole-dollar tax
+  assert.equal(p.offer.offerPrice, 1200000, 'the deal itself is not changed');
+  p.offer.offerPrice = offer; applyEstimates(p, ['taxes']);
+  assert.equal(tax.amount, 14087);
+  assert.ok(compute(p).cap >= 0.08 && compute(p).cap < 0.08001);
+  setCriteria({ minCap: 0.08, minDscr: 0 });
+  assert.equal(mostToPay(p).price, Math.floor(offer / 100) * 100);
+  setCriteria(null);
+});
+
+test('years 2 to 10: income grows, a loan payment does not, and it stops once the loan is paid off', () => {
+  const p = demoProperties()[0];
+  p.loans[1] = { ltv: 0.1, rate: 0.08, termYears: 3.5, type: 'CONV' };
+  const m = compute(p), { noi, debt, operating } = m.proforma, g = 1 + p.assumptions.cashflowAppr;
+  const [first, second] = m.loans.map((l) => l.payment * 12);
+  noi.forEach((v, i) => assert.ok(Math.abs(v - m.noi * g ** i) < 0.01));
+  [1, 1, 1, 0.5, 0, 0].forEach((share, i) => assert.ok(Math.abs(debt[i] - first - second * share) < 0.01, `year ${i + 1}`));
+  operating.forEach((v, i) => assert.ok(Math.abs(v - (noi[i] - debt[i])) < 0.01));
+  assert.equal(operating[0], m.noiDebtService, 'year 1 is the headline cash flow');
+  p.loans[1] = { ltv: 0.1, rate: 0.08, termYears: 3, type: 'IO' };
+  assert.equal(new Set(compute(p).proforma.debt).size, 1, 'interest only never pays itself off');
+});
+
+test('a loan with no years is unknown, not free: what depends on it has no number', () => {
+  const p = demoProperties()[0];
+  p.loans[0].termYears = 0;
+  const m = compute(p);
+  assert.equal(m.debtKnown, false);
+  ['dscr', 'cashOnCash', 'irr', 'npv', 'noiDebtService', 'totalReturn', 'breakevenOccupancy'].forEach((k) => assert.ok(!Number.isFinite(m[k]), k));
+  assert.ok(Math.abs(m.cap - 0.079) < 1e-9, 'CAP needs no loan');
+  assert.equal(mostToPay(p).missing, 'A loan is missing its type or years.');
+  setCriteria({ minCap: 0.07, minDscr: 1.25 });
+  assert.deepEqual(verdict(m), { pass: null, word: 'No verdict', reason: 'A loan is missing its type or years.' }, 'CAP alone does not pass it');
+  setCriteria({ minCap: 0.07, minDscr: 0 });
+  assert.equal(verdict(m).pass, true, 'no minimum waits on the loan');
+  assert.ok(mostToPay(p).price > 0, 'nor does the most you can pay');
+  setCriteria({ minCap: 0.09, minDscr: 1.25 });
+  assert.equal(verdict(m).pass, false, 'a missed CAP fails it either way');
+  setCriteria(null);
+  p.loans[0].maturityYears = 5;
+  const [due] = compute(p).loans;
+  assert.deepEqual([due.hasBalloon, due.balloon], [true, NaN], 'it still comes due, for a sum not known');
+  p.loans[0].maturityYears = 0;
+  assert.ok(afterTax(p, m).years.every((y) => Number.isNaN(y.interest)), 'its interest is not $0 either');
+  p.loans[0].ltv = 0;                                          // nothing borrowed: nothing is missing
+  assert.equal(compute(p).debtKnown, true);
+});
+
+test('borrowing more than the whole cost has no return on cash, rather than a loss shown as a gain', () => {
+  const p = demoProperties()[0];
+  p.loans = [{ ltv: 1.1, rate: 0.09, termYears: 25, type: 'CONV' }];
+  const m = compute(p);
+  assert.ok(m.allInCost < 0 && m.noiDebtService < 0);
+  assert.deepEqual([m.cashOnCash, m.returnOnCost], [null, null]);
+  setCriteria({ minCap: 0.07, minDscr: 0, minCashOnCash: 0.08 });
+  assert.deepEqual([verdict(m).pass, verdict(m).reason], [null, 'The loans cover the whole cost, so there is no cash to earn a return on.']);
+  assert.deepEqual([mostToPay(p).price, mostToPay(p).missing], [null, verdict(m).reason], 'and no price is offered on the strength of it');
+  setCriteria({ minCap: 0.07, minDscr: 0 });
+  assert.equal(verdict(m).pass, true, 'no minimum looks at the cash');
+  setCriteria(null);
+});
+
 test('offerForTarget: null when no price reaches the target', () => {
-  const p = demoProperties()[0], m = compute(p);
-  assert.equal(offerForTarget(p, 'cap', 0, m), null);
-  assert.equal(offerForTarget(p, 'dscr', 0, m), null);
+  const p = demoProperties()[0];
+  assert.equal(offerForTarget(p, 'cap', 0), null);
+  assert.equal(offerForTarget(p, 'dscr', 0), null);
   p.loans = [emptyLoan2()];                                    // no debt, so no DSCR
-  assert.equal(offerForTarget(p, 'dscr', 1.25, compute(p)), null);
+  assert.equal(offerForTarget(p, 'dscr', 1.25), null);
   const blank = newProperty({ id: 'x' });
-  assert.equal(offerForTarget(blank, 'cap', 0.08, compute(blank)), null);
+  assert.equal(offerForTarget(blank, 'cap', 0.08), null);
 });
 
 test('KPIS: every entry reads a field compute() returns', () => {
@@ -140,10 +209,10 @@ test('updateFromListing — refreshes the listing, keeps the work', () => {
   assert.equal(deal.info.askingPrice, 100, 'the original is untouched');
   const untyped = newProperty({ id: 'x', info: { rentableSF: 10 } });
   assert.equal(updateFromListing(deal, untyped).info.propertyType, 'Retail', 'a listing that names no type leaves it');
-  // a Target CAP/DSCR moves the offer and leaves the estimated tax: so does an update
+  // the tax follows the offer, not the listing
   const sought = newProperty({ id: 'x', info: { rentableSF: 10 }, offer: { offerPrice: 100000 } });
   sought.offer.offerPrice = 80000;
-  assert.equal(updateFromListing(sought, fresh).expenses.find((e) => e.key === 'taxes').amount, 1200, 'the tax the target was solved against stays');
+  assert.equal(updateFromListing(sought, fresh).expenses.find((e) => e.key === 'taxes').amount, 1200, 'an update leaves the tax');
 });
 
 test('nextStep and isLate — blank when not set, late only once the day has passed', () => {

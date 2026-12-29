@@ -4,7 +4,7 @@
 // this pays off the loans out of a price (FR-53). Before tax throughout.
 
 import { irr, loanPayment, remainingBalance } from './model.js';
-import { criteria } from './criteria.js';
+import { criteria, UNKNOWN_DEBT } from './criteria.js';
 import { ownGrowth } from './lease-terms.js';
 
 export const EXIT_YEARS = 10;
@@ -26,7 +26,7 @@ const sum = (list) => list.reduce((s, v) => s + v, 0);
 // Year `t` of the pro-forma: its NOI, what the building is worth at the end of it
 // (null when a CAP is asked for and there is no income), and what the loans leave owing.
 function at(p, m, t, cap) {
-  const noi = m.proforma.operating[t - 1] + m.annualDebt;
+  const noi = m.proforma.noi[t - 1];
   const grown = (Number(p.offer.offerPrice) || 0) + sum(m.proforma.apprYear.slice(0, t));
   return {
     noi, value: cap > 0 ? (noi > 0 ? noi / cap : null) : grown,
@@ -74,6 +74,7 @@ export function newLoan({ value, income, owed }, terms) {
  *    before, after  a year's cash flow with the old loans, and with the new one
  *    left           your cash still in the deal: what went in, less `out` } */
 export function refinance(p, m, terms = exitTerms(p)) {
+  if (!m.debtKnown) return { missing: UNKNOWN_DEBT };
   const { noi, value, owed } = at(p, m, terms.year, terms.cap);
   if (!(value > 0)) return { missing: terms.cap > 0 ? 'There is no income to price at a CAP. Clear it to use the growth rate.' : 'Add an offer price.' };
   if (!(yearsPayment(terms) > 0)) return { missing: 'Type how many years the new loan is paid off over.' };
@@ -82,5 +83,5 @@ export function refinance(p, m, terms = exitTerms(p)) {
   const growth = Number(p.assumptions.cashflowAppr) || 0;
   const billed = (m.totalRent + m.billed) * (1 + growth) ** (terms.year - 1) + ownGrowth(p, terms.year, growth);
   const income = noi - billed * (Number(p.assumptions.collectionLoss) || 0), n = newLoan({ value, income, owed }, terms);
-  return { value, owed, ...n, before: noi - m.annualDebt, after: noi - n.payment, left: m.allInCost - n.out };
+  return { value, owed, ...n, before: m.proforma.operating[terms.year - 1], after: noi - n.payment, left: m.allInCost - n.out };
 }

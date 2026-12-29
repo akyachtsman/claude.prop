@@ -76,7 +76,7 @@ read-only, later phase.
   and an **include-in-NOI toggle**. Insurance (SF × 1.25) and property taxes
   (offer × 1.2%) seed as editable estimates, marked as estimates.
 - **FR-7 Assumptions:** min opportunity cost of equity, tax rate for interest
-  deduction, collection loss %, cashflow appreciation %, capital appreciation
+  deduction, collection loss %, income appreciation %, capital appreciation
   %. Collection loss is live (drives rent-less-collection and DSCR — owner
   approved; `workbook-model.md` Fidelity note 2).
 
@@ -88,7 +88,8 @@ read-only, later phase.
 - **FR-9** All-in cost (equity), total expense included vs. all-categories,
   per-category % of NOI, and the rollups in FR-5 compute live.
 - **FR-10 Five-year pro-forma:** cashflow row, appreciation row, and combined
-  row across Initial + YR1–YR5, exactly per the workbook (YR5 returns equity).
+  row across Initial + YR1–YR5, per the workbook (YR5 returns equity), except that
+  from YR2 only NOI grows and the loan payments stay fixed (owner, 2026-12-29; `workbook-model.md` Fidelity note 3).
   The combined series drives IRR, NPV, and total return. Shown as a chart
   (operating years) plus the exact table.
 - **FR-11 Verdicts:** CAP and DSCR (and 1% Rule) render pass/fail against the
@@ -127,7 +128,8 @@ read-only, later phase.
   occupancy are shown beside what the deal works out to from what was read, and change no
   figure. A PDF that is pictures of pages, a file with nothing readable, and a file that is not
   one of the four kinds each say so and save nothing. Nothing is added to the property analysis
-  page: on an existing deal the reading is one change, undone by Undo there.
+  page: on an existing deal the reading is one change, undone by Undo there. The review stays open,
+  busy, until the account has the save; a refused save leaves what was read and ticked as it was.
   **Known limits** (arash, 2026-12-29: live with rare layouts unsupported; the person checks the
   figures against the document). Shown as a note in the review: a table of unit types gives no
   tenants; of several rent rolls only the longest is used; a list of tenants with no headings
@@ -360,7 +362,7 @@ Every figure is typed in by the person, except the rates FR-68 keeps current; th
   (1.25 with none), the cash taken out or paid in after the old loans and its costs (2% to
   start), and the cash flow and DSCR after. The price follows the deal's own growth rate, or a
   CAP typed in on that year's pro-forma NOI. Before tax, without early-payoff fees. No KPI,
-  return or verdict changes: the headline IRR stays the workbook's.
+  return or verdict changes: the headline IRR stays the pro-forma's.
 
 ### Loan quotes (added 2026-12-28)
 - **FR-54** From Lender view, up to four lenders' quotes are typed beside the deal's own Loan 1

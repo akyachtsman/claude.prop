@@ -15,14 +15,14 @@ export function todaysTerms(p) {
 }
 
 /** `r` is ownedProperty(p). Each is null when it cannot be worked out:
- *  earns  a year's income after debt as a share of the equity; null with no equity
+ *  earns  a year's income after debt as a share of the equity; null with no equity, or a loan's payment unknown
  *  sell   { costs, net }: the value less the cost of selling and the debt
  *  refi   js/exit.js newLoan(), with `rate` and `after`, a year's income after its payments */
 export function choices(r, terms = todaysTerms(r.p)) {
   const priced = r.value > 0, costs = r.value * terms.selling;
   const loan = priced && Number.isFinite(terms.rate) && terms.termYears > 0 ? newLoan({ value: r.value, income: r.income, owed: r.debt }, terms) : null;
   return {
-    earns: r.equity > 0 ? r.afterDebt / r.equity : null,
+    earns: r.equity > 0 && Number.isFinite(r.afterDebt) ? r.afterDebt / r.equity : null,
     sell: priced ? { costs, net: r.value - costs - r.debt } : null,
     refi: loan && { ...loan, rate: terms.rate, after: r.income - loan.payment },
   };
