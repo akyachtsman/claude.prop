@@ -10,9 +10,8 @@ import { commitNumericInput } from '../mathinput.js';
 import { criteria } from '../criteria.js';
 import { againstAsking } from '../most.js';
 import { cashFit } from '../cash.js';
-import { STATUSES, coverage, mostForListing, cashForListing, pricePerSf, otherPrices, prospectText, sourceName, dealType, filterListing, weeksListed, priceChange, cameBack, atYourPrice } from '../prospects.js';
+import { STATUSES, coverage, mostForListing, cashForListing, pricePerSf, otherPrices, prospectText, sourceName, listingLink, dealType, filterListing, weeksListed, priceChange, cameBack, atYourPrice } from '../prospects.js';
 import { replaces } from '../exchange.js';
-import { safeImageUrl as safeUrl } from '../media.js';
 import { sortHeader, bindSort } from './compare.js';
 
 const num = (v) => (v === null || v === undefined || v === '' ? null : Number(v));
@@ -252,7 +251,7 @@ function listing(p) {
     p.status === 'kept' && atYourPrice(p) ? el('span', { class: 'targets-back' }, [el('span', { class: 'pill pill-success', text: atYourPrice(p) })]) : null,
     cameBack(p) ? el('span', { class: 'targets-back' }, [el('span', { class: 'pill pill-info', text: cameBack(p) })]) : null,
     el('span', { class: 'targets-links' }, (p.links || []).map((l) => {
-      const url = safeUrl(l.url), site = sourceName(l.source);
+      const { url, site } = listingLink(l.url) || {};
       return url && el('a', { class: 'link-action', href: url, target: '_blank', rel: 'noopener noreferrer', 'aria-label': `${p.name} on ${site}, opens in a new tab`, text: `${site} ↗` });
     })),
   ]);

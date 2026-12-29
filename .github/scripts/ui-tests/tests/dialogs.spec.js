@@ -92,7 +92,7 @@ test('S31 import — one box takes a Crexi URL (server) or LoopNet page source (
   await expect(page.locator('.import-modal .inline-msg.err')).toHaveAttribute('role', 'alert');
 
   // (b) a LoopNet URL is refused with a hint to paste the source instead
-  await page.fill(box, 'https://www.loopnet.com/Listing/x/41097591/');
+  await page.fill(box, 'https://www.loopnet.com/Listing/x/10000001/');
   await page.click('.import-modal .dialog-footer .btn-primary');
   await expect(page.locator('.import-modal .inline-msg.err')).toContainText(/page source/i);
 
@@ -110,8 +110,8 @@ test('S31 import — one box takes a Crexi URL (server) or LoopNet page source (
 
   // (d) pasted LoopNet page source is parsed in-browser (no network) into a property
   await openImport();
-  const ld = JSON.stringify({ '@type': ['RealEstateListing', 'Product'], '@id': 'https://www.loopnet.com/Listing/1835-Fulton-Ave/41097591/#listing', name: '1835 Fulton Ave', url: 'https://www.loopnet.com/Listing/1835-Fulton-Ave/41097591/', offers: [{ price: 1050000, '@type': 'Offer' }], additionalProperty: [{ name: 'Property Type', value: ['Retail'] }, { name: 'Property Subtype', value: ['Storefront Retail/Office'] }, { name: 'Gross Leasable Area', value: ['4,697 SF'] }, { name: 'Year Built', value: ['1960'] }] });
-  const source = `<!DOCTYPE html><html><body><img src="https://images1.loopnet.com/i2/H/110/1835-Fulton-Ave-Sacramento-CA-Building-Photo-1-Large.jpg"><script type="application/ld+json">${ld}</script></body></html>`;
+  const ld = JSON.stringify({ '@type': ['RealEstateListing', 'Product'], '@id': 'https://www.loopnet.com/Listing/1835-Example-Ave/10000001/#listing', name: '1835 Example Ave', url: 'https://www.loopnet.com/Listing/1835-Example-Ave/10000001/', offers: [{ price: 1050000, '@type': 'Offer' }], additionalProperty: [{ name: 'Property Type', value: ['Retail'] }, { name: 'Property Subtype', value: ['Storefront Retail/Office'] }, { name: 'Gross Leasable Area', value: ['4,697 SF'] }, { name: 'Year Built', value: ['1960'] }] });
+  const source = `<!DOCTYPE html><html><body><img src="https://images1.loopnet.com/i2/H/110/1835-Example-Ave-Sacramento-CA-Building-Photo-1-Large.jpg"><script type="application/ld+json">${ld}</script></body></html>`;
   await page.fill(box, source);
   await page.click('.import-modal .dialog-footer .btn-primary');
   await notNow();

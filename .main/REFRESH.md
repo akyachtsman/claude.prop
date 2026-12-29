@@ -5,8 +5,9 @@ For `cmd refresh-repo` (claude.directives `.main/COMMANDS.md` → *Commands only
 follow the command file and scripts from claude.directives at the pin.
 
 ## CI callers
-- `qa.yml` and `qa-live.yml` are the whole workflow set: callers of claude.directives'
-  `shared-qa.yml` and `shared-qa-live.yml` at `@v1`. A caller is never compared (`CALLER`).
+- `qa.yml` and `qa-live.yml` are the callers of claude.directives'
+  `shared-qa.yml` and `shared-qa-live.yml` at `@v1`. A caller is never compared (`CALLER`). The only other
+  workflow is this project's own `deep-review.yml`, kept.
 - `qa.yml` local parts, all kept: the `project-checks` job (root-absolute path guard + unit tests,
   which `qa` needs), `contrast-script: .github/scripts/check-contrast.js`, and the LOCAL OVERRIDE
   comment on the auth secrets. It passes no `guard-skip`: both delete confirmations use `House.confirm`.
@@ -61,6 +62,7 @@ follow the command file and scripts from claude.directives at the pin.
 - `.github/scripts/` keeps only what a directive names: `browser-ladder.js`, `package.json` (its
   `"type": "commonjs"` is needed by every Node script there) and this project's `check-contrast.js`.
   `package-lock.json` there is retired.
+  This project's own, kept: `prospects-sql.mjs`, `rates-sql.mjs`, and `deep-review/` with its own `package-lock.json`.
 
 ## Known output
 - `TOKENS:` checks that `styles/tokens.css` carries every house token name.
