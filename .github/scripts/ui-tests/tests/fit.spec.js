@@ -186,7 +186,7 @@ async function walkOverlays(page) {
   // ── Import (list view), then what was read
   await openList(page);
   await page.waitForSelector('.lcard');
-  await page.click('.toolbar button:text-is("Import")');
+  await page.click('.toolbar button:text-is("Import listing or rent roll")');
   await expectFits(page, 'dialog.import-modal[open]');
   await page.fill('.import-ta', 'Suite\tTenant\tSF\tMonthly Rent\tLease End\tOptions\n1\tSample A\t1,000\t2,000\t5/31/2030\t2 x 5 years\n2\tSample B\t900\t1,500\t6/30/2029\tNone');
   await page.click('.import-modal .dialog-footer .btn-primary');

@@ -28,7 +28,7 @@ export function calendarEvents(deals, now = new Date()) {
   }).sort((a, b) => a.date.localeCompare(b.date));
 }
 
-const escaped = (s) => String(s).replace(/[\\;,]/g, '\\$&').replace(/\r?\n/g, '\\n');
+const escaped = (s) => String(s).replace(/[\\;,]/g, '\\$&').replace(/\r\n?|\n/g, '\\n');
 
 // A line holds at most 75 bytes; the rest goes on lines that start with a space.
 function folded(line) {

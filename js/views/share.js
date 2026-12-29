@@ -33,17 +33,18 @@ export function openShare(opener, { shares, dealId, report, own }) {
   const say = (text) => { status.textContent = text; status.hidden = !text; };
   const count = () => say(links.children.length ? '' : 'No links yet.');
   const add = (link, first) => {
-    const address = addressOf(link.token), made = fmt.shortDate(link.created_at);
+    const address = addressOf(link.token), made = fmt.shortDate(link.created_at), until = fmt.shortDate(link.expires_at);
+    const ended = Date.parse(link.expires_at) <= Date.now();   // it opens nothing now, but the report is still kept until removed
     const input = el('input', { class: 'input', type: 'text', readonly: true, value: address, 'aria-label': `Link made ${made}` });
-    const off = el('button', { class: 'btn', type: 'button', text: 'Switch off' });
+    const off = el('button', { class: 'btn', type: 'button', text: ended ? 'Remove' : 'Switch off', 'aria-label': ended ? `Remove the link made ${made}` : null });
     const item = el('li', {}, [
-      el('span', { text: `Made ${made}, works until ${fmt.shortDate(link.expires_at)}` }),
-      el('div', { class: 'share-row' }, [input, el('button', { class: 'btn', type: 'button', text: 'Copy', onclick: () => copy(address, input) }), off]),
+      el('span', { text: `Made ${made}, ${ended ? 'ended' : 'works until'} ${until}` }),
+      el('div', { class: 'share-row' }, ended ? [off] : [input, el('button', { class: 'btn', type: 'button', text: 'Copy', onclick: () => copy(address, input) }), off]),
     ]);
     off.addEventListener('click', async () => {
       off.disabled = true;
-      try { await shares.remove(link.token); item.remove(); count(); toast('Link switched off.'); make.focus(); }
-      catch (e) { off.disabled = false; toast("Couldn't switch it off, so the link still works. Try again.", { error: true }); }
+      try { await shares.remove(link.token); item.remove(); count(); toast(ended ? 'Link removed.' : 'Link switched off.'); make.focus(); }
+      catch (e) { off.disabled = false; toast(ended ? "Couldn't remove it. Try again." : "Couldn't switch it off, so the link still works. Try again.", { error: true }); }
     });
     if (first) links.prepend(item); else links.append(item);
     return input;
