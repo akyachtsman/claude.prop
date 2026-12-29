@@ -275,8 +275,15 @@ test('S91 reset link — one that has expired or was used says so, signed out or
   const expired = await open(context, './?error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid#error=access_denied&error_code=otp_expired');
   await atGate(expired);
   await expect(expired.locator('.authgate .inline-msg.err')).toContainText('That link no longer works');
-  await signIn(expired);
+  // A newer link that works, in another tab, signs this one in: the old one's message is not said over it.
+  service.linkDead = false;
+  const newer = await openLink(context, 'newer');
+  await onForm(newer);
   await inApp(expired);
+  await expired.waitForTimeout(500);
+  await expect(expired.locator('.toast.err')).toHaveCount(0);
+  await newer.close();
+  service.linkDead = true;
   const again = await openLink(context, 'two');
   await inApp(again);
   await expect(again.locator('.toast.err')).toContainText('sign out and choose Forgot password?');

@@ -398,10 +398,12 @@ export async function initAccount({ rerender: rr }) {
   // resolves null before the persisted session hydrates and the INITIAL_SESSION
   // that carries it gets dropped (which stranded the user on the gate). Boot
   // waits on that first event so the session is applied before the first render.
-  let booted = false;
+  let booted = false, settled = false;   // settled: the library has said whom this tab opened with
   await new Promise((resolve) => {
     const done = () => { if (!booted) { booted = true; resolve(); } };
     const onEvent = async (event, sess) => {
+      const opening = !settled;
+      if (event === 'INITIAL_SESSION') settled = true;
       if (event === 'INITIAL_SESSION' && !sess) {
         // Also what the library says first when it could not renew a sign-in. A tab with the
         // form, or let past it by Not now, is on that account already and stays there.
@@ -427,7 +429,10 @@ export async function initAccount({ rerender: rr }) {
       if ((signedIn || event === 'INITIAL_SESSION') && booted && uid && uid === store.sessionUid()) { pickUpChanges(); return; }
       if (formEnds || signedIn || event === 'INITIAL_SESSION' || event === 'SIGNED_OUT') {
         await useSession(sess);
-        if (sess && linkFailed) { toast(`${linkFailed} To get a new one, sign out and choose Forgot password?`, { error: true }); linkFailed = null; }
+        if (sess && linkFailed) {              // a sign-in made since then needs no other link
+          if (opening) toast(`${linkFailed} To get a new one, sign out and choose Forgot password?`, { error: true });
+          linkFailed = null;
+        }
         booted ? rerender() : done();
         return;
       }
