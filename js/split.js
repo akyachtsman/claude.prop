@@ -63,8 +63,10 @@ const pct = (v) => `${fmt.percentInput(v)}%`;
 /** What the split does for you, in a sentence or two. `s` is splitDeal()'s. */
 export function splitAnswer(s) {
   const { whole, you } = s, extra = Math.round(you.profit - whole.profit * s.own);
-  const result = whole.profit < 0 ? `The deal loses ${fmt.money(-whole.profit)}, and ${fmt.money(Math.abs(you.profit))} of it is ${you.profit < 0 ? 'yours' : 'not yours: you are ahead by that much'}.`
-    : `You get ${fmt.money(you.profit)} of the ${fmt.money(whole.profit)} profit${extra ? `, ${fmt.money(Math.abs(extra))} ${extra > 0 ? 'more' : 'less'} than ${pct(s.own)} of it` : ''}.`;
+  const mine = Math.round(you.profit), yours = mine < 0 ? `You lose ${fmt.money(-mine)}` : mine > 0 ? `You still make ${fmt.money(mine)}` : 'You neither make nor lose';
+  const result = whole.profit < 0 ? `The deal loses ${fmt.money(-whole.profit)}. ${yours}.`
+    : mine < 0 ? `${yours} on a deal that makes ${fmt.money(whole.profit)}.`
+      : `You get ${fmt.money(mine)} of the ${fmt.money(whole.profit)} profit${extra ? `, ${fmt.money(Math.abs(extra))} ${extra > 0 ? 'more' : 'less'} than ${pct(s.own)} of it` : ''}.`;
   return result + (Math.round(s.short) > 0 ? ` The sale is ${fmt.money(s.short)} short of returning the cash with the preferred return, so none of it is split.` : '');
 }
 

@@ -27,6 +27,11 @@ test('S83 Your share with partners — from Cash to close, kept with the deal, a
   await cash.getByLabel('Title and escrow').fill('4,970');
   await open.click();
   await expect(box).toContainText('Type your share of the cash.');
+  await box.getByLabel('Preferred return').fill('10');       // without a share there is nothing to save, and what was typed stays
+  await box.locator('.btn-primary').click();
+  await expect(box.getByLabel('Your share of the cash')).toBeFocused();
+  await expect(box.getByLabel('Preferred return')).toHaveValue('10');
+  await box.getByLabel('Preferred return').fill('8');
   await box.getByLabel('Your share of the cash').fill('10');
   await expect(box.locator('.dialog-facts')).toContainText('$36,000');
   const row = (label) => box.locator('.split-table tr', { hasText: label }).locator('td');
@@ -40,7 +45,7 @@ test('S83 Your share with partners — from Cash to close, kept with the deal, a
   await box.locator('.btn-primary').click();
   await expect(box).toHaveCount(0);
   await expect(open).toBeFocused();
-  await expect(cash).toContainText(/You put in \$36,000 and earn [\d.]+% a year\./);
+  await expect(cash).toContainText(/You put in \$36,000\. You earn [\d.]+% a year\./);
   await expect(cash.getByLabel('Title and escrow')).toHaveValue('4,970');
   await expect(cash).toContainText('$64,000 left after your share.');
   await cash.locator('button:has-text("Cancel")').click();
@@ -69,5 +74,14 @@ test('S83 Your share with partners — from Cash to close, kept with the deal, a
   await box.locator('.btn-primary').click();
   await expect(cash).toContainText('Split the cash, a preferred return and the profit with partners.');
   await expect.poll(() => 'split' in rows.get('a').data).toBe(false);
+
+  // Storage full: the save says so itself, and the fee typed under it stays.
+  await cash.getByLabel('Title and escrow').fill('1,234');
+  await page.evaluate(() => { Storage.prototype.setItem = () => { throw new DOMException('full', 'QuotaExceededError'); }; });
+  await open.click();
+  await box.getByLabel('Your share of the cash').fill('20');
+  await box.locator('.btn-primary').click();
+  await expect(cash).toContainText('You put in $71,253.');
+  await expect(cash.getByLabel('Title and escrow')).toHaveValue('1,234');
   expect(errors).toEqual([]);
 });

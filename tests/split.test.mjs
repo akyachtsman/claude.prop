@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { splitAnswer, splitDeal, splitTerms } from '../js/split.js';
 import { exitTerms, sale } from '../js/exit.js';
 import { cashFit, ownCash } from '../js/cash.js';
-import { buildReport, startingPicks } from '../js/report.js';
+import { setCriteria } from '../js/criteria.js';
+import { buildReport, partsFor, startingPicks } from '../js/report.js';
 import { compute } from '../js/model.js';
 import { sampleProperty } from '../js/sample.js';
 
@@ -36,7 +37,7 @@ test('a year short of the preferred return is made up before any later split', (
   // Sold for $50,000, with $100,000 of preferred return and the $1,000,000 still owed: all of it goes by cash put in.
   const poor = split(plain({ exit: { cap: 2, selling: 0 } }), { ...TEN, pref: 0.12 });
   near(poor.rows[6].you, 5000); near(poor.short, 1050000);
-  assert.match(splitAnswer(poor), /^The deal loses \$450,000, and \$45,000 of it is yours\. The sale is \$1,050,000 short of returning the cash with the preferred return, so none of it is split\.$/);
+  assert.match(splitAnswer(poor), /^The deal loses \$450,000\. You lose \$45,000\. The sale is \$1,050,000 short of returning the cash with the preferred return, so none of it is split\.$/);
 });
 
 test('a year that loses money is paid in by share of the cash, earns the preferred return, and comes back', () => {
@@ -71,6 +72,13 @@ test('no cash of your own is not a blank: there is a part of the profit and no r
   near(s.you.cashIn, 0); near(s.you.profit, 5 * 4000 + 80000); assert.equal(s.you.irr, null);
 });
 
+test('a loss and a gain are each said as one, whichever side they fall on', () => {
+  const says = (cap, terms) => splitAnswer(split(plain({ exit: { cap, selling: 0 } }), terms));
+  assert.match(says(2, { cash: 0, pref: 0.2, profit: 0.2 }), /^The deal loses \$450,000\. You neither make nor lose\./);
+  assert.match(says(2, { cash: 0, pref: 0.08, profit: 0.2 }), /^The deal loses \$450,000\. You still make \$20,000\./);
+  assert.match(says(0.12, { cash: 0.5, pref: 0, profit: 0 }), /^You lose \$83,333 on a deal that makes \$333,333\./);
+});
+
 test('what is missing is said, and nothing is worked out', () => {
   assert.match(split(plain(), {}).missing, /your share of the cash/);
   assert.match(split(plain({ offer: { offerPrice: 0 }, exit: {} }), TEN).missing, /takes no cash/);
@@ -81,7 +89,11 @@ test('only your share is held against your cash', () => {
   const p = plain();
   assert.equal(ownCash(p, 1000000), 1000000);
   p.split = TEN; near(ownCash(p, 1000000), 100000);
-  p.split = { ...TEN, cash: 0 }; assert.equal(cashFit(ownCash(p, 1000000)), null);
+  p.split = { ...TEN, cash: 0 }; assert.equal(cashFit(1000000, ownCash(p, 1000000)), null);   // no cash to invest is named
+  setCriteria({ cashToInvest: 50000 });
+  assert.equal(cashFit(1000000, ownCash(p, 1000000)).ok, true);                                // none of yours always fits
+  p.split = TEN; assert.equal(cashFit(1000000, ownCash(p, 1000000)).text, '$50,000 over your cash');
+  setCriteria();
 });
 
 test('a saved split moves no figure, and is on the report only when ticked', () => {
@@ -89,6 +101,8 @@ test('a saved split moves no figure, and is on the report only when ticked', () 
   assert.ok(!make({ split: true }).sections.some((s) => s.key === 'split'));   // nothing saved, nothing to show
   p.split = TEN;
   assert.deepEqual(compute(p), before);
+  assert.ok(partsFor(p).some((x) => x.key === 'split'));
+  assert.ok(!partsFor({ ...p, tenants: [], expenses: [], exit: { cap: 0.08 } }).some((x) => x.key === 'split'));   // no price, so no tick for it
   assert.ok(!JSON.stringify(make({})).includes('partners'));
   const part = make({ split: true }).sections.find((s) => s.key === 'split');
   assert.equal(part.heading, 'Split with partners');

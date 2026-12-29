@@ -70,7 +70,7 @@ function mostLine(prop) {
 
 // "Cash needed: $402,000. Fits your cash", or your share of it with partners; nothing until there is cash to hold it against.
 function cashLine(prop, m) {
-  const cash = ownCash(prop, m.allInCost), fit = cashFit(cash);
+  const cash = ownCash(prop, m.allInCost), fit = cashFit(m.allInCost, cash);
   return fit && el('p', { class: 'lcard__cash' }, [prop.split ? 'Your share of the cash: ' : 'Cash needed: ', el('strong', { text: fmt.money(cash) }), '. ', el('span', { class: fit.ok ? null : 'neg', text: fit.text })]);
 }
 
@@ -160,7 +160,7 @@ export function renderList(container, ctx) {
   // Each deal's metrics and search text are worked out once per page render,
   // not again on every keystroke in the search box.
   const rows = props.map((p) => ({ p, m: compute(p), text: haystack(p) }));
-  const shows = ({ p, m }) => !show || (show === 'meets' ? verdict(m).pass === true : show === 'cash' ? (cashFit(ownCash(p, m.allInCost)) || {}).ok === true : stageOf(p) === show);
+  const shows = ({ p, m }) => !show || (show === 'meets' ? verdict(m).pass === true : show === 'cash' ? (cashFit(m.allInCost, ownCash(p, m.allInCost)) || {}).ok === true : stageOf(p) === show);
   const committed = committedText(rows);
   const grid = el('div', { class: 'grid lcard-grid' });
   function draw() {

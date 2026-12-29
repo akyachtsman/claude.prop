@@ -17,7 +17,7 @@ export function cashButton({ prop, onEdit }) {
   const button = cardButton('Cash to close', 'Cash to close', open);
   button.classList.add('cash-btn');
   function paint(m) {
-    const fit = cashFit(ownCash(prop, m.allInCost));
+    const fit = cashFit(m.allInCost, ownCash(prop, m.allInCost));
     button.textContent = fit ? fit.text : 'Cash to close';
     button.classList.toggle('neg', !!fit && !fit.ok);
     button.setAttribute('aria-label', fit ? `Cash to close: ${fit.text}` : 'Cash to close');
@@ -38,10 +38,13 @@ export function cashButton({ prop, onEdit }) {
     // Above this window, on the deal as typed here, so nothing typed is lost.
     const shareButton = el('button', { class: 'btn', type: 'button', 'aria-haspopup': 'dialog', 'aria-label': 'Your share with partners', text: 'Your share', onclick: () => openSplit({
       prop, offer: typed(), opener: shareButton,
-      saved: () => { if (onEdit()) { draw(); toast('Your share with partners saved.'); } else d.close(); },   // refused: the page shows the newer deal
+      saved: () => {
+        if (onEdit()) toast('Your share with partners saved.');   // a refused save says so itself
+        if (opener.isConnected) draw(); else d.close();           // refused: the page was redrawn with the newer deal
+      },
     }) });
     const draw = () => {
-      const p = { ...prop, offer: typed() }, c = cashNeeded(p, compute(p)), own = ownCash(p, c.total), fit = cashFit(own), have = criteria().cashToInvest;
+      const p = { ...prop, offer: typed() }, c = cashNeeded(p, compute(p)), own = ownCash(p, c.total), fit = cashFit(c.total, own), have = criteria().cashToInvest;
       render(answer, [facts([
         ['Down payment', fmt.money(c.down), 'Offer price less the loans.'],
         ['Fees', fmt.money(c.fees), 'Every line above; points are on the loans.'],

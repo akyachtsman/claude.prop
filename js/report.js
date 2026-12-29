@@ -144,7 +144,7 @@ export const PARTS = [
   { key: 'income', label: 'Income and expenses', build: income },
   { key: 'years', label: 'The next 5 years', build: years },
   { key: 'listing', label: 'Listing description', off: true, has: (p) => known(p.info.description), build: (p) => ({ notes: [String(p.info.description).trim()] }) },
-  { key: 'split', label: 'Split with partners', own: true, has: (p) => !!p.split, build: splitReport },
+  { key: 'split', label: 'Split with partners', own: true, has: (p) => !!p.split && !!splitReport(p, compute(p)), build: splitReport },
   { key: 'opinion', label: 'My verdict and the most to pay', own: true, build: opinion },
   { key: 'checks', label: 'Deal checks', own: true, build: checks },
 ];

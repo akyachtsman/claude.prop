@@ -14,7 +14,7 @@ import { facts } from './dashboard-dialogs.js';
 export function splitText(p) {
   const s = p.split && splitDeal(p, compute(p));
   return !s ? 'Split the cash, a preferred return and the profit with partners.'
-    : s.missing || `You put in ${fmt.money(s.you.cashIn)} and earn ${fmt.percent2(s.you.irr)} a year.`;
+    : s.missing || `You put in ${fmt.money(s.you.cashIn)}. ${s.you.irr === null ? splitAnswer(s) : `You earn ${fmt.percent2(s.you.irr)} a year.`}`;
 }
 
 function answer(s) {
@@ -26,7 +26,7 @@ function answer(s) {
       ['Your cash in', fmt.money(you.cashIn), `Of ${fmt.money(-rows[0].whole)}.${Math.round(you.added) > 0 ? ` You also pay in ${fmt.money(you.added)} in years that lose money.` : ''}`],
       ['Your cash in year 1', fmt.money(rows[1].you), year > 1 ? `${fmt.money(last.you)} in year ${year}.` : 'Before the sale.'],
       ['Your part of the sale', fmt.money(you.sale), `Of ${fmt.money(rows[year + 1].whole)} after costs and loans, at the end of year ${year}.`],
-      ['Your own return', fmt.percent2(you.irr), `A year (IRR). The whole deal earns ${fmt.percent2(s.whole.irr)}.`],
+      ['Your own return', fmt.percent2(you.irr), `${you.irr === null ? 'No yearly rate to work out.' : 'A year (IRR).'} The whole deal earns ${fmt.percent2(s.whole.irr)}.`],
     ]),
     scrollWrap('table-wrap', el('table', { class: 'table exit-table split-table' }, [
       tableHead(heads),
@@ -68,10 +68,11 @@ export function openSplit({ prop, offer, opener, saved }) {
   boxes.forEach((b) => b.input.addEventListener('input', paint));
   viewOnlyOffline(d);
   save.addEventListener('click', async () => {
-    const next = terms();
+    const next = terms(), same = Object.keys(next).every((k) => next[k] === now[k]);
+    if (!same && next.cash === null && !prop.split) { boxes[0].input.focus(); return; }   // the window says what is missing
     d.close();
     await d.done;
-    if (Object.keys(next).every((k) => next[k] === now[k])) return;
+    if (same) return;
     if (next.cash === null) delete prop.split; else prop.split = next;   // no share is no partners
     saved();
   });

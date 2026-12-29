@@ -41,11 +41,11 @@ export function cashNeeded(p, m) {
 /** Your part of `total` when the deal is split with partners (`prop.split`, js/split.js), else all of it. */
 export const ownCash = (p, total) => (p.split ? total * p.split.cash : total);
 
-/** `needed` against the cash to invest: { ok, over, text }, or null when the
- *  criteria name none or the deal takes none yet. */
-export function cashFit(needed) {
+/** What a deal needs, or `own` of it with partners, against the cash to invest:
+ *  { ok, over, text }, or null when the criteria name none or the deal takes none yet. */
+export function cashFit(needed, own = needed) {
   const have = criteria().cashToInvest;
   if (!(have > 0) || !(needed > 0)) return null;
-  const over = needed - have;
+  const over = own - have;
   return { ok: over <= 0, over, text: over <= 0 ? 'Fits your cash' : `${fmt.money(over)} over your cash` };
 }
