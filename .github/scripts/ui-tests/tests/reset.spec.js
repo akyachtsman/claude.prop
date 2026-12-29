@@ -753,3 +753,17 @@ test('S91 reset link — the same password saved in two tabs: the slower one, re
   await slow.waitForTimeout(500);
   await expect(slow.locator('.toast.err')).toHaveCount(0);
 });
+
+test('S91 start — with this browser\'s storage blocked, the sign-in is still known to the page and Sign out ends it', async ({ context }) => {
+  const service = await standIn(context);
+  await context.addInitScript(() => { Object.defineProperty(window, 'localStorage', { get() { throw new Error('blocked'); } }); });
+  const tab = await open(context);
+  await signIn(tab);
+  await inApp(tab);
+  const held = () => tab.evaluate(async () => { const m = await import(new URL('js/supabase.js', document.baseURI).href); const s = m.heldSession(); return s && s.user.id; });
+  expect(await held()).toBe(TEST_UID);
+  service.renewDown = true;
+  await signOut(tab);
+  await atGate(tab);
+  expect(await held()).toBeNull();
+});

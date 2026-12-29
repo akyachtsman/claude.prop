@@ -53,11 +53,15 @@ export async function resetPassword(email) {
   return outcome(await supabase.auth.resetPasswordForEmail(email, { redirectTo: redirectTo() }));
 }
 
+// Where the library keeps the sign-in, and under what name: this browser's storage, or the page's
+// memory when a person blocks it.
+const { storage: kept, storageKey: KEY } = supabase.auth;
+
 // What this browser kept for the link it asked for. Read before the library starts work: it
 // throws this away along with a sign-in it finds to be over, though the link is still good.
-const VERIFIER_KEY = `${supabase.auth.storageKey}-code-verifier`;
+const VERIFIER_KEY = `${KEY}-code-verifier`;
 let verifier = null;
-try { verifier = localStorage.getItem(VERIFIER_KEY); } catch (e) { /* nothing is kept here */ }
+try { verifier = kept.getItem(VERIFIER_KEY); } catch (e) { /* nothing is kept here */ }
 
 /** Finish the emailed link this tab was opened with, and take it off the address.
  *  Resolves null (no link), { failed: why }, or { resetFor }: the account whose
@@ -70,7 +74,7 @@ export async function openLink() {
   try {
     if (code) {
       await supabase.auth.initialize();        // already under way: this only waits for it
-      if (verifier && !localStorage.getItem(VERIFIER_KEY)) localStorage.setItem(VERIFIER_KEY, verifier);
+      if (verifier && !kept.getItem(VERIFIER_KEY)) kept.setItem(VERIFIER_KEY, verifier);
       answer = await supabase.auth.exchangeCodeForSession(code);
     }
   } catch (e) { broke = e; }
@@ -98,11 +102,12 @@ export async function updatePassword(password) {
     else if (session && mine && session.access_token !== mine.access_token) since = session;
   });
   try { return outcome(await supabase.auth.updateUser({ password })); }
+  catch (error) { return outcome({ error }); }   // as when this browser's storage is full
   finally {
     data.subscription.unsubscribe();
     const held = heldSession();
     if (since !== undefined && held && mine && held.access_token === mine.access_token) {
-      if (since) localStorage.setItem(supabase.auth.storageKey, JSON.stringify(since));
+      if (since) kept.setItem(KEY, JSON.stringify(since));
       else await signOut();
     }
   }
@@ -114,17 +119,19 @@ export async function updatePassword(password) {
 export async function signOut() {
   const mine = heldSession();
   const { trouble } = await getSession();
-  // Someone signed in meanwhile, in another tab: that sign-in is not the one to end.
   const held = heldSession();
-  if (mine && held && (held.user.id !== mine.user.id || (trouble && held.refresh_token !== mine.refresh_token))) return { ok: true };
-  if (trouble) { try { localStorage.removeItem(supabase.auth.storageKey); } catch (e) { /* nothing is kept here */ } }
+  if (mine && held && held.user.id !== mine.user.id) return { ok: true };   // someone else signed in meanwhile, in another tab
+  // One that another tab did renew can be ended as usual.
+  if (trouble && (!mine || !held || held.refresh_token === mine.refresh_token)) {
+    try { kept.removeItem(KEY); } catch (e) { /* nothing is kept here */ }
+  }
   return outcome(await supabase.auth.signOut());
 }
 
 /** The sign-in this browser keeps, due for renewal or not; null when logged out. Never waits or asks anyone. */
 export function heldSession() {
   try {
-    const held = JSON.parse(localStorage.getItem(supabase.auth.storageKey));   // where the library keeps it
+    const held = JSON.parse(kept.getItem(KEY));
     return held && held.user ? held : null;
   } catch (e) { return null; }
 }
