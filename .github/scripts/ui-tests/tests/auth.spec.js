@@ -137,7 +137,7 @@ test('S25 new password — the reset link opens only that form, a short one is r
   const errors = watchErrors(page);
   await stubLoggedOut(page);
   const saved = [], loads = [];
-  page.on('request', (r) => { if (r.url().includes('/rest/v1/')) loads.push(r.url()); });
+  page.on('request', (r) => { if (r.url().includes('rest/v1/')) loads.push(r.url()); });
   await page.route('**/auth/v1/user**', (r) => {
     if (r.request().method() === 'PUT') saved.push(JSON.parse(r.request().postData()).password);
     r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: '00000000-0000-0000-0000-000000000001', email: 'me@example.com', aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {} }) });
