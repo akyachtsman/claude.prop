@@ -1,5 +1,5 @@
 // views/list.js — the Properties page (design.md §5, §7, §15, §16): a toolbar
-// (search, show, sort, Compare, Buying criteria, Archived (N), Import, then + Add
+// (search, show, sort, Compare, Buying criteria, Archived (N), Import listing or rent roll, then + Add
 // property at the right) over a grid of house cards. A card opens from anywhere
 // on it; its one action, Archive, sits in the top-right corner and is confirmed
 // by app.js.
@@ -141,7 +141,7 @@ export function firstRun(ctx) {
     action: { label: '+ Add property', onClick: () => ctx.newProperty(), primary: true },
   });
   box.querySelector('.empty-act').after(
-    el('button', { class: 'btn empty-act', type: 'button', onclick: () => ctx.importUrl(), text: 'Import' }),
+    el('button', { class: 'btn empty-act', type: 'button', onclick: () => ctx.importUrl(), text: 'Import listing or rent roll' }),
     el('button', { class: 'btn empty-act', type: 'button', onclick: () => ctx.loadSample(), text: 'Load sample deal' }),
   );
   return host;
@@ -199,7 +199,7 @@ export function renderList(container, ctx) {
       el('button', { class: 'btn', type: 'button', id: 'btn-criteria', 'data-writes': '', onclick: (e) => ctx.openCriteria(e.currentTarget), text: 'Buying criteria' }),
       ctx.ownedCount() ? el('button', { class: 'btn', type: 'button', id: 'nav-owned', onclick: () => ctx.goOwned(), text: `Owned (${ctx.ownedCount()})` }) : null,
       archivedButton(ctx),
-      el('button', { class: 'btn', type: 'button', 'data-writes': '', onclick: () => ctx.importUrl(), text: 'Import' }),
+      el('button', { class: 'btn', type: 'button', 'data-writes': '', onclick: () => ctx.importUrl(), text: 'Import listing or rent roll' }),
       el('button', { class: 'btn btn-primary toolbar-add', type: 'button', 'data-writes': '', onclick: () => ctx.newProperty(), text: '+ Add property' }),
     ]),
     committed && el('p', { class: 'view-note list-committed', text: committed }),
