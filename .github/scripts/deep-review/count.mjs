@@ -95,7 +95,7 @@ export async function openCount({ store, box, startNew = false, runCap = CAP, no
     const turn = queue.then(async () => {
       if (broken) throw broken;
       try { return await work(); } catch (error) {
-        if (!(error instanceof Stop) || error.fatal !== false) broken = error;
+        if (!(error instanceof Stop) || error.fatal !== false) broken = Object.assign(error, { count: true });   // tells the caller to stop too
         throw error;
       }
     });

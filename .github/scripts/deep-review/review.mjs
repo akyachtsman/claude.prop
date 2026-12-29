@@ -82,7 +82,7 @@ export async function runStage({ client, count, stage, source, only = [], togeth
       if (item.stop !== 'end_turn') item.error = `ended with ${item.stop}`;
     } catch (error) {
       item.error = String(error?.message ?? error);
-      if (error instanceof Stop || [401, 402, 403].includes(error?.status)) stopped ??= error;
+      if (error instanceof Stop || error?.count || [401, 402, 403].includes(error?.status)) stopped ??= error;
     }
     items.push(item);
     onItem(items);
@@ -92,7 +92,8 @@ export async function runStage({ client, count, stage, source, only = [], togeth
   async function both({ id, text }) {
     const found = await put({ id, kind: 'found' }, text);
     // With no answer to check, the question itself is asked once more.
-    const next = !found.text ? text : found.text === NOTHING ? AGAIN(text) : CHECK(text, found.text);
+    const said = found.stop === 'refusal' ? '' : found.text;
+    const next = !said ? text : said.length < 200 && said.includes(NOTHING) ? AGAIN(text) : CHECK(text, said);
     if (!stopped) await put({ id, kind: 'checked' }, next);
   }
 

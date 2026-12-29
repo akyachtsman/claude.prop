@@ -223,6 +223,24 @@ test('a paid answer is kept when its cost cannot be saved, and nothing more is s
   assert.equal(client.asked.length, 1);
 });
 
+test('a count that cannot be saved ends the run at the first question', async () => {
+  const store = memoryStore(state());
+  const count = await open(store);
+  store.kept.before = () => { throw new Error('503'); };
+  const client = standIn([]);
+  const { items, stopped } = await runStage({ client, stage, source: 'x', pause, count });
+  assert.equal(stopped, '503');
+  assert.equal(items.length, 1);
+  assert.equal(client.asked.length, 0);
+});
+
+test('nothing found is understood in a sentence, and half a refusal is not an answer', async () => {
+  const client = standIn([says('NOTHING FOUND.'), says('NOTHING FOUND'), says('I can', { stop_reason: 'refusal' }), new Error('lost'), says('NOTHING FOUND')]);
+  await run(client);
+  assert.match(client.asked[1].messages[0].content, /found nothing here/);
+  assert.equal(client.asked[4].messages[0].content, 'B?');
+});
+
 test('counting the input is tried again', async () => {
   const client = standIn([says('NOTHING FOUND'), says('NOTHING FOUND')]);
   const bad = [failure(529), new Error('lost'), failure(429)];
