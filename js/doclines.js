@@ -7,13 +7,14 @@
 // In a grid (workbook, CSV, pasted table) x is the column's place, not a measure.
 
 const COL = 100;   // one grid column's width; the cell is a little narrower, so columns never touch
+const LAST_COL = 200;   // columns past it are not read, in a workbook either (js/xlsx.js): no rent roll is that wide, and each one more slows the rest
 const tidy = (s) => String(s ?? '').normalize('NFKC').replace(/[\u0000-\u001f\u007f\u00a0\u200b\ue000-\uf8ff]+/g, ' ').replace(/\s+/g, ' ').trim();
 
 /** Rows of strings → one page. */
 export function gridPage(rows, where) {
   const lines = rows.map((row, r) => ({
     y: r * 10, h: 10,
-    cells: row.map((v, c) => ({ x0: c * COL, x1: c * COL + COL - 10, text: tidy(v) })).filter((c) => c.text),
+    cells: row.slice(0, LAST_COL + 1).map((v, c) => ({ x0: c * COL, x1: c * COL + COL - 10, text: tidy(v) })).filter((c) => c.text),
   })).filter((l) => l.cells.length);
   return { where, grid: true, lines };
 }

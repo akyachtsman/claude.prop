@@ -22,6 +22,7 @@ import { renderMap } from './views/map.js';
 import { verdictPill } from './views/verdict-pill.js';
 import { openCriteria } from './views/criteria-form.js';
 import { importer } from './views/import.js';
+import { TARGETS_ON } from './config.js';
 import { exportData, importData } from './views/backup.js';
 import { prospectDeal, dealFor } from './prospects.js';
 import { isOwned } from './owned.js';
@@ -82,7 +83,7 @@ function parseHash() {
   if (h.startsWith('owned')) return { route: 'owned' };
   if (h.startsWith('markets')) return { route: 'markets' };
   if (h.startsWith('map')) return { route: 'map' };
-  if (h.startsWith('targets')) return { route: 'targets' };
+  if (TARGETS_ON && h.startsWith('targets')) return { route: 'targets' };
   if (h.startsWith('properties')) return { route: 'list' };
   if (h.startsWith('analysis')) return { route: 'analysis' };
   return { route: 'home' };
@@ -312,8 +313,16 @@ function showArchive() {
       if (store.isOnline() && canKeep()) {
         removing.add(p.id);
         opener.closest('.row-actions').querySelectorAll('.btn').forEach((b) => { b.disabled = true; });
-        try { await deleteFilesOf(p.id); if (!canKeep()) return; emptied = pathsOf(now).length > 0; }   // signed out meanwhile: the sign-in page is what shows
-        catch (e) { if (!canKeep()) return; toast(`Couldn't delete the files of ${name}, so it is still here. Try again.`, { error: true }); redraw(); return; }   // even if it names none: one may be left there
+        try {
+          await store.refresh();   // restored on another device since this page was drawn? Not known: nothing goes
+          if (!canKeep()) return;
+          const latest = store.get(p.id);
+          if (latest && !isArchived(latest)) { toast(`${name} was restored meanwhile, so it is still here.`, { error: true }); redraw(); return; }
+          await deleteFilesOf(p.id);
+          if (!canKeep()) return;   // signed out meanwhile: the sign-in page is what shows
+          emptied = pathsOf(latest || now).length > 0;
+        }
+        catch (e) { if (!canKeep()) return; toast(`Couldn't delete ${name}, so it is still here. Try again.`, { error: true }); redraw(); return; }   // even if it names none: one may be left there
         finally { removing.delete(p.id); }
       }
       // Both can have changed while its files went: the page that is up, and the deal.
@@ -371,7 +380,7 @@ function showMap() {
     signedIn: signedIn(),
     online: store.isOnline,
     deals: activeDeals,
-    loadListings: () => account.prospects.fetchAll(),
+    loadListings: async () => (TARGETS_ON ? account.prospects.fetchAll() : []),
     places: () => (store.settings() || {}).places,
     savePlaces: (found) => store.sessionUid() === uid && store.saveSettings({ places: { ...(store.settings() || {}).places, ...found } }),
     open: openProperty,
@@ -465,7 +474,9 @@ function showDashboard(id, opts = {}) {
   // committed state and history is left alone. Returns 'rejected', 'memory'
   // (kept in memory only, and said so) or 'saved'.
   let held;   // the working copy as last drawn or saved
+  const uid = store.sessionUid();   // a window can outlast a sign-out: what it saves is this account's only
   const commitWorking = () => {
+    if (store.sessionUid() !== uid) { toast('You were signed out, so that change was not saved.', { error: true }); return 'rejected'; }
     // The same value typed again: nothing to save, and no Undo step that does nothing.
     if (store.isStorageOK() && JSON.stringify(working) === held) return 'saved';
     const rec = store.save(working);
@@ -535,7 +546,6 @@ function showDashboard(id, opts = {}) {
   center.appendChild(verdictHost);
   center.appendChild(actionsHost);
 
-  const uid = store.sessionUid();   // a window can outlast a sign-out: its key is this account's only
   renderDashboard(view, {
     property: working,
     actionsHost,
@@ -545,7 +555,7 @@ function showDashboard(id, opts = {}) {
     setLocked: (on) => { unlockedId = on ? null : id; },
     setHeaderVerdict: (m) => paintVerdict(verdictHost, m),
     redraw: () => showDashboard(id, { refresh: true }),
-    loadListings: signedIn() ? () => account.prospects.fetchAll() : null,   // asking prices for the deal's comps
+    loadListings: signedIn() ? () => account.prospects.fetchAll() : null,   // asking prices for the deal's comps, with Targets on
     censusKey: { get: () => (store.settings() || {}).censusKey || '', save: (key) => saveCensusKey(key, uid) },
     openReport: () => navigate('#/report/' + encodeURIComponent(id)),
     // Returns whether it was saved: the dashboard then says so beside the cell.
@@ -649,6 +659,7 @@ function seedDemos() {
 }
 
 // ── boot ──────────────────────────────────────────────────────────────
+document.getElementById('nav-targets').hidden = !TARGETS_ON;
 document.getElementById('btn-export').addEventListener('click', exportData);
 document.getElementById('btn-import').addEventListener('click', () => importData(() => { goList(); router(); }));
 if (!store.probe() && parseHash().route !== 'shared') toast("Saving is off: the browser is in private mode or storage is full. Make a backup to keep your data.", { error: true });

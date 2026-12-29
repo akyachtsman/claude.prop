@@ -14,6 +14,8 @@ import { STAGES, stageOf, isOpenOffer, isSold, nextStep, isLate } from '../prope
 import { openExchanges, replaces } from '../exchange.js';
 import { normalizeMedia } from '../media.js';
 import { showPhoto } from '../filestore.js';
+import { LISTING_IMPORT_ON } from '../config.js';
+import { IMPORT_LABEL } from './import.js';
 import { verdictPill } from './verdict-pill.js';
 
 // The search, filter and order survive leaving the page and coming back (§11:
@@ -150,11 +152,11 @@ export function firstRun(ctx) {
   const host = el('div', { class: 'list-first' });
   const box = window.House.empty(host, {
     title: 'No properties yet.',
-    text: 'Add a property to judge it against your buying criteria, import a listing or rent roll, or load a sample deal to explore.',
+    text: `Add a property to judge it against your buying criteria, import a ${LISTING_IMPORT_ON ? 'listing or ' : ''}rent roll, or load a sample deal to explore.`,
     action: { label: '+ Add property', onClick: () => ctx.newProperty(), primary: true },
   });
   box.querySelector('.empty-act').after(
-    el('button', { class: 'btn empty-act', type: 'button', onclick: () => ctx.importUrl(), text: 'Import listing or rent roll' }),
+    el('button', { class: 'btn empty-act', type: 'button', onclick: () => ctx.importUrl(), text: IMPORT_LABEL }),
     el('button', { class: 'btn empty-act', type: 'button', onclick: () => ctx.loadSample(), text: 'Load sample deal' }),
   );
   return host;
@@ -213,7 +215,7 @@ export function renderList(container, ctx) {
       el('button', { class: 'btn', type: 'button', id: 'btn-criteria', 'data-writes': '', onclick: (e) => ctx.openCriteria(e.currentTarget), text: 'Buying criteria' }),
       ctx.ownedCount() || ctx.sold().length ? el('button', { class: 'btn', type: 'button', id: 'nav-owned', onclick: () => ctx.goOwned(), text: `Owned (${ctx.ownedCount()})` }) : null,
       archivedButton(ctx),
-      el('button', { class: 'btn', type: 'button', 'data-writes': '', onclick: () => ctx.importUrl(), text: 'Import listing or rent roll' }),
+      el('button', { class: 'btn', type: 'button', 'data-writes': '', onclick: () => ctx.importUrl(), text: IMPORT_LABEL }),
       el('button', { class: 'btn btn-primary toolbar-add', type: 'button', 'data-writes': '', onclick: () => ctx.newProperty(), text: '+ Add property' }),
     ]),
     committed && el('p', { class: 'view-note list-committed', text: committed }),

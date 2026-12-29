@@ -250,6 +250,7 @@ test('S82 Import — the document read stays with its deal, or not when unticked
   expect([...files.stored.keys()]).toEqual([made.log.files[0].path]);
 
   // Text with no .csv on its name can be read but not kept, so keeping it is not offered.
+  await expect.poll(() => page.url()).toContain(`#/p/${made.id}`);   // the app opens the new deal by itself first
   await page.goto('./#/properties');
   await page.locator('.toolbar button', { hasText: 'Import' }).first().click();
   await page.locator('.import-modal input[type=file]').setInputFiles({ ...roll, name: 'roll' });
@@ -395,6 +396,29 @@ test('S82 Save waits for files still being read, and a file dropped beside the b
   await expect.poll(() => page.evaluate(() => { const go = window.letRead; window.letRead = null; if (go) go(); return document.querySelectorAll('.gallery-modal').length; })).toBe(0);
   await expect(button).toHaveText('Photos (2)');
   expect(files.stored.size).toBe(2);
+});
+
+test('S82 A deal restored on another device since the Archive was drawn keeps its row and its files', async ({ page }) => {
+  const lease = `${TEST_UID}/a/11111111-1111-4111-8111-111111111111.pdf`;
+  const { files, rows } = await openDeal(page, { archived: true, log: { notes: [], links: [], files: [{ path: lease, name: 'Lease.pdf', size: 1000, on: '2026-12-28' }] } });
+  files.stored.set(lease, 'application/pdf');
+  await page.goto('./#/archive');
+  // The account can't be read, so nobody knows whether it was restored: nothing goes.
+  const cut = (route) => (route.request().method() === 'GET' ? route.fulfill({ status: 500, json: { message: 'down' } }) : route.fallback());
+  await page.route('**/rest/v1/properties**', cut);
+  await page.locator('.archive-del').click();
+  await page.locator('dialog.dialog[open] .btn-delete').click();
+  await expect(page.locator('.toast.err')).toHaveText("Couldn't delete Alpha, so it is still here. Try again.");
+  expect([rows.size, files.stored.size]).toEqual([1, 1]);
+  await page.unroute('**/rest/v1/properties**', cut);
+
+  await page.locator('.archive-del').click();
+  const row = rows.get('a');
+  rows.set('a', { ...row, data: { ...row.data, archived: false, updatedAt: new Date().toISOString() } });
+  await page.locator('dialog.dialog[open] .btn-delete').click();
+  await expect(page.locator('.toast.err', { hasText: 'Alpha was restored meanwhile, so it is still here.' })).toBeVisible();
+  await expect(page.locator('.archive-del')).toHaveCount(0);
+  expect([rows.size, files.stored.size]).toEqual([1, 1]);
 });
 
 test('S82 Deleting a deal permanently holds what changed while its files went: the page that is up, and the deal', async ({ page }) => {

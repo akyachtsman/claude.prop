@@ -5,8 +5,8 @@
 // the page, over OpenStreetMap's pictures.
 
 import { el, render } from '../dom.js';
-import { safeImageUrl as safeUrl } from '../media.js';
-import { sourceName } from '../prospects.js';
+import { TARGETS_ON } from '../config.js';
+import { listingLink } from '../prospects.js';
 import { byPlace, mapItems, placeItems, toneWord } from '../places.js';
 import { findPlaces } from '../geocode.js';
 
@@ -42,10 +42,10 @@ export function renderMap(container, ctx) {
   function draw() {
     const items = mapItems(ctx.deals(), listings), sorted = placeItems(items, ctx.places());
     if (!items.length) {
-      window.House.empty(host, { title: 'Nothing to map yet.', text: 'Your deals, and the listings in Targets you have not dismissed, appear here.' });
+      window.House.empty(host, { title: 'Nothing to map yet.', text: TARGETS_ON ? 'Your deals, and the listings in Targets you have not dismissed, appear here.' : 'Your deals appear here.' });
       return;
     }
-    const canvas = el('div', { class: 'map-canvas', role: 'region', 'aria-label': 'Map of your deals and listings' });
+    const canvas = el('div', { class: 'map-canvas', role: 'region', 'aria-label': TARGETS_ON ? 'Map of your deals and listings' : 'Map of your deals' });
     render(host, [
       listingsFailed ? el('p', { class: 'view-note', role: 'status', text: "Couldn't load your listings, so only your deals are here." }) : null,
       sorted.toAsk.length ? askCard(sorted) : null,
@@ -83,7 +83,7 @@ export function renderMap(container, ctx) {
     const of = (tone) => placed.filter((x) => x.tone === tone).length;
     return el('ul', { class: 'map-legend', 'aria-label': 'What the pins mean' }, [
       ...Object.keys(MARKS).map((tone) => el('li', {}, [el('span', { class: `map-pin map-pin--${tone} map-pin--deal`, 'aria-hidden': 'true', text: MARKS[tone] }), `${toneWord(tone)} (${of(tone)})`])),
-      el('li', { text: 'Square: your deals. Round: listings, by loan coverage.' }),
+      TARGETS_ON ? el('li', { text: 'Square: your deals. Round: listings, by loan coverage.' }) : null,
       byPlace(placed).some((s) => s.items.length > 1) ? el('li', { text: 'A number: that many at one address.' }) : null,
     ]);
   }
@@ -100,7 +100,7 @@ export function renderMap(container, ctx) {
     return el('div', { class: 'map-popup' }, [
       el('strong', { text: x.name }), el('span', { text: x.where }), el('span', { text: `${MARKS[x.tone]} ${KINDS[x.kind]}` }), ...x.facts.map((f) => el('span', { text: f })),
       x.kind === 'deal' ? el('button', { class: 'btn', type: 'button', text: 'Open', 'aria-label': `Open ${x.name}`, onclick: () => ctx.open(x.id) }) : null,
-      ...x.links.map((l) => { const url = safeUrl(l.url); return url && el('a', { href: url, target: '_blank', rel: 'noopener noreferrer', text: `${sourceName(l.source)} ↗`, 'aria-label': `${x.name} on ${sourceName(l.source)}, opens in a new tab` }); }),
+      ...x.links.map((l) => { const { url, site } = listingLink(l.url) || {}; return url && el('a', { href: url, target: '_blank', rel: 'noopener noreferrer', text: `${site} ↗`, 'aria-label': `${x.name} on ${site}, opens in a new tab` }); }),
     ]);
   }
 

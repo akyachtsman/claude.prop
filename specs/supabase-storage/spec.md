@@ -125,6 +125,9 @@ offline, no mandatory login just to look around).
     screen. This supersedes the "magic-link email only" non-goal below.
   - **Amendment (2026-12-28, owner): new accounts are closed for now.** The
     create-account mode stays in the code, off (`SIGN_UPS_OPEN` in `js/config.js`).
+  - **Amendment (2026-12-29): the set-new-password screen belongs to the tab the
+    link opened.** Other tabs take the link as a sign-in, and **Not now** leaves
+    the screen: the link itself signs the person in, so that opens nothing more.
 - **Q6 → Session persists** until explicit sign-out.
 
 ## Constitution constraints (binding — cited)

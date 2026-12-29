@@ -264,6 +264,59 @@ test('edits queued behind a failed write are dropped with it, and only one messa
   assert.equal(store.get('a').updatedAt, 'v2');
 });
 
+test('a failed save is taken back even when the reload fails too, and the next one can land', async () => {
+  reset();
+  const ops = versionedOps([{ ...deal('a'), updatedAt: 'v1' }]);
+  let drawn = 0;
+  store.setSession(session('u1'), ops, { onResync: () => { drawn += 1; } });
+  await store.fetchAll();
+  const { upsert, fetchAll } = ops;
+  ops.upsert = ops.fetchAll = async () => { throw new Error('down'); };
+  store.save({ ...store.get('a'), n: 1 });
+  assert.equal(await store.landed('a'), false);
+  assert.deepEqual([store.get('a').n, store.get('a').updatedAt, drawn], [undefined, 'v1', 1]);
+  Object.assign(ops, { upsert, fetchAll });
+  store.save({ ...store.get('a'), n: 2 });
+  assert.equal(await store.landed('a'), true);
+  assert.equal(ops.held.get('a').n, 2);
+});
+
+test('a failed save takes back only its own edit, not what another tab put in the shared cache', async () => {
+  reset();
+  const ops = versionedOps([{ ...deal('a'), updatedAt: 'v1' }]);
+  store.setSession(session('u1'), ops, {});
+  await store.fetchAll();
+  let fail;
+  ops.upsert = () => new Promise((_, no) => { fail = no; });
+  store.save({ ...store.get('a'), n: 1 });
+  await wait();
+  mem.set('propanalytics.cloud.u1', JSON.stringify([{ ...deal('a'), n: 2, updatedAt: 'v9' }]));   // the other tab
+  ops.fetchAll = async () => { throw new Error('down'); };
+  fail(new Error('down'));
+  assert.equal(await store.landed('a'), false);
+  assert.equal(store.get('a').updatedAt, 'v9');
+});
+
+test('once the account changes, nothing still queued for it is sent, and it says so once', async () => {
+  for (const change of [() => store.forgetAccounts(), () => store.setSession(session('u2'), mockOps())]) {
+    reset();
+    const sent = [], said = [];
+    let land;
+    const ops = { fetchAll: async () => [], remove: async (id) => { sent.push(`remove ${id}`); },
+      upsert: (p) => { sent.push(p.n); return new Promise((r) => { land = r; }); } };
+    store.setSession(session('u1'), ops, { notify: (m) => said.push(m) });
+    const one = store.save({ ...deal('a'), n: 1 });
+    store.save({ ...one, n: 2 });
+    store.remove('a');
+    await wait();
+    change();
+    land();
+    await wait();
+    assert.deepEqual(sent, [1]);
+    assert.deepEqual(said, ['You were signed out before your last change was saved.']);
+  }
+});
+
 test('refresh() waits for a pending write instead of putting the old value back', async () => {
   reset();
   const ops = versionedOps([{ ...deal('a'), updatedAt: 'v1' }]);
@@ -275,6 +328,35 @@ test('refresh() waits for a pending write instead of putting the old value back'
   await store.refresh();
   assert.equal(store.get('a').rent, 5);
   assert.equal(ops.held.get('a').rent, 5);
+});
+
+test('a deal changed while the first load is on its way keeps the change', async () => {
+  reset();
+  const ops = versionedOps([{ ...deal('a'), updatedAt: 'v1' }]);
+  store.setSession(session('u1'), ops, {});
+  await store.fetchAll();                              // the deals are on this device
+  store.setSession(null);
+  const quick = ops.fetchAll.bind(ops);
+  let asked = 0;
+  ops.fetchAll = async () => { asked += 1; const rows = await quick(); if (asked === 1) await wait(30); return rows; };
+  store.setSession(session('u1'), ops, {});
+  const loading = store.fetchAll();
+  await wait(5);
+  store.save({ ...store.get('a'), rent: 5 });
+  await loading;
+  assert.equal(asked, 2);                              // the first answer was from before the change
+  assert.equal(store.get('a').rent, 5);
+  assert.equal(ops.held.get('a').rent, 5);
+});
+
+test('a first load that changes kept overtaking says it did not load', async () => {
+  reset();
+  const ops = versionedOps([{ ...deal('a'), updatedAt: 'v1' }]);
+  const quick = ops.fetchAll.bind(ops);
+  let n = 0;
+  ops.fetchAll = async () => { const rows = await quick(); store.save({ ...deal(`new-${n += 1}`) }, { asNew: true }); return rows; };
+  store.setSession(session('u1'), ops, {});
+  await assert.rejects(store.fetchAll(), /kept changing/);
 });
 
 test('refresh() also waits for a write that starts while it is already waiting', async () => {

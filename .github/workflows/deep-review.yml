@@ -1,0 +1,76 @@
+name: Deep review
+
+# Started by hand, from main only: no pull request or push starts it, and a fork never gets the
+# secret. Someone who may push here could still write a workflow that reads it. How it works: .github/scripts/deep-review/README.md
+on:
+  workflow_dispatch:
+    inputs:
+      stage:
+        description: Which stage to run
+        type: choice
+        options: [trial, full]
+        default: trial
+      only:
+        description: Question ids to run, separated by commas (empty runs them all)
+        type: string
+        default: ''
+      start_count:
+        description: First run ever. Refused once a count exists
+        type: boolean
+        default: false
+
+permissions: {}
+
+# One at a time; a second one waits, and never cancels the first.
+concurrency:
+  group: deep-review
+  cancel-in-progress: false
+
+jobs:
+  review:
+    name: Deep review
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    permissions:
+      contents: write # the count's own branch
+    steps:
+      - name: Is the secret there
+        env:
+          KEY: ${{ secrets.RULES_TEST_API_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then echo "The secret is not set"; exit 1; fi
+          echo "The secret is set"
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      - name: Install
+        working-directory: .github/scripts/deep-review
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Review
+        env:
+          RULES_TEST_API_KEY: ${{ secrets.RULES_TEST_API_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
+          STAGE: ${{ inputs.stage }}
+          ONLY: ${{ inputs.only }}
+          START_COUNT: ${{ inputs.start_count }}
+          OUT: ${{ runner.temp }}/deep-review
+        run: node .github/scripts/deep-review/run.mjs
+
+      - name: Keep the sealed report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: deep-review-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/deep-review/report.sealed.json
+          if-no-files-found: ignore
+          retention-days: 7

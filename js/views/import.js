@@ -8,6 +8,7 @@
 
 import { el, toast, houseDialog, field, cancelButton, primaryButton, noFileDrop } from '../dom.js';
 import * as store from '../store.js';
+import { LISTING_IMPORT_ON } from '../config.js';
 import { applyDefaults } from '../criteria.js';
 import { classifyImportInput, parseLoopNetHtml } from '../importparse.js';
 import { textPages } from '../docfile.js';
@@ -19,6 +20,9 @@ import { canKeep, keepFile, settleFiles, takeBack } from '../filestore.js';
 import { DOCUMENTS, judge, pathsOf } from '../dealfiles.js';
 import { newProperty, normalizeLoans, applyEstimates, sameListing, updateFromListing, isArchived, isBlankTenant } from '../property.js';
 
+/** The words on every button that opens Import. */
+export const IMPORT_LABEL = LISTING_IMPORT_ON ? 'Import listing or rent roll' : 'Import rent roll';
+
 export function importer({ view, activeDeals, openProperty, openChanged, createNew, saveNew, warnStorage, signedOut }) {
   // Import: a rent roll or offering memorandum as a file (read on this device,
   // js/docfile.js, then shown before anything is saved), or one box that takes a Crexi
@@ -27,8 +31,9 @@ export function importer({ view, activeDeals, openProperty, openChanged, createN
   // out of a spreadsheet. The app detects which and routes it. "Start blank" falls
   // back to createNew.
   function openImport() {
-    const input = el('textarea', { class: 'input import-ta', rows: '3', 'aria-label': 'Listing URL, page source or table',
-      placeholder: 'e.g. https://www.crexi.com/properties/…' });
+    const takes = LISTING_IMPORT_ON ? 'listing URL, page source or table' : 'table';
+    const input = el('textarea', { class: 'input import-ta', rows: '3', 'aria-label': takes[0].toUpperCase() + takes.slice(1),
+      placeholder: LISTING_IMPORT_ON ? 'e.g. https://www.crexi.com/properties/…' : null });
     const drop = docDrop({
       onStart: () => { say(''); busy(true); importBtn.textContent = 'Import'; },
       onRead: (reading, name, file) => (reading ? review(reading, name, file) : busy(false)),
@@ -38,18 +43,21 @@ export function importer({ view, activeDeals, openProperty, openChanged, createN
     // design.md §10: one dialog shell; the error or the success line sits right
     // under the box (§18, House.message), never only in a toast.
     const d = houseDialog({
-      title: 'Import listing or rent roll', className: 'import-modal', initialFocus: drop.chooseBtn,
+      title: IMPORT_LABEL, className: 'import-modal', initialFocus: drop.chooseBtn,
       body: [
         drop.box,
-        field('Or paste a listing URL, page source or table', input),
-        el('p', { class: 'view-note', text: 'A Crexi listing\u2019s URL. For LoopNet, the page source: open the listing, press Ctrl+U, select all and copy. Or cells copied from a spreadsheet.' }),
+        field(`Or paste a ${takes}`, input),
+        el('p', { class: 'view-note', text: LISTING_IMPORT_ON ? 'A Crexi listing\u2019s URL. For LoopNet, the page source: open the listing, press Ctrl+U, select all and copy. Or cells copied from a spreadsheet.' : 'Cells copied from a spreadsheet.' }),
       ],
       footer: [cancelButton(), blankBtn, importBtn],
     });
     const say = (text) => window.House.message(input, text);
     const busy = (on) => { d.setBusy(on); importBtn.disabled = on; blankBtn.disabled = on; drop.chooseBtn.disabled = on; importBtn.textContent = on ? 'Importing…' : 'Import'; };
-    const review = (reading, name, file) => { d.setBusy(false); d.close(); takeReading(reading, name, undefined, undefined, file); };
+    // Busy, it closes by itself only when the session ends: what was on its way is then nobody's.
+    const over = () => !d.box.isConnected;
+    const review = (reading, name, file) => { if (over()) return; d.setBusy(false); d.close(); takeReading(reading, name, undefined, undefined, file); };
     const finish = (property) => {
+      if (over()) return;
       const fresh = applyEstimates(property);   // the listing function prices insurance at one flat rate
       const held = sameListing(store.list(), fresh);
       const saved = held ? null : saveNew(applyDefaults(fresh));
@@ -76,13 +84,14 @@ export function importer({ view, activeDeals, openProperty, openChanged, createN
     async function doImport() {
       const raw = input.value.trim();
       const kind = classifyImportInput(raw);
-      if (kind === 'empty') { say('Choose a file, or paste a listing URL, page source or table first.'); return; }
+      if (kind === 'empty') { say(`Choose a file, or paste a ${takes} first.`); return; }
       window.House.message(drop.box, ''); say(''); busy(true);
       if (kind === 'table') {
         const reading = await readPages(input, '', () => textPages(input.value));
         if (reading) review(reading, ''); else busy(false);
         return;
       }
+      if (!LISTING_IMPORT_ON) { say("That doesn't look like a table. Paste cells copied from a spreadsheet."); busy(false); return; }
       const res = kind === 'url' ? await fromUrl(raw)
         : kind === 'html' ? parseLoopNetHtml(raw)
         : { ok: false, error: "That doesn't look like a listing URL, page source or table. Paste a Crexi URL, the LoopNet page source, or cells copied from a spreadsheet." };
