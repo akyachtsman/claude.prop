@@ -4,6 +4,8 @@
 // answered "429 Rate limit exceeded" for minutes at a time (2026-12-28). Each file still comes
 // from the live site. WebKit asks every time: it is too slow to reach the limit, and answering
 // it from memory doubled its page loads. A local server is asked every time too.
+// A run started by hand that a deploy overtakes can hold files from before and after it; the
+// runs that follow a deploy are cancelled by the next one.
 import { test as base, expect } from './lib/fixtures.js';
 
 const LOCAL = /^(localhost|127\.0\.0\.1)$/;
@@ -16,7 +18,8 @@ async function answer(route, state) {
   if (state.offline) return route.abort('internetdisconnected');   // memory must not hide what a person offline misses
   try {
     if (!files.has(url)) {
-      const res = await route.fetch({ timeout: 30_000, maxRetries: 2 });   // a page's own limit, not a click's 10 s
+      const res = await route.fetch({ timeout: 30_000, maxRetries: 2, maxRedirects: 0 });   // a page's own limit, not a click's 10 s
+      if (res.status() >= 300 && res.status() < 400) return await route.continue();   // the browser follows it, and its address changes
       const { 'content-encoding': _e, 'content-length': _l, ...headers } = res.headers();   // the body below is unpacked
       const file = { status: res.status(), headers, body: await res.body() };
       if (!res.ok()) return await route.fulfill(file);   // told as it is, and asked for again next time
