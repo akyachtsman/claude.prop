@@ -36,7 +36,7 @@ test('a report opens only with the private key, and any change to it shows', () 
     modulusLength: 2048, publicKeyEncoding: { type: 'spki', format: 'pem' }, privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
   });
   const sealed = seal(publicKey, 'words é');
-  assert.ok(!sealed.includes('words'));
+  assert.ok(!sealed.includes('words é'));   // the space matters: a short word turns up in 11 million letters by chance
   assert.equal(unseal(privateKey, sealed), 'words é');
   assert.equal(seal(publicKey, 'x'.repeat(90_000)).length, sealed.length, 'the size says nothing');
   const changed = JSON.parse(sealed);
