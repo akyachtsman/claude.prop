@@ -5,9 +5,7 @@
 // Each year starts from the pro-forma's own cash flow, so the two always agree.
 // Whole years throughout: the first year's part month is not counted.
 
-import { remainingBalance } from './model.js';
-
-export const HOLD_YEARS = 5;
+import { HOLD_YEARS, remainingBalance } from './model.js';
 
 /** The starting numbers, for a deal without its own (kept as `prop.tax`): the
  *  land's share of the price, the share of the building written off in year one,

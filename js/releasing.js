@@ -6,8 +6,7 @@
 import { criteria } from './criteria.js';
 import { payingTenants, monthsOn } from './leases.js';
 import { billedBack } from './lease-terms.js';
-
-export const HOLD_YEARS = 5;
+import { HOLD_YEARS } from './model.js';
 
 /** The deal's own numbers where it has some, else the ones in Buying criteria:
  *  { monthsEmpty, improvementsPerSF, commission, leaseYears }. */
