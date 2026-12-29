@@ -577,11 +577,11 @@ function openImport() {
   const say = (text) => window.House.message(input, text);
   const busy = (on) => { d.setBusy(on); importBtn.disabled = on; blankBtn.disabled = on; drop.chooseBtn.disabled = on; importBtn.textContent = on ? 'Importing…' : 'Import'; };
   const review = (reading, name) => { d.setBusy(false); d.close(); takeReading(reading, name); };
-  const finish = (property) => {
+  const finish = async (property) => {
     const fresh = applyEstimates(property);   // the listing function prices insurance at one flat rate
     const held = sameListing(store.list(), fresh);
     const saved = held ? null : saveNew(applyDefaults(fresh));
-    if (!held && !saved) { busy(false); return; }    // offline reject (store toasts)
+    if (!held && !(saved && await store.landed(saved.id))) { busy(false); return; }    // not in the account: the store said why
     d.setBusy(false);
     d.close();
     if (held) { importAgain(held, fresh); return; }
@@ -623,13 +623,13 @@ function openImport() {
 
 // A deal just made from a listing has no rent yet: ask for the document that has it, and
 // read that onto the same deal (FR-59), which then opens. `after(id)` when there is
-// nothing to add; Cancel in What was read asks again.
+// nothing to add; Cancel in What was read asks again. Resolves to whether a document was taken.
 async function offerPapers(id, after = () => {}) {
   const deal = store.get(id);
-  if (!deal || isArchived(deal) || !deal.tenants.every(isBlankTenant)) { after(id); return; }
+  if (!deal || isArchived(deal) || !deal.tenants.every(isBlankTenant)) { after(id); return false; }
   const got = await askForPapers(deal);
-  if (!got) after(id);
-  else if (!(await takeReading(got.reading, got.fileName, id))) offerPapers(id, after);
+  if (!got) { after(id); return false; }
+  return (await takeReading(got.reading, got.fileName, id)) || offerPapers(id, after);
 }
 
 // What a document says, ticked by the person, onto a new deal or one already here.
@@ -640,7 +640,7 @@ async function takeReading(reading, fileName, into, was) {
   const choice = await reviewReading({ reading, fileName, deals: activeDeals(), blank, into, was });
   if (!choice) return false;
   if (!choice.deal) {
-    const p = saveNew({ ...applyReading(blank(), choice.taken, { offerToo: true }), name: choice.name || 'New property' });
+    const p = saveNew({ ...applyReading(blank(), choice.taken), name: choice.name || 'New property' });
     if (!p) return takeReading(reading, fileName, '', choice);   // not saved: what was read is not lost
     if (store.isStorageOK()) toast('Property added.'); else warnStorage();
     openProperty(p.id);
@@ -690,11 +690,11 @@ async function importAgain(held, fresh) {
   const choice = await d.done;
   if (choice === 'copy') {
     const p = saveNew(applyDefaults({ ...fresh, id: store.newId() }));
-    if (p) { toast('Listing imported as a separate deal.'); offerPapers(p.id, openProperty); }
+    if (p && await store.landed(p.id)) { toast('Listing imported as a separate deal.'); offerPapers(p.id, openProperty); }
   } else if (choice === 'update') {
     const now = store.get(held.id);
     if (!now) { toast('That property no longer exists.', { error: true }); return; }
-    if (!store.save(updateFromListing(now, fresh))) return;
+    if (!store.save(updateFromListing(now, fresh)) || !(await store.landed(held.id))) return;
     toast('Listing details updated.');
     offerPapers(held.id, openProperty);
   }

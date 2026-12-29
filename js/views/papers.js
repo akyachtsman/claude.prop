@@ -55,7 +55,11 @@ export function askForPapers(deal) {
   const url = safeUrl(deal.info.source);
   const drop = docDrop({
     onStart: () => d.setBusy(true),
-    onRead: (reading, fileName) => { d.setBusy(false); if (reading) d.close({ reading, fileName }); },
+    onRead: (reading, fileName) => {
+      d.setBusy(false);
+      if (reading) d.close({ reading, fileName });
+      else d.setDirty(false);   // choosing a file counted as typing, which Escape would keep
+    },
   });
   const d = houseDialog({
     title: 'Add its rent roll', className: 'papers-modal', initialFocus: drop.chooseBtn,

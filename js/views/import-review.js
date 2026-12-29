@@ -103,7 +103,7 @@ export function reviewReading({ reading, fileName, deals, blank, into: chosen, w
   function paintSums() {
     const all = taken(), deal = target();
     save.disabled = !(all.info.length + all.tenants.length + all.expenses.length);
-    const after = applyReading(deal || blank(), all, { offerToo: !deal }), m = compute(after);
+    const after = applyReading(deal || blank(), all), m = compute(after);
     const lines = [['NOI, a year', stated.noi, m.noi, fmt.money], ['CAP', stated.cap, m.cap, fmt.percent2], ['Space rented', stated.occupancy, leaseSummary(after, m).occupancy, fmt.percent]].filter(([, said]) => said !== null);
     const rented = after.info.unitsRented, before = deal ? deal.info.unitsRented : null;
     const twice = coveredBy(deal, all.expenses);

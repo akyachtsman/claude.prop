@@ -139,7 +139,8 @@ read-only, later phase.
   memorandum. The file is read and shown as in FR-57, already pointed at that deal, so the listing's
   details stay and the tenants and expenses are filled in. Not now goes on without it: to the deal
   from Import, back to the list from Targets. Cancel in What was read asks again. A deal that has a
-  tenant is not asked about. The app never fetches the file (NG-2, and the sites' own terms): the
+  tenant is not asked about, and nothing is asked before the deal is in the account. Where the
+  listing gave no price, the document's asking price is the offer too. The app never fetches the file (NG-2, and the sites' own terms): the
   step links to the listing, which the person opens. Nothing is added to the property analysis page.
 
 ### Comparison

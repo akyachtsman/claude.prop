@@ -81,6 +81,7 @@ export function renderTargets(container, ctx) {
 
     const saving = new Set();   // ids of rows waiting for the account
     const tabBtn = {}, panel = {};
+    let asking = Promise.resolve(), left = false;   // the rent roll questions, one after another, until one opens its deal
     for (const [status] of STATUSES) {
       tabBtn[status] = el('button', { type: 'button', role: 'tab', id: `targets-tab-${status}`, 'aria-controls': `targets-panel-${status}`, 'aria-selected': String(status === tab) });
       panel[status] = el('div', { id: `targets-panel-${status}`, role: 'tabpanel', 'aria-labelledby': `targets-tab-${status}`, hidden: status !== tab });
@@ -211,7 +212,12 @@ export function renderTargets(container, ctx) {
         const row = table && table.tBodies[0].rows[Math.min(at, table.tBodies[0].rows.length - 1)];
         (row ? row.querySelector('.row-actions button') : tabBtn[tab]).focus();
       }
-      if (then) then(next);
+      // One question at a time, and none once an answer has opened a deal.
+      if (then) asking = asking.catch(() => {}).then(async () => {
+        if (left || !host.isConnected) return;
+        left = await then(next);
+        if (!left && document.activeElement === document.body) tabBtn[tab].focus();
+      });
     }
 
     function actions(r) {

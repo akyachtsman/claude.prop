@@ -47,6 +47,13 @@ test('S87 a listing and its rent roll \u2014 one import ends as one deal, and No
   await file.setInputFiles({ name: 'photo.jpg', mimeType: 'image/jpeg', buffer: Buffer.from([0xff, 0xd8, 0xff, 0, 0, 0]) });
   await expect(papers.locator('.inline-msg.err')).toContainText('photo.jpg: This is not a PDF, an Excel workbook or a CSV file.');
 
+  // choosing it was not typing: Escape still goes on without a file
+  await page.keyboard.press('Escape');
+  await expect(papers).toHaveCount(0);
+  await page.waitForSelector('.kpi-strip');
+  await listing();
+  await page.click('.reimport-modal button:text-is("Update listing details")');
+
   // (c) Cancel in What was read comes back to the step
   await file.setInputFiles(fixture('offering-memorandum.pdf'));
   await expect(review.getByLabel('Put it in').locator('option:checked')).toHaveText('3091 Marysville Boulevard', { timeout: 20_000 });
@@ -124,6 +131,53 @@ test('S87 Targets \u2014 Add to my properties asks for the rent roll; Not now st
   await expect.poll(() => rows.get('target-100-high-sacramento').data.tenants[0].name).not.toBe('');
   expect(rows.get('target-100-high-sacramento').data.offer.offerPrice).toBe(1000000);
   expect(rows.size).toBe(2);
+
+  // a listing with no price: the memorandum's asking price is the offer too, as it is when typed
+  await page.click('#nav-targets');
+  await page.click('button[aria-label="Add to my properties: The Plaza"]');
+  await papers.locator('input[type=file]').setInputFiles(fixture('offering-memorandum.pdf'));
+  await review.getByRole('button', { name: 'Update property' }).click({ timeout: 20_000 });
+  await expect.poll(() => rows.get('target-name-the-plaza').data.offer.offerPrice).toBe(2950000);
   expect(away).toEqual([]);
   expect(errors).toEqual([]);
+});
+
+test('S87 slow and refused saves \u2014 two listings added at once are asked about one after the other, and a listing the account refused is not asked about', async ({ page, baseURL }) => {
+  test.setTimeout(60_000);
+  const { rows } = await boot(page, baseURL, { prospects: sampleProspects() });
+  const papers = page.locator('dialog.papers-modal'), notNow = papers.getByRole('button', { name: 'Not now' });
+  let letGo, refuse = false;
+  const held = new Promise((r) => { letGo = r; });
+  await page.route('**/rest/v1/properties**', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    await held;
+    return refuse ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"boom"}' }) : route.fallback();
+  });
+  await page.click('#nav-targets');
+  await page.click('button[aria-label="Add to my properties: 200 Low St"]');
+  await page.click('button[aria-label="Add to my properties: Corner Shops"]');
+  letGo();
+  await expect(page.locator('[role="tab"]', { hasText: 'Added' })).toHaveText('Added (2)');
+  await expect(papers).toHaveCount(1);
+  const first = await papers.locator('p').first().textContent();
+  await notNow.click();
+  await expect(papers.locator('p').first()).toContainText(first.startsWith('200 Low St') ? 'Corner Shops' : '200 Low St');
+  await notNow.click();
+  await expect(papers).toHaveCount(0);
+  await expect(page.locator('h1')).toHaveText('Targets');
+  await expect(page.locator(':focus')).toHaveCount(1);
+
+  refuse = true;
+  await page.click('#nav-properties');
+  await page.waitForSelector('.lcard');
+  await page.click('.toolbar button:has-text("Import")');
+  await page.fill('.import-ta', CREXI);
+  await page.click('.import-modal .dialog-footer .btn-primary');
+  await expect(page.locator('.toast', { hasText: "Couldn't save" })).toBeVisible();
+  await expect(papers).toHaveCount(0);
+  await expect(page.locator('.import-modal .dialog-footer .btn-primary')).toBeEnabled();   // still there, to press again
+  expect(rows.size).toBe(2);
+  refuse = false;
+  await page.click('.import-modal .dialog-footer .btn-primary');
+  await expect(papers).toContainText('3091 Marysville Boulevard is in your properties.');
 });
