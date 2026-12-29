@@ -402,11 +402,20 @@ test('S82 A deal restored on another device since the Archive was drawn keeps it
   const { files, rows } = await openDeal(page, { archived: true, log: { notes: [], links: [], files: [{ path: lease, name: 'Lease.pdf', size: 1000, on: '2026-12-28' }] } });
   files.stored.set(lease, 'application/pdf');
   await page.goto('./#/archive');
+  // The account can't be read, so nobody knows whether it was restored: nothing goes.
+  const cut = (route) => (route.request().method() === 'GET' ? route.fulfill({ status: 500, json: { message: 'down' } }) : route.fallback());
+  await page.route('**/rest/v1/properties**', cut);
+  await page.locator('.archive-del').click();
+  await page.locator('dialog.dialog[open] .btn-delete').click();
+  await expect(page.locator('.toast.err')).toHaveText("Couldn't delete Alpha, so it is still here. Try again.");
+  expect([rows.size, files.stored.size]).toEqual([1, 1]);
+  await page.unroute('**/rest/v1/properties**', cut);
+
   await page.locator('.archive-del').click();
   const row = rows.get('a');
   rows.set('a', { ...row, data: { ...row.data, archived: false, updatedAt: new Date().toISOString() } });
   await page.locator('dialog.dialog[open] .btn-delete').click();
-  await expect(page.locator('.toast.err')).toHaveText('Alpha was restored meanwhile, so it is still here.');
+  await expect(page.locator('.toast.err', { hasText: 'Alpha was restored meanwhile, so it is still here.' })).toBeVisible();
   await expect(page.locator('.archive-del')).toHaveCount(0);
   expect([rows.size, files.stored.size]).toEqual([1, 1]);
 });
