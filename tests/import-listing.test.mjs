@@ -1,7 +1,8 @@
-// import-listing.test.mjs — the listing importer answers a signed-in person only.
+// import-listing.test.mjs — the listing importer: who it answers, and the facts it reads from a Crexi listing.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { crexiFacts } from '../supabase/functions/import-listing/crexi-facts.mjs';
 import { signedIn } from '../supabase/functions/import-listing/signed-in.mjs';
 
 const answering = (status, body) => {
@@ -43,4 +44,26 @@ test('the importer asks before it reads the request or fetches a listing', () =>
   const at = ['signedIn(', 'who === "unknown"', 'who === "no"', 'req.json()', 'importCrexi('].map((s) => serve.indexOf(s));
   assert.ok(at.every((n) => n > 0), String(at));
   assert.deepEqual(at, [...at].sort((a, b) => a - b));
+});
+
+test('facts come from the labels Crexi sends now, with a unit on a bare figure', () => {
+  assert.deepEqual(crexiFacts({ details: { 'Square Footage': '9,600', 'Lot Size (acres)': '0.07', 'Permitted Zoning': 'Central Business District (C-3-SPD)', 'Year Built': '1925', 'Ceiling Height': '15', APN: '006-0102-003-0000' } }),
+    { sf: 9600, lotSize: '0.07 acres', zoning: 'Central Business District (C-3-SPD)', yearBuilt: '1925', apn: '006-0102-003-0000', ceilingHeight: '15 ft' });
+  // The labels as its page words them, and a lot given in square feet.
+  assert.equal(crexiFacts({ details: { Acreage: 0.07 } }).lotSize, '0.07 acres');
+  assert.equal(crexiFacts({ details: { Zoning: 'C-2' } }).zoning, 'C-2');
+  assert.equal(crexiFacts({ details: { 'Lot Size (SqFt)': '9,259' } }).lotSize, '9,259 SF');
+  assert.equal(crexiFacts({ details: { 'Ceiling Height': "12' - 15'" } }).ceilingHeight, "12' - 15'");
+  assert.equal(crexiFacts({ details: { 'Square Footage': '1,200 - 9,600' } }).sf, 1200);
+});
+
+test('a fact Crexi hides or leaves out is empty, never asterisks', () => {
+  const empty = { sf: 0, lotSize: '', zoning: '', yearBuilt: '', apn: '', ceilingHeight: '' };
+  assert.deepEqual(crexiFacts({ details: { 'Square Footage': '****', 'Lot Size (acres)': '****', Zoning: '****', 'Year Built': null, APN: '*************' } }), empty);
+  assert.deepEqual(crexiFacts({}), empty);
+});
+
+test('the older answer, facts under a key, still reads', () => {
+  const summaryDetails = [{ key: 'SquareFootage', value: 2996, display: '2,996' }, { key: 'LotSize', value: 9259, display: '9,259' }, { key: 'PermittedZoning', value: 'C 2' }, { key: 'YearBuilt', value: 1960 }, { key: 'Apn', value: '265-0093-012-0000' }];
+  assert.deepEqual(crexiFacts({ summaryDetails }), { sf: 2996, lotSize: '9,259 SF', zoning: 'C 2', yearBuilt: '1960', apn: '265-0093-012-0000', ceilingHeight: '' });
 });

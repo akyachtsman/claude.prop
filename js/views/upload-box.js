@@ -69,7 +69,7 @@ export function uploadBox({ takes, words, onChange }) {
   paint();
 
   return {
-    node, count: () => waiting.length,
+    node, count: () => waiting.length, focus: () => choose.focus(),
     /** While chosen files are read, a promise: false when one was refused, which the box says. */
     reading: () => reading,
     /** Send what waits: what the deal keeps for each, or null after saying why not. */
@@ -101,10 +101,20 @@ export function uploadBox({ takes, words, onChange }) {
   };
 }
 
-/** A dialog's Save, for what it keeps in files: ask before deleting the kept files
- *  taken off (`off`, [{ path, name }]), then send what waits. Resolves to what was
+/** Ask before a kept file is taken off, as its × is pressed. Resolves to whether to. */
+export const sureToDelete = async (name, opener) => !canKeep() || window.House.confirm({
+  title: `Delete ${name}?`,
+  body: 'Are you sure you want to delete it? Once you press Save it is gone from your account for good, and Undo does not bring it back.',
+  confirm: 'Delete', kind: 'delete', opener,
+});
+
+/** Once number `i` is off a list: to the × now in its place, or the last one. With none left, to
+ *  Choose file, not a text box (`other`, when there is nothing to choose), which opens a phone's keyboard. */
+export const focusNext = (removes, i, upload, other) => (removes[Math.min(i, removes.length - 1)] || (canKeep() ? upload : other)).focus();
+
+/** A dialog's Save, for what it keeps in files: send what waits. Resolves to what was
  *  sent, or null with the dialog as it was. Nothing is deleted yet: settle() does that. */
-export async function saveFiles({ dialog, save, upload, dealId, off }) {
+export async function saveFiles({ dialog, save, upload, dealId }) {
   const was = save.textContent;
   // Nothing in the dialog can be changed meanwhile: what is saved is what was there when Save was pressed.
   const busy = (text) => { dialog.setBusy(!!text); dialog.box.querySelector('.dialog-body').inert = !!text; save.disabled = !!text; save.textContent = text || was; };
@@ -114,11 +124,6 @@ export async function saveFiles({ dialog, save, upload, dealId, off }) {
     busy('');
     if (!all) { save.focus(); return null; }
   }
-  if (off.length && canKeep() && !await window.House.confirm({
-    title: off.length === 1 ? `Delete ${off[0].name}?` : `Delete ${off.length} files?`,
-    body: `${off.length === 1 ? 'It is' : 'They are'} deleted from your account for good. Undo does not bring ${off.length === 1 ? 'it' : 'them'} back.`,
-    confirm: 'Delete', kind: 'delete', opener: save,
-  })) return null;
   if (!upload.count()) return [];
   busy('Uploading…');
   let sent = null;
