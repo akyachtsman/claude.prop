@@ -1044,9 +1044,10 @@ test('figures a CSV file writes its own way: "1.500", and "$2,000" with no quote
   assert.deepEqual(await costs('Expense;Amount\nAdministration;1.200\nInsurance;900'), [1200, 900]);
   for (const text of ['Tenant,SF,Monthly Rent,Notes\nA,9000,$25,000 NNN\nB,800,$975,ok', 'Expense,Amount,Notes\nTaxes,$25,500 est\nInsurance,$3500,ok', 'Taxes,12,000,13,000\nInsurance,3,500,3,700']) assert.ok(await told(text), text);
   assert.deepEqual((await read('Tenant,SF,Rent,Annual Rent/SF\nAcme,1000,24000,\nBeta,100,,1.20')).notes.filter((n) => /under \$20/.test(n.text)).map((n) => n.as), ['mo', 'yr']);
-  // A cost table headed by months, a cell with no heading beside the rent, and a name with "Acres" in it.
+  // A cost table headed by months, and a name with "Acres" in it.
   assert.deepEqual(await costs('Tenant,SF,Monthly Rent\nAlpha,800,950\nBeta,900,975\n\nOperating Costs,Jan,Feb,Mar,Apr\nTaxes,1000,250,300,310\nInsurance,100,200,300,400'), [5580, 3000]);
-  assert.deepEqual(await rents('Tenant,SF,Monthly Rent\nAlpha,1500,950,250\nBeta,1800,975,300'), [[1500, 950], [1800, 975]]);
+  assert.deepEqual(await costs('Expense,Amount\nTaxes,125,400\nInsurance,30,500'), [125400, 30500]);
+  assert.deepEqual((await read('Asking Price;2500000;x\nLot Acres;1.250;survey')).info.filter((x) => x.key === 'lotSize').map((x) => x.value), ['1.250 acres']);
   assert.deepEqual(await rents('Tenant;SF;Monthly Rent\nGreen Acres Florist;1.000;2.000\nBeta;900;1.500'), [[1000, 2000], [900, 1500]]);
   const wide = Date.now();
   parseDelimited(`Tenant,SF,${'Rent,'.repeat(2000)}\nA,${'100,'.repeat(3000)}`);

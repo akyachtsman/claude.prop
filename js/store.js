@@ -210,13 +210,14 @@ function makeCloudBackend(uid, ops, hooks) {
   // Pull the account's truth back into the cache after a failed write, so the
   // cache stays a faithful mirror of the cloud (there is no offline write queue
   // by design — spec Q3).
-  async function resyncFromCloud() {
-    try { await pull(); hooks.onResync(); }
-    catch (e) { /* leave the cache; the next boot/online fetch reconciles */ }
+  let resyncing = null;
+  function resyncFromCloud() {
+    resyncing = pull().then(() => { hooks.onResync(); }).catch(() => { /* leave the cache; the next boot/online fetch reconciles */ });
+    return resyncing;
   }
 
   function onWriteError(err) {
-    if (err && err.isDropped) return;   // its earlier write failed and already said so
+    if (err && err.isDropped) return resyncing;   // its earlier write failed and already said so
     if (err && err.isAuth) {                                         // session expired (T18)
       if (!authLostFired) { authLostFired = true; return hooks.onAuthLost(); }
       return;
