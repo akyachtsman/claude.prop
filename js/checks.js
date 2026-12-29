@@ -7,7 +7,8 @@
 // They never change a KPI, the buying criteria (js/criteria.js) or the verdict.
 
 import * as fmt from './format.js';
-import { compute, UNKNOWN_DEBT } from './model.js';
+import { compute } from './model.js';
+import { UNKNOWN_DEBT } from './criteria.js';
 import { payingTenants as paying, rentOf, shareEndingBy, averageYearsLeft, firstLoanDue, monthsOn } from './leases.js';
 import { MARKET_BARS, loanCost, marketData, marketOf, todaysLoan } from './markets.js';
 

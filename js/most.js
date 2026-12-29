@@ -10,8 +10,8 @@
 // (offerForTarget) is the same sum with one minimum, so typing your own minimum there
 // lands on the same price.
 
-import { compute, UNKNOWN_DEBT } from './model.js';
-import { criteria, verdict } from './criteria.js';
+import { compute } from './model.js';
+import { criteria, verdict, UNKNOWN_DEBT } from './criteria.js';
 import { applyEstimates } from './property.js';
 import { paysShare } from './lease-terms.js';
 

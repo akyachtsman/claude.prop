@@ -5,10 +5,10 @@
 
 import { el, render, houseDialog, scrollWrap, field, cancelButton, primaryButton, toast, viewOnlyOffline } from '../dom.js';
 import * as fmt from '../format.js';
-import { compute, UNKNOWN_DEBT } from '../model.js';
+import { compute } from '../model.js';
 import { leaseSummary } from '../leases.js';
 import { HOLD_YEARS, releasingCost, releasingTerms } from '../releasing.js';
-import { criteria } from '../criteria.js';
+import { criteria, UNKNOWN_DEBT } from '../criteria.js';
 import { RELEASING, numberInput } from './criteria-form.js';
 import { cardButton, facts, yearsText } from './dashboard-dialogs.js';
 

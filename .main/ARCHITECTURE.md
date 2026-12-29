@@ -104,7 +104,7 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
   (list/get/save/remove/export/import); localStorage, or Supabase when signed in. A signed-in save
   names the version it replaces (`updatedAt`) and is refused if the deal has moved on (S47);
   `refresh()` picks up edits from other devices.
-- `js/criteria.js` — the buying criteria and new-deal defaults, and `verdict()`, the only judge of a deal.
+- `js/criteria.js` — the buying criteria and new-deal defaults, and `verdict()`, the only judge of a deal (no verdict while a minimum waits on a loan with no years).
   Saved through the store as the reserved record `app-settings`; `router()` loads it before each render.
 - `js/markets.js` — pure: today's conditions (`DEFAULT_CONDITIONS`, dated and sourced in the spec, FR-31), the
   market rules M1 to M11 with every threshold in `MARKET_BARS`, and a market's Look / Watch / Skip. Saved under

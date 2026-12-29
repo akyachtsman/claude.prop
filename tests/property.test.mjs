@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { newProperty, newTenant, isBlankTenant, USUAL_TENANTS, sameListing, updateFromListing, normalizeLoans, emptyLoan2, applyEstimates, ESTIMATES, STAGES, stageOf, nextStep, isLate, isActive, isArchived } from '../js/property.js';
 import { compute } from '../js/model.js';
 import { offerForTarget, mostToPay } from '../js/most.js';
-import { setCriteria } from '../js/criteria.js';
+import { setCriteria, verdict } from '../js/criteria.js';
 import { KPIS } from '../js/kpis.js';
 import { sampleProperty, demoProperties } from '../js/sample.js';
 
@@ -117,6 +117,13 @@ test('a loan with no years is unknown, not free: what depends on it has no numbe
   ['dscr', 'cashOnCash', 'irr', 'npv', 'noiDebtService', 'totalReturn', 'breakevenOccupancy'].forEach((k) => assert.ok(!Number.isFinite(m[k]), k));
   assert.ok(Math.abs(m.cap - 0.079) < 1e-9, 'CAP needs no loan');
   assert.equal(mostToPay(p).missing, 'A loan is missing its type or years.');
+  setCriteria({ minCap: 0.07, minDscr: 1.25 });
+  assert.deepEqual(verdict(m), { pass: null, word: 'No verdict', reason: 'A loan is missing its type or years.' }, 'CAP alone does not pass it');
+  setCriteria({ minCap: 0.07, minDscr: 0 });
+  assert.equal(verdict(m).pass, true, 'no minimum waits on the loan');
+  setCriteria({ minCap: 0.09, minDscr: 1.25 });
+  assert.equal(verdict(m).pass, false, 'a missed CAP fails it either way');
+  setCriteria(null);
   p.loans[0].ltv = 0;                                          // nothing borrowed: nothing is missing
   assert.equal(compute(p).debtKnown, true);
 });

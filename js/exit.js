@@ -3,8 +3,8 @@
 // never in it: the pro-forma counts growth each year and hands the equity back,
 // this pays off the loans out of a price (FR-53). Before tax throughout.
 
-import { irr, loanPayment, remainingBalance, UNKNOWN_DEBT } from './model.js';
-import { criteria } from './criteria.js';
+import { irr, loanPayment, remainingBalance } from './model.js';
+import { criteria, UNKNOWN_DEBT } from './criteria.js';
 import { ownGrowth } from './lease-terms.js';
 
 export const EXIT_YEARS = 10;

@@ -33,10 +33,13 @@ export const criteria = () => current;
 // The checks a verdict is made of: a compute() metric against a criterion.
 const TESTS = [
   { key: 'cap', min: 'minCap', label: 'CAP', format: fmt.percent2 },
-  { key: 'dscr', min: 'minDscr', label: 'DSCR', format: fmt.ratio },
-  { key: 'cashOnCash', min: 'minCashOnCash', label: 'Cash on cash', format: fmt.percent2 },
-  { key: 'irr', min: 'minIrr', label: 'IRR', format: fmt.percent2 },
+  { key: 'dscr', min: 'minDscr', label: 'DSCR', format: fmt.ratio, debt: true },
+  { key: 'cashOnCash', min: 'minCashOnCash', label: 'Cash on cash', format: fmt.percent2, debt: true },
+  { key: 'irr', min: 'minIrr', label: 'IRR', format: fmt.percent2, debt: true },
 ];
+
+/** What a figure that needs the loan payments says while compute()'s `debtKnown` is false. */
+export const UNKNOWN_DEBT = 'A loan is missing its type or years.';
 
 /** One metric against its minimum: true, false, or null when there is no minimum
  *  or the deal has no such number yet. */
@@ -52,16 +55,18 @@ export function minText(key) {
 }
 
 /** The whole deal: { pass, word, reason }. pass is true when every minimum that
- *  can be judged is met, false when any is missed, null when none can be judged.
- *  `reason` names each miss: "CAP 5.13%, needs 8.00%". */
+ *  can be judged is met, false when any is missed, null when none can be judged, or when a
+ *  minimum waits on a loan payment that is not known. `reason` names each miss
+ *  ("CAP 5.13%, needs 8.00%"), or what is missing. */
 export function verdict(m) {
   const judged = TESTS.map((t) => ({ t, ok: meets(m, t.key) })).filter((x) => x.ok !== null);
   const missed = judged.filter((x) => !x.ok);
-  const pass = judged.length ? !missed.length : null;
+  const waits = m.debtKnown === false && !missed.length && TESTS.some((t) => t.debt && current[t.min] > 0);
+  const pass = judged.length && !waits ? !missed.length : null;
   return {
     pass,
     word: pass === null ? 'No verdict' : pass ? 'Meets criteria' : 'Below criteria',
-    reason: missed.map(({ t }) => `${t.label} ${t.format(m[t.key])}, needs ${t.format(current[t.min])}`).join(' · '),
+    reason: waits ? UNKNOWN_DEBT : missed.map(({ t }) => `${t.label} ${t.format(m[t.key])}, needs ${t.format(current[t.min])}`).join(' · '),
   };
 }
 

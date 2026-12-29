@@ -75,9 +75,6 @@ export function irr(series) {
   return (lo + hi) / 2;
 }
 
-/** What a figure that needs the loan payments says while `debtKnown` is false. */
-export const UNKNOWN_DEBT = 'A loan is missing its type or years.';
-
 /** Compute every derived metric for a Property. */
 export function compute(property) {
   const p = property || {};
