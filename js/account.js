@@ -314,19 +314,26 @@ export async function initAccount({ rerender: rr }) {
   await new Promise((resolve) => {
     const done = () => { if (!booted) { booted = true; resolve(); } };
     const applyAndRender = async (sess) => {
-      recovering = false;
       if (sess) { await applySession(sess); renderControl(sess); }
       else { store.forgetAccounts(); renderControl(null); }
       refreshOnline();
     };
     onAuthChange(async (event, sess) => {
-      if (event === 'PASSWORD_RECOVERY') { recovering = true; rerender(); done(); return; }
+      // A reset link sends PASSWORD_RECOVERY, then INITIAL_SESSION and PASSWORD_RECOVERY again in either
+      // order. The form is drawn once and stays until the password is saved, which opens the account.
+      if (event === 'PASSWORD_RECOVERY') {
+        if (!recovering) { recovering = true; rerender(); }
+        done();
+        return;
+      }
+      if (recovering && event !== 'SIGNED_OUT') return;
       // Supabase repeats SIGNED_IN every time the tab is looked at again. The
       // account is already applied then: only look for edits made elsewhere.
-      if (event === 'SIGNED_IN' && booted && !recovering && sess && sess.user.id === store.sessionUid()) { pickUpChanges(); return; }
+      if (event === 'SIGNED_IN' && booted && sess && sess.user.id === store.sessionUid()) { pickUpChanges(); return; }
       if (event === 'INITIAL_SESSION' || event === 'SIGNED_IN') {
         await applyAndRender(sess);
-        booted ? rerender() : done();
+        if (!booted) done();
+        else if (!recovering) rerender();
         return;
       }
       if (event === 'SIGNED_OUT') {

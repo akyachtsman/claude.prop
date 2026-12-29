@@ -24,7 +24,8 @@ test.beforeEach(() => {
 // Stub Supabase for LOGGED-OUT cases (no session injected). Register the
 // catch-all FIRST and specifics LAST — Playwright's last-registered route wins.
 async function stubLoggedOut(page, { signInOk = true, resetOk = true } = {}) {
-  await page.route('**/rest/v1/properties**', (r) =>
+  // Every table: one left out is asked of the real database, whose refusal signs the test out.
+  await page.route('**/rest/v1/**', (r) =>
     r.fulfill({ status: 200, contentType: 'application/json', headers: { 'content-range': '0-0/0' }, body: '[]' }));
   await page.route('**/auth/v1/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{}' }));
   await page.route('**/auth/v1/recover**', (r) =>
@@ -135,7 +136,8 @@ test('S25 forgot password — "Send reset link" shows the check-your-email state
 test('S25 new password — the reset link opens only that form, a short one is refused, and saving it opens the app', async ({ page }) => {
   const errors = watchErrors(page);
   await stubLoggedOut(page);
-  const saved = [];
+  const saved = [], loads = [];
+  page.on('request', (r) => { if (r.url().includes('/rest/v1/')) loads.push(r.url()); });
   await page.route('**/auth/v1/user**', (r) => {
     if (r.request().method() === 'PUT') saved.push(JSON.parse(r.request().postData()).password);
     r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: '00000000-0000-0000-0000-000000000001', email: 'me@example.com', aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {} }) });
@@ -150,6 +152,7 @@ test('S25 new password — the reset link opens only that form, a short one is r
   await save.click();
   await expect(page.locator('.authgate .inline-msg.err')).toHaveText('Use at least 12 characters.');
   expect(saved).toEqual([]);
+  expect(loads, 'the account waits for the new password').toEqual([]);
   await field.fill('twelve chars');
   await save.click();
   await expect(page.locator('.topbar__nav')).toBeVisible();
