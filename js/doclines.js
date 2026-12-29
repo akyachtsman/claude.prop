@@ -111,17 +111,22 @@ export function parseDelimited(text) {
   // is 1,500 there too, unless other figures have a dot before their cents or a comma in their
   // thousands. A percentage, a price per SF and "$1.500k" have decimals of their own and tell nothing here.
   const filled = (r) => (r || []).filter((c) => c.trim()).length;
-  let small = [], wasHead = false;
-  const smalls = rows.map((r, i) => {   // the price-per-SF columns of the table each row stands in
-    const top = filled(r) > 1 && isHead(r) && (named(r) || filled(rows[i - 1]) < 2);
-    if (top) small = [...(wasHead ? small : []), ...r.flatMap((c, k) => (/psf|(\/|\bper\b)\s*r?(sf|sq)/i.test(c) ? [k] : []))];
-    wasHead = top;
+  let small = new Set(), band = [];
+  const smalls = rows.map((r, i) => {   // the price-per-SF columns of the table each row stands in; its headings may take a few rows
+    if (!filled(r) || r.some(figure)) { band = []; return small; }
+    band.push(r);
+    if (band.some((x) => filled(x) > 1 && isHead(x) && (named(x) || filled(rows[i - band.length]) < 2))) {
+      const words = band.flatMap((x) => x.map((_, k) => k)).reduce((m, k) => m.set(k, band.map((x) => x[k] || '').join(' ')), new Map());
+      small = new Set([...words].filter(([, w]) => /psf|\/r?sf|persf|persq|\/sq/.test(w.toLowerCase().replace(/[^a-z/]/g, ''))).map(([k]) => k));
+    }
     return small;
   });
-  const own = (c, k, i) => smalls[i].includes(k) || /%|\d\s*(k|m|mm|mn|mil|million|thousand)(?![\w²])/i.test(c);
+  const own = (c, k, i) => smalls[i].has(k) || /%|\d\s*(k|m|mm|mn|mil|million|thousand)(?![\w²])/i.test(c);
   const any = (re) => rows.some((r, i) => r.some((c, k) => !own(c, k, i) && re.test(c.trim())));
-  if (sep === ';' && (any(/\d\.\d{3},\d{2}\b/) || (any(/^\D*[1-9]\d{0,2}(\.\d{3})+\D*$/) && !any(/^\D*\d+\.\d{1,2}\D*$|\d,\d{3}\b/)))) {
-    return rows.map((r, i) => r.map((c, k) => (own(c, k, i) && !/\d\.\d{3},\d/.test(c) ? c.replace(/^(\D*\d+),(\d+\D*)$/, '$1.$2') : /^\D*\d{1,3}(\.\d{3})*(,\d+)?\D*$/.test(c) ? c.replace(/[.€£]/g, '').replace(',', '.') : c)));
+  const sure = any(/\d\.\d{3},\d{2}\b/), guess = !sure && any(/^\D*[1-9]\d{0,2}(\.\d{3})+\D*$/) && !any(/^\D*\d+\.\d{1,2}\D*$|\d,\d{3}\b/);
+  if (sep === ';' && (sure || guess)) {
+    const out = rows.map((r, i) => r.map((c, k) => (own(c, k, i) && !/\d\.\d{3},\d/.test(c) ? c.replace(/^(\D*\d+),(\d+\D*)$/, '$1.$2') : /^\D*\d{1,3}(\.\d{3})*(,\d+)?\D*$/.test(c) ? c.replace(/[.€£]/g, '').replace(',', '.') : c)));
+    return Object.assign(out, { guess });   // the review tells of a guess
   }
   return rows;
 }

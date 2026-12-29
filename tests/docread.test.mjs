@@ -1023,6 +1023,9 @@ test('figures a CSV file writes its own way: "1.500", and "$2,000" with no quote
   assert.deepEqual(await rises('Tenant;SF;Monthly Rent;Annual Increase\nAlpha;1000;2000;2.500%\nBeta;900;1500;3.000%'), [[2000, 0.025], [1500, 0.03]]);
   assert.deepEqual(await rises('Tenant;SF;Monthly Rent;Annual Increase\nAlpha;1.000;2.000;2,5%\nBeta;900;1.500;3%'), [[2000, 0.025], [1500, 0.03]]);
   assert.deepEqual(await rents('Tenant;SF;Monthly Rent;2026 Rent/SF\nAlpha;1000;2000;2.000\nBeta;1200;1500;1.250'), [[1000, 2000], [1200, 1500]]);
+  for (const head of ['Tenant;SF;Annual Rent/S.F.', 'Tenant;SF;Annual Rent\n;;Per SF', 'Rent Roll\nTenant;SF;Annual Rent\n;;Per SF']) assert.deepEqual((await rents(`${head}\nAlpha;1000;24.500\nBeta;900;25.500`)).map(([sf, r]) => [sf, Math.round(r)]), [[1000, 2042], [900, 1913]], head);
+  const guessed = async (text) => (await read(text)).notes.some((n) => /1\.500/.test(n.text));
+  assert.deepEqual([await guessed('Unit;SF;Monthly Rent\n1;600;1.500\n2;700;1.800'), await guessed('Unit;SF;Monthly Rent\n1;600;1.500,00\n2;700;1.800,00')], [true, false]);
   assert.deepEqual(await rents('Tenant;SF;Monthly Rent\nAlpha;1000;$1.500k\nBeta;900;$1.250k'), [[1000, 1500], [900, 1250]]);
   assert.deepEqual((await read('Tenant;SF;Annual Rent/SF\nAlpha;1.000,00;24,00\nBeta;900;24,00\n\nOperating Expenses;;Annual\nTaxes;;12.000\nInsurance;;3.000')).expenses.map((e) => e.amount), [12000, 3000]);
   assert.deepEqual(await rents('Tenant,SF,Monthly Rent\nA Co,1000,$2,000\nB Co,900,$1,500.50'), [[1000, 2000], [900, 1500.5]]);
