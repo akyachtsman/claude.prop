@@ -12,8 +12,8 @@
 // The helpers and the fixtures live in tests/lib/ (fixtures.js, auth.js) and
 // are imported below. This file holds the scenarios: add a project's S5+ here.
 
+import { test } from './_site.js';   // PROJECT-SPECIFIC: a live run stays under GitHub Pages' rate limit
 import {
-  test,
   attachJson,
   IDLE_MS,
   LOAD_SETTLE_MS,
@@ -48,7 +48,7 @@ import { installSignedIn } from './_supabase-mock.js';
 // exploration must run as an authenticated user. Boot every scenario signed in
 // against the stubbed Supabase (the password-reset email isn't CI-automatable).
 // The dedicated logged-out gate states are covered in auth.spec.js.
-// Placed AFTER the imports: `test` comes from ./lib/fixtures.js and must exist first.
+// Placed AFTER the imports: `test` comes from ./_site.js and must exist first.
 test.beforeEach(async ({ page }) => { await installSignedIn(page); });
 
 // ─────────────────────────────────────────────────────────────────────────────

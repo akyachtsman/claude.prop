@@ -1,7 +1,7 @@
 // import.spec.js — S74: a rent roll or offering memorandum through Import, at each project's own size.
 
 import { fileURLToPath } from 'node:url';
-import { test, expect } from './lib/fixtures.js';
+import { test, expect } from './_site.js';
 import { installSignedIn } from './_supabase-mock.js';
 import { sampleProperty } from '../../../../js/sample.js';
 

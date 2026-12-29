@@ -2,10 +2,10 @@
 // ended or were mistyped. S77: what the real database answers someone who is not signed in.
 // S89: what Import says when the sign-in has ended.
 
-import { test, expect } from './lib/fixtures.js';
+import { test, expect } from './_site.js';
 import { installSignedIn, installShares, CLOUD_KEY } from './_supabase-mock.js';
 import { sampleProperty } from '../../../../js/sample.js';
-import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from '../../../../js/config.js';
+import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, SIGN_UPS_OPEN } from '../../../../js/config.js';
 
 const DAY = 864e5;
 const alpha = () => ({ ...sampleProperty(), id: 'a', name: 'Alpha' });
@@ -101,4 +101,7 @@ test('S77 Live access — signed out, the real database gives nothing away', asy
   // The importer answers a signed-in person only. The address is no listing, so nothing is fetched either way.
   const imported = await request.post(`${SUPABASE_URL}/functions/v1/import-listing`, { headers, data: { url: 'https://example.com/' } });
   expect(imported.status()).toBe(401);
+  const auth = await request.get(`${SUPABASE_URL}/auth/v1/settings`, { headers });
+  expect(auth.status()).toBe(200);
+  expect((await auth.json()).disable_signup, 'Supabase and SIGN_UPS_OPEN disagree').toBe(!SIGN_UPS_OPEN);
 });

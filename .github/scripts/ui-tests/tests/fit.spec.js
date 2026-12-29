@@ -9,7 +9,7 @@
 // sets no viewport, so `iphone` runs it in WebKit at 390×664 with touch, which
 // is the case the ruling is about.
 
-import { test, expect } from './lib/fixtures.js';
+import { test, expect } from './_site.js';
 import { fitProblems } from './lib/fit.js';
 import { installSignedIn, sampleProspects, seedLocalDealForReconcile } from './_supabase-mock.js';
 import { sampleProperty } from '../../../../js/sample.js';

@@ -1,6 +1,6 @@
 // choices.spec.js — S80: hold, sell or refinance on Owned (js/choices.js), at each project's own size.
 
-import { test, expect } from './lib/fixtures.js';
+import { test, expect } from './_site.js';
 import { installSignedIn } from './_supabase-mock.js';
 import { shortDate } from '../../../../js/format.js';
 import { sampleProperty } from '../../../../js/sample.js';

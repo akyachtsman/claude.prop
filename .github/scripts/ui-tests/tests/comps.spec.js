@@ -1,6 +1,6 @@
 // comps.spec.js — S75: comparable buildings (js/comps.js), at each project's own size.
 
-import { test, expect } from './lib/fixtures.js';
+import { test, expect } from './_site.js';
 import { installSignedIn, sampleProspects } from './_supabase-mock.js';
 import { sampleProperty } from '../../../../js/sample.js';
 

@@ -1,6 +1,6 @@
 // rates.spec.js — S85: rates the weekly run refreshed (.github/scripts/rates-sql.mjs), at each project's own size.
 
-import { test, expect } from './lib/fixtures.js';
+import { test, expect } from './_site.js';
 import { installSignedIn } from './_supabase-mock.js';
 import { sampleProperty } from '../../../../js/sample.js';
 

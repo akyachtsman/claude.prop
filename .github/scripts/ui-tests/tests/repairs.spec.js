@@ -1,7 +1,7 @@
 // repairs.spec.js — S78: big repairs and the yearly set-aside (js/repairs.js), at each
 // project's own size.
 
-import { test, expect } from './lib/fixtures.js';
+import { test, expect } from './_site.js';
 import { fitProblems } from './lib/fit.js';
 import { installSignedIn } from './_supabase-mock.js';
 import { sampleProperty } from '../../../../js/sample.js';

@@ -3,7 +3,7 @@
 // behind login (email + password). Covers: the sign-in wall (logged out, no data
 // leak), a working password sign-in, the forgot-password send state, the
 // signed-in chrome, offline read-only, and the first-sign-in account seed.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './_site.js';
 import { SIGN_UPS_OPEN } from '../../../../js/config.js';
 import { installSignedIn, seedLocalDealForReconcile, PROJECT_REF } from './_supabase-mock.js';
 
