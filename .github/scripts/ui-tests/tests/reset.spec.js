@@ -13,7 +13,7 @@ const json = (status, body) => ({ status, contentType: 'application/json', body:
 
 /** The account service and database for a whole browser. `service` is live: change it mid-test. */
 async function standIn(context) {
-  const service = { saved: [], slow: 0, slowLink: 0, slowSave: 0, refuse: null, linkDead: false, down: false };
+  const service = { saved: [], slow: 0, slowLink: 0, slowSave: 0, refuse: null, linkDead: false, down: false, fault: null };
   let n = 0;
   const session = (id) => {
     n += 1;
@@ -26,6 +26,7 @@ async function standIn(context) {
   await context.route('**/auth/v1/**', async (route) => {
     const req = route.request(), url = req.url();
     if (service.down) return route.abort();
+    if (service.fault) return route.fulfill(json(500, { code: 'unexpected_failure', message: service.fault }));
     if (url.includes('token?grant_type=pkce') && service.slowLink) await new Promise((r) => setTimeout(r, service.slowLink));
     if (url.includes('token?grant_type=pkce')) return route.fulfill(service.linkDead ? json(404, { code: 'flow_state_not_found', message: 'invalid flow state' }) : json(200, session(TEST_UID)));
     if (url.includes('token?grant_type=password')) return route.fulfill(json(200, session(JSON.parse(req.postData()).email === 'other@example.com' ? OTHER_UID : TEST_UID)));
@@ -41,6 +42,8 @@ async function standIn(context) {
     return route.fulfill(json(200, {}));
   });
   await context.route('**/rest/v1/**', async (route) => {
+    if (service.down) return route.abort();
+    if (!/^Bearer 0000/.test(route.request().headers().authorization || '')) return route.fulfill(json(401, { code: '42501', message: 'permission denied' }));
     const deals = route.request().url().includes('rest/v1/properties') && route.request().method() === 'GET';
     if (deals && service.slow) await new Promise((r) => setTimeout(r, service.slow));
     await route.fulfill(json(200, deals ? [{ id: 'a', name: 'Alpha', data: { ...sampleProperty(), id: 'a', name: 'Alpha' } }] : [])).catch(() => {});
@@ -178,11 +181,23 @@ test('S91 reset link — signing out in another tab ends the form, and so does a
   const service = await standIn(context);
   const link = await openLink(context);
   await onForm(link);
+  const asleep = await openLink(context, 'three');
+  await onForm(asleep);
+  await asleep.goto('about:blank');
   const other = await open(context);
   await inApp(other);
   await other.click('#topbar-menu');
   await other.locator('#topbar-account button', { hasText: 'Sign out' }).click();
   await atGate(other);
+  await atGate(link);
+  // A tab asleep meanwhile does not ask again, even once the same person is back in.
+  await signIn(other);
+  await inApp(other);
+  await asleep.goBack({ waitUntil: 'load' });
+  await inApp(asleep);
+  await asleep.close();
+  await other.click('#topbar-menu');
+  await other.locator('#topbar-account button', { hasText: 'Sign out' }).click();
   await atGate(link);
   await link.reload({ waitUntil: 'load' });
   await atGate(link);
@@ -244,7 +259,7 @@ test('S91 reset link — one that has expired or was used says so, signed out or
   await inApp(expired);
   const again = await openLink(context, 'two');
   await inApp(again);
-  await expect(again.locator('.toast.err')).toContainText('That link no longer works');
+  await expect(again.locator('.toast.err')).toContainText('sign out and choose Forgot password?');
 });
 
 test('S91 reset link — a slow link still ends on the form, and Not now works while a save is on its way', async ({ context }) => {
@@ -262,4 +277,47 @@ test('S91 reset link — a slow link still ends on the form, and Not now works w
   await expect(tab.locator('.toast', { hasText: 'New password saved.' })).toBeVisible();
   await inApp(tab);
   expect(service.saved).toEqual([[TEST_UID, 'a brand new one']]);
+  // Refused after Not now: said over the deals, as the form is gone.
+  service.slowLink = 0;
+  const refused = await openLink(context, 'two');
+  await onForm(refused);
+  service.refuse = 'New password should be different from the old password.';
+  await box(refused).fill('a brand new one');
+  await save(refused).click();
+  await expect(save(refused)).toHaveText('Saving…');
+  await notNow(refused).click();
+  await inApp(refused);
+  await expect(refused.locator('.toast.err')).toHaveText(new RegExp('^Your password was not changed. New password should be different'));
+});
+
+test('S91 reset link — with no connection and the sign-in due for renewal, the deals on this device are kept and Not now opens them', async ({ context }) => {
+  test.slow();   // the library tries the renewal again for up to half a minute
+  const service = await standIn(context);
+  const tab = await openLink(context);
+  await onForm(tab);
+  const other = await open(context);
+  await inApp(other);
+  await expect.poll(() => tab.evaluate((id) => (localStorage.getItem('propanalytics.cloud.' + id) || '').includes('Alpha'), TEST_UID)).toBe(true);
+  await other.close();
+  service.down = true;
+  await tab.evaluate((k) => { const s = JSON.parse(localStorage.getItem(k)); s.expires_at = 1; localStorage.setItem(k, JSON.stringify(s)); }, SESSION);
+  await box(tab).fill('a brand new one');
+  await save(tab).click();
+  await expect(tab.locator('.authgate .inline-msg.err')).toContainText('check your connection', { timeout: 45_000 });
+  await notNow(tab).click();
+  await expect(title(tab)).toHaveCount(0, { timeout: 8000 });   // not the renewal's half minute
+  await inApp(tab);
+  await expect(tab.locator('#view')).toContainText('Alpha');
+  expect(service.saved).toEqual([]);
+});
+
+test('S91 reset link — a fault at the account service does not read as a lost connection', async ({ context }) => {
+  const service = await standIn(context);
+  service.fault = 'Error sending recovery email';
+  const tab = await open(context);
+  await atGate(tab);
+  await tab.locator('.authgate__link', { hasText: 'Forgot password?' }).click();
+  await tab.getByLabel('Email').fill('me@example.com');
+  await tab.locator('.authgate__send').click();
+  await expect(tab.locator('.authgate .inline-msg.err')).toHaveText('The account service did not answer properly. Try again in a few minutes.');
 });

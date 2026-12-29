@@ -23,7 +23,9 @@ export const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
 // must be listed in the Supabase dashboard's Auth → Redirect URLs allowlist.
 // Most auth calls answer only { error }: turn that into { ok } / { ok:false, error }.
 const OFFLINE = 'Network error — check your connection and try again.';
-const outcome = ({ error }) => (error ? { ok: false, error: error.name === 'AuthRetryableFetchError' ? OFFLINE : error.message } : { ok: true });
+const retryable = (error) => !!error && error.name === 'AuthRetryableFetchError';   // no answer, or a server fault (it has a status)
+const FAULT = 'The account service did not answer properly. Try again in a few minutes.';   // the library's own words for it are "{}"
+const outcome = ({ error }) => (error ? { ok: false, error: !retryable(error) ? error.message : error.status ? FAULT : OFFLINE } : { ok: true });
 
 function redirectTo() {
   const { origin, pathname } = window.location;
@@ -78,10 +80,11 @@ export async function signOut() {
   return outcome(await supabase.auth.signOut());
 }
 
-/** The current session (null when logged out). */
+/** { session }, null when logged out. `trouble` says why when the sign-in is still there but could not be renewed just now. */
 export async function getSession() {
-  const { data } = await supabase.auth.getSession();
-  return data ? data.session : null;
+  const { data, error } = await supabase.auth.getSession();
+  const session = data ? data.session : null;
+  return { session, trouble: !session && retryable(error) ? outcome({ error }).error : null };
 }
 
 /**
@@ -93,9 +96,8 @@ export async function getSession() {
  */
 export async function importListing(url) {
   const offline = { ok: false, error: OFFLINE };
-  const { data: { session }, error } = await supabase.auth.getSession();
-  // No session with an error of the network's kind: the sign-in is still there, but could not be renewed.
-  if (!session) return error && error.name === 'AuthRetryableFetchError' ? offline : { ok: false, error: 'Sign in again to import a listing.' };
+  const { session, trouble } = await getSession();
+  if (!session) return { ok: false, error: trouble || 'Sign in again to import a listing.' };
   let res;
   try {
     res = await fetch(`${SUPABASE_URL}/functions/v1/import-listing`, {

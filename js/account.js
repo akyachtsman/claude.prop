@@ -115,15 +115,16 @@ function renderControl(session) {
 // the password is saved here or in another tab, by Not now, or when the account signs out or
 // gives way to another one. Every form has Not now, so no tab depends on another to get out.
 const RESET_KEY = 'propanalytics.reset';           // this tab's, so a reload keeps the form
-const RESET_DONE = 'propanalytics.resetDone';      // this browser's: a tab asleep then does not ask again
+const RESET_DONE = 'propanalytics.resetDone';      // this browser's last saved password or sign-out: a tab asleep then does not ask again
 let resetting = null;         // the account id the form is for, or null
 let resetCard = null;         // the form itself, kept so drawing the page again never empties it
+let lastSession;              // as the library last told it; undefined until it has
 
 function startReset(uid) {
   resetting = uid;
   try { sessionStorage.setItem(RESET_KEY, JSON.stringify({ uid, at: Date.now() })); } catch (e) { /* a reload then opens the deals */ }
 }
-// The account this tab still has to ask for, unless a password was saved since.
+// The account this tab still has to ask for, unless every form was ended since.
 function keptReset() {
   try {
     const { uid, at } = JSON.parse(sessionStorage.getItem(RESET_KEY)) || {};
@@ -134,11 +135,18 @@ function endReset() {
   resetting = null; resetCard = null;
   try { sessionStorage.removeItem(RESET_KEY); } catch (e) { /* nothing was kept */ }
 }
+function endEveryReset() {
+  try { localStorage.setItem(RESET_DONE, String(Date.now())); } catch (e) { /* the tabs awake are told anyway */ }
+}
 async function leaveReset() {
-  const session = await getSession();
+  // As at start-up, wait 3 seconds at most: with no connection the library tries for half a minute.
+  const late = new Promise((r) => setTimeout(r, 3000));
+  const asked = await Promise.race([getSession(), late.then(() => ({ trouble: 'slow' }))]);
   if (!resetting) return;                     // another way out was quicker
   endReset();
-  await useSession(session);
+  // The sign-in could not be renewed just now: go by what the library last said, as any open tab does.
+  const session = asked.trouble ? lastSession : asked.session;
+  if (session !== undefined) await Promise.race([useSession(session).then(() => rerender()), late]);
   rerender();
 }
 
@@ -165,7 +173,7 @@ function authCard(host, children) {
   ]));
 }
 
-const LINK_FAILED = 'That link no longer works: it was used, has expired, or was opened in another browser. Choose Forgot password? to get a new one.';
+const LINK_FAILED = 'That link no longer works: it was used, has expired, or was opened in another browser.';
 const MIN_PASSWORD = 12;   // as in Supabase's Email provider settings
 
 // The gate's three modes: the words, the password field's autocomplete (none:
@@ -254,7 +262,7 @@ function renderGate(host) {
 
   authCard(host, [title, sub, field('Email', email), pwField, submitBtn, links]);
   paint();
-  if (linkFailed) { linkFailed = false; say(submitBtn, LINK_FAILED); }
+  if (linkFailed) { linkFailed = false; say(submitBtn, `${LINK_FAILED} Choose Forgot password? to get a new one.`); }
   email.focus();
 }
 
@@ -271,11 +279,15 @@ function renderReset(host) {
     if (!password.value || password.value.length < MIN_PASSWORD) { H.message(password, `Use at least ${MIN_PASSWORD} characters.`); password.focus(); return; }
     H.message(password, '');
     const done = H.busy(btn, 'Saving…');
-    const session = await getSession();
+    const { session, trouble } = await getSession();
     const r = session && session.user.id === uid ? await updatePassword(password.value)
-      : { error: 'Your sign-in has ended. Choose Not now, then Forgot password? to get a new link.' };
-    if (!r.ok) { done(); H.message(btn, r.error || 'Could not set the password.'); return; }
-    try { localStorage.setItem(RESET_DONE, String(Date.now())); } catch (e) { /* the open tabs are told anyway */ }
+      : { error: trouble || 'Your sign-in has ended. Choose Not now, then Forgot password? to get a new link.' };
+    if (!r.ok) {
+      const why = r.error || 'Could not set the password.';
+      if (!btn.isConnected) { toast(`Your password was not changed. ${why}`, { error: true }); return; }   // left by Not now meanwhile
+      done(); H.message(btn, why); return;
+    }
+    endEveryReset();
     toast('New password saved.');
     await leaveReset();
   };
@@ -385,6 +397,8 @@ export async function initAccount({ rerender: rr }) {
     const done = () => { if (!booted) { booted = true; resolve(); } };
     const onEvent = async (event, sess) => {
       const uid = sess && sess.user ? sess.user.id : null;
+      lastSession = sess;
+      if (event === 'SIGNED_OUT') endEveryReset();
       if (resetting && uid === resetting) {
         // Whatever is said again about this account, the form stays. A saved password ends it,
         // from any tab; next turn, as the library waits here before it tells whoever saved it.
@@ -402,7 +416,7 @@ export async function initAccount({ rerender: rr }) {
       if (signedIn && booted && uid && uid === store.sessionUid()) { pickUpChanges(); return; }
       if (formEnds || signedIn || event === 'INITIAL_SESSION' || event === 'SIGNED_OUT') {
         await useSession(sess);
-        if (sess && linkFailed) { linkFailed = false; toast(LINK_FAILED, { error: true }); }
+        if (sess && linkFailed) { linkFailed = false; toast(`${LINK_FAILED} To get a new one, sign out and choose Forgot password?`, { error: true }); }
         booted ? rerender() : done();
         return;
       }
