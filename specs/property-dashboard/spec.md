@@ -110,7 +110,7 @@ read-only, later phase.
   conditions (FR-31, FR-32). Loading never replaces a market already here.
 
 ### Reading a rent roll or offering memorandum (added 2026-12-28)
-- **FR-57** Import on Properties also takes a document the person holds: a PDF, an Excel
+- **FR-57** Import listing or rent roll, on Properties, takes a document the person holds: a PDF, an Excel
   workbook (`.xlsx`), a CSV file, or a table pasted from one. It is read in the browser and
   never leaves the device. What was read is shown before anything is saved: the property's
   details (address, type, size, lot, year built, zoning, parking, parcel number, asking price),
