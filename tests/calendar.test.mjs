@@ -49,3 +49,9 @@ test('calendarFile: whole days, text escaped, lines of at most 75 bytes that joi
   assert.ok(whole.includes('DTSTAMP:20261228T200000Z\r\nDTSTART;VALUE=DATE:20270115\r\n'));
   assert.ok(whole.includes('DESCRIPTION:One\\nTwo\r\n') && whole.includes('TRIGGER:-P1D\r\n'));
 });
+
+test('calendarFile: a line break of any kind in a name cannot start a line of its own', () => {
+  const file = calendarFile([{ uid: 'a', date: '2027-01-15', title: 'A\rATTENDEE:x\r\nB\nC', note: '', remind: 1 }], NOW);
+  assert.ok(file.includes('SUMMARY:A\\nATTENDEE:x\\nB\\nC\r\n'));
+  assert.ok(!/\r(?!\n)/.test(file));
+});
