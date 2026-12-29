@@ -134,6 +134,14 @@ read-only, later phase.
   is not found; expenses with no period, or headed "T3", are taken as a year's; rents or
   expenses that miss the document's own total are flagged, not mended. Not noted: a rare layout
   may still be misread, so the figures want checking.
+- **FR-59** A listing and its papers in one go (arash, 2026-12-29). Once a listing has become a deal, from
+  Import or from Add to my properties on Targets, one step asks for its rent roll or offering
+  memorandum. The file is read and shown as in FR-57, already pointed at that deal, so the listing's
+  details stay and the tenants and expenses are filled in. Not now goes on without it: to the deal
+  from Import, back to the list from Targets. Cancel in What was read asks again. A deal that has a
+  tenant is not asked about, and the question goes away if the deal is not saved after all. Where the
+  listing gave no price, the document's asking price is the offer too. The app never fetches the file (NG-2, and the sites' own terms): the
+  step links to the listing, which the person opens. Nothing is added to the property analysis page.
 
 ### Comparison
 - **FR-18** Select 2+ saved properties and view them **side by side**: every
