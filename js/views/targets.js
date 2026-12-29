@@ -193,7 +193,7 @@ export function renderTargets(container, ctx) {
     // for its new tab and focus goes to the row that took its place, unless the
     // table was redrawn meanwhile (the user is elsewhere). A failed write leaves
     // the row where it was (app.js says why).
-    async function act(r, btn, run, said) {
+    async function act(r, btn, run, said, then) {
       const tr = btn.closest('tr'), at = [...tr.parentNode.children].indexOf(tr);
       const hold = (on) => {
         saving[on ? 'add' : 'delete'](r.p.id);
@@ -207,9 +207,11 @@ export function renderTargets(container, ctx) {
       ctx.say(said);
       if (!host.isConnected) return;
       const stayed = tr.isConnected, table = draw();
-      if (!stayed) return;
-      const row = table && table.tBodies[0].rows[Math.min(at, table.tBodies[0].rows.length - 1)];
-      (row ? row.querySelector('.row-actions button') : tabBtn[tab]).focus();
+      if (stayed) {
+        const row = table && table.tBodies[0].rows[Math.min(at, table.tBodies[0].rows.length - 1)];
+        (row ? row.querySelector('.row-actions button') : tabBtn[tab]).focus();
+      }
+      if (then) then(next);
     }
 
     function actions(r) {
@@ -220,7 +222,7 @@ export function renderTargets(container, ctx) {
       });
       const add = (word) => el('button', {
         class: 'btn btn-primary targets-add', type: 'button', 'aria-label': `${word}: ${name}`, text: word,
-        onclick: (e) => act(r, e.currentTarget, ctx.add, `${name} added to your properties.`),
+        onclick: (e) => act(r, e.currentTarget, ctx.add, `${name} added to your properties.`, (now) => ctx.offerPapers(now.property_id)),
       });
       const set = {
         new: () => [add('Add to my properties'), to('kept', 'Keep', 'kept'), to('dismissed', 'Dismiss', 'dismissed')],
