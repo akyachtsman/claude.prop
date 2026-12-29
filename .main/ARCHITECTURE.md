@@ -6,7 +6,7 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
   and Edit on the dashboard + static nav: Home, Analysis, Properties, Targets, Markets, then a ⋮ menu: Backup · Load backup · account) and
   `<main id="view">`; loads `styles/components.js` (`defer`) then `js/app.js`. JSON export/import is
   labelled **Backup** / **Load backup**, so "Restore" means only bringing an archived deal back
-  (`design.md` §2) and only "Import" (a listing, a rent roll, an offering memorandum) reads as an import.
+  (`design.md` §2) and only "Import listing or rent roll" (or an offering memorandum) reads as an import.
 - `js/app.js` — the hash router (`#/` Home, `#/analysis`, `#/properties`, `#/p/:id`, `#/report/:id`, `#/shared/:token`, `#/compare`, `#/archive`, `#/owned`, `#/markets`, `#/targets`) + shared state.
   `markPlace()` marks the top bar's link for the place you are in (`aria-current`); a deal's page is Analysis; Compare, Archive and Owned mark Properties.
   `#/analysis` is replaced by the address of the deal looked at last (`lastDeal()`, kept on the device).

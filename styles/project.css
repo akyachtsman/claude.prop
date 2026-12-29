@@ -850,6 +850,11 @@ body.is-readonly .topbar [data-writes] { opacity: 0.55; pointer-events: none; }
    numbers under its pill (the owner reads the list by them, §1.6). */
 .list-toolbar { margin: 0 0 var(--space-4); }
 .list-under { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); margin-top: var(--space-2); }
+/* The search gives way first, so the buttons stay on one row on a small laptop. */
+@media (min-width: 601px) {
+  .list-toolbar .search { flex-basis: 190px; }
+  .list-toolbar .search .input { padding-right: var(--space-2); text-overflow: ellipsis; }
+}
 .list-select { flex: 0 1 auto; width: auto; }
 @media (max-width: 600px) { .list-select { flex: 1 1 130px; min-width: 0; } }
 .lcard .card-sub { margin-top: var(--space-1); }
