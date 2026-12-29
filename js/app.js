@@ -421,7 +421,7 @@ function showDashboard(id, opts = {}) {
   let held;   // the working copy as last drawn or saved
   const commitWorking = () => {
     // The same value typed again: nothing to save, and no Undo step that does nothing.
-    if (JSON.stringify(working) === held) return store.isStorageOK() ? 'saved' : 'memory';
+    if (store.isStorageOK() && JSON.stringify(working) === held) return 'saved';
     const rec = store.save(working);
     if (!rec) { showDashboard(id, { refresh: true }); return 'rejected'; }
     working.updatedAt = rec.updatedAt;   // the version the next edit builds on

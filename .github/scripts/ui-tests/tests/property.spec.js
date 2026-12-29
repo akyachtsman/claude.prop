@@ -1576,9 +1576,11 @@ test('S49 Buying criteria — saved for the account, judging every deal, and sta
   });
   await dlg.getByLabel('Cash to invest $').fill('1.3M+50k');
   await dlg.getByLabel('Months empty').fill('6m');              // months, not millions
-  await dlg.getByLabel('Loan to value %').fill('abc');          // straight to Save: the old number stays
+  await dlg.getByLabel('Loan to value %').fill('abc');          // the old number stays
   await dlg.getByLabel('Minimum IRR %').fill('9');
   await dlg.getByLabel('Interest rate %').fill('7,2,5');
+  await dlg.locator('button', { hasText: 'Save' }).click();       // held: the typo is pointed at first
+  await expect(dlg.getByText('“7,2,5” is not a number')).toBeVisible();
   await dlg.locator('button', { hasText: 'Save' }).click();
   await expect.poll(() => rows.get('app-settings').data.values).toMatchObject({ minCap: 0.06, minIrr: 0.09, loan: { rate: 0.0725 }, releasing: { monthsEmpty: 6 }, cashToInvest: 1350000 });
 });
@@ -2802,6 +2804,16 @@ test('S64 Cash to close — the fees by line, and whether each deal and listing 
   await box.getByLabel('Lender points').fill('1');
   await box.getByLabel('Title and escrow').fill('6,000');
   await box.locator('.btn-primary').click();
+  await expect(strip.locator('.deal-cell--accent .deal-cell__val')).toHaveText('$370,480');
+  // a typo and straight to Save: the window stays, saying so, and the next press saves
+  await button.click();
+  await box.getByLabel('Lender fees').fill('0');
+  await box.getByLabel('Title and escrow').fill('2*');
+  await box.locator('.btn-primary').click();
+  await expect(box.getByText('“2*” is not a number')).toBeVisible();
+  await expect(box.getByLabel('Title and escrow')).toHaveValue('6,000');
+  await box.locator('.btn-primary').click();
+  await expect(box).toHaveCount(0);
   await expect(strip.locator('.deal-cell--accent .deal-cell__val')).toHaveText('$370,480');
   await expect(strip.locator('.deal-cell', { hasText: 'Fees' }).locator('.deal-cell__val')).toHaveText('$15,450');
   await expect(strip.getByLabel('Fees')).toBeHidden();

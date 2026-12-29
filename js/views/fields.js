@@ -7,14 +7,10 @@ import { el, scrollWrap, toast } from '../dom.js';
 import * as fmt from '../format.js';
 import { commitNumericInput } from '../mathinput.js';
 
-function sayUnread(typed) {
-  const text = `\u201c${typed.trim()}\u201d is not a number, so the box was left as it was.`;
-  toast(text, { error: true });
-  return text;
-}
+const unreadText = (typed) => `\u201c${typed.trim()}\u201d is not a number, so the box was left as it was.`;
 
 /** A number's box in a window: what cannot be read is put back, and said so, as in a
- *  dashboard field, so Save never stores it as 0. `money` as in js/mathinput.js. Returns the box. */
+ *  dashboard field, and Save waits for a second press, so it is never stored as 0. `money` as in js/mathinput.js. Returns the box. */
 export function keepNumber(input, money = false) {
   let before = input.value;
   input.addEventListener('focus', () => { before = input.value; });
@@ -22,10 +18,15 @@ export function keepNumber(input, money = false) {
   input.addEventListener('input', () => window.House.message(input, ''));
   input.addEventListener('change', () => {
     if (!commitNumericInput(input.value, { money }).unread) { before = input.value; return; }
-    const why = sayUnread(input.value);   // seen once Save has closed the window
+    const why = unreadText(input.value), box = input.closest('dialog');
     input.value = before;
     input.dispatchEvent(new Event('input', { bubbles: true }));   // a total worked out while typing
-    window.House.message(input, why, { after: input });   // the window covers the toast
+    window.House.message(input, why, { after: input });
+    // When it was Save's press that left the box, that press does not save: the message
+    // would close with the window. The next one does.
+    const hold = (e) => { if (e.target.closest('.btn-primary')) e.stopImmediatePropagation(); };
+    box?.addEventListener('click', hold, true);
+    ['pointerdown', 'keydown'].forEach((next) => box?.addEventListener(next, () => box.removeEventListener('click', hold, true), { once: true, capture: true }));
   });
   return input;
 }
@@ -48,7 +49,7 @@ function numericInput(value, label, onChange, { toValue = (v) => v, show = Strin
   let bare = String(value ?? '');
   const input = fieldInput('text', show(bare), label, () => {
     const typed = input.value, { value: v, display, unread } = commitNumericInput(typed, { money });
-    if (unread) { input.setNumber(bare); sayUnread(typed); return; }
+    if (unread) { input.setNumber(bare); toast(unreadText(typed), { error: true }); return; }
     input.setNumber(display);
     onChange(display === '' ? 0 : toValue(v));
   });

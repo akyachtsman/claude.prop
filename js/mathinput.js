@@ -3,8 +3,9 @@
 // a spreadsheet, and "950k", "1.3M" or "$1.25 million" is the full amount. A lone "m" is
 // millions only where `money`: "6m" of months is 6.
 const SHORT = /(?<![\d.,])(\d*\.?\d+)\s*(k|thousand|mm|m|mil|million)(?![a-z\d]|\.\d)/gi;
+const SPACED = /(?<![\d.,])\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?!,?\d)/g;   // "1 300 000", never "1500 250" or "5,000 100%"
 const plain = (raw, money) => String(raw ?? '').trim().replace(/^=/, '').replace(/\u2212/g, '-')
-  .replace(/[$%]|,(?=\d{3})/g, '').replace(/(\d)[ \u00a0\u202f](?=\d{3}(?!\d))/g, '$1')
+  .replace(SPACED, (n) => n.replace(/\D/g, '')).replace(/[$%]|,(?=\d{3})/g, '')
   .replace(SHORT, (all, n, word) => (!money && /^m$/i.test(word) ? all : String(Math.round(n * (/^[kt]/i.test(word) ? 1e3 : 1e6) * 100) / 100)));
 
 // Excel-style arithmetic entry for numeric fields. A committed field value may be
@@ -77,7 +78,7 @@ export function commitNumericInput(raw, { money = false } = {}) {
   const r = evalMath(raw, money);
   if (r.empty) return { value: 0, display: '' };
   // "$1.2M - $1.4M" is a range, not an amount below zero.
-  const range = money && r.value < 0 && !/^[-(]/.test(plain(raw, money));
+  const range = r.value < 0 && /^[^-(]*\d\s*[km]/i.test(raw) && money;
   if (r.ok && !range) return { value: r.value, display: String(r.value) };
   const lead = LEAD.exec(plain(raw, money));
   if (lead) return { value: Number(lead[1]), display: String(Number(lead[1])) };

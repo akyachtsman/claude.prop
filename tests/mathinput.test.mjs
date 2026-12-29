@@ -61,6 +61,8 @@ test('a price in thousands or millions is the full amount', () => {
 test('a sum may start with =, and thousands may be spaced', () => {
   assert.equal(commitNumericInput('=2+2').value, 4);
   assert.equal(commitNumericInput('1 300 000').value, 1300000);
+  assert.equal(commitNumericInput('$1 300 000.50').value, 1300000.5);
+  for (const two of ['1500 250 SF', '5,000 100% leased', '$2,500,000 100% occupied']) assert.equal(commitNumericInput(two, { money: true }).unread, true, two);   // two numbers
   assert.equal(commitNumericInput('\u22125').value, -5);
   assert.equal(commitNumericInput('100 - 20').value, 80);
 });
@@ -78,6 +80,7 @@ test('a number with only words or signs after it is that number', () => {
 test('a price range is no amount, and a credit still is', () => {
   for (const typed of ['$1.2M - $1.4M', '950k - 1M']) assert.equal(commitNumericInput(typed, { money: true }).unread, true, typed);
   assert.equal(commitNumericInput('-5000', { money: true }).value, -5000);
+  assert.equal(commitNumericInput('2000-5000', { money: true }).value, -3000);
   assert.equal(commitNumericInput('1.3M - 50k', { money: true }).value, 1250000);
 });
 
