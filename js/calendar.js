@@ -23,7 +23,7 @@ export function calendarEvents(deals, now = new Date()) {
     const leases = payingTenants(p).filter((t) => t.end)
       .map((t) => entry(`lease${t.row + 1}`, day(t.end), `Lease ends: ${t.name || 'Unnamed tenant'}`, `Rent ${fmt.money(t.rent)} a month.`, 180));
     const loans = ownedProperty(p, now).loansDue
-      .map((l) => entry(`loan${l.loan}`, day(l.due), `Loan ${l.loan} comes due`, `${fmt.money(l.balance)} still owed then.`, 180));
+      .map((l) => entry(`loan${l.loan}`, day(l.due), `Loan ${l.loan} comes due`, Number.isNaN(l.balance) ? 'Add the loan\'s years to see what is still owed then.' : `${fmt.money(l.balance)} still owed then.`, 180));
     return [...steps, ...[...leases, ...loans].filter((e) => e.date >= today)];
   }).sort((a, b) => a.date.localeCompare(b.date));
 }

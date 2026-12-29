@@ -26,12 +26,13 @@ export function loanToday(p) {
 export const sameTerms = (a, b) => a.type === b.type && NUMBERS.every((k) => Math.abs(a[k] - b[k]) < 1e-9);
 
 /** { loans, offer } of the deal with `q` as its Loan 1. The points and lender fees
- *  are the quote's; every other fee stays. */
+ *  are the quote's, for all the loans; every other fee stays. A quote that borrows
+ *  nothing, on a deal with no Loan 1, leaves the points (they are Loan 2's). */
 export function onQuote(p, q) {
   const { ltv, rate, termYears, maturityYears, type } = q;
   const loans = [{ ...p.loans[0], ltv, rate, termYears, maturityYears, type }, ...p.loans.slice(1)];
   const { feeLines, ...offer } = p.offer;
-  const lines = { ...feeLinesOf(p.offer), points: ltv > 0 ? q.points * ltv / ltvOf(loans) : 0, lender: q.fees };
+  const lines = { ...feeLinesOf(p.offer), points: ltv > 0 ? q.points * ltv / ltvOf(loans) : num(p.loans[0].ltv) > 0 ? 0 : feeLinesOf(p.offer).points, lender: q.fees };
   return { loans, offer: Object.values(lines).some((v) => v > 0) ? { ...offer, feeLines: lines } : offer };
 }
 
@@ -50,7 +51,7 @@ function rateWithFees(loan, upfront) {
 /** The deal's figures on the loan `q`; null for each that needs a term still missing. */
 export function quoteFigures(p, q) {
   const m = compute({ ...p, ...onQuote(p, q) }), loan = m.loans[0];
-  if (!(loan.amount > 0) || loan.payment === null) return { amount: loan.amount, payment: null, dscr: null, cash: null, cashOnCash: null, cost: null, balloon: null };
+  if (!(loan.amount > 0) || Number.isNaN(loan.payment)) return { amount: loan.amount, payment: null, dscr: null, cash: null, cashOnCash: null, cost: null, balloon: null };
   return {
     amount: loan.amount, payment: loan.payment, dscr: m.dscr, cash: m.allInCost, cashOnCash: m.cashOnCash,
     cost: rateWithFees(loan, q.points * loan.amount + q.fees), balloon: loan.balloon,

@@ -6,6 +6,7 @@ import { el, render, scrollWrap, field, tableHead } from '../dom.js';
 import * as fmt from '../format.js';
 import { USUAL_REPAIRS, repairsOf, repairsPlan, repairYear } from '../repairs.js';
 import { HOLD_YEARS } from '../model.js';
+import { UNKNOWN_DEBT } from '../criteria.js';
 import { commitNumericInput, evalMath } from '../mathinput.js';
 import { numberInput } from './criteria-form.js';
 import { numCell } from './dashboard-dialogs.js';
@@ -28,6 +29,7 @@ function answer(r, reserve) {
   if (!r.cost && !reserve) return 'Type what a repair costs, or a set-aside, to see whether the cash flow covers it.';
   const what = r.cost ? `Big repairs take ${fmt.money(r.cost)} over ${HOLD_YEARS} years${r.fromReserve ? `, and the set-aside pays ${fmt.money(r.fromReserve)} of it` : ''}.`
     : `The set-aside takes ${fmt.money(reserve * HOLD_YEARS)} over ${HOLD_YEARS} years, with no repair planned yet.`;
+  if (r.years.some((y) => Number.isNaN(y.left))) return `${what} ${UNKNOWN_DEBT}`;
   return `${what} ${r.releasing ? "With re-leasing, the deal's" : "The deal's"} cash flow ${!r.short.length ? `covers the cash needed every year` : r.short.length === HOLD_YEARS ? `covers the cash needed in none of the ${HOLD_YEARS} years` : `does not cover the cash needed in ${yearsListed(r.short)}`}.`;
 }
 

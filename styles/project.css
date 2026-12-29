@@ -414,8 +414,8 @@ body {
    view keeps its own best/worst fills. */
 .data-table td.num:not(:has(input)):not(:empty) { background: var(--gen-shade); }
 /* Income totals footer: gross rent → collection-loss deduction → effective rent
-   (feeds NOI). One shaded band in three tiers, each separated by a visible rule;
-   the effective figure — the one that feeds NOI — is emphasized in navy. */
+   (feeds DSCR). One shaded band in three tiers, each separated by a visible rule;
+   the effective figure — the one that feeds DSCR — is emphasized in navy. */
 .data-table .rent-totals td { background: var(--gen-shade); border-bottom: none; }
 .data-table .rent-totals td:first-child { white-space: nowrap; }
 /* Tier dividers use an inset shadow, not a collapsed border: a flashed cell
