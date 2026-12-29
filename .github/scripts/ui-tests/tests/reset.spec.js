@@ -12,14 +12,14 @@ const person = (id) => ({ id, email: id === TEST_UID ? 'me@example.com' : 'other
 const json = (status, body) => ({ status, contentType: 'application/json', body: JSON.stringify(body) });
 
 /** The account service and database for a whole browser. `service` is live: change it mid-test. */
-async function standIn(context) {
-  const service = { saved: [], slow: 0, slowLink: 0, slowSave: 0, refuse: null, linkDead: false, down: false, fault: null, deal: 'Alpha', slowRenew: 0, renewDead: false, renewDown: false, signOuts: 0, linkFor: TEST_UID };
+async function standIn(context, { asked = true } = {}) {
+  const service = { saved: [], written: [], slow: 0, slowLink: 0, slowSave: 0, refuse: null, linkDead: false, down: false, fault: null, deal: 'Alpha', slowRenew: 0, renewDead: false, renewDown: false, signOuts: 0, linkFor: TEST_UID };
   let n = 0;
   const session = (id) => {
     n += 1;
     return { access_token: `${id}.${n}`, refresh_token: `r${n}`, token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user: person(id) };
   };
-  await context.addInitScript((ids) => {
+  if (asked) await context.addInitScript((ids) => {
     if (window.origin === 'null') return;
     ids.forEach((id) => localStorage.setItem('propanalytics.reconciled.' + id, 'test'));
   }, [TEST_UID, OTHER_UID]);
@@ -51,8 +51,9 @@ async function standIn(context) {
     if (service.down) return route.abort();
     if (!/^Bearer 0000/.test(route.request().headers().authorization || '')) return route.fulfill(json(401, { code: '42501', message: 'permission denied' }));
     const deals = route.request().url().includes('rest/v1/properties') && route.request().method() === 'GET';
+    if (route.request().method() !== 'GET') service.written.push([route.request().headers().authorization.slice(7).split('.')[0], route.request().postData()]);
     if (deals && service.slow) await new Promise((r) => setTimeout(r, service.slow));
-    await route.fulfill(json(200, deals ? [{ id: 'a', name: service.deal, data: { ...sampleProperty(), id: 'a', name: service.deal } }] : [])).catch(() => {});
+    await route.fulfill(json(200, deals && service.deal ? [{ id: 'a', name: service.deal, data: { ...sampleProperty(), id: 'a', name: service.deal } }] : [])).catch(() => {});
   });
   return service;
 }
@@ -598,6 +599,7 @@ test('S91 start — signing out and straight back in during a slow first load se
   service.loads = 0;
   tab.on('response', (r) => { if (r.url().includes('rest/v1/properties') && r.request().method() === 'GET') service.loads += 1; });
   await context.addInitScript((id) => { localStorage.removeItem('propanalytics.reconciled.' + id); }, TEST_UID);
+  service.deal = null;                                  // an account that never held a deal gets the samples
   service.slow = 8000;
   await tab.reload({ waitUntil: 'load' });
   await inApp(tab);
@@ -769,4 +771,56 @@ test('S91 start — with this browser\'s storage blocked, the sign-in is still k
   await signOut(tab);
   await atGate(tab);
   expect(await held()).toBeNull();
+});
+
+test('S92 The first sign-in\'s question closes in every tab with its sign-in, and the next account gets its own', async ({ context }) => {
+  const service = await standIn(context, { asked: false });
+  await context.addInitScript((deal) => {
+    if (window.origin !== 'null') localStorage.setItem('propanalytics.v1', JSON.stringify([deal]));
+  }, { ...sampleProperty(), id: 'local', name: 'Kept here' });
+  const ask = (tab) => tab.locator('dialog.upload-modal[open]');
+  const first = await open(context);
+  await signIn(first);
+  await expect(ask(first)).toBeVisible();
+  const second = await open(context);
+  await expect(ask(second)).toBeVisible();
+  // Someone else signs in, in the second tab: each tab closes the old question and asks the new account's.
+  await first.evaluate(() => { window.asked = document.querySelector('dialog.upload-modal'); });
+  await second.evaluate(async () => { const m = await import(new URL('js/supabase.js', document.baseURI).href); m.signIn('other@example.com', 'x'); });   // not waited for: it ends with the question
+  await expect(first.locator('.account__email')).toHaveText('other@example.com');
+  await expect.poll(() => first.evaluate(() => window.asked.isConnected)).toBe(false);
+  await expect(ask(first)).toHaveCount(1);
+  await ask(first).getByRole('button', { name: 'Not now' }).click();
+  await expect(ask(first)).toHaveCount(0);
+  // Signed out in one tab, it goes in the other.
+  await expect(ask(second)).toBeVisible();
+  expect(service.written.filter(([, body]) => body.includes('Kept here'))).toEqual([]);
+  await signOut(first);
+  await atGate(second);
+  await expect(ask(second)).toHaveCount(0);
+  // Back in as the first, who never answered: asked again, and the deal goes to that account only.
+  await signIn(first);
+  await ask(first).locator('.btn-primary').click();
+  await expect.poll(() => service.written.filter(([, body]) => body.includes('Kept here')).map(([id]) => id)).toEqual([TEST_UID]);
+});
+
+test('S92 The first sign-in\'s question answered in two tabs moves each deal once', async ({ context }) => {
+  const service = await standIn(context, { asked: false });
+  await context.addInitScript((deal) => {
+    if (window.origin !== 'null') localStorage.setItem('propanalytics.v1', JSON.stringify([deal, { ...deal, id: 'local2', name: 'Kept too' }]));
+  }, { ...sampleProperty(), id: 'local', name: 'Kept here' });
+  const move = (tab) => tab.locator('dialog.upload-modal[open] .btn-primary');
+  const first = await open(context);
+  await signIn(first);
+  await expect(move(first)).toBeVisible();
+  const second = await open(context);
+  await expect(move(second)).toBeVisible();
+  await move(first).click();
+  const done = () => first.evaluate((id) => localStorage.getItem('propanalytics.reconciled.' + id), TEST_UID);
+  await expect.poll(done).toMatch(/^\d{4}-/);
+  await move(second).click();
+  await expect(second.locator('dialog')).toHaveCount(0);
+  await second.waitForTimeout(500);
+  for (const name of ['Kept here', 'Kept too']) expect(service.written.filter(([, body]) => body.includes(name))).toHaveLength(1);
+  expect(await done()).toMatch(/^\d{4}-/);
 });

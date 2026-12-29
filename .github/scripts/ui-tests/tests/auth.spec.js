@@ -6,6 +6,7 @@
 import { test, expect } from './_site.js';
 import { SIGN_UPS_OPEN } from '../../../../js/config.js';
 import { installSignedIn, seedLocalDealForReconcile, PROJECT_REF } from './_supabase-mock.js';
+import { sampleProperty } from '../../../../js/sample.js';
 import { onLaptop, watchErrors, openList } from './_steps.js';
 
 onLaptop();
@@ -330,7 +331,7 @@ test('S28 first-sign-in seed — a fresh account is seeded with the sample + dem
   if (seedRows < 4) {
     throw new Error('first-sign-in seed did not persist: the account holds ' + seedRows
       + ' of 4 rows after ' + SEED_WAIT_MS + 'ms. A reload cannot recover this — reconcile() '
-      + 'has already written its RECON_KEY and will not reseed.');
+      + 'seeds only an account that never held a deal.');
   }
 
   // The reload's real job: make the assertion read the PERSISTED account rather than
@@ -345,4 +346,23 @@ test('S28 first-sign-in seed — a fresh account is seeded with the sample + dem
   for (const name of ['715 Plumas', '2201 Del Paso', '88 Capitol Mall', '540 N Street']) {
     await expect(page.locator('.lcard__name', { hasText: name })).toHaveCount(1);
   }
+});
+
+test('S92 First sign-in on another browser — a deleted sample stays deleted, and deals that did not reach the account are offered again', async ({ page }) => {
+  await seedLocalDealForReconcile(page);   // this device never asked before, at every load
+  const { rows } = await installSignedIn(page, { seed: [{ ...sampleProperty(), id: 'mine', name: 'Mine' }], reconcile: true });
+  const ask = page.locator('dialog.upload-modal[open]'), move = ask.locator('.btn-primary');
+  const reconciled = () => page.evaluate(() => Object.entries(localStorage).find(([k]) => k.startsWith('propanalytics.reconciled.'))?.[1]);
+  let down = true;
+  await page.route('**/rest/v1/properties**', (r) => (down && r.request().method() === 'POST' ? r.fulfill({ status: 500, json: { message: 'down' } }) : r.fallback()));
+  await page.goto('./#/properties', { waitUntil: 'load' });
+  await move.click();
+  await expect(page.locator('.toast.err')).toBeVisible();
+  expect(await reconciled()).toBe(undefined);   // not done: the next sign-in asks again
+  expect([...rows.keys()]).toEqual(['mine']);
+  down = false;
+  await page.reload({ waitUntil: 'load' });
+  await move.click();
+  await expect.poll(reconciled).toMatch(/^\d{4}-/);
+  expect([...rows.keys()].sort()).toEqual(['mine', 'p-local-dismiss']);   // and no sample came back
 });

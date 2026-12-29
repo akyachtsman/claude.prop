@@ -62,3 +62,11 @@ test('signing in again after a sign-out keeps deals as before', async () => {
   assert.deepEqual(store.list().map((p) => p.id), ['back']);
   assert.equal(cloudKeys().length, 1);
 });
+
+test('another account signing in keeps its own deals, which another tab may have loaded, and takes the rest away', () => {
+  mem.set('propanalytics.cloud.u2', '[{"id":"theirs"}]');
+  signIn('u1');
+  store.save(deal('mine'));
+  store.forgetAccounts('u2');
+  assert.deepEqual(cloudKeys(), ['propanalytics.cloud.u2']);
+});

@@ -30,19 +30,46 @@ async function reconcile(uid) {
   if (reconciledUids.has(uid)) return;
   reconciledUids.add(uid);
 
+  // A date once done. Until then, the ids of the deals already moved in, so a second try
+  // never puts the local copy of one over what was changed in the account since.
   const RECON_KEY = 'propanalytics.reconciled.' + uid;
-  try { if (localStorage.getItem(RECON_KEY)) return; } catch (e) { /* proceed */ }
+  // Every tab of this browser writes it, so it is read again at each use. Null: done.
+  const moved = () => {
+    try {
+      const kept = localStorage.getItem(RECON_KEY);
+      return kept && !kept.startsWith('[') ? null : JSON.parse(kept || '[]');
+    } catch (e) { return []; }
+  };
+  if (!moved()) return;
+  const note = (value) => { try { localStorage.setItem(RECON_KEY, value); } catch (e) { /* asked again next time */ } };
+  const save = async (d) => {
+    const rec = store.save(d, { asNew: true });
+    const landed = !!rec && await store.landed(rec.id);
+    const before = landed && moved();
+    if (before) note(JSON.stringify([...before, rec.id]));
+    return landed;
+  };
 
-  const localDeals = store.readLocalDeals();
+  // Samples are for an account that never held anything: one deleted on another device stays deleted.
+  const fresh = !store.list().length && !store.settings();
+  // What this device holds and the account was not given: once done in another tab, what it does not hold.
+  const waiting = () => { const ids = moved(); return store.readLocalDeals().filter((d) => (ids ? !ids.includes(d.id) : !store.get(d.id))); };
+  const localDeals = waiting();
+  const sent = [];
   if (localDeals.length) {
     const upload = await confirmUpload(localDeals.length);
-    if (upload) localDeals.forEach((d) => store.save(d, { asNew: true }));   // user copies win
+    if (store.sessionUid() !== uid) { reconciledUids.delete(uid); return; }   // signed out under the question
+    if (upload) sent.push(...waiting().map(save));   // user copies win
   }
   // Seed only fixture ids the account is missing, so an uploaded/edited copy is
   // never overwritten and a fresh account still gets its samples.
-  missingFixtures(store.list(), fixtures()).forEach((f) => store.save(f, { asNew: true }));
+  if (fresh) sent.push(...missingFixtures(store.list(), fixtures()).map(save));
 
-  try { localStorage.setItem(RECON_KEY, new Date().toISOString()); } catch (e) { /* ignore */ }
+  // Not waited for: the deals are on the screen meanwhile. What did not reach the account is
+  // offered again at the next sign-in.
+  Promise.all(sent).then((landed) => {
+    if (landed.every(Boolean)) note(new Date().toISOString()); else reconciledUids.delete(uid);
+  });
 }
 
 // The house dialog (design.md §10): "Move them in" is the act; Not now, ×, Esc
@@ -92,6 +119,11 @@ async function applySession(session, gone) {
 let turn = 0;
 async function useSession(session) {
   const mine = turn += 1, gone = () => mine !== turn;
+  const before = store.sessionUid();
+  if (before && before !== (session && session.user.id)) {   // its windows and deals go with it
+    [...document.querySelectorAll('dialog[open]')].reverse().forEach((d) => window.House.dialog.close(d));   // the top one first
+    store.forgetAccounts(session && session.user.id);
+  }
   let ready;
   if (session) ready = applySession(session, gone); else store.forgetAccounts();
   renderControl(session);                     // Sign out and the offline notice are there while the deals load
