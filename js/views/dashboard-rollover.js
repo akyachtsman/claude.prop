@@ -96,15 +96,16 @@ export function rolloverButton({ prop, onEdit }) {
       footer: [cancel, ...(s.years.length ? [usual] : []), save],
     });
     paint();
-    inputs.forEach((i) => i.input.addEventListener('input', paint));
+    let touched = false;   // the re-leasing numbers stay as they are unless changed here
+    inputs.forEach((i) => i.input.addEventListener('input', () => { touched = true; paint(); }));
     viewOnlyOffline(d);
-    usual.addEventListener('click', () => { inputs.forEach((i) => i.show(criteria().releasing[i.key])); paint(); d.setDirty(true); });
+    usual.addEventListener('click', () => { touched = true; inputs.forEach((i) => i.show(criteria().releasing[i.key])); paint(); d.setDirty(true); });
     save.addEventListener('click', () => {
       const plan = repairs.take();
       if (!plan) return;
       const next = terms(), same = (a) => inputs.every((i) => a[i.key] === next[i.key]);
       const usualNow = same(criteria().releasing);
-      const releasingSame = usualNow ? !prop.releasing : same(releasingTerms(prop));
+      const releasingSame = !touched || (usualNow ? !prop.releasing : same(releasingTerms(prop)));
       const repairsSame = JSON.stringify(plan) === JSON.stringify(repairsOf(prop));
       d.close();
       if (releasingSame && repairsSame) return;

@@ -13,6 +13,9 @@ function watchErrors(page) {
   return errors;
 }
 
+// The day a year of the hold ends, counted from today.
+const endOf = (year) => { const d = new Date(); d.setUTCMonth(d.getUTCMonth() + 12 * year); return d.toISOString().slice(0, 10); };
+
 // The worked example given to the user: $44,000 a year after costs and no loan or growth,
 // and one lease ending in year 2 that takes $39,200 to re-let on the usual numbers.
 function workedExample() {
@@ -29,7 +32,8 @@ test('S78 Big repairs — with a set-aside and re-leasing against the cash flow,
   test.setTimeout(90_000);
   renderWitness();
   const errors = watchErrors(page);
-  const { rows } = await installSignedIn(page, { seed: [workedExample(), { ...sampleProperty(), id: 'b', name: 'Vacant', tenants: [] }] });
+  const own = { monthsEmpty: 6, improvementsPerSF: 20, commission: 0.06, leaseYears: 5 };   // a deal's own, the same as the usual ones today
+  const { rows } = await installSignedIn(page, { seed: [workedExample(), { ...sampleProperty(), id: 'b', name: 'Vacant', tenants: [], releasing: own }] });
   const open = page.locator('button[aria-label="Lease rollover"]'), box = page.locator('.rollover-modal');
   const said = box.locator('.repairs-answer'), line = (i) => box.locator('.repairs-row').nth(i), year = (i) => box.locator('.repairs-table tbody tr').nth(i);
   const kept = () => rows.get('a').data.repairs;
@@ -77,7 +81,7 @@ test('S78 Big repairs — with a set-aside and re-leasing against the cash flow,
   await expect(open).toBeFocused();
   expect(await figures()).toEqual(before);
   await expect.poll(() => (kept() || { rows: [] }).rows).toEqual([
-    { name: 'Roof', cost: 60000, year: 3 }, { name: 'Heating and cooling', cost: 15000, year: 1 }, { name: 'Parking lot', cost: 12000, year: 5 }]);
+    { name: 'Roof', cost: 60000, by: endOf(3) }, { name: 'Heating and cooling', cost: 15000, by: endOf(1) }, { name: 'Parking lot', cost: 12000, by: endOf(5) }]);
   expect(kept().reserve).toBe(10000);
   expect(rows.get('a').data.releasing).toBeUndefined();                      // still on the usual numbers
 
@@ -97,6 +101,18 @@ test('S78 Big repairs — with a set-aside and re-leasing against the cash flow,
   await expect(box).toHaveCount(0);
   expect(kept().rows).toHaveLength(3);
 
+  // What cannot be read as a number is asked about, never dropped.
+  await open.click();
+  await box.getByLabel('Set aside each year $').fill('about ten');
+  await box.locator('.btn-primary').click();
+  await expect(box).toContainText('Enter a number, or leave it blank.');
+  await box.getByLabel('Set aside each year $').fill('10,000');
+  await line(0).getByLabel('Cost $').fill('about 60000');
+  await box.locator('.btn-primary').click();
+  await expect(box).toContainText('Enter what it costs.');
+  await box.locator('button:has-text("Cancel")').click();
+  expect(kept().rows).toHaveLength(3);
+
   // Everything cleared: the deal is as it was.
   await open.click();
   for (const i of [0, 1, 2]) await line(i).getByLabel('Cost $').fill('');
@@ -112,6 +128,7 @@ test('S78 Big repairs — with a set-aside and re-leasing against the cash flow,
   await line(0).getByLabel('Cost $').fill('1000');
   await expect(said).toHaveText("Big repairs take $1,000 over 5 years. The deal's cash flow does not cover year 1.");
   await box.locator('.btn-primary').click();
-  await expect.poll(() => rows.get('b').data.repairs).toEqual({ rows: [{ name: 'Roof', cost: 1000, year: 1 }], reserve: 0 });
+  await expect.poll(() => rows.get('b').data.repairs).toEqual({ rows: [{ name: 'Roof', cost: 1000, by: endOf(1) }], reserve: 0 });
+  expect(rows.get('b').data.releasing).toEqual(own);                         // saving repairs leaves these alone
   expect(errors).toEqual([]);
 });

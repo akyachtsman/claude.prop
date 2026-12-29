@@ -3,23 +3,28 @@
 // cost of re-leasing against the deal's own cash flow. Pure. Beside the headline
 // figures, never in them (FR-61).
 
-import { HOLD_YEARS } from './releasing.js';
-
 /** The repairs a deal starts with, each without a cost until one is typed. */
 export const USUAL_REPAIRS = ['Roof', 'Heating and cooling', 'Parking lot'];
 
 const amount = (v) => Math.max(0, Number(v) || 0);
-const yearOf = (v) => Math.min(HOLD_YEARS, Math.max(1, Math.round(Number(v)) || 1));
 
 /** What is kept on the deal as `repairs` (absent until saved), with every part present:
- *  { rows: [{ name, cost, year }], reserve }. `year` is 1 to 5, a year of the hold, as
- *  in the re-leasing table; `reserve` is dollars a year. A row with no cost is left out. */
+ *  { rows: [{ name, cost, by }], reserve }. `by` is the day the chosen year of the hold
+ *  ends ("2029-12-29"), so a repair draws nearer as time passes, as a lease end does;
+ *  `reserve` is dollars a year. A row with no cost is left out. */
 export function repairsOf(p) {
-  const { rows = [], reserve = 0 } = p.repairs || {};
+  const { rows, reserve } = p.repairs || {};
   return {
-    rows: rows.map((r) => ({ name: String(r.name || '').trim(), cost: amount(r.cost), year: yearOf(r.year) })).filter((r) => r.cost > 0),
+    rows: (Array.isArray(rows) ? rows : []).filter(Boolean).map((r) => ({ name: String(r.name || '').trim(), cost: amount(r.cost), by: String(r.by || '') })).filter((r) => r.cost > 0),
     reserve: amount(reserve),
   };
+}
+
+/** The year of the hold `by` falls in, 1 to 5, of the re-leasing table's `years`. One
+ *  already past, or with no day, is year 1: it is still to be paid for. */
+export function repairYear(by, years) {
+  const day = new Date(by);
+  return Number.isNaN(day.getTime()) ? 1 : (years.find((y) => day <= y.ends) || years[years.length - 1]).year;
 }
 
 /** `releasing` is releasingCost() of the same deal; `plan` is repairsOf(). Each year's
@@ -32,7 +37,7 @@ export function repairsOf(p) {
 export function repairsPlan(releasing, plan) {
   let held = 0;
   const years = releasing.years.map((r) => {
-    const at = plan.rows.filter((x) => x.year === r.year);
+    const at = plan.rows.filter((x) => repairYear(x.by, releasing.years) === r.year);
     const cost = at.reduce((s, x) => s + x.cost, 0);
     held += plan.reserve;
     const fromReserve = Math.min(held, cost);

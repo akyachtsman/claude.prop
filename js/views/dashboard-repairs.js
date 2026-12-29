@@ -4,13 +4,16 @@
 
 import { el, render, scrollWrap, field, tableHead } from '../dom.js';
 import * as fmt from '../format.js';
-import { USUAL_REPAIRS, repairsOf, repairsPlan } from '../repairs.js';
-import { HOLD_YEARS } from '../releasing.js';
+import { USUAL_REPAIRS, repairsOf, repairsPlan, repairYear } from '../repairs.js';
+import { HOLD_YEARS } from '../model.js';
 import { exactInput } from './criteria-form.js';
 import { numCell } from './dashboard-dialogs.js';
 
 /** "year 2", "years 2, 3 and 5". */
 export const yearsListed = (years) => (years.length === 1 ? 'year ' : 'years ') + years.map((y) => y.year).join(', ').replace(/, (\d+)$/, ' and $1');
+
+// Something typed that is not a number, nor a plain 0.
+const unread = (input) => /[^\s$0.,]/.test(input.value);
 
 // The answer in a sentence or two.
 function answer(r, reserve) {
@@ -36,22 +39,25 @@ function planTable(r) {
 
 /** { body, paint(releasing), take() }. `years` are the re-leasing table's. `changed(typed)`
  *  is called on every change, `typed` false when a row came or went. take() is what to
- *  keep, or null when a repair just named has no cost: that is said beside it. */
+ *  keep, or null when a repair just named has no cost, or a number cannot be read: that
+ *  is said beside it. */
 export function repairsPart(prop, years, changed) {
   const saved = repairsOf(prop);
   const said = el('p', { class: 'repairs-answer', role: 'status' }), list = el('div', { class: 'repairs-rows' }), table = el('div');
   const reserve = exactInput('money', saved.reserve, true);
-  let rows = (saved.rows.length ? saved.rows : USUAL_REPAIRS.map((name) => ({ name, cost: 0, year: 1 }))).map(rowOf);
+  let rows = (saved.rows.length ? saved.rows : USUAL_REPAIRS.map((name) => ({ name, cost: 0 }))).map(rowOf);
 
-  function rowOf({ name, cost, year }) {
+  function rowOf({ name, cost, by }) {
     const what = el('input', { class: 'input', type: 'text', autocomplete: 'off', placeholder: 'e.g. Elevator' }), price = exactInput('money', cost, true);
     what.value = name;
     const when = el('select', { class: 'input' }, years.map((y) => el('option', { value: String(y.year), text: `Year ${y.year}` })));
-    when.value = String(year);
+    const year = String(by ? repairYear(by, years) : 1);
+    when.value = year;
     const remove = el('button', { class: 'btn btn-icon log-remove', type: 'button', 'aria-label': 'Remove repair', title: 'Remove repair' }, [window.House.icon('x')]);
     const row = {
       what, price, named: () => what.value.trim() !== '' && what.value.trim() !== name,
-      value: () => ({ name: what.value.trim(), cost: price.value(), year: Number(when.value) }),
+      value: () => ({ name: what.value.trim(), cost: price.value(),
+        by: by && when.value === year ? by : years[when.value - 1].ends.toISOString().slice(0, 10) }),   // left alone, it keeps its day
       node: el('div', { class: 'repairs-row' }, [field('Repair', what), field('Cost $', price.input), field('Year', when), remove]),
     };
     remove.addEventListener('click', () => { window.House.message(price.input, ''); rows = rows.filter((x) => x !== row); row.node.remove(); add.focus(); changed(false); });
@@ -60,8 +66,8 @@ export function repairsPart(prop, years, changed) {
     return row;
   }
   const add = el('button', { class: 'btn', type: 'button', text: '+ Add repair' });
-  add.addEventListener('click', () => { const row = rowOf({ name: '', cost: 0, year: 1 }); rows.push(row); list.append(row.node); row.what.focus(); });
-  reserve.input.addEventListener('input', () => changed(true));
+  add.addEventListener('click', () => { const row = rowOf({ name: '', cost: 0 }); rows.push(row); list.append(row.node); row.what.focus(); });
+  reserve.input.addEventListener('input', () => { window.House.message(reserve.input, ''); changed(true); });
 
   const plan = () => repairsOf({ repairs: { rows: rows.map((r) => r.value()), reserve: reserve.value() } });
   render(list, rows.map((r) => r.node));
@@ -73,7 +79,7 @@ export function repairsPart(prop, years, changed) {
       el('div', { class: 'log-add' }, [add]),
       el('div', { class: 'desc-grid' }, [field('Set aside each year $', reserve.input)]),
       table,
-      el('p', { class: 'view-note', text: "Each year's set-aside goes in first and pays for repairs; the cash flow pays the rest. Costs are as typed, with no inflation. Leave out what is already in the deal's Improvements or its Maintenance expense. None of this is in CAP, DSCR or IRR." }),
+      el('p', { class: 'view-note', text: "Each year's set-aside goes in first and pays for repairs; the cash flow pays the rest. Costs are as typed, with no inflation, and draw nearer as time passes. Leave out what is already in the deal's Improvements or its Maintenance expense. None of this is in CAP, DSCR or IRR." }),
     ],
     paint(releasing) {
       const now = plan(), r = repairsPlan(releasing, now);
@@ -83,10 +89,11 @@ export function repairsPart(prop, years, changed) {
       render(table, planned ? [scrollWrap('table-wrap', planTable(r))] : []);
     },
     take() {
-      const bare = rows.find((r) => r.named() && !(r.price.value() > 0));
-      if (!bare) return plan();
-      window.House.message(bare.price.input, 'Enter what it costs.', { after: bare.node });
-      bare.price.input.focus();
+      const bare = rows.find((r) => !(r.price.value() > 0) && (r.named() || unread(r.price.input)));
+      const at = bare ? bare.price.input : !(reserve.value() > 0) && unread(reserve.input) ? reserve.input : null;
+      if (!at) return plan();
+      window.House.message(at, bare ? 'Enter what it costs.' : 'Enter a number, or leave it blank.', bare ? { after: bare.node } : {});
+      at.focus();
       return null;
     },
   };
