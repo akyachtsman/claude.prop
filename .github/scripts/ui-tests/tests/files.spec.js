@@ -250,6 +250,7 @@ test('S82 Import — the document read stays with its deal, or not when unticked
   expect([...files.stored.keys()]).toEqual([made.log.files[0].path]);
 
   // Text with no .csv on its name can be read but not kept, so keeping it is not offered.
+  await expect.poll(() => page.url()).toContain(`#/p/${made.id}`);   // the app opens the new deal by itself first
   await page.goto('./#/properties');
   await page.locator('.toolbar button', { hasText: 'Import' }).first().click();
   await page.locator('.import-modal input[type=file]').setInputFiles({ ...roll, name: 'roll' });
