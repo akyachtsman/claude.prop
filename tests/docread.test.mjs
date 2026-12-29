@@ -1020,6 +1020,8 @@ test('figures a CSV file writes its own way: "1.500", and "$2,000" with no quote
   assert.deepEqual(await rents('Tenant,SF,Monthly Rent\nAlpha,1000,950\nBeta,900,975,\nGamma,800,900'), [[1000, 950], [900, 975], [800, 900]]);
   assert.deepEqual([await told('Tenant,SF,Monthly Rent,Notes\nAlpha,800,25,000\nBeta,900,975,ok'), await told('Tenant,SF,Monthly Rent,Notes\nAlpha,25,000,950\nBeta,900,975,ok'), await told('Tenant,SF,Monthly Rent\nAlpha,800,950,\nBeta,900,975,')], [true, true, false]);
   for (const rows of ['101,Beta,2,500,$1,000\n102,Alpha,600,$900,ok', '101,Beta,2,500,1,000\n102,Gamma,600,12,000,ok', '101,Gamma,1,200,$900,\n102,Alpha,2500,$900,', '101,Gamma,1,200,$900\n102,Alpha,2500,$900,ok', '101,Gamma,1,200,900\n102,Alpha,2500,900,ok']) assert.ok(await told(`Unit,Tenant,Size,Monthly Rent,Notes\n${rows}`), rows);
+  for (const text of ['Tenant,SF,Monthly Rent,Start,End,Notes\nA,900,25,000\nB,800,32,500', 'Tenant,SF,Annual Rent,Start,End,Notes\nA,9000,360,000', 'Expense,Amount,Vendor,Notes\nTaxes,25,000\nInsurance,30,500']) assert.ok(await told(text), text);
+  assert.equal(await told('Tenant,SF,Monthly Rent,Start,End,Notes\nA,900,2500\nB,1200,950'), false);
   assert.equal(await told('Unit,Beds,SF,Monthly Rent\n101,2,950,1400\n102,1,700,1200'), false);
   // A cell with no heading, or a row of words, moves nothing.
   assert.deepEqual(await rents('Tenant,SF,Monthly Rent\nAlpha,800,950,MTM\nBeta,900,975,MTM'), [[800, 950], [900, 975]]);

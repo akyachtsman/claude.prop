@@ -109,7 +109,7 @@ function rejoin(rows, quotes) {
     const long = full(kept) > full(top);
     const more = kept.length > top.length, way = exact && more && (long || loose) ? back(row.length, top.length) : long ? back(full(row), full(top)) : null;
     if (way) return done(way);
-    if (long || loose || (more && doubt(false))) over += 1;
+    if (long || loose || doubt(!more)) over += 1;
     return done(kept);
   });
   return Object.assign(mended, { over });
