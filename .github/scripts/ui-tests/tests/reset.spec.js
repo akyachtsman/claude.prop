@@ -447,6 +447,7 @@ test('S91 reset link — deals that come late after Not now are drawn without lo
   service.slowRenew = 0;
   const cut = await openLink(context, 'five');
   await onForm(cut);
+  service.slow = 5000;
   await context.setOffline(true);
   await notNow(cut).click();
   await expect(cut.locator('#offline-banner')).toBeVisible({ timeout: 2000 });
