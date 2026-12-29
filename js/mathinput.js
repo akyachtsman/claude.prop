@@ -1,6 +1,10 @@
-// A pasted "$1,300,000" or "5.5%" is the number it shows: the sign is dropped
-// (a percent field takes percent), and so are the thousands commas.
-const plain = (raw) => String(raw ?? '').trim().replace(/[$%]|,(?=\d{3})/g, '');
+// The number as it was meant: a pasted "$1,300,000" or "5.5%" loses its sign (a percent
+// field takes percent) and its thousands commas or spaces, a sum may start with "=" as in
+// a spreadsheet, and "950k", "1.3M" or "$1.25 million" is the full amount.
+const SHORT = /(\d*\.?\d+)\s*(?:(k|thousand)|mm?|mil|million)(?![a-z\d])/gi;
+const plain = (raw) => String(raw ?? '').trim().replace(/^=/, '').replace(/\u2212/g, '-')
+  .replace(/[$%]|,(?=\d{3})/g, '').replace(/(\d)[ \u00a0\u202f](?=\d{3}(?!\d))/g, '$1')
+  .replace(SHORT, (_, n, thousand) => String(Math.round(n * (thousand ? 1e3 : 1e6) * 100) / 100));
 
 // Excel-style arithmetic entry for numeric fields. A committed field value may be
 // a plain number OR an arithmetic expression — `2+2` commits as `4`, `1300000/2`
@@ -64,13 +68,13 @@ export function evalMath(raw) {
 
 // DOM-layer convenience: turn a committed raw string into the number to store and
 // the text to show back in the field (Excel replaces the expression with its
-// result). A blank field is 0; unparseable text falls back to a lenient number
-// read, then 0 — never NaN.
+// result). A blank field is 0. A number with a word after it ("11,562 SF") is that
+// number. Anything else is 0 and `unread`: never NaN, and never a part of what was typed.
 export function commitNumericInput(raw) {
   const r = evalMath(raw);
   if (r.empty) return { value: 0, display: '' };
   if (r.ok) return { value: r.value, display: String(r.value) };
-  const f = parseFloat(plain(raw));   // "11,562 SF"
-  if (Number.isFinite(f)) return { value: f, display: String(f) };
-  return { value: 0, display: '' };
+  const lead = /^(-?\d*\.?\d+)\s*[a-z][^\d]*$/i.exec(plain(raw));
+  if (lead) return { value: Number(lead[1]), display: String(Number(lead[1])) };
+  return { value: 0, display: '', unread: true };
 }

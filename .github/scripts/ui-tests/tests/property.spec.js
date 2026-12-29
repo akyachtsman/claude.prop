@@ -457,6 +457,29 @@ test('S10 export/import round-trip — data restores identically', async ({ page
   await expect(offer).toHaveValue('$1,300,000');
 });
 
+test('S10b a deal with parts missing, or a mangled link, never leaves a blank page', async ({ page }) => {
+  // One such deal used to blank Properties, Compare and the map for every other deal.
+  await installSignedIn(page, { seed: [LAND_DEAL, { id: 'bare', name: 'From an old backup', info: {}, updatedAt: 'v1' }] });
+  await openList(page);
+  await expect(page.locator('.lcard__name')).toHaveText(['Corner lot', 'From an old backup']);
+  await page.goto('./#/compare', { waitUntil: 'load' });
+  await expect(page.locator('.row-open')).toHaveCount(2);
+  await page.goto('./#/p/bare', { waitUntil: 'load' });
+  await page.click('.topbar__edit');
+  await setField(page, 'input[aria-label="Offer price"]', '500000');
+  await expect(page.locator('input[aria-label="Offer price"]')).toHaveValue('$500,000');
+  await page.goto('./#/p/%E0%A4%A', { waitUntil: 'load' });
+  await expect(page.locator('.toast', { hasText: 'no longer exists' })).toBeVisible();
+  await expect(page.locator('.lcard')).toHaveCount(2);
+  // a very long name with no spaces stays inside the top bar
+  await page.goto('./#/p/land', { waitUntil: 'load' });
+  await page.click('.switcher__name');
+  await page.locator('dialog.rename-modal[open] input').fill('Longname'.repeat(40));
+  await page.locator('dialog.rename-modal[open] button', { hasText: 'Save' }).click();
+  await expect(page.locator('.switcher__name')).toContainText('LongnameLongname');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
 test('S11 one-screen — dashboard fits 1440×900 with no vertical scroll', async ({ page }) => {
   await loadSample(page);
   const fits = await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight);
@@ -1009,6 +1032,51 @@ test('S47 two devices — an edit made elsewhere is picked up, and an older scre
   elsewhere(444000, 'v5');
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await expect(offer).toHaveValue('$444,000', { timeout: 8000 });
+
+  // (e) a number just entered is no longer being typed in: another tab's save shows at
+  // once, so the next edit here builds on it instead of being refused
+  await offer.fill('555000');
+  await offer.press('Enter');
+  await expect.poll(() => rows.get('land').data.offer.offerPrice).toBe(555000);
+  await page.evaluate(() => {
+    const key = Object.keys(localStorage).find((k) => k.startsWith('propanalytics.cloud.'));
+    const deals = JSON.parse(localStorage.getItem(key)).map((d) => (d.id === 'land' ? { ...d, updatedAt: 'v6', offer: { ...d.offer, improvements: 777 } } : d));
+    localStorage.setItem(key, JSON.stringify(deals));
+    window.dispatchEvent(new StorageEvent('storage', { key, newValue: localStorage.getItem(key) }));
+  });
+  await expect(page.locator('input[aria-label="Improvements"]')).toHaveValue('$777');
+});
+
+test('S47b a connection lost and found under an open dialog loses nothing, and leaving mid-save asks first', async ({ page, context }) => {
+  const { rows } = await installSignedIn(page, { seed: [LAND_DEAL] });
+  await page.goto('./#/p/land', { waitUntil: 'load' });
+  await page.click('.topbar__edit');
+  await page.locator('button[aria-label="Listing details"]').click();
+  const dlg = page.locator('dialog.desc-modal[open]');
+  await dlg.getByLabel('City').fill('Yuba City');
+  await context.setOffline(true);
+  await expect(page.locator('#offline-banner')).toBeVisible();
+  await context.setOffline(false);
+  await expect(page.locator('#offline-banner')).toBeHidden();
+  await page.waitForTimeout(400);                    // the look for newer deals that follows
+  await dlg.locator('button', { hasText: 'Save' }).click();
+  await expect.poll(() => rows.get('land').data.info.city).toBe('Yuba City');
+  await expect(page.locator('button[aria-label="Undo last change"]')).toBeEnabled();
+  await setField(page, 'input[aria-label="Fees"]', '6000');   // was refused as "changed somewhere else"
+  await expect.poll(() => rows.get('land').data.offer.fees).toBe(6000);
+
+  const asks = () => page.evaluate(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; });
+  expect(await asks()).toBe(false);
+  let answer;
+  await page.route('**/rest/v1/properties**', async (route) => {
+    if (route.request().method() === 'PATCH') await new Promise((done) => { answer = done; });
+    await route.fallback();
+  });
+  await setField(page, 'input[aria-label="Fees"]', '7000');
+  await expect.poll(() => !!answer).toBe(true);
+  expect(await asks()).toBe(true);
+  answer();
+  await expect.poll(asks).toBe(false);
 });
 
 test('S43 Listing details — the house dialog: labelled fields, Save stores, Cancel discards, typing holds Escape', async ({ page }) => {
@@ -1408,6 +1476,20 @@ test('S48 Money and size fields — formatted at rest, the bare number while edi
   // looking without typing changes nothing
   await offer.focus(); await offer.blur();
   await expect(offer).toHaveValue('$1,200,000');
+  // as people say it, and as a spreadsheet takes it
+  await setField(page, 'input[aria-label="Offer price"]', '950k');
+  await expect(offer).toHaveValue('$950,000');
+  await setField(page, 'input[aria-label="Offer price"]', '1.3M');
+  await expect(offer).toHaveValue('$1,300,000');
+  await setField(page, 'input[aria-label="Fees"]', '=5000+1');
+  await expect(page.locator('input[aria-label="Fees"]')).toHaveValue('$5,001');
+  // a typo keeps the number that was there, and says so; the same number again is no edit
+  await setField(page, 'input[aria-label="Offer price"]', 'abc');
+  await expect(offer).toHaveValue('$1,300,000');
+  await expect(page.locator('.toast', { hasText: 'is not a number' })).toBeVisible();
+  await setField(page, 'input[aria-label="Offer price"]', '1,300,000');
+  await page.click('button[aria-label="Undo last change"]');   // takes back the fees, not nothing
+  await expect(page.locator('input[aria-label="Fees"]')).toHaveValue('$0');
 });
 
 test('S49 Buying criteria — saved for the account, judging every deal, and starting new ones', async ({ page }) => {

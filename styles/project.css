@@ -68,7 +68,7 @@ body {
 /* The deal's name: a button that opens Rename, looking like the title, with
    the pencil after the last word. */
 .switcher__name {
-  all: unset; box-sizing: border-box; display: block; min-height: 24px; cursor: pointer;
+  all: unset; box-sizing: border-box; display: block; max-width: 100%; min-height: 24px; cursor: pointer;
   font: inherit; color: inherit; overflow-wrap: break-word;
   border-bottom: 1px solid transparent;
 }

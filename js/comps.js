@@ -116,10 +116,7 @@ export function dayOf(text) {
   const at = y ? new Date(y, mo - 1, d) : /[a-z]{3}.*\d{4}/i.test(s) ? new Date(s) : null;
   return !at || Number.isNaN(at.getTime()) || (y && (at.getMonth() !== mo - 1 || at.getDate() !== d)) ? '' : at.toLocaleDateString('en-CA');
 }
-const num = (text) => {
-  const short = String(text).match(/^\s*\$?\s*([\d.,]+)\s*([mk])\s*$/i);   // "$1.3M"
-  return short ? num(short[1]) * (/m/i.test(short[2]) ? 1e6 : 1e3) : Math.max(0, commitNumericInput(text).value);
-};
+const num = (text) => Math.max(0, commitNumericInput(text).value);   // "$1.3M" too
 // "6.5%", "6.5" and a spreadsheet's 0.065 are one cap rate.
 const capOf = (text) => { const v = num(text); return v >= 1 || /%/.test(text) ? v / 100 : v; };
 

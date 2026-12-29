@@ -61,7 +61,7 @@ function confirmUpload(n) {
 // ── apply a session to the store (initial fetch + reconcile) ────────────────
 async function applySession(session) {
   if (!session || !session.user) { store.setSession(null); return; }
-  store.setSession(session, cloudOps, { notify: toast, onAuthLost, onResync: () => rerender({ refresh: true }) });
+  store.setSession(session, cloudOps, { notify: toast, onAuthLost, onResync: redraw });
   try {
     await store.fetchAll();                 // initial cloud pull → cache
   } catch (e) {
@@ -251,7 +251,7 @@ window.addEventListener('offline', refreshOnline);
 window.addEventListener('online', async () => {
   refreshOnline();
   if (store.backendKind() === 'cloud') {
-    try { await store.refresh(); rerender({ refresh: true }); } catch (e) { /* stay on cache */ }
+    try { await store.refresh(); redraw(); } catch (e) { /* stay on cache */ }
   }
 });
 
@@ -272,6 +272,7 @@ function repaintIfDue() {
   due = false;
   rerender({ refresh: true });
 }
+function redraw() { due = true; repaintIfDue(); }
 async function pickUpChanges() {
   if (document.visibilityState !== 'visible' || store.backendKind() !== 'cloud') return;
   clearTimeout(later);
@@ -287,9 +288,10 @@ window.addEventListener('focus', pickUpChanges);
 // nothing left to fetch, only this screen to draw again.
 window.addEventListener('storage', (e) => {
   if (!e.key || e.key !== store.cacheKey() || e.newValue === null) return;
-  due = true;
-  repaintIfDue();
+  redraw();
 });
+// Closing the page would lose an edit still on its way to the account.
+window.addEventListener('beforeunload', (e) => { if (store.isSaving()) e.preventDefault(); });
 // Typing ended, or a dialog closed. Next turn, so its own save goes first.
 document.addEventListener('focusout', () => { if (due) setTimeout(repaintIfDue); });
 document.addEventListener('close', () => { if (due) setTimeout(repaintIfDue); }, true);

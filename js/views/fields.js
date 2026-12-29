@@ -3,13 +3,14 @@
 // keystroke, so the dashboard recomputes once a field is finished and each edit
 // is one atomic, undoable step.
 
-import { el, scrollWrap } from '../dom.js';
+import { el, scrollWrap, toast } from '../dom.js';
 import * as fmt from '../format.js';
 import { commitNumericInput } from '../mathinput.js';
 
 function fieldInput(type, value, label, onCommit) {
   const input = el('input', { class: 'dash-input', type, value: value ?? '', 'aria-label': label || '', placeholder: '—' });
-  input.addEventListener('change', () => onCommit(input));
+  // Committed, so no longer being typed in: another tab's save may be drawn (js/account.js).
+  input.addEventListener('change', () => { onCommit(input); input.defaultValue = input.value; });
   return input;
 }
 
@@ -23,7 +24,8 @@ function fieldInput(type, value, label, onCommit) {
 function numericInput(value, label, onChange, { toValue = (v) => v, show = String } = {}) {
   let bare = String(value ?? '');
   const input = fieldInput('text', show(bare), label, () => {
-    const { value: v, display } = commitNumericInput(input.value);
+    const typed = input.value, { value: v, display, unread } = commitNumericInput(typed);
+    if (unread) { input.setNumber(bare); toast(`\u201c${typed.trim()}\u201d is not a number, so ${label} was left as it was.`, { error: true }); return; }
     input.setNumber(display);
     onChange(display === '' ? 0 : toValue(v));
   });

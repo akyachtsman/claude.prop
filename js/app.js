@@ -63,16 +63,18 @@ function lastDeal() {
 }
 
 // ── routing ─────────────────────────────────────────────────────────────
+// A link cut short or mangled in a message is an unknown deal, not a blank page.
+const decoded = (s) => { try { return decodeURIComponent(s); } catch (e) { return s; } };
 function parseHash() {
   const h = location.hash.replace(/^#\/?/, '');
-  if (h.startsWith('p/')) return { route: 'dashboard', id: decodeURIComponent(h.slice(2)) };
+  if (h.startsWith('p/')) return { route: 'dashboard', id: decoded(h.slice(2)) };
   if (h.startsWith('compare')) {
     const q = h.split('?')[1] || '';
     const ids = new URLSearchParams(q).get('ids');
     return { route: 'compare', ids: ids ? ids.split(',') : null };
   }
   if (h.startsWith('shared/')) return { route: 'shared', token: h.slice(7) };
-  if (h.startsWith('report/')) return { route: 'report', id: decodeURIComponent(h.slice(7)) };
+  if (h.startsWith('report/')) return { route: 'report', id: decoded(h.slice(7)) };
   if (h.startsWith('archive')) return { route: 'archive' };
   if (h.startsWith('owned')) return { route: 'owned' };
   if (h.startsWith('markets')) return { route: 'markets' };
@@ -416,10 +418,14 @@ function showDashboard(id, opts = {}) {
   // store returns null): the typed edit is discarded by re-rendering from the
   // committed state and history is left alone. Returns 'rejected', 'memory'
   // (kept in memory only, and said so) or 'saved'.
+  let held;   // the working copy as last drawn or saved
   const commitWorking = () => {
+    // The same value typed again: nothing to save, and no Undo step that does nothing.
+    if (JSON.stringify(working) === held) return 'saved';
     const rec = store.save(working);
     if (!rec) { showDashboard(id, { refresh: true }); return 'rejected'; }
     working.updatedAt = rec.updatedAt;   // the version the next edit builds on
+    held = JSON.stringify(working);
     undoStack.push(committedState);
     committedState = deepCopy(working);
     redoStack = [];
@@ -495,6 +501,7 @@ function showDashboard(id, opts = {}) {
     // Returns whether it was saved: the dashboard then says so beside the cell.
     onCommit: () => commitWorking() === 'saved',
   });
+  held = JSON.stringify(working);
 }
 
 

@@ -46,8 +46,25 @@ test('commitNumericInput maps to {value, display}', () => {
   assert.deepEqual(commitNumericInput('2+2'), { value: 4, display: '4' });
   assert.deepEqual(commitNumericInput(''), { value: 0, display: '' });
   assert.deepEqual(commitNumericInput('650000'), { value: 650000, display: '650000' });
-  // unparseable falls back to a lenient read, then 0 — never NaN
+  // a number with a word after it is that number
   assert.deepEqual(commitNumericInput('12abc'), { value: 12, display: '12' });
   assert.deepEqual(commitNumericInput('11,562 SF'), { value: 11562, display: '11562' });
-  assert.deepEqual(commitNumericInput('!!'), { value: 0, display: '' });
+  assert.deepEqual(commitNumericInput('25 yrs'), { value: 25, display: '25' });
+});
+
+test('a price in thousands or millions is the full amount', () => {
+  for (const [typed, value] of [['950k', 950000], ['1.3M', 1300000], ['1.3m', 1300000], ['$1.3MM', 1300000], ['$1.25 million', 1250000],
+    ['1.3M+50k', 1350000], ['1,300k', 1300000], ['1.115M', 1115000]]) assert.deepEqual(commitNumericInput(typed), { value, display: String(value) }, typed);
+  assert.equal(commitNumericInput('10 mo').value, 10);   // a word that starts with m is no million
+});
+
+test('a sum may start with =, and thousands may be spaced', () => {
+  assert.equal(commitNumericInput('=2+2').value, 4);
+  assert.equal(commitNumericInput('1 300 000').value, 1300000);
+  assert.equal(commitNumericInput('\u22125').value, -5);
+  assert.equal(commitNumericInput('100 - 20').value, 80);
+});
+
+test('what cannot be read says so, and is never a part of what was typed', () => {
+  for (const typed of ['!!', 'abc', '1/0', '1,3', '1.300.000', '1e5', '2+']) assert.deepEqual(commitNumericInput(typed), { value: 0, display: '', unread: true }, typed);
 });

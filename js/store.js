@@ -4,6 +4,8 @@
 // js/cloud.js. Degrades to in-memory if storage is unavailable/corrupt so the app
 // always runs.
 
+import { wholeDeal } from './property.js';
+
 const LOCAL_KEY = 'propanalytics.v1';
 const SEED_KEY = 'propanalytics.seed.v1';   // marks the one-time demo seed as done
 const SCHEMA = 1;
@@ -36,7 +38,7 @@ function parseImport(text) {
       return { ok: false, error: 'File contains a malformed property; nothing was imported.' };
     }
   }
-  return { ok: true, props: props.filter(isDeal).map((p) => ({ ...p, schemaVersion: SCHEMA })), market: data.market };
+  return { ok: true, props: props.map((p) => ({ ...p, id: String(p.id), schemaVersion: SCHEMA })).filter(isDeal), market: data.market };
 }
 
 // The markets and conditions held here plus those only the backup has, or null
@@ -107,9 +109,9 @@ function cacheReads(cache) {
   return {
     probe: () => cache.probe(),
     isStorageOK: () => cache.isStorageOK(),
-    list() { return cache.read().filter(isDeal); },
+    list() { return cache.read().filter(isDeal).map(wholeDeal); },
     settings() { return cache.read().find((p) => p.id === SETTINGS_ID) || null; },
-    get(id) { return cache.read().find((p) => p.id === id && isDeal(p)) || null; },
+    get(id) { const p = cache.read().find((x) => x.id === id && isDeal(x)); return p ? wholeDeal(p) : null; },
     exportAll() {
       // The markets go along because deals point at them by id.
       const { market } = (this.settings() || {}).values || {};
@@ -265,6 +267,7 @@ function makeCloudBackend(uid, ops, hooks) {
       return rec;
     },
     landed: (id) => landing.get(id) || Promise.resolve(true),
+    isSaving: () => chains.size > 0,
     remove(id) {
       if (!isOnline()) { rejectOffline(); return false; }
       cache.write(cache.read().filter((p) => p.id !== id));
@@ -315,6 +318,8 @@ export function save(property, opts) { return active.save(property, opts); }
 /** Whether the save() just made of this deal reached the account. Ask straight
  *  after the save. A failed one has already told the user. */
 export function landed(id) { return active.landed ? active.landed(id) : Promise.resolve(true); }
+/** Whether a save is still on its way to the account. */
+export function isSaving() { return active.isSaving ? active.isSaving() : false; }
 /** The saved settings' values, or null when none were ever saved. */
 export function settings() { const s = active.settings(); return s && s.values; }
 /** Save these over the rest: a key not given keeps its value. Returns null when
