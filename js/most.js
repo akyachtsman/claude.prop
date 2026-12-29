@@ -6,9 +6,11 @@
 // expenses stand still. So each one's limit comes from two compute() results, and
 // the lowest limit is the answer. A cap on what a tenant can be billed bends the
 // line, so those deals are searched instead. The deal is then judged at that price by the
-// same verdict() every screen uses, so the two can never disagree.
+// same verdict() every screen uses, so the two can never disagree. A Target CAP or DSCR
+// (offerForTarget) is the same sum with one minimum, so typing your own minimum there
+// lands on the same price.
 
-import { compute } from './model.js';
+import { compute, UNKNOWN_DEBT } from './model.js';
 import { criteria, verdict } from './criteria.js';
 import { applyEstimates } from './property.js';
 import { paysShare } from './lease-terms.js';
@@ -24,10 +26,10 @@ export function atOffer(p, offerPrice) {
 // What is left over a minimum, in dollars: zero is exactly on the bar.
 const presentValue = (series, rate) => series.reduce((s, c, t) => s + c / (1 + rate) ** t, 0);
 const SURPLUS = [
-  { min: 'minCap', label: 'CAP', left: (m, min, price) => m.noi - min * price },
-  { min: 'minDscr', label: 'DSCR', left: (m, min) => m.noiLessCollection - min * m.annualDebt },
-  { min: 'minCashOnCash', label: 'cash on cash', left: (m, min) => m.noiDebtService - min * m.allInCost },
-  { min: 'minIrr', label: 'IRR', left: (m, min) => presentValue(m.proforma.h5.combined, min) },
+  { key: 'cap', min: 'minCap', label: 'CAP', left: (m, min, price) => m.noi - min * price },
+  { key: 'dscr', min: 'minDscr', label: 'DSCR', left: (m, min) => m.noiLessCollection - min * m.annualDebt },
+  { key: 'cashOnCash', min: 'minCashOnCash', label: 'cash on cash', left: (m, min) => m.noiDebtService - min * m.allInCost },
+  { key: 'irr', min: 'minIrr', label: 'IRR', left: (m, min) => presentValue(m.proforma.h5.combined, min) },
 ];
 
 // The highest price at which a line that a cap bends is still above zero; null when
@@ -49,6 +51,26 @@ function searched(left) {
   return low;
 }
 
+// The price at which one minimum is exactly met, or null when paying more never breaks it.
+function limitOf(p, { left }, min) {
+  const at = (price) => left(compute(atOffer(p, price)), min, price);
+  if ((p.tenants || []).some((t) => paysShare(t) && t.billCap > 0)) return searched(at);
+  const start = at(0), fall = (start - at(FAR)) / FAR;
+  return fall > 0 ? start / fall : null;
+}
+
+/** Goal-seek: the offer, in whole dollars, at which the deal's 'cap' or 'dscr' becomes
+ *  `target`; null when no price does. */
+export function offerForTarget(p, kind, target) {
+  if (!(target > 0)) return null;
+  const limit = limitOf(p, SURPLUS.find((s) => s.key === kind), target);
+  // An estimated tax is a whole dollar amount, so the exact limit can miss by a few dollars.
+  for (let price = Math.floor(limit) + 1, tries = 0; price > 0 && tries < 50; price -= 1, tries += 1) {
+    if (compute(atOffer(p, price))[kind] >= target) return price;
+  }
+  return null;
+}
+
 const none = (missing) => ({ price: null, limit: '', missing });
 
 /** { price, limit, missing }: the highest offer that meets the criteria, rounded
@@ -57,18 +79,16 @@ const none = (missing) => ({ price: null, limit: '', missing });
 export function mostToPay(p) {
   const set = SURPLUS.filter((s) => criteria()[s.min] > 0);
   if (!set.length) return none('Set a minimum in Buying criteria.');
-  const near = compute(atOffer(p, 0)), far = compute(atOffer(p, FAR));
-  if (!(near.totalRent > 0)) return none('Add rent to see it.');
-  const bends = (p.tenants || []).some((t) => paysShare(t) && t.billCap > 0);
+  if (!(compute(p).totalRent > 0)) return none('Add rent to see it.');
+  if (!compute(atOffer(p, FAR)).debtKnown) return none(UNKNOWN_DEBT);
   let lowest = null;
-  for (const { min, label, left } of set) {
-    const start = left(near, criteria()[min], 0), fall = (start - left(far, criteria()[min], FAR)) / FAR;
-    const at = bends ? searched((price) => left(compute(atOffer(p, price)), criteria()[min], price)) : fall > 0 ? start / fall : null;
-    if (at !== null && (!lowest || at < lowest.at)) lowest = { at, label };   // null: paying more never breaks this one
+  for (const line of set) {
+    const at = limitOf(p, line, criteria()[line.min]);
+    if (at !== null && (!lowest || at < lowest.at)) lowest = { at, label: line.label };   // null: paying more never breaks this one
   }
   if (!lowest) return none('No price breaks your minimums.');
-  // Tax is a whole dollar amount, so the exact limit can miss by a few dollars.
-  for (let price = Math.floor(lowest.at / STEP) * STEP, tries = 0; price > 0 && tries < 3; price -= STEP, tries += 1) {
+  // Tax is a whole dollar amount, so the exact limit can miss by a few dollars, either way.
+  for (let price = Math.floor(lowest.at / STEP) * STEP + STEP, tries = 0; price > 0 && tries < 4; price -= STEP, tries += 1) {
     if (verdict(compute(atOffer(p, price))).pass) return { price, limit: lowest.label, missing: '' };
   }
   return none('No price meets your criteria.');

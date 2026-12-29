@@ -4,7 +4,7 @@
 
 import { el, render, houseDialog, scrollWrap, field, cancelButton, primaryButton, toast, viewOnlyOffline } from '../dom.js';
 import * as fmt from '../format.js';
-import { compute } from '../model.js';
+import { compute, UNKNOWN_DEBT } from '../model.js';
 import { HOLD_YEARS, afterTax, taxTerms } from '../aftertax.js';
 import { numberInput } from './criteria-form.js';
 import { cardButton, facts } from './dashboard-dialogs.js';
@@ -25,7 +25,7 @@ function table({ years }) {
 
 function answer({ years, carried }, m, rate) {
   const tax = years.reduce((s, y) => s + y.tax, 0);
-  const said = !(rate > 0) ? 'Set your income tax rate in Assumptions to see the tax.'
+  const said = !m.debtKnown ? UNKNOWN_DEBT : !(rate > 0) ? 'Set your income tax rate in Assumptions to see the tax.'
     : tax > 0 ? `About ${fmt.money(tax)} of tax over ${HOLD_YEARS} years.`
       : tax < 0 ? `About ${fmt.money(-tax)} of tax saved over ${HOLD_YEARS} years.` : `No tax over ${HOLD_YEARS} years.`;
   return [

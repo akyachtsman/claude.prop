@@ -676,6 +676,35 @@ test('S15 goal-seek — typing Target CAP/DSCR back-solves the offer so the ACTU
   await expect.poll(async () => (await kpis(page))['DSCR']).toBe('1.40');
 });
 
+test('S15 goal-seek — a tax on "use default" follows the offer, and the target is still met', async ({ page }) => {
+  await loadSample(page);
+  await page.locator('input[aria-label="Use default Property taxes"]').check();
+  await setField(page, '.deal-strip input[aria-label="Target CAP"]', '8');
+  await expect.poll(async () => (await kpis(page)).CAP).toBe('8.00%');
+  // (90,000 of rent - 9,073 of insurance) / (8% + 1.2% tax) = 879,641, less $4 for the whole-dollar tax; Most you can pay says the same.
+  await expect(page.locator('input[aria-label="Offer price"]')).toHaveValue('$879,637');
+  await expect(page.locator('input[aria-label="Property taxes amount"]')).toHaveValue('$10,556');
+  await expect(page.locator('.deal-cell--most')).toContainText('$879,600');
+});
+
+test('A loan with no amortization years shows no return, not one with a free loan', async ({ page }) => {
+  await loadSample(page);
+  await setField(page, 'input[aria-label="Loan 1 amortization years"]', '0');
+  await expect.poll(async () => (await kpis(page))['Cash on cash']).toBe('—');
+  const k = await kpis(page);
+  for (const label of ['DSCR', 'IRR', '5-yr NPV', 'NOI after debt']) expect(k[label]).toBe('—');
+  expect(k.CAP).toBe('5.13%');
+  await expect(page.locator('.loan-cols--facts')).toContainText('Add years');
+  await expect(page.locator('.deal-cell--most')).toContainText('A loan is missing its type or years.');
+  for (const [button, says] of [['After tax', 'A loan is missing'], ['Sell or refinance', 'A loan is missing'], ['Lease rollover', 'A loan is missing']]) {
+    await page.locator(`button[aria-label="${button}"]`).click();
+    await expect(page.locator('dialog[open]')).toContainText(says);
+    await expect(page.locator('dialog[open]')).not.toContainText('NaN');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('dialog[open]')).toHaveCount(0);
+  }
+});
+
 test('Target CAP/DSCR sliders — dragging (release) permanently commits, same as typing', async ({ page }) => {
   await loadSample(page);
   const offer = page.locator('.deal-strip input[aria-label="Offer price"]');

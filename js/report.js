@@ -96,7 +96,7 @@ function income(p, m) {
         ...(m.billed ? [line('Expenses tenants pay back', fmt.money(m.billed))] : []),
         ...costs.filter((e) => e.included).map((e) => line(e.label, minus(Number(e.amount)))),
         total('Net operating income (NOI)', fmt.money(m.noi)),
-        ...(m.annualDebt ? [line('Loan payments', minus(m.annualDebt)), total('Cash flow after loan payments', fmt.money(m.noiDebtService))] : []),
+        ...(m.annualDebt !== 0 ? [line('Loan payments', minus(m.annualDebt)), total('Cash flow after loan payments', fmt.money(m.noiDebtService))] : []),
       ],
     },
     notes: [

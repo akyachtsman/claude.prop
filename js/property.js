@@ -99,7 +99,7 @@ export function sameListing(list, fresh) {
  *  detail the listing states, and its photos (added ones are kept). The name,
  *  offer, tenants, loans, typed expenses and assumptions stay as worked. Only
  *  insurance is re-estimated (it follows size and type): the tax follows the
- *  offer, which does not move, and a Target CAP/DSCR was solved against it. */
+ *  offer, which does not move. */
 export function updateFromListing(deal, fresh) {
   // 'Commercial' is what an import says when the listing names no type, so it
   // never replaces the type a deal has.

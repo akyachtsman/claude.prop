@@ -50,7 +50,7 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
   return after three weeks unseen, is added to its `history`.
 - `js/model.js` — **pure calc engine** (the fidelity core): `compute(property)` → every KPI +
   5-year pro-forma. Mirrors `specs/property-dashboard/workbook-model.md` with the two
-  user-approved corrections, and `offerForTarget()` (the Target CAP/DSCR goal-seek, over both loans).
+  user-approved corrections. A loan with no years leaves `debtKnown` false and what needs its payment NaN, never $0.
   No DOM/storage; unit-testable.
 - `js/escrow.js` — pure: the deposit, dates and papers of a deal under contract (`prop.escrow`, absent until saved), read
   through `escrowOf()`. Its open dates join the typed step in `nextSteps()` (`js/property.js`). The dialog is
@@ -96,8 +96,8 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
 - `js/calendar.js` — pure: `calendarEvents()`, the open next steps plus, for owned deals, leases ending and loans due, and
   `calendarFile()`, the `.ics` text (FR-45). The button is `headWithCalendar()` in `js/views/home.js`, on Home and Owned.
 - `js/most.js` — pure: `mostToPay()`, the highest offer that still clears every minimum of the buying criteria, and
-  which one sets it (FR-39); `atOffer()`, the deal at another price. `offerForTarget()` moves the offer to one target;
-  this never changes the deal. A listing's own version is `mostForListing()` in `js/prospects.js`.
+  which one sets it (FR-39); `atOffer()`, the deal at another price. `offerForTarget()` is the Target CAP/DSCR goal-seek, the same
+  sum with one minimum. None of them changes the deal. A listing's own version is `mostForListing()` in `js/prospects.js`.
 - `js/kpis.js` — the headline metrics, defined once (label, format, note, formula, verdict, which way
   is better): the KPI strip shows all 15; Compare and Archive show those with a direction, all 15.
 - `js/store.js` — persistence repository behind a stable interface

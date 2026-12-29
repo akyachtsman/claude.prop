@@ -5,7 +5,7 @@
 
 import { el, render, houseDialog, scrollWrap, field, cancelButton, primaryButton, toast, viewOnlyOffline } from '../dom.js';
 import * as fmt from '../format.js';
-import { compute } from '../model.js';
+import { compute, UNKNOWN_DEBT } from '../model.js';
 import { leaseSummary } from '../leases.js';
 import { HOLD_YEARS, releasingCost, releasingTerms } from '../releasing.js';
 import { criteria } from '../criteria.js';
@@ -32,10 +32,10 @@ export function leaseTable(years) {
 
 const listed = (years) => years.map((y) => y.year).join(', ').replace(/, (\d+)$/, ' and $1');
 // The answer in a sentence, then what was left out of it.
-function answer(c) {
+function answer(c, m) {
   if (!c.need) return `No dated lease ends in the next ${HOLD_YEARS} years, so there is nothing to re-lease.`;
   const total = `Re-leasing takes ${fmt.money(c.need)} over ${HOLD_YEARS} years. `;
-  return total + (c.short.length ? `The deal's cash flow does not cover it in ${c.short.length === 1 ? 'year' : 'years'} ${listed(c.short)}.` : "The deal's cash flow covers it every year.");
+  return total + (!m.debtKnown ? UNKNOWN_DEBT : c.short.length ? `The deal's cash flow does not cover it in ${c.short.length === 1 ? 'year' : 'years'} ${listed(c.short)}.` : "The deal's cash flow covers it every year.");
 }
 
 function releasingTable(c, billed) {
@@ -59,7 +59,7 @@ export function rolloverButton({ prop, onEdit }) {
     const table = el('div', {});
     const paint = () => {
       const c = releasingCost(prop, m, terms());
-      said.textContent = answer(c);
+      said.textContent = answer(c, m);
       said.classList.toggle('neg', c.short.length > 0);
       render(table, [scrollWrap('table-wrap', releasingTable(c, m.billed > 0))]);
     };

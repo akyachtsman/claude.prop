@@ -3,7 +3,7 @@
 // never in it: the pro-forma counts growth each year and hands the equity back,
 // this pays off the loans out of a price (FR-53). Before tax throughout.
 
-import { irr, loanPayment, remainingBalance } from './model.js';
+import { irr, loanPayment, remainingBalance, UNKNOWN_DEBT } from './model.js';
 import { criteria } from './criteria.js';
 import { ownGrowth } from './lease-terms.js';
 
@@ -61,6 +61,7 @@ export function sale(p, m, terms = exitTerms(p)) {
  *    before, after  a year's cash flow with the old loans, and with the new one
  *    left           your cash still in the deal: what went in, less `out` } */
 export function refinance(p, m, terms = exitTerms(p)) {
+  if (!m.debtKnown) return { missing: UNKNOWN_DEBT };
   const { noi, value, owed } = at(p, m, terms.year, terms.cap);
   if (!(value > 0)) return { missing: terms.cap > 0 ? 'There is no income to price at a CAP. Clear it to use the growth rate.' : 'Add an offer price.' };
   const perDollar = 12 * loanPayment({ amount: 1, rate: terms.rate, termYears: terms.termYears, type: 'CONV' });

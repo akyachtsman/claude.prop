@@ -25,7 +25,7 @@ export const KPIS = [
     note: () => minText('cap'), formula: 'NOI ÷ Offer Price',
     verdict: (m) => meets(m, 'cap') },
   { key: 'dscr', group: 'headline', label: 'DSCR', format: fmt.ratio, better: 'up',
-    note: () => minText('dscr'), formula: '(Rent − collection loss − included expenses) ÷ annual debt service',
+    note: () => minText('dscr'), formula: '(Rent and what tenants pay back − collection loss − included expenses) ÷ annual debt service',
     verdict: (m) => meets(m, 'dscr') },
   { key: 'cashOnCash', group: 'return', label: 'Cash on cash', format: fmt.percent2, better: 'up',
     note: () => minText('cashOnCash') || 'on equity', formula: '(NOI − annual debt service) ÷ all-in cost',

@@ -18,8 +18,8 @@ import { kpiStrip } from './kpi-strip.js';
 import { proformaCard } from './proforma.js';
 import { card, tableWrap, labeledField, fieldNum, fieldMoney, fieldCount, fieldText, fieldPercent, fieldDate, fieldSelect } from './fields.js';
 import * as fmt from '../format.js';
-import { compute, offerForTarget } from '../model.js';
-import { mostToPay, againstAsking } from '../most.js';
+import { compute } from '../model.js';
+import { mostToPay, againstAsking, offerForTarget } from '../most.js';
 import { isItemised } from '../cash.js';
 import { ESTIMATES, INSURANCE_RATE, STAGES, stageOf, customExpense, newTenant, isBlankTenant, USUAL_TENANTS } from '../property.js';
 import { NOTES } from '../notes.js';
@@ -120,8 +120,8 @@ export function renderDashboard(container, ctx) {
   // recomputes that row when its driver just changed (offer/Asking → taxes;
   // SF/type → insurance), so an SF edit never disturbs a goal-sought offer's taxes.
   // A row with the toggle off holds whatever the user typed (or a fixture's real
-  // figure) and is never touched. Goal-seek moves the offer WITHOUT calling this
-  // (sets the input value directly, firing no change event), so it stays exact.
+  // figure) and is never touched. A goal-seek solves with the tax following the offer
+  // (js/most.js), then calls this, so the target is met exactly.
   // Turn a row's "use default" on (fill it with the estimate) or off (zero it),
   // and show the amount in its field.
   function setUseDefault(e, input, on) {
@@ -146,11 +146,13 @@ export function renderDashboard(container, ctx) {
   }
   // Goal-seek: typing a Desired CAP or DSCR back-solves the Offer Price that
   // achieves it (mirrors the workbook's Apps Script) and updates the offer
-  // input in place. Flooring keeps the resulting metric at/above the target.
+  // input in place. The resulting metric is at/above the target.
   // Desired ≤ 0 (or cleared) leaves the offer untouched.
   function goalSeekOffer(kind, target) {
-    const offer = offerForTarget(prop, kind, target, compute(prop));
-    if (Number.isFinite(offer) && offer > 0) setOfferPrice(Math.floor(offer));
+    const offer = offerForTarget(prop, kind, target);
+    if (offer === null) return;
+    setOfferPrice(offer);
+    seedFormulaExpenses(['taxes']);   // the offer was solved with this tax in it
   }
   const kpis = kpiStrip((tile) => { if (!firstPaint) flash(tile); });   // the headline numbers (js/kpis.js)
 
@@ -210,7 +212,7 @@ export function renderDashboard(container, ctx) {
   });
   // Target CAP/DSCR is a GOAL-SEEK ACTION, not a stored setting: a value
   // back-solves the offer price so the ACTUAL CAP/DSCR becomes that number
-  // (offerForTarget in js/model.js). The verdict checks the buying criteria
+  // (offerForTarget in js/most.js). The verdict checks the buying criteria
   // (js/criteria.js), independent of this field.
   //
   // Target CAP / Target DSCR: a slider plus a directly-editable readout field,
@@ -376,7 +378,7 @@ export function renderDashboard(container, ctx) {
   // columns, so the three tiers line up in one money rail.
   out.totalRentCell = el('td', { class: 'num income-yr', colspan: '2' });   // $90,000 / yr — gross (unchanged)
   out.rentLossCell = el('td', { class: 'num income-yr', colspan: '2' });    // −$4,500 / yr — collection-loss deduction
-  out.rentLessCell = el('td', { class: 'num income-yr', colspan: '2' });    // $85,500 / yr — effective (feeds NOI)
+  out.rentLessCell = el('td', { class: 'num income-yr', colspan: '2' });    // $85,500 / yr — effective (feeds DSCR; NOI is before collection loss)
   out.collLossChip = el('span', { class: 'rt-chip rt-chip--loss' });        // the collection-loss rate, e.g. "5%"
   const incomeCard = card('Income', 'col-5', [
     tableWrap(el('table', { class: 'data-table data-table--dense income-table' + (longList ? ' income-table--long' : '') }, [
@@ -386,10 +388,10 @@ export function renderDashboard(container, ctx) {
       el('tfoot', {}, [
         // Totals footer: three tiers of one shaded band, separated by visible
         // rules — gross rent (kept as-is), the collection-loss deduction, then
-        // the effective rent that feeds NOI (emphasized). See .rent-totals.
+        // the effective rent that feeds DSCR (emphasized). See .rent-totals.
         el('tr', { class: 'total rent-totals rent-totals--gross' }, [el('td', { text: 'Total rent' }), out.totalSFCell, out.totalMoRentCell, out.avgRentCell, out.totalRentCell]),
         el('tr', { class: 'rent-totals rent-totals--loss' }, [el('td', { colspan: '4' }, [el('span', { text: 'Less collection loss' }), out.collLossChip]), out.rentLossCell]),
-        el('tr', { class: 'rent-totals rent-totals--eff' }, [el('td', { colspan: '4' }, [el('span', { class: 'rt-label--eff', text: 'Effective rent' }), el('span', { class: 'rt-chip rt-chip--noi', text: 'feeds NOI' })]), out.rentLessCell]),
+        el('tr', { class: 'rent-totals rent-totals--eff' }, [el('td', { colspan: '4' }, [el('span', { class: 'rt-label--eff', text: 'Effective rent' }), el('span', { class: 'rt-chip rt-chip--noi', text: 'feeds DSCR' })]), out.rentLessCell]),
       ]),
     ])),
   ], { actions: [addTenantBtn, leasesButton({ prop, onEdit }).button, stabilizedButton({ prop, onEdit }), rolloverButton({ prop, onEdit })] });
@@ -592,7 +594,7 @@ export function renderDashboard(container, ctx) {
     // debt
     m.loans.forEach((l, i) => {
       setText(out.debtNodes['loanAmt' + i], fmt.money(l.amount));
-      setText(out.debtNodes['pay' + i], l.payment === null ? 'Invalid type' : fmt.money(l.payment));
+      setText(out.debtNodes['pay' + i], l.payment === null && l.amount > 0 ? 'Add years' : fmt.money(l.payment || 0));
       const balloonNode = out.debtNodes['balloon' + i];
       if (balloonNode) {
         setText(balloonNode, l.hasBalloon ? fmt.money(l.balloon) : '—');   // when: Maturity, above

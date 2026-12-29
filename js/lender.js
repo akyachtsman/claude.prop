@@ -18,7 +18,7 @@ export function lenderView(p, m, minDscr) {
   const [first, ...rest] = m.loans;
   const perDollar = first ? loanPayment({ ...p.loans[0], amount: 1 }) * 12 : 0;
   const others = rest.reduce((s, l) => s + (l.payment || 0) * 12, 0);
-  const maxLoan = perDollar > 0 && m.noiLessCollection > 0 ? Math.max(0, (m.noiLessCollection / need - others) / perDollar) : null;
+  const maxLoan = perDollar > 0 && m.debtKnown && m.noiLessCollection > 0 ? Math.max(0, (m.noiLessCollection / need - others) / perDollar) : null;
   return {
     need, loan,
     ltv: offer > 0 ? loan / offer : null,

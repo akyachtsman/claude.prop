@@ -1,7 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { newProperty, newTenant, isBlankTenant, USUAL_TENANTS, sameListing, updateFromListing, normalizeLoans, emptyLoan2, applyEstimates, ESTIMATES, STAGES, stageOf, nextStep, isLate, isActive, isArchived } from '../js/property.js';
-import { compute, offerForTarget } from '../js/model.js';
+import { compute } from '../js/model.js';
+import { offerForTarget, mostToPay } from '../js/most.js';
+import { setCriteria } from '../js/criteria.js';
 import { KPIS } from '../js/kpis.js';
 import { sampleProperty, demoProperties } from '../js/sample.js';
 
@@ -87,20 +89,54 @@ test('offerForTarget: the offer it returns really gives the target, whatever the
     const p = demoProperties()[0];
     p.loans = loans;
     for (const [kind, target] of [['cap', 0.08], ['dscr', 1.25], ['dscr', 2]]) {
-      p.offer.offerPrice = offerForTarget(p, kind, target, compute(p));
-      assert.ok(Math.abs(compute(p)[kind] - target) < 1e-9, `${kind} ${target} with ${JSON.stringify(loans)}`);
+      p.offer.offerPrice = offerForTarget(p, kind, target);
+      assert.ok(Math.abs(compute(p)[kind] - target) < 1e-5, `${kind} ${target} with ${JSON.stringify(loans)}`);
     }
   }
 });
 
+test('offerForTarget: a tax on "use default" moves with the offer, so the target is met and Most you can pay agrees', () => {
+  const p = demoProperties()[0], tax = p.expenses.find((e) => e.key === 'taxes');
+  tax.useDefault = true; tax.amount = 14400;
+  const offer = offerForTarget(p, 'cap', 0.08);
+  assert.equal(offer, 1173912);                                // (114,000 of rent - 6,000) / (8% + 1.2% tax), less $1 for the whole-dollar tax
+  assert.equal(p.offer.offerPrice, 1200000, 'the deal itself is not changed');
+  p.offer.offerPrice = offer; applyEstimates(p, ['taxes']);
+  assert.equal(tax.amount, 14087);
+  assert.ok(compute(p).cap >= 0.08 && compute(p).cap < 0.08001);
+  setCriteria({ minCap: 0.08, minDscr: 0 });
+  assert.equal(mostToPay(p).price, Math.floor(offer / 100) * 100);
+  setCriteria(null);
+});
+
+test('a loan with no years is unknown, not free: what depends on it has no number', () => {
+  const p = demoProperties()[0];
+  p.loans[0].termYears = 0;
+  const m = compute(p);
+  assert.equal(m.debtKnown, false);
+  ['dscr', 'cashOnCash', 'irr', 'npv', 'noiDebtService', 'totalReturn', 'breakevenOccupancy'].forEach((k) => assert.ok(!Number.isFinite(m[k]), k));
+  assert.ok(Math.abs(m.cap - 0.079) < 1e-9, 'CAP needs no loan');
+  assert.equal(mostToPay(p).missing, 'A loan is missing its type or years.');
+  p.loans[0].ltv = 0;                                          // nothing borrowed: nothing is missing
+  assert.equal(compute(p).debtKnown, true);
+});
+
+test('borrowing more than the whole cost has no return on cash, rather than a loss shown as a gain', () => {
+  const p = demoProperties()[0];
+  p.loans = [{ ltv: 1.1, rate: 0.09, termYears: 25, type: 'CONV' }];
+  const m = compute(p);
+  assert.ok(m.allInCost < 0 && m.noiDebtService < 0);
+  assert.deepEqual([m.cashOnCash, m.returnOnCost], [null, null]);
+});
+
 test('offerForTarget: null when no price reaches the target', () => {
-  const p = demoProperties()[0], m = compute(p);
-  assert.equal(offerForTarget(p, 'cap', 0, m), null);
-  assert.equal(offerForTarget(p, 'dscr', 0, m), null);
+  const p = demoProperties()[0];
+  assert.equal(offerForTarget(p, 'cap', 0), null);
+  assert.equal(offerForTarget(p, 'dscr', 0), null);
   p.loans = [emptyLoan2()];                                    // no debt, so no DSCR
-  assert.equal(offerForTarget(p, 'dscr', 1.25, compute(p)), null);
+  assert.equal(offerForTarget(p, 'dscr', 1.25), null);
   const blank = newProperty({ id: 'x' });
-  assert.equal(offerForTarget(blank, 'cap', 0.08, compute(blank)), null);
+  assert.equal(offerForTarget(blank, 'cap', 0.08), null);
 });
 
 test('KPIS: every entry reads a field compute() returns', () => {
@@ -140,10 +176,10 @@ test('updateFromListing — refreshes the listing, keeps the work', () => {
   assert.equal(deal.info.askingPrice, 100, 'the original is untouched');
   const untyped = newProperty({ id: 'x', info: { rentableSF: 10 } });
   assert.equal(updateFromListing(deal, untyped).info.propertyType, 'Retail', 'a listing that names no type leaves it');
-  // a Target CAP/DSCR moves the offer and leaves the estimated tax: so does an update
+  // the tax follows the offer, not the listing
   const sought = newProperty({ id: 'x', info: { rentableSF: 10 }, offer: { offerPrice: 100000 } });
   sought.offer.offerPrice = 80000;
-  assert.equal(updateFromListing(sought, fresh).expenses.find((e) => e.key === 'taxes').amount, 1200, 'the tax the target was solved against stays');
+  assert.equal(updateFromListing(sought, fresh).expenses.find((e) => e.key === 'taxes').amount, 1200, 'an update leaves the tax');
 });
 
 test('nextStep and isLate — blank when not set, late only once the day has passed', () => {

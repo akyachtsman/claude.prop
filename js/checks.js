@@ -7,7 +7,7 @@
 // They never change a KPI, the buying criteria (js/criteria.js) or the verdict.
 
 import * as fmt from './format.js';
-import { compute } from './model.js';
+import { compute, UNKNOWN_DEBT } from './model.js';
 import { payingTenants as paying, rentOf, shareEndingBy, averageYearsLeft, firstLoanDue, monthsOn } from './leases.js';
 import { MARKET_BARS, loanCost, marketData, marketOf, todaysLoan } from './markets.js';
 
@@ -47,16 +47,12 @@ const years = (v) => `${v.toFixed(1)} yr`;
 const none = (missing) => ({ value: null, missing });
 
 const debtOf = (m) => m.loans.reduce((s, l) => s + l.amount, 0);
-// A loan with no valid type or no amortization years has no payment, so what the
-// debt costs is unknown.
-const debtKnown = (m) => m.loans.every((l) => l.amount <= 0 || l.payment !== null);
-const UNKNOWN_DEBT = 'A loan is missing its type or years.';
 // What a loan check lacks, or null. A deal with no rent yet (a fresh import) is
 // unjudged, not failed.
 function needsDebt(m) {
   if (!(m.totalRent > 0)) return 'Add rent.';
   if (!(debtOf(m) > 0)) return 'No loan on this deal.';
-  return debtKnown(m) ? null : UNKNOWN_DEBT;
+  return m.debtKnown ? null : UNKNOWN_DEBT;
 }
 
 const ADD_RATE = "Add today's rates on the Markets page.";
@@ -109,8 +105,8 @@ export const CHECKS = [
   { key: 'breakeven', label: 'Breakeven occupancy', better: 'down',
     why: 'The share of rent needed to pay expenses and loans. The lower it is, the more vacancy the deal survives.',
     measure: (p, m) => {
-      if (m.breakevenOccupancy === null) return none('Add rent.');
-      return debtKnown(m) ? { value: m.breakevenOccupancy, bar: BARS.breakevenOccupancy } : none(UNKNOWN_DEBT);
+      if (!m.debtKnown) return none(UNKNOWN_DEBT);
+      return m.breakevenOccupancy === null ? none('Add rent.') : { value: m.breakevenOccupancy, bar: BARS.breakevenOccupancy };
     },
     show: fmt.percent2, barText: (b) => `at most ${fmt.percent2(b)}` },
   { key: 'stressedDscr', label: 'Survives a rate rise', better: 'up', column: 'DSCR at +1 pt',
@@ -172,8 +168,8 @@ export const CHECKS = [
   { key: 'cashSpread', group: 'rates', label: 'Your cash beats Treasuries', better: 'up',
     why: 'Cash on cash against the 10-year Treasury plus 3 points, because your cash takes the first loss.',
     measure: (p, m, now, { c }) => {
-      if (!(m.totalRent > 0) || m.cashOnCash === null || !(m.allInCost > 0)) return none('Add rent and your cash in.');
-      if (!debtKnown(m)) return none(UNKNOWN_DEBT);
+      if (!m.debtKnown) return none(UNKNOWN_DEBT);
+      if (!(m.totalRent > 0) || m.cashOnCash === null) return none('Add rent and your cash in.');
       return isKnown(c.treasury10) ? { value: m.cashOnCash, bar: c.treasury10 + BARS.cashSpread } : none(ADD_RATE);
     },
     show: fmt.percent2, barText: (b) => `at least ${fmt.percent2(b)}` },
