@@ -302,6 +302,16 @@ Every figure is typed in by the person, except the rates FR-68 keeps current; th
   a price), newest first, and named links to its documents. Links are web addresses typed in;
   files are FR-65.
 
+### Files kept with a deal (added 2026-12-28)
+- **FR-65** A deal keeps its own files (owner 2026-12-28; it replaces the choice of 2026-11-03 to keep photos as links
+  only). The Deal log's Documents take PDF, Excel, Word, CSV, text and photo files, and Photos takes JPG, PNG and WebP,
+  each up to 50 MB, by dragging or choosing; links still work beside them. Files are private to the account, 5 GB in all.
+  They are sent on Save, so Cancel leaves nothing behind; a photo is redrawn as a JPG (in Photos, no side over 2,400 px), which leaves out
+  where it was taken. Taking one off deletes it for good, after a confirmation and once the deal is saved without it, and Undo does not bring it back; deleting a
+  deal permanently deletes its files. A document read by Import stays with its deal unless **Keep … with this property** is
+  unticked. No figure changes and the deal's page has nothing new. A shared report link never carries an uploaded photo,
+  and a backup holds the files' names, not the files.
+
 ### Cash to close (added 2026-12-28)
 - **FR-47** A deal's fees can be split into lender points (a share of the loans), title and
   escrow, inspections, lender reserves and other. Cash to close shows the down payment, the
@@ -396,16 +406,6 @@ Every figure is typed in by the person, except the rates FR-68 keeps current; th
   left out. The middle price per SF and CAP each say what the building is worth, beside the offer,
   with sold and asking kept apart and fewer than three sales called a hint. No comp is fetched
   from outside, and none changes a KPI, a deal check or the verdict.
-
-### Files kept with a deal (added 2026-12-28)
-- **FR-65** A deal keeps its own files (owner 2026-12-28; it replaces the choice of 2026-11-03 to keep photos as links
-  only). The Deal log's Documents take PDF, Excel, Word, CSV, text and photo files, and Photos takes JPG, PNG and WebP,
-  each up to 50 MB, by dragging or choosing; links still work beside them. Files are private to the account, 5 GB in all.
-  They are sent on Save, so Cancel leaves nothing behind; a photo is redrawn as a JPG (in Photos, no side over 2,400 px), which leaves out
-  where it was taken. Taking one off deletes it for good, after a confirmation and once the deal is saved without it, and Undo does not bring it back; deleting a
-  deal permanently deletes its files. A document read by Import stays with its deal unless **Keep … with this property** is
-  unticked. No figure changes and the deal's page has nothing new. A shared report link never carries an uploaded photo,
-  and a backup holds the files' names, not the files.
 
 ### Your share with partners (added 2026-12-28)
 - **FR-66** From Cash to close, a deal can be split with partners: your share of the cash, a preferred
