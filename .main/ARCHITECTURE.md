@@ -179,6 +179,7 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
   API **server-side** (browsers can't, cross-origin), normalizes to a property, returns
   `{ property }`. Only known provider hosts (Crexi now), from an id parsed out of the URL; never
   an arbitrary URL (no SSRF). `signed-in.mjs` asks the sign-in service who is calling: a signed-in person only.
+  `crexi-facts.mjs` reads the size, lot, zoning, year, APN and ceiling height from Crexi's `details`, by label.
 - `js/sample.js` — the sample deal + `EXPECTED` fixture (drives the fidelity test).
 - `js/property.js` — pure record shape: `newProperty()` (the one blank-property template, used by
   `+ Add property` and the LoopNet import), `normalizeLoans()` (the Loan 2 backfill),
