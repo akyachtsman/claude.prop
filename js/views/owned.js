@@ -5,7 +5,7 @@
 import { el, render, scrollWrap, houseDialog, field, cancelButton, primaryButton } from '../dom.js';
 import { choices } from '../choices.js';
 import { lenderNeeds, usualExit } from '../exit.js';
-import { conditionsAge, marketData } from '../markets.js';
+import { conditionsAge, marketData, ratesDate } from '../markets.js';
 import * as fmt from '../format.js';
 import { commitNumericInput } from '../mathinput.js';
 import { keepNumber } from './fields.js';
@@ -112,7 +112,7 @@ function choicesNotes(rows) {
   const undated = rows.filter((r) => !r.start && r.debt > 0).map((r) => nameOf(r.p));
   return [
     `Below zero is money to pay in. A sale counts ${fmt.percentInput(t.selling)}% to sell. A new loan is the smaller of ${fmt.percentInput(t.ltv)}% of the value and what the income carries at ${fmt.ratio(lenderNeeds())} DSCR, less ${fmt.percentInput(t.costs)}% in costs. A property with its own percentages in Sell or refinance uses those.`,
-    `Loan rates are the ones on Markets, entered ${fmt.shortDate(c.asOf)}.${conditionsAge(c).stale ? ' They are over 30 days old: update them there first.' : ''} Before tax, without any fee for paying a loan off early.`,
+    `Loan rates are the ones on Markets, ${c.ratesAsOf ? 'as of' : 'entered'} ${fmt.shortDate(ratesDate(c))}.${conditionsAge({ asOf: ratesDate(c) }).stale ? ' They are over 30 days old: update them there first.' : ''} Before tax, without any fee for paying a loan off early.`,
     undated.length ? `The whole loan counts as still owed on ${undated.join(', ')}: press Update to enter the day you bought ${undated.length === 1 ? 'it' : 'each'}.` : null,
   ].filter(Boolean);
 }

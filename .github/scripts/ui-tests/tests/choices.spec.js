@@ -33,3 +33,20 @@ test('S80 Hold, sell or refinance — each owned building three ways today, from
   expect(JSON.stringify([...rows.values()].map((r) => r.data))).toBe(before);
   expect(errors).toEqual([]);
 });
+
+test('S80 Hold, sell or refinance — rates the weekly run refreshed are dated by the run, and called old only when they are', async ({ page, renderWitness }) => {
+  renderWitness();
+  const daysAgo = (n) => new Date(Date.now() - n * 86400000).toLocaleDateString('en-CA');
+  const seen = async (conditions) => {
+    await installSignedIn(page, { seed: [{ ...sampleProperty(), id: 'a', name: 'Alpha', track: { stage: 'Closed' } },
+      { id: 'app-settings', name: 'Settings', archived: true, info: {}, offer: {}, schemaVersion: 1, updatedAt: 'v1', values: { market: { markets: [], conditions } } }] });
+    await page.goto('about:blank');
+    await page.goto('./#/owned', { waitUntil: 'load' });
+    return page.locator('.view-note', { hasText: 'Loan rates are the ones on Markets' });
+  };
+  const fresh = await seen({ asOf: daysAgo(45), ratesAsOf: daysAgo(3), commercialLoan: 0.061 });
+  await expect(fresh).toContainText('Markets, as of ');
+  await expect(fresh).not.toContainText('over 30 days old');
+  await expect(page.locator('.owned-table', { hasText: 'Hold: equity earns' })).toContainText('loan at 6.10%');
+  await expect(await seen({ asOf: daysAgo(60), ratesAsOf: daysAgo(45) })).toContainText('They are over 30 days old');
+});
