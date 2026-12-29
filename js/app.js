@@ -663,41 +663,58 @@ function goneFrom(id) {
   return true;
 }
 
+// Whether a save just made reached the account. One that takes very long counts as on its
+// way: the store still says so, and takes it back, if it fails after all.
+const arrived = (id) => Promise.race([store.landed(id), new Promise((r) => { setTimeout(r, 20000, true); })]);
+
 // What a document says, ticked by the person, onto a new deal or one already here.
 // `was` is an earlier answer that could not be saved, to start from. Resolves to
 // whether it was taken (false: Cancel).
 async function takeReading(reading, fileName, into, was) {
   if (into && goneFrom(into)) into = '';
-  const blank = () => { const p = applyDefaults(newProperty({ id: store.newId() })); return p; };
-  const choice = await reviewReading({ reading, fileName, deals: activeDeals(), blank, into, was });
-  if (!choice) return false;
+  const result = await reviewReading({ reading, fileName, deals: activeDeals(), blank: blankDeal, into, was, take: keepReading });
+  if (!result) return false;
+  if (result.again && account && account.needsAuthScreen()) return false;   // signed out meanwhile: the sign-in page is what shows
+  if (result.again) return takeReading(reading, fileName, ...result.again);   // not saved: what was read is not lost
+  result.open();
+  return true;
+}
+const blankDeal = () => applyDefaults(newProperty({ id: store.newId() }));
+
+// Saves that answer while the review waits. Resolves to { open }, which shows the deal, or,
+// where it did not reach the account (the store says why), { again: [into, was] }.
+async function keepReading(choice) {
+  // The details are ticked for one version of a deal: another one starts those anew.
+  const anew = { ...choice, ticks: { ...choice.ticks, info: null } };
   if (!choice.deal) {
-    const p = saveNew({ ...applyReading(blank(), choice.taken), name: choice.name || 'New property' });
-    if (!p) return takeReading(reading, fileName, '', choice);   // not saved: what was read is not lost
-    if (store.isStorageOK()) toast('Property added.'); else warnStorage();
-    openProperty(p.id);
-    return true;
+    const p = saveNew({ ...applyReading(blankDeal(), choice.taken), name: choice.name || 'New property' });
+    if (!p || !(await arrived(p.id))) return { again: ['', choice] };
+    return { open: () => { if (store.isStorageOK()) toast('Property added.'); else warnStorage(); openProperty(p.id); } };
   }
   const id = choice.deal.id, held = store.get(id);
-  if (goneFrom(id)) return takeReading(reading, fileName, '', { ...choice, ticks: { ...choice.ticks, info: null } });   // the details were ticked for that deal
+  if (goneFrom(id)) return { again: ['', anew] };
   // Changed in another tab while the review was open: what it was held against is gone.
   if (held.updatedAt !== choice.deal.updatedAt) {
     toast('That property was changed meanwhile. Look over the figures again.', { error: true });
-    return takeReading(reading, fileName, id, { ...choice, ticks: { ...choice.ticks, info: null } });   // its details may be filled in now
+    return { again: [id, anew] };
   }
   const before = deepCopy(held);
   normalizeLoans(before);
   const saved = store.save(applyReading(before, choice.taken));
-  if (!saved) return takeReading(reading, fileName, id, choice);   // offline reject (store toasts): what was read is not lost
-  // One change, so Undo on the deal's page takes the whole reading back.
-  const sameHistory = historyId === id && committedState && committedState.updatedAt === held.updatedAt;
-  undoStack = [...(sameHistory ? undoStack : []), before];
-  redoStack = [];
-  historyId = id;
-  committedState = deepCopy(saved);
-  if (store.isStorageOK()) toast('Property updated.'); else warnStorage();
-  if (location.hash === '#/p/' + encodeURIComponent(id)) showDashboard(id, { refresh: true }); else openProperty(id);
-  return true;
+  if (!saved || !(await arrived(id))) {
+    const now = store.get(id);
+    return { again: [id, now && now.updatedAt === held.updatedAt ? choice : anew] };
+  }
+  return { open: () => {
+    // One change, so Undo on the deal's page takes the whole reading back.
+    const sameHistory = historyId === id && committedState && committedState.updatedAt === held.updatedAt;
+    undoStack = [...(sameHistory ? undoStack : []), before];
+    redoStack = [];
+    historyId = id;
+    committedState = deepCopy(saved);
+    if (store.isStorageOK()) toast('Property updated.'); else warnStorage();
+    if (location.hash === '#/p/' + encodeURIComponent(id)) showDashboard(id, { refresh: true }); else openProperty(id);
+  } };
 }
 
 // The listing is already here as a deal someone may have worked on, so nothing is
