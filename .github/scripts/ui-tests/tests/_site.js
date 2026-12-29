@@ -8,13 +8,13 @@ import { test as base, expect } from './lib/fixtures.js';
 const LOCAL = /^(localhost|127\.0\.0\.1)$/;
 const files = new Map();   // address -> { status, headers, body }, for this worker
 
-async function answer(route, offline) {
+async function answer(route, state) {
   const url = route.request().url().split('#')[0];
   if (route.request().method() !== 'GET') return route.fallback();
-  if (offline) return route.abort('internetdisconnected');   // memory must not hide what a person offline misses
+  if (state.offline) return route.abort('internetdisconnected');   // memory must not hide what a person offline misses
   try {
     if (!files.has(url)) {
-      const res = await route.fetch();
+      const res = await route.fetch({ timeout: 30_000, maxRetries: 2 });   // a page's own limit, not a click's 10 s
       const { 'content-encoding': _e, 'content-length': _l, ...headers } = res.headers();   // the body below is unpacked
       const file = { status: res.status(), headers, body: await res.body() };
       if (!res.ok()) return await route.fulfill(file);   // told as it is, and asked for again next time
@@ -22,7 +22,7 @@ async function answer(route, offline) {
     }
     await route.fulfill(files.get(url));
   } catch (error) {
-    console.log(`[_site.js] ${url} did not load: ${error.message.split('\n')[0]}`);
+    if (!state.closing) console.log(`[_site.js] ${url} did not load: ${error.message.split('\n')[0]}`);
     await route.abort().catch(() => {});   // the page sees a file that did not load, as it would without this
   }
 }
@@ -35,12 +35,13 @@ export const test = base.extend({
     const open = browser.newContext;
     browser.newContext = async (...options) => {
       const context = await open.apply(browser, options);
-      let offline = Boolean(options[0]?.offline);
+      const state = { offline: Boolean(options[0]?.offline), closing: false };
       const setOffline = context.setOffline;
-      context.setOffline = (on) => { offline = on; return setOffline.call(context, on); };
-      await context.route((url) => url.href.startsWith(site), (route) => answer(route, offline));
+      context.setOffline = (on) => { state.offline = on; return setOffline.call(context, on); };
+      await context.route((url) => url.href.startsWith(site), (route) => answer(route, state));
       const close = context.close;
       context.close = async (...reason) => {   // a file still on its way must not fail the next test
+        state.closing = true;
         await context.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => {});   // closed already
         return close.apply(context, reason);
       };
@@ -49,5 +50,10 @@ export const test = base.extend({
     await use(browser);
     browser.newContext = open;
   }, { scope: 'worker' }],
+  // test.use({ offline: true }) reaches the line above only this way.
+  context: async ({ context, offline }, use) => {
+    if (offline) await context.setOffline(true);
+    await use(context);
+  },
 });
 export { expect };

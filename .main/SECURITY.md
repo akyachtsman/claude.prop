@@ -19,8 +19,7 @@
   reopen, change both together.
 - A password is at least 12 characters: the same number in the Email provider's settings and `MIN_PASSWORD`
   (`js/account.js`).
-- **Pending (2026-12-28):** both Supabase settings are the user's to change. When sign-ups are off, S77 gains a check that
-  Supabase and `SIGN_UPS_OPEN` agree, and this line goes.
+- Both Supabase settings are the user's to change. S77 fails if Supabase and `SIGN_UPS_OPEN` disagree.
 
 ## The one outbound integration
 - The `import-listing` Edge Function (server side, so no secret in the browser) fetches only known
