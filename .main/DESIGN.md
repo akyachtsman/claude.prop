@@ -1,19 +1,14 @@
 # Design — Property Analytics
 
-The house style (`directives/design.md`) binds this project: house components, words, icons and
-patterns. `.claude/directive-sync.json` → `"house_style": true`. Palette: Banker Navy
-([RULINGS.md](RULINGS.md)); departures: "Exceptions" in [GLOBAL_INDEX.md](GLOBAL_INDEX.md).
-A `design.md` § number, here, in the code and in the tests, keeps its number wherever it now
-lives: `design.md` → *Which part to read* names the file.
+The house style is claude.directives `directives/design.md`; a § number here, in the code or in the
+tests is one of its sections. Palette: Banker Navy ([RULINGS.md](RULINGS.md)); departures:
+"Exceptions" in [GLOBAL_INDEX.md](GLOBAL_INDEX.md).
 
 ## Stylesheets and the page script (load order)
 - `styles/tokens.css` — every house token name with a Banker Navy value, plus the project's own
   tokens (navy structure, verdicts, chart series, `--gen-shade`).
-- `styles/components.css` — the HOUSE file, verbatim. **Never edit it**: `/refresh-repo` keeps it
-  current and compares it exactly.
-- `styles/components.js` — the house shared page script (`House.*`), verbatim and required on a
-  house-style project. **Never edit it.**
-  `index.html` loads it (`<script src="styles/components.js" defer>`, before `js/app.js`); screen
+- `styles/components.css` — the house file.
+- `styles/components.js` — the house page script, loaded in `index.html` before `js/app.js`; screen
   code reads it as `window.House`.
 - `styles/project.css` — the project's own styles, loaded last; never restyles a house component.
   - Part 1: page base, top bar, offline banner and the dashboard with its compact components
@@ -43,8 +38,7 @@ lives: `design.md` → *Which part to read* names the file.
   not ask again (user, 2026-12-28). The × on a link or a note does not ask: it can be added again.
 
 ## Archive
-- Its own `#/archive` page (an exception to §7). Restore, Delete permanently, the shared
-  confirmation and the toasts follow the house pattern.
+- Its own `#/archive` page: "Exceptions" in [GLOBAL_INDEX.md](GLOBAL_INDEX.md).
 
 ## Reference page
 `index.html` (the Banker Navy look on the house components).

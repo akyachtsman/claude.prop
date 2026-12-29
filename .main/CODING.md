@@ -3,7 +3,7 @@
 ## App code
 - Only inputs are persisted; every metric is recomputed on render (never stored), so numbers
   can't go stale.
-- All dynamic text via `textContent` / the `el()` helper; never `innerHTML` with data.
+- All dynamic text goes through `textContent` or the `el()` helper.
 - Every displayed value reads from `js/format.js`; no ad-hoc number formatting.
 - Rates: headline rates use `percent2()` (two decimals); every other percentage uses `percent()`
   (whole). A CAP of 5.13% and one of 5% are different deals, and the S5 fixture is stated to the cent.
@@ -35,10 +35,8 @@ Each is marked `// PROJECT-SPECIFIC` in the file; grep the marker, the file is a
 
 - Never re-add: the alpha-channel rejection (upstream's version exempts opaque `FF`/`F`), or a
   pair naming the `#FFFFFF` literal (the delete glyph uses `var(--color-on-danger)`, 6.01 by name).
-- Re-run the derivation in (3) whenever `styles/project.css` gains a new fg/bg pairing: every rule
-  declaring both a `color:` and a `background:` from tokens. Its limit: text that sets a colour and
-  inherits its background (all of (1)) is invisible to it. Deriving beats enumerating; neither is
-  a proof.
+- Derive the pairs again (claude.directives `docs/standards/contrast-guardrail.md`, its second pass)
+  whenever `styles/project.css` gains a new fg/bg pairing. All of (1) is invisible to it.
 - The house `styles/components.css` is not derived here: its text pairs are the hand-check list in
   `design.md` → *Accessibility*, all AA with Banker Navy values (status pairs 5.03–7.39,
   `on-danger` on `danger-hover` 7.74, `text-primary` on `accent-light` 12.82; control edge

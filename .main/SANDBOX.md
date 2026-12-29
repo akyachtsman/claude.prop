@@ -1,7 +1,7 @@
 # Sandbox limits — Property Analytics
 
-`test.md` → *Sandboxed local runs*: what this project cannot run in an agent sandbox, the causes,
-and what would make it wrong. Re-measure in each new container; don't trust it past its expiry.
+What this project cannot run in an agent sandbox, the causes, and what would make this wrong. The
+rules for such runs: claude.directives `.main/testing/SANDBOX_RUNS.md`.
 
 ## What runs here (last measured 2026-10-25)
 | Project | Band | Runs here? |
@@ -18,13 +18,11 @@ and what would make it wrong. Re-measure in each new container; don't trust it p
   `@playwright/test` resolves; otherwise use the wrapper below.
 
 ## WebKit
-- Run `browser-ladder.js webkit` in each new container rather than assume. It fails two ways:
+- `browser-ladder.js webkit` fails two ways:
   - The download is refused (`cdn.playwright.dev`, `playwright.download.prss.microsoft.com`:
-    `CONNECT` 403): a policy denial. Report it, never route around it (`global.md` → *Network
-    Access Playbook*).
+    `CONNECT` 403): a policy denial.
   - The binary lands and `install` exits 0 while printing `validateDependenciesLinux`: its OS
-    libraries are missing and `install-deps` needs root apt. A present binary, or an install that
-    exits 0, is not a browser that launches.
+    libraries are missing and `install-deps` needs root apt.
 - CI installs WebKit with deps and arbitrates the tablet and iPhone bands.
 
 ## Why the chromium projects run
@@ -35,17 +33,12 @@ and what would make it wrong. Re-measure in each new container; don't trust it p
   vendored.
 
 ## Remedy for the live-URL limit
-- Serve the same tree: `python3 -m http.server 8099` and `APP_URL=http://127.0.0.1:8099/`, every
-  assertion intact.
-- Never relax an assertion, add a retry, skip a case, disable TLS verification or unset
-  `HTTPS_PROXY` to make a sandbox run green.
+- Serve the same tree: `python3 -m http.server 8099` and `APP_URL=http://127.0.0.1:8099/`.
 - Do not pass `--reporter=line` when the JSON report is needed: a CLI reporter replaces the
   config's list, so the json reporter never writes.
 
 ## The git-excluded wrapper (user ruling, 2026-10-15)
-The one allowed way to pin `executablePath`. It EXTENDS the kit's config (an ES module: import it
-and spread its `use`, or `baseURL` and every shared setting are dropped). Recreate it in each
-fresh container:
+The one allowed way to pin `executablePath`. Recreate it in each fresh container:
 ```
 cd .github/scripts/ui-tests
 cat > playwright.local.config.js <<'EOF'
@@ -60,14 +53,11 @@ APP_URL=http://127.0.0.1:8099/ npx playwright test -c playwright.local.config.js
 - Run the two chromium projects only (the webkit ones would get a Chromium binary).
 - `/opt/pw-browsers/chromium` is a symlink: no subpath, and prefer it to the versioned
   `chromium-<n>` directory.
-- Report every wrapper result as run on that build and name it (`/opt/pw-browsers/chromium --version`).
 - Confirm `git status` is empty afterwards (output goes to the gitignored `.agent-reports/`).
 
 ## Reading the viewport gate (`check-ui-viewports.js`, run by the shared ui-suite)
-- Its verdict is SCHEDULED: a band counts when a project declaring that width has a non-skipped
-  result, and `failed` / `timedOut` / `interrupted` all qualify, so launch failures satisfy it and
-  it exits 0. Never read its green as "all bands rendered"; the suite's own pass/fail says whether
-  WebKit ran. RENDERED needs the render witness and never changes the exit code.
+- WebKit launch failures count as a result for their bands, so it exits 0 on them. The suite's own
+  pass/fail says whether WebKit ran.
 
 ## What would make this wrong
 WebKit's OS deps becoming present, or the two Playwright download hosts being allowed (the webkit
