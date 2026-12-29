@@ -2,14 +2,8 @@
 
 import { test, expect } from './_site.js';
 import { installSignedIn, sampleProspects } from './_supabase-mock.js';
+import { watchErrors } from './_steps.js';
 import { sampleProperty } from '../../../../js/sample.js';
-
-function watchErrors(page) {
-  const errors = [];
-  page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
-  page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
-  return errors;
-}
 
 test('S75 Comps — sales, rents and asking prices from Targets say what a deal is worth, from Deal checks, and move no figure', async ({ page, renderWitness }) => {
   renderWitness();

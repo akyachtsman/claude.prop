@@ -5,6 +5,7 @@
 import { test, expect } from './_site.js';
 import { fitProblems } from './lib/fit.js';
 import { installSignedIn, installMapServices } from './_supabase-mock.js';
+import { watchErrors } from './_steps.js';
 import { sampleProperty } from '../../../../js/sample.js';
 
 test.use({
@@ -14,13 +15,6 @@ test.use({
       : launchOptions);
   },
 });
-
-function watchErrors(page) {
-  const errors = [];
-  page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
-  page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
-  return errors;
-}
 
 const ADDRESS = '715 Plumas St, Yuba City, CA 95991', AT = [39.1355, -121.6169];
 const deal = (info = {}) => { const s = sampleProperty(); return { ...s, id: 'a', name: 'Alpha', info: { ...s.info, propertyType: 'Retail', address: '715 Plumas St', city: 'Yuba City', state: 'CA', zip: '95991', ...info } }; };

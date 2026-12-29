@@ -4,14 +4,8 @@
 import { test, expect } from './_site.js';
 import { fitProblems } from './lib/fit.js';
 import { installSignedIn } from './_supabase-mock.js';
+import { watchErrors } from './_steps.js';
 import { sampleProperty } from '../../../../js/sample.js';
-
-function watchErrors(page) {
-  const errors = [];
-  page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
-  page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
-  return errors;
-}
 
 // The day a year of the hold ends, counted from today.
 const endOf = (year) => { const d = new Date(); d.setUTCMonth(d.getUTCMonth() + 12 * year); return d.toISOString().slice(0, 10); };

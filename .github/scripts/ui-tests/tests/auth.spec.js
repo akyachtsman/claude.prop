@@ -6,22 +6,9 @@
 import { test, expect } from './_site.js';
 import { SIGN_UPS_OPEN } from '../../../../js/config.js';
 import { installSignedIn, seedLocalDealForReconcile, PROJECT_REF } from './_supabase-mock.js';
+import { onLaptop, watchErrors, openList } from './_steps.js';
 
-// Density 1 goes with the laptop size (why: property.spec.js).
-test.use({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, isMobile: false, hasTouch: false });
-// ⚠️ THE FILE-SCOPE `test.use({ viewport })` ABOVE REPLACES EVERY PROJECT'S WIDTH,
-// so these scenarios run at 1440x900 in the tablet and phone projects too —
-// verified: S11 ("fits 1440x900, no vertical scroll") passes under
-// --project=mobile-chrome, which declares 393x727. test.md -> UI coverage gates
-// requires any test that can end up at a width its project did not declare to
-// carry the marker, by EITHER route (setViewportSize OR the test.use/extend
-// fixture form), or check-ui-viewports.js counts the result toward a band this
-// test never rendered at. Pushed per-test from a hook so a scenario added later
-// inherits it instead of having to remember.
-test.beforeEach(() => {
-  test.info().annotations.push({ type: 'viewport-override', description: '1440' });
-});
-
+onLaptop();
 
 // Stub Supabase for LOGGED-OUT cases (no session injected). Register the
 // catch-all FIRST and specifics LAST — Playwright's last-registered route wins.
@@ -40,20 +27,6 @@ async function stubLoggedOut(page, { signInOk = true, resetOk = true } = {}) {
       user: { id: '00000000-0000-0000-0000-000000000001', email: 'me@example.com', aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {} },
     }) });
   });
-}
-
-function watchErrors(page) {
-  const errors = [];
-  page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
-  page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
-  return errors;
-}
-
-// Open the app from its address (a real reload; it lands on Home), then the
-// Properties page.
-async function openList(page) {
-  await page.goto('./', { waitUntil: 'load' });
-  await page.click('#nav-properties');
 }
 
 test('S23 auth gate — logged out shows only the sign-in wall (email+password); no data leaks', async ({ page }) => {
@@ -242,7 +215,7 @@ test('S29 upload prompt — shows once with local deals and dismisses cleanly (n
   await expect(page.locator('.lcard__name', { hasText: 'My Local Deal' })).toBeVisible();
 });
 
-// DISMISS (account modal) — the FIFTH overlay, and the one property.spec.js cannot
+// DISMISS (account modal) — the FIFTH overlay, and the one dialogs.spec.js cannot
 // reach: `installSignedIn` suppresses the reconcile there, so the prompt never
 // renders. It belongs here, where reconcile can be switched on.
 //
@@ -258,7 +231,7 @@ test('S29 upload prompt — shows once with local deals and dismisses cleanly (n
 // AND clears that key on every navigation, so each reload earns a genuine prompt;
 // `reconciledUids` is module state and resets with the page anyway.
 test('DISMISS account modal — the local-deals prompt closes by Not now, ×, Escape AND backdrop', async ({ page }) => {
-  // BUDGET — derived, same convention. MEASURED on 7a5e3a9: mobile-chrome 1.4s ·
+  // BUDGET — derived, same convention as there. MEASURED on 7a5e3a9: mobile-chrome 1.4s ·
   // iphone 6.8s. Three full reloads (the prompt is once-per-account, so each path
   // needs a fresh one), and webkit on this runner is the slow case. 60s is ~9x.
   test.setTimeout(60_000);
