@@ -11,20 +11,38 @@ const files = new Map();   // address -> { status, headers, body }, for this wor
 async function answer(route) {
   const url = route.request().url().split('#')[0];
   if (route.request().method() !== 'GET') return route.fallback();
-  if (!files.has(url)) {
-    const res = await route.fetch();
-    const { 'content-encoding': _e, 'content-length': _l, ...headers } = res.headers();   // the body below is unpacked
-    const file = { status: res.status(), headers, body: await res.body() };
-    if (!res.ok()) return route.fulfill(file);   // told as it is, and asked for again next time
-    files.set(url, file);
+  try {
+    if (!files.has(url)) {
+      const res = await route.fetch();
+      const { 'content-encoding': _e, 'content-length': _l, ...headers } = res.headers();   // the body below is unpacked
+      const file = { status: res.status(), headers, body: await res.body() };
+      if (!res.ok()) return await route.fulfill(file);   // told as it is, and asked for again next time
+      files.set(url, file);
+    }
+    await route.fulfill(files.get(url));
+  } catch {
+    await route.abort().catch(() => {});   // the page sees a file that did not load, as it would without this
   }
-  return route.fulfill(files.get(url));
 }
 
 export const test = base.extend({
-  context: async ({ context, baseURL }, use) => {
-    if (!LOCAL.test(new URL(baseURL).hostname)) await context.route((url) => url.href.startsWith(baseURL), answer);
-    await use(context);
-  },
+  // Every context: the tests' own, and the ones a test opens for a visitor.
+  browser: [async ({ browser }, use, { project }) => {
+    const site = project.use.baseURL;
+    if (LOCAL.test(new URL(site).hostname)) return use(browser);
+    const open = browser.newContext;
+    browser.newContext = async (...options) => {
+      const context = await open.apply(browser, options);
+      await context.route((url) => url.href.startsWith(site), answer);
+      const close = context.close;
+      context.close = async (...reason) => {   // a file still on its way must not fail the next test
+        await context.unrouteAll({ behavior: 'ignoreErrors' });
+        return close.apply(context, reason);
+      };
+      return context;
+    };
+    await use(browser);
+    browser.newContext = open;
+  }, { scope: 'worker' }],
 });
 export { expect };
