@@ -695,6 +695,7 @@ test('A loan with no amortization years shows no return, not one with a free loa
   for (const label of ['DSCR', 'IRR', '5-yr NPV', 'NOI after debt']) expect(k[label]).toBe('—');
   expect(k.CAP).toBe('5.13%');
   await expect(page.locator('.loan-cols--facts')).toContainText('Add years');
+  await expect(page.locator('input[aria-label="Target DSCR"]')).toHaveValue('');   // not the last number it had
   await expect(page.locator('.deal-cell--most')).toContainText('A loan is missing its type or years.');
   // the sample misses its CAP either way; an offer that meets it still has no verdict without the loan
   await setField(page, 'input[aria-label="Offer price"]', '600000');
@@ -2515,6 +2516,15 @@ test('S60 The cost of re-leasing — by year against the cash flow, on the usual
   await usual('3');
   await expect(box.getByLabel('Months empty')).toHaveValue('3');
   expect(errors).toEqual([]);
+});
+
+test('S61 Owned, a loan with no years — the total after the loans says why it is missing', async ({ page }) => {
+  const d = sampleProperty();
+  await installSignedIn(page, { seed: [{ ...d, id: 'a', name: 'Alpha', track: { stage: 'Closed', next: '', nextDate: '' }, loans: d.loans.map((l) => ({ ...l, termYears: 0 })) }] });
+  await page.goto('./#/owned', { waitUntil: 'load' });
+  await expect(page.locator('.owned-totals dd').last()).toHaveText('—');
+  await expect(page.locator('.owned-totals')).toContainText('A loan is missing its type or years.');
+  await expect(page.locator('main')).not.toContainText('NaN');
 });
 
 test('S61 Owned — closed deals added together, loans and leases by year, and each against its plan', async ({ page }) => {

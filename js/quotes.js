@@ -26,7 +26,8 @@ export function loanToday(p) {
 export const sameTerms = (a, b) => a.type === b.type && NUMBERS.every((k) => Math.abs(a[k] - b[k]) < 1e-9);
 
 /** { loans, offer } of the deal with `q` as its Loan 1. The points and lender fees
- *  are the quote's; every other fee stays, and so do the points of a deal with no Loan 1 (they are Loan 2's). */
+ *  are the quote's, for all the loans; every other fee stays. A quote that borrows
+ *  nothing, on a deal with no Loan 1, leaves the points (they are Loan 2's). */
 export function onQuote(p, q) {
   const { ltv, rate, termYears, maturityYears, type } = q;
   const loans = [{ ...p.loans[0], ltv, rate, termYears, maturityYears, type }, ...p.loans.slice(1)];

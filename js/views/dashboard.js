@@ -246,9 +246,9 @@ export function renderDashboard(container, ctx) {
     const fieldInput = opts.getInput(fieldWrap);
     function paint(m) {
       const actual = opts.currentValue(m);
-      if (!Number.isFinite(actual)) return;
-      slider.value = String(Math.min(opts.max, Math.max(opts.min, fromTarget(actual))));
-      if (document.activeElement !== fieldInput) fieldInput.setNumber(opts.fieldDisplay(actual));
+      const known = Number.isFinite(actual);                 // no number: an empty field, never the last one
+      slider.value = String(known ? Math.min(opts.max, Math.max(opts.min, fromTarget(actual))) : opts.min);
+      if (document.activeElement !== fieldInput) fieldInput.setNumber(known ? opts.fieldDisplay(actual) : '');
     }
     return { row: el('div', { class: 'target-row' }, [
       el('span', { class: 'target-row__label', text: label }), slider, fieldWrap,
@@ -594,7 +594,7 @@ export function renderDashboard(container, ctx) {
     // debt
     m.loans.forEach((l, i) => {
       setText(out.debtNodes['loanAmt' + i], fmt.money(l.amount));
-      setText(out.debtNodes['pay' + i], l.payment === null && l.amount > 0 ? 'Add years' : fmt.money(l.payment || 0));
+      setText(out.debtNodes['pay' + i], l.payment === null && l.amount > 0 ? (prop.loans[i].type === 'CONV' ? 'Add years' : 'Invalid type') : fmt.money(l.payment || 0));
       const balloonNode = out.debtNodes['balloon' + i];
       if (balloonNode) {
         setText(balloonNode, l.hasBalloon ? fmt.money(l.balloon) : '—');   // when: Maturity, above
