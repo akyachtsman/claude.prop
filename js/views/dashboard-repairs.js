@@ -56,7 +56,10 @@ export function repairsPart(prop, years, changed) {
     const when = el('select', { class: 'input' }, years.map((y) => el('option', { value: String(y.year), text: `Year ${y.year}` })));
     const year = String(by ? repairYear(by, years) : 1);
     when.value = year;
-    const remove = el('button', { class: 'btn btn-icon log-remove', type: 'button', 'aria-label': 'Remove repair', title: 'Remove repair' }, [window.House.icon('x')]);
+    const remove = el('button', { class: 'btn btn-icon log-remove', type: 'button' }, [window.House.icon('x')]);
+    const label = () => { const text = `Remove ${what.value.trim() || 'repair'}`; remove.setAttribute('aria-label', text); remove.title = text; };
+    label();
+    what.addEventListener('input', label);
     const row = {
       what, price, named: () => what.value.trim() !== '' && what.value.trim() !== name,
       value: () => ({ name: what.value.trim(), cost: read(price),

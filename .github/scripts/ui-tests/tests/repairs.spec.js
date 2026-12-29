@@ -74,7 +74,7 @@ test('S78 Big repairs — with a set-aside and re-leasing against the cash flow,
   await line(3).getByLabel('Repair', { exact: true }).fill('Elevator');
   await box.locator('.btn-primary').click();
   await expect(box).toContainText('Enter what it costs.');
-  await line(3).getByLabel('Remove repair').click();
+  await line(3).getByRole('button', { name: 'Remove Elevator' }).click();
   await expect(box).not.toContainText('Enter what it costs.');
   await box.locator('.btn-primary').click();
   await expect(box).toHaveCount(0);
@@ -95,7 +95,7 @@ test('S78 Big repairs — with a set-aside and re-leasing against the cash flow,
   await open.click();
   await expect(line(0).getByLabel('Cost $')).toHaveValue('60,000');
   await expect(line(0).getByLabel('Year')).toHaveValue('3');
-  await line(0).getByLabel('Remove repair').click();
+  await line(0).getByRole('button', { name: 'Remove Roof' }).click();
   await expect(box.locator('.repairs-row')).toHaveCount(2);
   await box.locator('button:has-text("Cancel")').click();
   await expect(box).toHaveCount(0);
