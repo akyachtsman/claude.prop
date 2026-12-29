@@ -51,8 +51,9 @@ const strip = (h: string) => (h || "")
   .replace(/[ \t]+/g, " ").replace(/\s+\n/g, "\n").trim();
 const num = (v: unknown) => { const n = Number(String(v ?? "").replace(/[^0-9.]/g, "")); return Number.isFinite(n) ? n : 0; };
 
+const WAIT_MS = 15_000;   // the site's three answers are asked for together, so this is the whole wait
 async function fetchJson(url: string): Promise<any> {
-  const r = await fetch(url, { headers: { "User-Agent": UA, "Accept": "application/json" } });
+  const r = await fetch(url, { headers: { "User-Agent": UA, "Accept": "application/json" }, signal: AbortSignal.timeout(WAIT_MS) });
   if (!r.ok) throw new Error(`upstream ${r.status} for ${url}`);
   return r.json();
 }
@@ -128,6 +129,7 @@ Deno.serve(async (req: Request) => {
     if (!property) return json({ error: "Unsupported provider." }, 400, origin);
     return json({ property }, 200, origin);
   } catch (e) {
-    return json({ error: "Couldn't reach the listing. Try again, or add the property manually.", detail: String(e) }, 502, origin);
+    console.error(String(e));   // for the function's own log; the app shows only the sentence below
+    return json({ error: "Couldn't reach the listing. Try again, or add the property manually." }, 502, origin);
   }
 });
