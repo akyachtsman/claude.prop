@@ -3,7 +3,7 @@
 // lives there, so the deal's page has nothing more on it. Nothing is sent before the
 // button that says what goes where; what comes back is saved as one undo step.
 
-import { el, render, houseDialog, scrollWrap, primaryButton, viewOnlyOffline } from '../dom.js';
+import { el, render, houseDialog, scrollWrap, primaryButton, viewOnlyOffline, tableHead } from '../dom.js';
 import * as fmt from '../format.js';
 import { CHECK_RING, FLOOD_WORDS, RINGS, aboutPeople, aroundAddress, aroundOf } from '../around.js';
 import { lookAround } from '../nearby.js';
@@ -27,7 +27,7 @@ function answer({ on, flood, people: n }) {
     flood ? el('p', { class: 'releasing-answer', text: `${floodName(flood)}.` }) : null,
     flood ? el('p', { text: FLOOD_WORDS[flood.kind][1] }) : null,
     n ? scrollWrap('table-wrap', el('table', { class: 'table' }, [
-      el('thead', {}, el('tr', {}, [el('th', { scope: 'col', text: 'Distance' }), el('th', { scope: 'col', class: 'num', text: 'People living there' })])),
+      tableHead(['Distance', 'People living there']),
       el('tbody', {}, RINGS.map((r) => el('tr', {}, [el('th', { scope: 'row', text: `Within ${miles(r)}` }), el('td', { class: 'num', text: people(n[r]) })]))),
     ])) : null,
     el('p', { class: 'view-note', text: [

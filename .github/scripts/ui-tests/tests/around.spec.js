@@ -41,6 +41,7 @@ const FAILED = { error: { code: 500, message: 'Unable to complete operation.' } 
 const PEOPLE = { features: [[0.2, 9000], [2, 21044], [4, 30000]].map(([miles, POP100]) => ({ attributes: { INTPTLAT: `+${AT[0] + miles / 69.09}`, INTPTLON: `${AT[1]}`, POP100 } })) };
 
 test('S79 Around this address — nothing is sent until the button, then the flood zone and people nearby join Deal checks', async ({ page, renderWitness }) => {
+  test.setTimeout(60_000);   // the CI iPhone takes about a second a press
   renderWitness();
   const errors = watchErrors(page), outside = [], say = { flood: HIGH, people: FAILED };
   page.on('request', (r) => { if (/census\.gov|fema\.gov/.test(r.url())) outside.push(r.url()); });
@@ -89,6 +90,7 @@ test('S79 Around this address — nothing is sent until the button, then the flo
 
 // Apart from the scenario above so that neither runs long on the slowest device.
 test('S79 Around this address — the answer is the same on reopening, after Undo and Redo, on another page and on another device', async ({ page, renderWitness }) => {
+  test.setTimeout(60_000);   // the CI iPhone takes about a second a press
   renderWitness();
   const errors = watchErrors(page), outside = [];
   page.on('request', (r) => { if (/census\.gov|fema\.gov/.test(r.url())) outside.push(r.url()); });
