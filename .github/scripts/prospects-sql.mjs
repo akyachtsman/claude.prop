@@ -75,21 +75,18 @@ export function loadSql(rows) {
   const fill = ['address', 'city', 'state', 'zip', 'property_type', 'size_sf', 'year_built', 'broker', 'note'];
   // Every site's link, the stored ones first and brought up to date. A property
   // listed again on a site under a new number: the new link takes the old one's place.
-  // A cap rate keeps the price it was stated at (capPrice) until the site states another cap rate, through later
-  // prices and a new number. A cap rate stated now loses the old one here, and links below gives it today's.
-  const quoted = "jsonb_strip_nulls(jsonb_build_object('capRate', l->'capRate', 'capPrice', case when l->>'capRate' is not null then coalesce(l->'capPrice', l->'price') end))";
+  // A stored cap rate keeps the price it was stated at (capPrice) through later prices. One stated in this
+  // load loses the old price here, and links below gives it today's. A new number starts over.
+  const held = "l || jsonb_strip_nulls(jsonb_build_object('capPrice', case when l->>'capRate' is not null then coalesce(l->'capPrice', l->'price', to_jsonb(p.price)) end))";
   const stated = "jsonb_strip_nulls(n - 'capPrice')";
   const merged = `(
-    select coalesce((select (l || ${quoted} || case when n->>'listingId' is null then ${stated} - 'url' else ${stated} end) - case when n->>'capRate' is null then '' else 'capPrice' end
-      from jsonb_array_elements(excluded.links) n where ${SAME} limit 1), l || ${quoted}) as link, t.ord
+    select coalesce((select (${held} || case when n->>'listingId' is null then ${stated} - 'url' else ${stated} end) - case when n->>'capRate' is null then '' else 'capPrice' end
+      from jsonb_array_elements(excluded.links) n where ${SAME} limit 1), ${held}) as link, t.ord
     from jsonb_array_elements(p.links) with ordinality t(l, ord)
     where exists (select 1 from jsonb_array_elements(excluded.links) n where ${SAME})
       or not exists (select 1 from jsonb_array_elements(excluded.links) n where n->>'source' = l->>'source')
     union all
-    select case when n->>'capRate' is null then coalesce((select ${quoted} from jsonb_array_elements(p.links) with ordinality o(l, ord)
-        where n->>'source' = l->>'source' and l->>'capRate' is not null
-          and not exists (select 1 from jsonb_array_elements(excluded.links) x(n) where ${SAME}) order by o.ord limit 1), '{}'::jsonb) else '{}'::jsonb end || ${stated},
-      coalesce((select min(o.ord) from jsonb_array_elements(p.links) with ordinality o(l, ord) where n->>'source' = l->>'source'), 1000) + t.ord / 1000.0 from jsonb_array_elements(excluded.links) with ordinality t(n, ord)
+    select ${stated}, coalesce((select min(o.ord) from jsonb_array_elements(p.links) with ordinality o(l, ord) where n->>'source' = l->>'source'), 1000) + t.ord / 1000.0 from jsonb_array_elements(excluded.links) with ordinality t(n, ord)
     where not exists (select 1 from jsonb_array_elements(p.links) l where ${SAME})) s`;
   // The property's own number is the first site's that states one, as in mergeListings.
   const leading = (col, key) => `coalesce((select (s.link->>'${key}')::numeric from ${merged}

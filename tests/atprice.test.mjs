@@ -45,5 +45,5 @@ test('the weekly load keeps the price a cap rate was quoted at', () => {
   const two = mergeListings([{ source: 'loopnet', url: 'https://www.loopnet.com/Listing/9/', address: '1 A St', city: 'Sacramento', price: 1500000 },
     { source: 'crexi', url: 'https://www.crexi.com/properties/2', address: '1 A St', city: 'Sacramento', capRate: 0.06 }]);
   assert.deepEqual(two[0].links.map((l) => l.capPrice), [null, 1500000]);   // no price of its own: the property's
-  assert.match(loadSql(at({ price: 1 })), /jsonb_build_object\('capRate', l->'capRate', 'capPrice'/);
+  assert.match(loadSql(at({ price: 1 })), /jsonb_build_object\('capPrice', case when l->>'capRate' is not null/);
 });

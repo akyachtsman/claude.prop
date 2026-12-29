@@ -49,7 +49,7 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
   turns listings (JSON, kept out of this public repo) into the one SQL statement that loads
   `public.prospects`. A listing already there keeps its status, its deal and its first-seen date. A new price, and a
   return after three weeks unseen, is added to its `history`. A link's `capPrice` is the price its cap rate
-  was stated at, and stays when a later price comes without a cap rate.
+  was stated at, and stays when a later price comes without a cap rate; a new listing number starts over.
 - `js/model.js` — **pure calc engine** (the fidelity core): `compute(property)` → every KPI +
   5-year pro-forma. Mirrors `specs/property-dashboard/workbook-model.md` with the two
   user-approved corrections, and `offerForTarget()` (the Target CAP/DSCR goal-seek, over both loans).
