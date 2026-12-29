@@ -2,8 +2,8 @@
 // scrolls by finger, at each project's OWN size (design.md → iPhone and iPad;
 // test.md → UI coverage gates, *Overlays fit and scroll*).
 //
-// Why a file of its own: property.spec.js and auth.spec.js set a 1440×900,
-// no-touch context at file scope, so their DISMISS scenarios never render an
+// Why a file of its own: dialogs.spec.js and auth.spec.js set a 1440×900,
+// no-touch window (onLaptop() in _steps.js), so their DISMISS scenarios never render an
 // overlay at phone width, and the kit's generic DISMISS stops after two
 // navigation resets (3 of 10 triggers here, none of them an overlay). This file
 // sets no viewport, so `iphone` runs it in WebKit at 390×664 with touch, which
@@ -12,19 +12,13 @@
 import { test, expect } from './_site.js';
 import { fitProblems } from './lib/fit.js';
 import { installSignedIn, sampleProspects, seedLocalDealForReconcile } from './_supabase-mock.js';
+import { watchErrors, openList } from './_steps.js';
 import { sampleProperty } from '../../../../js/sample.js';
 
 // One fit check per overlay, allowed to take longer than the kit's 2s cap: a
 // check that does not finish here is a failure, not a budget note, because this
 // scenario exists only to run it.
 const FIT_TIMEOUT = 10_000;
-
-function watchErrors(page) {
-  const errors = [];
-  page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
-  page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
-  return errors;
-}
 
 // The modal panel slides in over 0.16s; measure once it has settled.
 async function settled(page) {
@@ -215,15 +209,8 @@ async function walkOverlays(page) {
 
 // BUDGET for each walk: six overlays, each one open, one settle and one fit
 // check (capped at 10s, usually a few frames), plus 24 photo stubs. WebKit on CI
-// runs this project's scenarios ~1.5-1.7x slower than tablet (property.spec.js
+// runs this project's scenarios ~1.5-1.7x slower than tablet (dialogs.spec.js
 // S40's note); 120s leaves room for every check to hit its cap.
-// Open the app from its address (a real reload; it lands on Home), then the
-// Properties page.
-async function openList(page) {
-  await page.goto('./', { waitUntil: 'load' });
-  await page.click('#nav-properties');
-}
-
 test('S41 overlays fit — gallery, lightbox, Listing details, Import, the delete confirmation and the KPI formula popup fit the screen and scroll', async ({ page, renderWitness }) => {
   renderWitness();
   test.setTimeout(120_000);

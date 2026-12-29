@@ -8,6 +8,7 @@
 
 import { test, expect } from './_site.js';
 import { installSignedIn, sampleProspects, installMapServices } from './_supabase-mock.js';
+import { watchErrors } from './_steps.js';
 import { sampleProperty } from '../../../../js/sample.js';
 
 test.use({
@@ -17,13 +18,6 @@ test.use({
       : launchOptions);
   },
 });
-
-function watchErrors(page) {
-  const errors = [];
-  page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
-  page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
-  return errors;
-}
 
 async function expectNoSideways(page, what) {
   const width = await page.evaluate(() => document.documentElement.scrollWidth);

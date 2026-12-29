@@ -5,14 +5,9 @@ import { readFileSync } from 'node:fs';
 import { test, expect } from './_site.js';
 import { fitProblems } from './lib/fit.js';
 import { installSignedIn, sampleProspects } from './_supabase-mock.js';
+import { watchErrors } from './_steps.js';
 import { sampleProperty } from '../../../../js/sample.js';
 
-function watchErrors(page) {
-  const errors = [];
-  page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
-  page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
-  return errors;
-}
 // A day `n` days from today, on the browser's own clock.
 const day = (page, n) => page.evaluate((k) => { const d = new Date(); d.setDate(d.getDate() + k); return d.toLocaleDateString('en-CA'); }, n);
 const noSideways = (page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
