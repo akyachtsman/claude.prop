@@ -12,6 +12,7 @@
 // alone also lets the app's public key through.
 
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { crexiFacts } from "./crexi-facts.mjs";
 import { signedIn } from "./signed-in.mjs";
 
 const ALLOW_ORIGINS = new Set([
@@ -62,14 +63,14 @@ async function importCrexi(id: string): Promise<any> {
     fetchJson(`https://api.crexi.com/assets/${id}/brokers`).catch(() => []),
     fetchJson(`https://api.crexi.com/assets/${id}/gallery`).catch(() => []),
   ]);
-  const det: Record<string, any> = Object.fromEntries((asset.summaryDetails || []).map((d: any) => [d.key, d]));
+  const facts = crexiFacts(asset);
   const loc: any = (asset.locations || [])[0] || {};
   const b0: any = (Array.isArray(brokers) ? brokers[0] : brokers) || {};
   const bname = [b0.firstName, b0.lastName].filter(Boolean).join(" ");
   const bfirm = (b0.brokerage || {}).name || "";
   const listingUrl = `https://www.crexi.com/properties/${id}/${asset.urlSlug || ""}`;
   const offer = num(asset.askingPrice);
-  const sf = num(det.SquareFootage?.value);
+  const sf = facts.sf;
   const addr = [loc.address, loc.city, (loc.state || loc.stateVerified || {}).code, loc.zip].filter(Boolean).join(", ");
   const desc = [strip(asset.marketingDescription), asset.investmentHighlights ? "Highlights:" + strip(asset.investmentHighlights) : ""]
     .filter(Boolean).join("\n\n");
@@ -77,9 +78,9 @@ async function importCrexi(id: string): Promise<any> {
     id: crypto.randomUUID(), schemaVersion: 1, name: asset.name || addr || `Crexi ${id}`,
     info: {
       propertyType: (asset.types || [])[0] || "Commercial", askingPrice: offer, rentableSF: sf,
-      lotSize: det.LotSize?.display ? det.LotSize.display + " SF" : "", yearBuilt: String(det.YearBuilt?.value || ""),
-      zoning: det.PermittedZoning?.value || "", hvacAge: "", roofAge: /newer roof/i.test(asset.marketingDescription || "") ? "Newer roof" : "",
-      parking: "", ceilingHeight: "", appraisedValue: 0, apn: det.Apn?.value || "", bedrooms: "", baths: "",
+      lotSize: facts.lotSize, yearBuilt: facts.yearBuilt,
+      zoning: facts.zoning, hvacAge: "", roofAge: /newer roof/i.test(asset.marketingDescription || "") ? "Newer roof" : "",
+      parking: "", ceilingHeight: facts.ceilingHeight, appraisedValue: 0, apn: facts.apn, bedrooms: "", baths: "",
       subtype: (asset.subtypes || [])[0] || "", broker: [bname, bfirm].filter(Boolean).join(" — "),
       source: listingUrl, photosLink: listingUrl, description: desc,
       address: loc.address || "", city: loc.city || "", state: (loc.state || loc.stateVerified || {}).code || "", zip: String(loc.zip || ""),
