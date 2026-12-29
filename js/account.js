@@ -14,7 +14,7 @@ import { missingFixtures } from './reconcile.js';
 const slot = document.getElementById('topbar-account');
 const banner = document.getElementById('offline-banner');
 let rerender = () => {};      // set by init() — re-renders the current view
-let linkFailed = null;        // why the emailed link this tab was opened with did not work, until it is told
+let linkFailed = null;        // why the emailed link this tab was opened with did not work, until the person has seen it and moved on
 
 // ── first-sign-in reconcile (D6 fixed order: upload wins, then gap-seed) ────
 function fixtures() { return [sampleProperty(), ...demoProperties()]; }
@@ -63,9 +63,12 @@ function confirmUpload(n) {
 async function applySession(session) {
   if (!session || !session.user) { store.setSession(null); return; }
   store.setSession(session, cloudOps, { notify: toast, onAuthLost, onResync });
+  const gone = () => store.sessionUid() !== session.user.id;   // signed out, or another account in, meanwhile
   try {
     await store.fetchAll();                 // initial cloud pull → cache
+    if (gone()) return;
   } catch (e) {
+    if (gone()) return;
     if (e && e.isAuth) { onAuthLost(); return; }   // expired session → sign out, don't reconcile
     toast("Couldn't load your account, so these are the deals saved on this device.", { error: true });
     return;   // the reconcile needs the account's real rows; the next sign-in runs it
@@ -219,7 +222,7 @@ function renderGate(host) {
   const say = (target, text, kind = 'err') => H.message(target, text, { kind });
   const hush = () => { say(email, ''); say(password, ''); say(submitBtn, ''); };
   const linkTo = (label, to) => el('button', { class: 'link-action authgate__link', type: 'button', text: label,
-    onclick: () => { mode = to; paint(); email.focus(); } });
+    onclick: () => { linkFailed = null; mode = to; paint(); email.focus(); } });
 
   function paint() {
     hush(); submitBtn.disabled = false;
@@ -234,6 +237,7 @@ function renderGate(host) {
 
   async function submit() {
     if (submitBtn.disabled) return;
+    linkFailed = null;
     hush();
     const addr = email.value.trim();
     if (!addr) { say(email, 'Enter your email.'); email.focus(); return; }
@@ -263,7 +267,7 @@ function renderGate(host) {
 
   authCard(host, [title, sub, field('Email', email), pwField, submitBtn, links]);
   paint();
-  if (linkFailed) { say(submitBtn, `${linkFailed} Choose Forgot password? to get a new one.`); linkFailed = null; }
+  if (linkFailed) say(submitBtn, `${linkFailed} Choose Forgot password? to get a new one.`);   // again if the page is drawn again
   email.focus();
 }
 

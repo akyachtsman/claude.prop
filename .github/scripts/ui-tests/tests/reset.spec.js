@@ -491,3 +491,47 @@ test('S91 reset link — a good link works though this browser still held a sign
   await inApp(tab);
   expect(service.saved).toEqual([[TEST_UID, 'a brand new one']]);
 });
+
+test('S91 reset link — a dead one is still explained when the sign-in this browser held turns out over, or comes late', async ({ context }) => {
+  const service = await standIn(context);
+  const before = await open(context);
+  await signIn(before);
+  await inApp(before);
+  service.linkDead = true;
+  service.slowRenew = 5000;
+  // It comes late: said on the sign-in page first, then over the deals.
+  await before.goto('./js/config.js', { waitUntil: 'load' });
+  await dueForRenewal(before);
+  await before.goto('./?error_code=otp_expired', { waitUntil: 'load' });
+  await expect(before.locator('.authgate .inline-msg.err')).toContainText('That link no longer works');
+  await expect(before.locator('.account__email')).toHaveCount(1, { timeout: 10_000 });
+  await expect(before.locator('.toast.err')).toContainText('That link no longer works');
+  // It is over: said on the sign-in page, and still there once the library has said its last word.
+  service.renewDead = true;
+  await before.goto('./js/config.js', { waitUntil: 'load' });
+  await dueForRenewal(before);
+  const refused = before.waitForResponse((r) => r.url().includes('grant_type=refresh_token'), { timeout: 15_000 });
+  await before.goto('./?error_code=otp_expired', { waitUntil: 'load' });
+  await atGate(before);
+  await refused;
+  await before.waitForTimeout(500);
+  await expect(before.locator('.authgate .inline-msg.err')).toContainText('That link no longer works');
+});
+
+test('S91 sign out — while the first load is on its way, nothing of the account is set up afterwards', async ({ context }) => {
+  const service = await standIn(context);
+  const tab = await open(context);
+  await signIn(tab);
+  await inApp(tab);
+  await context.addInitScript((id) => { localStorage.removeItem('propanalytics.reconciled.' + id); }, TEST_UID);
+  service.slow = 6000;
+  const deals = tab.waitForResponse((r) => r.url().includes('rest/v1/properties') && r.request().method() === 'GET', { timeout: 15_000 });
+  await tab.reload({ waitUntil: 'load' });
+  await inApp(tab);
+  await signOut(tab);
+  await atGate(tab);
+  await deals;
+  await tab.waitForTimeout(500);
+  await atGate(tab);
+  expect(await tab.evaluate((id) => [localStorage.getItem('propanalytics.reconciled.' + id), localStorage.getItem('propanalytics.v1')], TEST_UID)).toEqual([null, null]);
+});
