@@ -3,7 +3,7 @@
 // fetch, and the offline read-only state. Everything routes through store's
 // stable interface; views are untouched.
 
-import { signIn, signUp, resetPassword, updatePassword, signOut, onAuthChange } from './supabase.js';
+import { signIn, signUp, resetPassword, updatePassword, signOut, getSession, onAuthChange } from './supabase.js';
 import { SIGN_UPS_OPEN } from './config.js';
 import { cloudOps, prospectOps, shareOps } from './cloud.js';
 import * as store from './store.js';
@@ -224,7 +224,12 @@ function renderRecover(host) {
     const done = H.busy(btn, 'Saving…');
     const r = await updatePassword(password.value);
     if (!r.ok) { done(); H.message(btn, r.error || 'Could not set the password.'); return; }
-    // success → onAuthChange(USER_UPDATED) opens the account
+    recovering = false;                         // now a full session → load the account + show the app
+    const session = await getSession();
+    await applySession(session);
+    renderControl(session);
+    refreshOnline();
+    rerender();
   };
   btn.addEventListener('click', submit);
   password.addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); });
@@ -321,33 +326,19 @@ export async function initAccount({ rerender: rr }) {
   await new Promise((resolve) => {
     const done = () => { if (!booted) { booted = true; resolve(); } };
     const applyAndRender = async (sess) => {
+      recovering = false;
       if (sess) { await applySession(sess); renderControl(sess); }
       else { store.forgetAccounts(); renderControl(null); }
       refreshOnline();
     };
     onAuthChange(async (event, sess) => {
-      // A reset link sends PASSWORD_RECOVERY, then INITIAL_SESSION and PASSWORD_RECOVERY again in either
-      // order, and every open tab hears it and what follows. The form is drawn once and stays until the
-      // password is saved, in whichever tab: USER_UPDATED then opens the account in all of them.
-      if (event === 'PASSWORD_RECOVERY') {
-        if (!recovering) { recovering = true; rerender(); }
-        done();
-        return;
-      }
-      if (recovering && event === 'USER_UPDATED') {
-        recovering = false;
-        // Not awaited: the library is still saving, and loading the deals waits for it to finish.
-        applyAndRender(sess).then(() => { if (!recovering) rerender(); });
-        return;
-      }
-      if (recovering && event !== 'SIGNED_OUT') return;
+      if (event === 'PASSWORD_RECOVERY') { recovering = true; rerender(); done(); return; }
       // Supabase repeats SIGNED_IN every time the tab is looked at again. The
       // account is already applied then: only look for edits made elsewhere.
-      if (event === 'SIGNED_IN' && booted && sess && sess.user.id === store.sessionUid()) { pickUpChanges(); return; }
+      if (event === 'SIGNED_IN' && booted && !recovering && sess && sess.user.id === store.sessionUid()) { pickUpChanges(); return; }
       if (event === 'INITIAL_SESSION' || event === 'SIGNED_IN') {
         await applyAndRender(sess);
-        if (!booted) done();
-        else if (!recovering) rerender();
+        booted ? rerender() : done();
         return;
       }
       if (event === 'SIGNED_OUT') {

@@ -23,12 +23,18 @@ test('no token, the public key alone, an expired token or an answer naming nobod
   assert.equal(await ask(answering(403, { code: 403, error_code: 'bad_jwt' })), 'no');
   assert.equal(await ask(answering(401, {})), 'no');
   assert.equal(await ask(answering(200, {})), 'no');
+  assert.equal(await ask(answering(200, { id: 'u1', is_anonymous: true })), 'no');
 });
 
 test('when the sign-in service cannot answer, the caller is told that and not let in', async () => {
   assert.equal(await ask(answering(503, {})), 'unknown');
   assert.equal(await ask(answering(429, {})), 'unknown');
   assert.equal(await signedIn({ authorization: 'Bearer t', apikey: 'k', url: 'https://x.example', fetch: async () => { throw new Error('down'); } }), 'unknown');
+  // One that never answers is given up on.
+  const alive = setTimeout(() => {}, 2000);
+  const silent = (url, { signal }) => new Promise((_, no) => signal.addEventListener('abort', () => no(signal.reason)));
+  assert.equal(await ask({ fetch: silent }, { wait: 20 }), 'unknown');
+  clearTimeout(alive);
 });
 
 test('the importer asks before it reads the request or fetches a listing', () => {

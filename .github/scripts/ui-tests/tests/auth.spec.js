@@ -137,16 +137,10 @@ test('S25 forgot password — "Send reset link" shows the check-your-email state
   await expect(page.locator('.authgate .inline-msg.ok')).toContainText('Check your email');
 });
 
-test('S25 new password — the reset link opens only that form, a short one is refused, and saving it opens the app', async ({ page, context }) => {
+test('S25 new password — the reset link opens only that form, a short one is refused, and saving it opens the app', async ({ page }) => {
   const errors = watchErrors(page);
   await stubLoggedOut(page);
-  // The tab the link was asked for in: it shows the form too, and opens once the password is saved here.
-  const first = await context.newPage();
-  await stubLoggedOut(first);
-  await first.goto('./', { waitUntil: 'load' });
-  await expect(first.locator('.authgate__title')).toHaveText('Sign in to your portfolio');
-  const saved = [], loads = [];
-  page.on('request', (r) => { if (r.url().includes('rest/v1/')) loads.push(r.url()); });
+  const saved = [];
   await page.route('**/auth/v1/user**', (r) => {
     if (r.request().method() === 'PUT') saved.push(JSON.parse(r.request().postData()).password);
     r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: '00000000-0000-0000-0000-000000000001', email: 'me@example.com', aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {} }) });
@@ -154,22 +148,19 @@ test('S25 new password — the reset link opens only that form, a short one is r
   // What "Send reset link" leaves in this browser for the link in the email to pick up.
   await page.addInitScript((k) => { if (!sessionStorage.getItem('once')) { sessionStorage.setItem('once', '1'); localStorage.setItem(k, JSON.stringify('verifier/recovery')); } }, `sb-${PROJECT_REF}-auth-token-code-verifier`);
   await page.goto('./?code=11111111-1111-4111-8111-111111111111', { waitUntil: 'load' });
+  await page.waitForLoadState('networkidle');   // the account loads behind the form, which is drawn again after it
   await expect(page.locator('.authgate__title')).toHaveText('Set a new password');
   await expect(page.locator('.topbar__nav')).toBeHidden();
-  await expect(first.locator('.authgate__title')).toHaveText('Set a new password');
   const field = page.getByLabel('New password'), save = page.locator('.authgate__send');
   await field.fill('elevenchars');
   await save.click();
   await expect(page.locator('.authgate .inline-msg.err')).toHaveText('Use at least 12 characters.');
   expect(saved).toEqual([]);
-  expect(loads, 'the account waits for the new password').toEqual([]);
   await field.fill('twelve chars');
   await save.click();
   await expect(page.locator('.topbar__nav')).toBeVisible();
   await expect(page.locator('.authgate')).toHaveCount(0);
   expect(saved).toEqual(['twelve chars']);
-  await expect(first.locator('.topbar__nav')).toBeVisible();
-  await expect(first.locator('.authgate')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 

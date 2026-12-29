@@ -4,11 +4,12 @@
 // JavaScript, so Node tests it (tests/import-listing.test.mjs).
 
 /** 'yes', 'no', or 'unknown' when the sign-in service could not answer. */
-export async function signedIn({ authorization, apikey, url, fetch }) {
+export async function signedIn({ authorization, apikey, url, fetch, wait = 5000 }) {
   if (!authorization) return 'no';
   try {
-    const r = await fetch(`${url}/auth/v1/user`, { headers: { Authorization: authorization, apikey } });
+    const r = await fetch(`${url}/auth/v1/user`, { headers: { Authorization: authorization, apikey }, signal: AbortSignal.timeout(wait) });
     if (r.status >= 500 || r.status === 429) return 'unknown';
-    return r.ok && (await r.json()).id ? 'yes' : 'no';
+    const person = r.ok ? await r.json() : {};
+    return person.id && !person.is_anonymous ? 'yes' : 'no';
   } catch { return 'unknown'; }
 }

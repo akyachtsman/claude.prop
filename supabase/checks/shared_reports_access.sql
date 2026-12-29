@@ -47,6 +47,11 @@ begin
     foreach try in array array['truncate', 'references', 'trigger'] loop
       if has_table_privilege('authenticated', 'public.' || tab, try) then raise exception 'ACCESS CHECK FAILED: a signed-in person holds % on %', try, tab; end if;
     end loop;
+    if current_setting('server_version_num')::int >= 170000 then   -- the right is new in Postgres 17
+      foreach try in array array['anon', 'authenticated'] loop
+        if has_table_privilege(try, 'public.' || tab, 'maintain') then raise exception 'ACCESS CHECK FAILED: % holds maintain on %', try, tab; end if;
+      end loop;
+    end if;
   end loop;
   passed := passed + 1;
   if not (has_function_privilege('anon', 'public.read_shared_report(uuid)', 'execute')
