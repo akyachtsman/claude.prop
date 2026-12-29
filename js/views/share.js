@@ -16,8 +16,9 @@ async function copy(address, input) {
 }
 
 /** ctx: { shares, dealId, report, own } — `own` names the parts of the person's own
- *  view that are ticked, so they are told before it leaves. */
-export function openShare(opener, { shares, dealId, report, own }) {
+ *  view that are ticked, so they are told before it leaves; `noPhoto` says its photo
+ *  is a file of theirs, which a link does not carry. */
+export function openShare(opener, { shares, dealId, report, own, noPhoto }) {
   const links = el('ul', { class: 'share-links' });
   const status = el('p', { class: 'view-note', role: 'status', text: 'Looking for links…' });
   const make = primaryButton('Make a link');
@@ -26,6 +27,7 @@ export function openShare(opener, { shares, dealId, report, own }) {
     body: [
       el('p', { text: 'Anyone with the link sees this report without signing in, as it is right now. Later changes to the deal do not show. The link stops after 30 days, or when you switch it off.' }),
       own.length ? el('p', { class: 'neg', text: `Your own view is ticked, so it will be in the link: ${own.join(', ')}.` }) : null,
+      noPhoto ? el('p', { class: 'view-note', text: 'The photo is a file kept in your account, so the link leaves it out.' }) : null,
       links, status,
     ],
     footer: [cancelButton('Done'), make],

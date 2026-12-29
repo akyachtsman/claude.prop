@@ -12,6 +12,7 @@ import { mostToPay, againstAsking } from '../most.js';
 import { cashFit } from '../cash.js';
 import { STAGES, stageOf, isOpenOffer, nextStep, isLate } from '../property.js';
 import { normalizeMedia } from '../media.js';
+import { showPhoto } from '../filestore.js';
 import { verdictPill } from './verdict-pill.js';
 
 // The search, filter and order survive leaving the page and coming back (§11:
@@ -45,8 +46,9 @@ function haystack(p) {
 function thumb(prop) {
   const [src] = normalizeMedia(prop.media).photos;
   if (!src) return null;
-  const img = el('img', { class: 'lcard__photo', loading: 'lazy', alt: '', src });
+  const img = el('img', { class: 'lcard__photo', loading: 'lazy', alt: '' });
   img.addEventListener('error', () => img.remove());   // a listing takes its photos down
+  showPhoto(img, src);
   return img;
 }
 

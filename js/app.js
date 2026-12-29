@@ -26,6 +26,10 @@ import { readDocument, readSomething, applyReading } from './docread.js';
 import { reviewReading } from './views/import-review.js';
 import { prospectDeal, dealFor } from './prospects.js';
 import { isOwned } from './owned.js';
+import { withFile } from './log.js';
+import { tidy } from './views/upload-box.js';
+import { canKeep, deleteFilesOf, keepFile, sinceDeleted, useFiles } from './filestore.js';
+import { DOCUMENTS, judge, pathsOf } from './dealfiles.js';
 import { newProperty, normalizeLoans, applyEstimates, sameListing, updateFromListing, isActive, isArchived } from './property.js';
 
 const view = document.getElementById('view');
@@ -273,12 +277,17 @@ function showArchive() {
       const name = p.name || 'this property';
       const yes = await window.House.confirm({
         title: `Delete ${name} permanently?`,
-        body: 'This cannot be undone.',
+        body: pathsOf(p).length ? 'Its files and photos are deleted too. This cannot be undone.' : 'This cannot be undone.',
         confirm: 'Delete permanently', kind: 'delete', opener,
       });
       if (!yes) return;
       const now = store.get(p.id);
       if (!now || !isArchived(now)) { showArchive(); return; }
+      // Its files first: once the deal is gone, nothing names them.
+      if (pathsOf(now).length && store.isOnline() && canKeep()) {
+        try { await deleteFilesOf(p.id); }
+        catch (e) { toast(`Couldn't delete the files of ${name}, so it is still here. Try again.`, { error: true }); return; }
+      }
       if (!store.remove(p.id)) return;   // offline reject (store toasts) — leave the row
       toast(`${p.name || 'Property'} deleted.`);
       showArchive();
@@ -516,7 +525,7 @@ function paintVerdict(host, m) {
 function stepHistory(id, from, to) {
   if (!from.length) return;
   // An older state, saved over the version now held.
-  const rec = store.save({ ...from[from.length - 1], updatedAt: committedState.updatedAt });
+  const rec = store.save({ ...sinceDeleted(from[from.length - 1]), updatedAt: committedState.updatedAt });
   if (!rec) return;
   from.pop();
   to.push(committedState);
@@ -559,7 +568,7 @@ function openImport() {
   const chooseBtn = el('button', { class: 'btn', type: 'button', text: 'Choose file', onclick: () => picker.click() });
   const upload = el('div', { class: 'upload import-upload' }, [
     window.House.icon('upload'), el('span', { text: 'Drag a rent roll or offering memorandum here, or' }), chooseBtn, picker,
-    el('span', { class: 'upload-limits', text: `PDF, Excel or CSV, up to ${MOST_MB} MB. It is read on this device and sent nowhere.` }),
+    el('span', { class: 'upload-limits', text: `PDF, Excel or CSV, up to ${MOST_MB} MB. It is read on this device.` }),
   ]);
   const importBtn = primaryButton('Import');
   const blankBtn = el('button', { class: 'btn', type: 'button', text: 'Start blank instead' });
@@ -609,7 +618,7 @@ function openImport() {
     return mod.importListing(raw);
   }
   // A document: its pages are read, then shown to take from. `box` is where a refusal goes.
-  async function fromPages(box, name, getPages) {
+  async function fromPages(box, name, getPages, file) {
     let reading;
     try {
       const pages = await getPages();
@@ -623,13 +632,13 @@ function openImport() {
       return;
     }
     d.setBusy(false); d.close();
-    takeReading(reading, name);
+    takeReading(reading, name, undefined, undefined, file);
   }
   const fromFile = (file) => {
     if (!file || chooseBtn.disabled) return;
     window.House.message(upload, ''); say(''); busy(true); importBtn.textContent = 'Import';
     chooseBtn.textContent = 'Reading\u2026';
-    fromPages(upload, file.name, () => readFile(file, (n, of) => { chooseBtn.textContent = `Reading page ${n} of ${of}\u2026`; }));
+    fromPages(upload, file.name, () => readFile(file, (n, of) => { chooseBtn.textContent = `Reading page ${n} of ${of}\u2026`; }), file);
   };
   picker.addEventListener('change', () => { fromFile(picker.files[0]); picker.value = ''; });
   const over = (on) => (e) => { if (on !== null) e.preventDefault(); upload.classList.toggle('is-over', !!on); };
@@ -655,32 +664,42 @@ function openImport() {
 }
 
 // What a document says, ticked by the person, onto a new deal or one already here.
-// `was` is an earlier answer that could not be saved, to start from.
-async function takeReading(reading, fileName, into, was) {
-  const blank = () => { const p = applyDefaults(newProperty({ id: store.newId() })); return p; };
-  const choice = await reviewReading({ reading, fileName, deals: activeDeals(), blank, into, was });
+// `was` is an earlier answer that could not be saved, to start from. `file` is the
+// document itself, kept with the deal when that is ticked (FR-65); each answer that
+// is not saved takes its copy back, and the next one sends it again.
+async function takeReading(reading, fileName, into, was, file) {
+  const newId = store.newId();
+  const blank = () => applyDefaults(newProperty({ id: newId }));
+  const keep = file && canKeep() ? async (id, onPart) => {
+    const { kind, why } = judge(new Uint8Array(await file.slice(0, 4096).arrayBuffer()), file, DOCUMENTS);
+    if (!kind) throw new Error(why);
+    return keepFile(id || newId, { blob: file, kind, name: file.name }, onPart);
+  } : null;
+  const choice = await reviewReading({ reading, fileName, deals: activeDeals(), blank, into, was, keep });
   if (!choice) return;
+  const { kept } = choice, withKept = (p) => (kept ? withFile(p, kept) : p);
+  const again = (target, answer) => { if (kept) tidy([kept]); takeReading(reading, fileName, target, answer, file); };
   if (!choice.deal) {
-    const p = saveNew({ ...applyReading(blank(), choice.taken, { offerToo: true }), name: choice.name || 'New property' });
-    if (p) { if (store.isStorageOK()) toast('Property added.'); else warnStorage(); openProperty(p.id); } else takeReading(reading, fileName, '', choice);   // not saved: what was read is not lost
+    const p = saveNew({ ...withKept(applyReading(blank(), choice.taken, { offerToo: true })), name: choice.name || 'New property' });
+    if (p) { if (store.isStorageOK()) toast('Property added.'); else warnStorage(); openProperty(p.id); } else again('', choice);   // not saved: what was read is not lost
     return;
   }
   const id = choice.deal.id, held = store.get(id);
   if (!held || isArchived(held)) {
     toast(held ? 'That property is in Archived now. Choose again where to put this.' : 'That property no longer exists. Choose again where to put this.', { error: true });
-    takeReading(reading, fileName, '', { ...choice, ticks: { ...choice.ticks, info: null } });   // the details were ticked for that deal
+    again('', { ...choice, ticks: { ...choice.ticks, info: null } });   // the details were ticked for that deal
     return;
   }
   // Changed in another tab while the review was open: what it was held against is gone.
   if (held.updatedAt !== choice.deal.updatedAt) {
     toast('That property was changed meanwhile. Look over the figures again.', { error: true });
-    takeReading(reading, fileName, id, { ...choice, ticks: { ...choice.ticks, info: null } });   // its details may be filled in now
+    again(id, { ...choice, ticks: { ...choice.ticks, info: null } });   // its details may be filled in now
     return;
   }
   const before = deepCopy(held);
   normalizeLoans(before);
-  const saved = store.save(applyReading(before, choice.taken));
-  if (!saved) { takeReading(reading, fileName, id, choice); return; }   // offline reject (store toasts): what was read is not lost
+  const saved = store.save(withKept(applyReading(before, choice.taken)));
+  if (!saved) { again(id, choice); return; }   // offline reject (store toasts): what was read is not lost
   // One change, so Undo on the deal's page takes the whole reading back.
   const sameHistory = historyId === id && committedState && committedState.updatedAt === held.updatedAt;
   undoStack = [...(sameHistory ? undoStack : []), before];
@@ -796,6 +815,7 @@ if (!store.probe() && parseHash().route !== 'shared') toast("Saving is off: the 
 // showing a dead gate.
 try {
   account = await import('./account.js');
+  useFiles(account.files, store.sessionUid);
   await account.initAccount({ rerender: router });
 } catch (e) {
   account = null;

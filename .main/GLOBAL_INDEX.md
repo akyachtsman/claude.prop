@@ -17,7 +17,7 @@ This is a code project: the shared index's "Code work" table applies in full.
 | Screens, styles, words, icons and components | [DESIGN.md](DESIGN.md) |
 | Writing or reviewing app code, the financial model, number formatting, contrast pairs | [CODING.md](CODING.md) |
 | Sign-in, Supabase, RLS, keys, the Edge Function, listing import | [SECURITY.md](SECURITY.md) |
-| Tests, QA, the UI test kit, the S5–S75 scenarios | [TESTING.md](TESTING.md) |
+| Tests, QA, the UI test kit, the S5–S82 scenarios | [TESTING.md](TESTING.md) |
 | Running the UI suite locally in an agent sandbox | [SANDBOX.md](SANDBOX.md) |
 | `cmd refresh-repo`, template drift, `.claude/directive-sync.json`, `.claude/settings.json`, CI callers | [REFRESH.md](REFRESH.md) |
 
@@ -37,9 +37,6 @@ Each departs from a shared rule by the user's decision.
   the Compare table (every metric, sorting, best/worst): §7's pop-over shows only a name and Restore
   and would hide the metrics the user relies on (§1.6). Everything else on it (Restore, Delete
   permanently, the shared confirmation, the toasts) follows the house pattern.
-- **Photos are links** (claude.directives `.main/design/DIALOGS_PAGES_FORMS.md` §13, the upload box;
-  user's decision card, 2026-11-03). The Photos dialog keeps its "Add photo links" box, because a
-  real upload needs a Supabase storage bucket. Picking "Real file upload" reopens it.
 - **One-screen dashboard** (`design.md` house `.card` padding, 48px `.input`, 44px `.btn`; user's
   decision card, 2026-11-03, "Keep one screen, house parts"). On a fine pointer the dashboard keeps
   its compact cards, 26px fields and small buttons (Details, Photos, Undo, Redo, Edit) so all

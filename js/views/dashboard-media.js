@@ -17,6 +17,9 @@
 import { el, clear, toast, houseDialog, field, cancelButton, primaryButton, viewOnlyOffline } from '../dom.js';
 import { marketData, typeFits } from '../markets.js';
 import { safeImageUrl, parsePhotoUrls } from '../media.js';
+import { PICTURES, photoPath, photoRef } from '../dealfiles.js';
+import { canKeep, showPhoto } from '../filestore.js';
+import { saveFiles, tidy, uploadBox } from './upload-box.js';
 
 /** Build the Photos (N) and Listing-details buttons, each fully wired to
  *  its overlay. `onEdit` is the dashboard's commit + auto-save hook, called only
@@ -54,21 +57,21 @@ listingBtn.addEventListener('click', openListing);
 // The photo gallery — the house dialog (design.md §10, §12). It works on a copy:
 // Add photos and each photo's × change only the copy, and Save stores it in one
 // commit (one undo step); Cancel, × and (with nothing changed) Esc and the
-// backdrop leave the deal's photos as they were. Photos are links pasted into
-// the box, not uploaded files (CLAUDE.md -> Design, the Photos ruling).
+// backdrop leave the deal's photos as they were. A photo is a file kept in the
+// account (FR-65) or a link pasted into the box.
 function openGallery() {
-  const photos = [...prop.media.photos];
+  const photos = [...prop.media.photos], here = location.hash;
   const grid = el('div', { class: 'gallery__grid' });
   let d;
   function renderThumbs() {
     clear(grid);
     if (!photos.length) {
-      grid.appendChild(el('p', { class: 'gallery__empty', text: 'No photos yet. Paste photo links below to add them.' }));
+      grid.appendChild(el('p', { class: 'gallery__empty', text: 'No photos yet. Add yours below, or paste photo links.' }));
       return;
     }
     photos.forEach((url, i) => {
       const view = el('button', { class: 'gallery__open', type: 'button', 'aria-label': `View photo ${i + 1}`, title: `View photo ${i + 1}` },
-        [el('img', { class: 'gallery__img', loading: 'lazy', alt: '', src: url })]);
+        [picture(url)]);
       view.addEventListener('click', () => openLightbox(photos, i, view));
       // × takes a photo off before Save (design.md §2, §3: Remove, ×).
       const del = el('button', { class: 'btn btn-icon gallery__del', type: 'button', 'aria-label': `Remove photo ${i + 1}`, title: `Remove photo ${i + 1}` }, [window.House.icon('x')]);
@@ -81,6 +84,8 @@ function openGallery() {
       grid.appendChild(el('figure', { class: 'gallery__cell' }, [view, del]));
     });
   }
+  const picture = (ref) => { const img = el('img', { class: 'gallery__img', loading: 'lazy', alt: '' }); showPhoto(img, ref); return img; };
+  const upload = uploadBox({ takes: PICTURES, words: 'Drag photos here', onChange: () => d.setDirty(true) });
   const ta = el('textarea', { class: 'input gallery__ta', rows: '2', 'aria-label': 'Add photo links', placeholder: 'e.g. https://example.com/front.jpg, one per line' });
   const addBtn = el('button', { class: 'btn', type: 'button', text: 'Add photos' });
   addBtn.addEventListener('click', () => {
@@ -100,17 +105,27 @@ function openGallery() {
   const save = primaryButton('Save');
   d = houseDialog({
     title: 'Photos', className: 'gallery-modal', opener: photosBtn,
-    body: [grid, field('Add photo links', ta), el('div', { class: 'gallery__add' }, [addBtn])],
+    body: [grid, canKeep() ? upload.node : null, field('Add photo links', ta), el('div', { class: 'gallery__add' }, [addBtn])].filter(Boolean),
     footer: [cancelButton(), save],
   });
   renderThumbs();
   viewOnlyOffline(d);
-  save.addEventListener('click', () => {
+  d.done.then(upload.close);
+  save.addEventListener('click', async () => {
+    const off = prop.media.photos.filter((ref) => photoPath(ref) && !photos.includes(ref)).map((ref) => ({ path: photoPath(ref), name: 'this photo' }));
+    const kept = await saveFiles({ dialog: d, save, upload, dealId: prop.id, off });
+    if (!kept) return;
+    if (location.hash !== here) {   // Back was pressed while it was uploading: another page is up
+      tidy(kept); d.close(); toast('You left the deal, so its photos were not saved.', { error: true }); return;
+    }
+    photos.push(...kept.map((f) => photoRef(f.path)));
     const changed = photos.length !== prop.media.photos.length || photos.some((u, i) => u !== prop.media.photos[i]);
     prop.media.photos = photos;
     d.close();
     refreshPhotosBtn();
-    if (changed && onEdit()) toast('Photos saved.');   // a refused save says so itself
+    if (!changed) return;
+    if (onEdit()) toast('Photos saved.');   // a refused save says so itself
+    else tidy(kept);
   });
 }
 
@@ -130,7 +145,7 @@ function openLightbox(photos, start, opener) {
   });
   const title = d.box.querySelector('.dialog-title');
   const paint = () => {
-    img.src = photos[idx];
+    showPhoto(img, photos[idx]);
     title.textContent = `Photo ${idx + 1} of ${photos.length}`;
     img.alt = title.textContent;
   };

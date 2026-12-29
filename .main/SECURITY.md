@@ -22,11 +22,24 @@
   `.claude/settings.json`).
 
 ## Documents (`#/properties` → Import, FR-57)
-- A rent roll or offering memorandum is read on the device and sent nowhere; S74 fails on any request to another site.
-  The file itself is not kept, only the figures the person ticks.
+- A rent roll or offering memorandum is read on the device; S74 fails on any request to another site. The file itself is
+  sent only to the account's own private files (below), on the review's button, while **Keep … with this property** is ticked.
 - A file is untrusted: its text is shown through `textContent`, pdf.js runs with `isEvalSupported` and XFA off and
   no page is drawn, and a workbook that unpacks past 60 MB is refused.
 - They are other people's: tests use invented ones only (`tests/fixtures/`).
+
+## Files kept with a deal (FR-65; migration `0008_deal_files`)
+- The private bucket `deal-files`, one folder per account id. Three policies on `storage.objects`, all `authenticated`: read,
+  add and remove one's own. No update policy, nothing for `anon`, no public address: a file opens at an address signed for an hour,
+  and whoever is given that address can open it until then.
+- The storage holds the limits itself: 50 MB a file, the kinds listed, 5 GB an account (`private.deal_files_bytes()`, because a
+  policy on `storage.objects` cannot read that table; the `private` schema is not exposed by the Data API). `js/dealfiles.js`
+  `TYPES` and `MOST_MB` must match the migration; a unit test compares them.
+- A file is judged by its own first bytes, never its name. HTML and SVG are not kept, so nothing kept can run as a page.
+- An uploaded photo is redrawn as a JPG first, which leaves out where it was taken.
+- Taking a file off a deal deletes it for good, after a confirmation, and so does deleting the deal permanently. Undo never
+  brings one back. A backup holds the files' names, not the files.
+- A report's link never carries a kept photo or its path (`forLink()`).
 
 ## What the map sends (`#/map`, FR-52; the owner's go-ahead, 2026-12-28)
 - Nothing until **Find … on the map** is pressed, which says what goes where. Then each street

@@ -1,10 +1,12 @@
 // cloud.js — Supabase read/write ops for the `properties` table, shaped for the
 // store's cloud backend (js/store.js setSession), and for `prospects`, the
-// listings on the Targets page, and `shared_reports`, the report links. The full property object lives
+// listings on the Targets page, `shared_reports`, the report links, and `deal-files`, the kept files. The full property object lives
 // in the `data` jsonb column; `user_id` defaults to auth.uid() server-side, so the
 // client never sends it and RLS scopes every row to the signed-in user.
 
 import { supabase } from './supabase.js';
+import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from './config.js';
+import { folderOf } from './dealfiles.js';
 
 const TABLE = 'properties';
 const VERSION = 'data->>updatedAt';   // the version a stored deal is at (js/store.js stamps it)
@@ -116,5 +118,63 @@ export const shareOps = {
     const { data, error } = await supabase.rpc('read_shared_report', { link: token });
     if (error) throw asCloudError(error);
     return data;
+  },
+};
+
+// The files kept with the deals (supabase/migrations/0008_deal_files.sql): a private
+// bucket where an account reaches only the folder named after its own id.
+const BUCKET = 'deal-files';
+const HOUR = 3600;
+const files = () => supabase.storage.from(BUCKET);
+// Storage says in `statusCode` what PostgREST says in `status`.
+// Its only refusal of a file in the account's own folder is the 5 GB an account may hold.
+const asFileError = (error) => Object.assign(asCloudError({ message: error.message, status: Number(error.statusCode || error.status) || 0, code: error.error }),
+  { isFull: /row-level security/i.test(error.message || '') });
+
+export const fileOps = {
+  /** Send one file; `onPart(0..1)` as it goes. XMLHttpRequest, since fetch does not
+   *  say how much has been sent. */
+  async send(path, blob, type, onPart = () => {}) {
+    const { data } = await supabase.auth.getSession();
+    if (!data.session) throw asCloudError({ message: 'not authenticated', status: 401 });
+    return new Promise((done, fail) => {
+      const x = new XMLHttpRequest();
+      x.open('POST', `${SUPABASE_URL}/storage/v1/object/${BUCKET}/${path}`);
+      x.setRequestHeader('Authorization', `Bearer ${data.session.access_token}`);
+      x.setRequestHeader('apikey', SUPABASE_PUBLISHABLE_KEY);
+      x.setRequestHeader('Content-Type', type);
+      x.setRequestHeader('x-upsert', 'false');
+      x.upload.addEventListener('progress', (e) => { if (e.lengthComputable) onPart(e.loaded / e.total); });
+      x.addEventListener('load', () => {
+        if (x.status >= 200 && x.status < 300) { done(); return; }
+        let said = {};
+        try { said = JSON.parse(x.responseText); } catch (e) { /* no reason given */ }
+        fail(asFileError({ message: said.message || 'The file was refused', statusCode: said.statusCode || x.status, error: said.error }));
+      });
+      x.addEventListener('error', () => fail(new Error('The connection was lost')));
+      x.send(blob);
+    });
+  },
+  /** [[path, address]] for each that is there. */
+  async addresses(paths) {
+    const { data, error } = await files().createSignedUrls(paths, HOUR);
+    if (error) throw asFileError(error);
+    return data.filter((f) => f.signedUrl && !f.error).map((f) => [f.path, f.signedUrl]);
+  },
+  /** How many went: one that was already gone is not counted. */
+  async remove(paths) {
+    const { data, error } = await files().remove(paths);
+    if (error) throw asFileError(error);
+    return data.length;
+  },
+  /** Everything in one deal's folder. */
+  async removeAll(uid, dealId) {
+    const folder = folderOf(uid, dealId);
+    for (;;) {
+      const { data, error } = await files().list(folder, { limit: 100 });
+      if (error) throw asFileError(error);
+      if (!data.length) return;
+      if (!await fileOps.remove(data.map((f) => `${folder}/${f.name}`))) throw new Error('The files could not be deleted');
+    }
   },
 };

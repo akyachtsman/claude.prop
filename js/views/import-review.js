@@ -17,8 +17,10 @@ const place = (street, { city, state, zip }) => [street, city, [state, zip].filt
  *  null for a new property, `taken` holds the ticked rows for applyReading(). `was` is an
  *  earlier answer to the same reading, to start from its name and ticks. `into` is
  *  the id of the deal to start on, '' for a new property; without it, the one at the
- *  address that was read. */
-export function reviewReading({ reading, fileName, deals, blank, into: chosen, was }) {
+ *  address that was read. `keep(id, onPart)`, when there is one, puts the document
+ *  itself with that deal (null: the new one), on the button and before anything is
+ *  saved; the answer's `kept` is what the deal holds of it. */
+export function reviewReading({ reading, fileName, deals, blank, into: chosen, was, keep }) {
   const { info, expenses, stated, notes } = reading;
   const into = el('select', { class: 'input' }, [
     el('option', { value: '', text: 'A new property' }),
@@ -38,6 +40,8 @@ export function reviewReading({ reading, fileName, deals, blank, into: chosen, w
   const body = el('div', { class: 'review-parts' }), sums = el('div', { role: 'status' }), remarks = el('ul', { class: 'review-notes' });
 
   // The ticks to show again: a detail's go by what the deal has, so another target starts those anew.
+  const keepBox = el('input', { class: 'checkbox', type: 'checkbox', checked: !was || was.keeping });
+  const keepRow = keep ? el('label', { class: 'review-keep' }, [keepBox, el('span', { text: `Keep ${fileName} with this property, private to your account` })]) : null;
   let ticks = (was && was.ticks) || {};
   const ticked = () => Object.fromEntries(Object.entries(rows).map(([k, list]) => [k, list.map((r) => r.box.checked)]));
   let rows = { info: [], tenants: [], expenses: [] };   // [{ box, item }], rebuilt with the target
@@ -122,9 +126,10 @@ export function reviewReading({ reading, fileName, deals, blank, into: chosen, w
     body: [
       el('p', { text: `From ${fileName || 'the table you pasted'}. Check it against the document, and untick anything that is wrong or not wanted. Nothing is saved yet.` }),
       el('div', { class: 'desc-grid' }, [field('Put it in', into), nameField, reading.assumed ? field('Its rents are', by) : null]),
+      keepRow,
       remarks,
       body,
-    ],
+    ].filter(Boolean),
     footer: [cancelButton(), save],
   });
   into.addEventListener('change', () => { ticks = { ...ticked(), info: null }; paint(); });
@@ -132,10 +137,22 @@ export function reviewReading({ reading, fileName, deals, blank, into: chosen, w
   paint();
   noFileDrop(d.box);
   d.setDirty(true);   // reading it took a moment: Escape and the backdrop do not throw it away
-  save.addEventListener('click', () => {
+  save.addEventListener('click', async () => {
     // Offline nothing can be saved: the review stays as it is until the connection is back.
     if (document.body.classList.contains('is-readonly')) { toast('You\u2019re offline. Reconnect, then press it again.', { error: true }); return; }
-    d.close({ deal: target(), name: name.value.trim(), taken: taken(), ticks: ticked(), by: by.value });
+    const deal = target(), answer = { deal, name: name.value.trim(), taken: taken(), ticks: ticked(), by: by.value, keeping: keepBox.checked };
+    if (keepRow && keepBox.checked) {
+      const words = save.textContent, controls = [...d.box.querySelectorAll('input, select')];
+      window.House.message(keepRow, '');
+      d.setBusy(true); save.disabled = true; save.textContent = 'Uploading\u2026'; controls.forEach((n) => { n.disabled = true; });
+      try { answer.kept = await keep(deal ? deal.id : null, (part) => { save.textContent = `Uploading\u2026 ${Math.round(part * 100)}%`; }); }
+      catch (e) {
+        window.House.message(keepRow, `${fileName} could not be kept${e.isFull ? ": your account's 5 GB for files is full" : ''}. Try again, or untick this to go on without it.`);
+      }
+      d.setBusy(false); save.disabled = false; save.textContent = words; controls.forEach((n) => { n.disabled = false; });
+      if (!answer.kept) return;
+    }
+    d.close(answer);
   });
   return d.done.then((v) => (v && v.taken ? v : null));
 }

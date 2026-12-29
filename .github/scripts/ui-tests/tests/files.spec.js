@@ -1,0 +1,196 @@
+// files.spec.js — S82: files kept with a deal (js/dealfiles.js, js/filestore.js), at
+// each project's own size, against a stand-in for the private storage.
+
+import { test, expect } from './lib/fixtures.js';
+import { TEST_UID, installSignedIn } from './_supabase-mock.js';
+import { sampleProperty } from '../../../../js/sample.js';
+
+const PDF = { name: 'Offering memorandum.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 invented') };
+const SHEET = { name: 'Rent roll.xlsx', mimeType: 'application/zip', buffer: Buffer.from([0x50, 0x4b, 3, 4, 0, 0]) };
+const PNG = { name: 'front.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAACgAAAAeCAYAAABe3VzdAAAAW0lEQVR4AezSwQkAIAwEQUlt9mRPNqkVBAL7CWQFX3oQJhf7ntf5xmp+HJAuSEEFqQDN20EFqQDN20EFqQDN20EFqQDN20EFqQDNT+kgdcrzCuY2tRcFa075rw8AAP//3G72ygAAAAZJREFUAwC26F/d7MsUwgAAAABJRU5ErkJggg==', 'base64') };
+
+function watchErrors(page) {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
+  page.on('console', (m) => { if (m.type() === 'error' && !/status of 400/.test(m.text())) errors.push('console: ' + m.text()); });
+  return errors;
+}
+async function openDeal(page, over = {}) {
+  const stub = await installSignedIn(page, { seed: [{ ...sampleProperty(), id: 'a', name: 'Alpha', ...over }] });
+  await page.goto('./#/p/a', { waitUntil: 'load' });
+  await expect(page.locator('.kpi__value')).toHaveCount(15);
+  return { ...stub, deal: () => stub.rows.get('a').data };
+}
+const fits = async (page, box) => {
+  expect(await box.evaluate((d) => d.scrollWidth <= d.clientWidth + 1)).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+};
+
+test('S82 Deal log files — chosen files are sent on Save, open from the log, and deleting asks first', async ({ page, renderWitness }) => {
+  renderWitness();
+  const errors = watchErrors(page);
+  const { files, deal } = await openDeal(page);
+  const log = page.locator('.escrow-btn', { hasText: 'Log' }), box = page.locator('.log-modal'), save = box.locator('.dialog-footer .btn-primary');
+  const figures = () => page.locator('.kpi__value').allTextContents();
+  const before = await figures();
+
+  await log.click();
+  await box.locator('input[type=file]').setInputFiles([PDF, SHEET, { name: 'menu.docx', mimeType: 'text/plain', buffer: Buffer.from('not a Word file') }]);
+  await expect(box.locator('.upload-list li')).toHaveCount(2);
+  await expect(box.getByRole('alert')).toHaveText('menu.docx is not a PDF, Excel, Word or CSV file, or a photo.');
+  await fits(page, box);
+  // Cancel sends nothing.
+  await box.locator('button:has-text("Cancel")').click();
+  await expect(box).toHaveCount(0);
+  expect(files.stored.size).toBe(0);
+
+  await log.click();
+  await box.locator('input[type=file]').setInputFiles([PDF, SHEET]);
+  await box.locator('button[aria-label="Remove Rent roll.xlsx"]').click();
+  await box.locator('input[type=file]').setInputFiles(SHEET);
+  // A failed upload keeps the dialog, what was chosen, and nothing half done.
+  files.fail = 'send';
+  await save.click();
+  await expect(box.getByRole('alert')).toContainText('could not be uploaded');
+  files.fail = 'full';
+  await save.click();
+  await expect(box.getByRole('alert')).toContainText('5 GB for files is full');
+  expect(deal().log).toBeUndefined();
+  files.fail = null;
+  await save.click();
+  await expect(box).toHaveCount(0);
+  await expect(log).toHaveText('Log (2)');
+  await expect.poll(() => (deal().log || { files: [] }).files.map((f) => f.name)).toEqual([PDF.name, SHEET.name]);
+  expect([...files.stored.keys()].every((k) => k.startsWith(`${TEST_UID}/a/`))).toBe(true);
+  expect([...files.stored.values()]).toEqual(['application/pdf', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']);
+  expect(await figures()).toEqual(before);
+
+  // Each opens at an address made for it: the PDF in a tab, the workbook saved under its own name.
+  await log.click();
+  await expect(box.getByRole('link', { name: `${PDF.name}, opens in a new tab` })).toHaveAttribute('href', /\/object\/sign\/deal-files\/.+\.pdf\?token=t$/);
+  await expect(box.getByRole('link', { name: `Download ${SHEET.name}` })).toHaveAttribute('href', /&download=Rent%20roll\.xlsx$/);
+  await fits(page, box);
+
+  // Taking one off deletes it for good, once that is confirmed.
+  await box.locator(`button[aria-label="Remove ${PDF.name}"]`).click();
+  await save.click();
+  const ask = page.locator('dialog.dialog[open]').last();
+  await expect(ask).toContainText(`Delete ${PDF.name}?`);
+  await ask.locator('button:has-text("Cancel")').click();
+  expect(files.stored.size).toBe(2);
+  files.fail = 'remove';
+  await save.click();
+  await ask.locator('.btn-delete').click();
+  await expect(box.getByRole('alert')).toContainText('could not be deleted');
+  files.fail = null;
+  await save.click();
+  await ask.locator('.btn-delete').click();
+  await expect(box).toHaveCount(0);
+  await expect(log).toHaveText('Log (1)');
+  expect(files.stored.size).toBe(1);
+  // Undo does not bring back the name of a file that is gone.
+  await page.locator('button[aria-label="Undo last change"]').click();
+  await expect(log).toHaveText('Log (1)');
+  expect(errors).toEqual([]);
+});
+
+test('S82 Photos — uploaded photos sit beside links, show on the card and the report, and stay off a shared link', async ({ page, renderWitness }) => {
+  renderWitness();
+  const errors = watchErrors(page);
+  const { files, deal, shares } = await openDeal(page);
+  const button = page.locator('.photos-btn', { hasText: 'Photos' }), box = page.locator('.gallery-modal'), save = box.locator('.dialog-footer .btn-primary');
+  await button.click();
+  await box.locator('input[type=file]').setInputFiles([PDF, PNG]);
+  await expect(box.getByRole('alert')).toHaveText(`${PDF.name} is not a JPG, PNG or WebP photo.`);
+  await expect(box.locator('.upload-list img')).toHaveCount(1);
+  await fits(page, box);
+  await save.click();
+  await expect(button).toHaveText('Photos (1)');
+  await expect.poll(() => (deal().media || { photos: [] }).photos.length).toBe(1);
+  expect(deal().media.photos[0]).toMatch(new RegExp(`^file:${TEST_UID}/a/.+\\.jpg$`));
+  expect([...files.stored.values()]).toEqual(['image/jpeg']);   // redrawn, so it carries no place or camera
+  await button.click();
+  await expect(box.locator('.gallery__img')).toHaveAttribute('src', /object\/sign\/deal-files/);
+  await box.locator('.gallery__open').click();
+  await expect(page.locator('.lightbox__img')).toHaveAttribute('src', /object\/sign\/deal-files/);
+  await page.keyboard.press('Escape');
+  await box.locator('button:has-text("Cancel")').click();
+
+  await page.goto('./#/properties');
+  await expect(page.locator('.lcard__photo')).toHaveAttribute('src', /object\/sign\/deal-files/);
+  await page.goto('./#/report/a');
+  await expect(page.locator('.report-photo')).toHaveAttribute('src', /object\/sign\/deal-files/);
+  await page.locator('button:has-text("Share a link")').click();
+  await expect(page.locator('.share-modal')).toContainText('the link leaves it out');
+  await page.locator('.share-modal .btn-primary').click();
+  await expect.poll(() => shares.size).toBe(1);
+  expect(JSON.stringify([...shares.values()][0].report)).not.toContain(TEST_UID);
+  expect(errors).toEqual([]);
+});
+
+test('S82 Deleting a deal permanently deletes its files, and a file that is gone says so', async ({ page }) => {
+  const errors = watchErrors(page);
+  const path = `${TEST_UID}/a/11111111-1111-4111-8111-111111111111.pdf`, lost = path.replace('1111.pdf', '2222.pdf');
+  const file = (at, name) => ({ path: at, name, size: 1000, on: '2026-12-28' });
+  const { files, rows } = await openDeal(page, { log: { notes: [], links: [], files: [file(path, 'Lease.pdf'), file(lost, 'Lost.pdf')] } });
+  files.stored.set(path, 'application/pdf');
+  files.stored.set(path.replace('/a/', '/b/'), 'application/pdf');   // another deal's
+  await page.locator('.escrow-btn', { hasText: 'Log (2)' }).click();
+  await expect(page.locator('.log-modal')).toContainText('Lost.pdf: this file is no longer in your account.');
+  await page.locator('.log-modal button:has-text("Cancel")').click();
+
+  await page.goto('./#/properties');
+  await page.locator('button[aria-label^="Archive "]').click();
+  await page.locator('dialog.dialog[open] .btn-danger').click();
+  await page.locator('#nav-archive').click();
+  files.fail = 'remove';
+  await page.locator('.archive-del').click();
+  await expect(page.locator('dialog.dialog[open]')).toContainText('Its files and photos are deleted too.');
+  await page.locator('dialog.dialog[open] .btn-delete').click();
+  await expect(page.locator('.toast.err')).toContainText('so it is still here');
+  expect(rows.size).toBe(1);
+  files.fail = null;
+  await page.locator('.archive-del').click();
+  await page.locator('dialog.dialog[open] .btn-delete').click();
+  await expect.poll(() => rows.size).toBe(0);
+  expect([...files.stored.keys()]).toEqual([path.replace('/a/', '/b/')]);
+  expect(errors).toEqual([]);
+});
+
+test('S82 Import — the document read stays with its deal, or not when unticked', async ({ page, renderWitness }) => {
+  renderWitness();
+  const errors = watchErrors(page);
+  const { files, rows, deal } = await openDeal(page);
+  const roll = { name: 'roll.csv', mimeType: 'text/csv', buffer: Buffer.from('Tenant,SF,Monthly Rent\nInvented Cafe,1200,2400\nInvented Books,900,1800\nTotal,2100,4200\n') };
+  const review = page.locator('.review-modal'), save = review.locator('.dialog-footer .btn-primary'), keep = review.getByLabel('Keep roll.csv with this property, private to your account');
+  const read = async () => {
+    await page.goto('./#/properties');
+    await page.locator('.toolbar button', { hasText: 'Import' }).first().click();
+    await page.locator('.import-modal input[type=file]').setInputFiles(roll);
+    await expect(keep).toBeChecked();
+  };
+  await read();
+  expect(files.stored.size).toBe(0);   // reading it sends nothing
+  await fits(page, review);
+  files.fail = 'send';
+  await save.click();
+  await expect(review.getByRole('alert')).toContainText('could not be kept');
+  expect(rows.size).toBe(1);
+  files.fail = null;
+  await save.click();
+  await expect.poll(() => rows.size).toBe(2);
+  const made = [...rows.values()].find((r) => r.id !== 'a').data;
+  expect(made.log.files.map((f) => f.name)).toEqual(['roll.csv']);
+  expect(made.log.files[0].path).toContain(`${TEST_UID}/${made.id}/`);
+  expect([...files.stored.keys()]).toEqual([made.log.files[0].path]);
+
+  await read();
+  await review.getByLabel('Put it in').selectOption('a');
+  await keep.uncheck();
+  await save.click();
+  await expect(review).toHaveCount(0);
+  await expect.poll(() => deal().tenants.some((t) => t.name === 'Invented Cafe')).toBe(true);
+  expect(deal().log).toBeUndefined();
+  expect(files.stored.size).toBe(1);
+  expect(errors).toEqual([]);
+});

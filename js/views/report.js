@@ -3,7 +3,7 @@
 // PDF, or to share as a link (js/views/share.js). Nothing leaves without that button.
 
 import { el, render } from '../dom.js';
-import { buildReport, partsFor } from '../report.js';
+import { buildReport, forLink, partsFor } from '../report.js';
 import { printReport, reportSheet } from './report-sheet.js';
 import { openShare } from './share.js';
 
@@ -29,7 +29,7 @@ export function renderReport(container, { property, picks, back, shares }) {
         el('div', { class: 'report-acts' }, [
           el('button', { class: 'btn btn-primary', type: 'button', text: 'Print or save as PDF', onclick: () => printReport(shown) }),
           shares ? el('button', { class: 'btn', type: 'button', 'aria-haspopup': 'dialog', text: 'Share a link', onclick: (e) => openShare(e.currentTarget, {
-            shares, dealId: property.id, report: shown, own: parts.filter((x) => x.own && picks[x.key]).map((x) => x.label) }) }) : null,
+            shares, dealId: property.id, report: forLink(shown, property), noPhoto: !!shown.photo && !forLink(shown, property).photo, own: parts.filter((x) => x.own && picks[x.key]).map((x) => x.label) }) }) : null,
         ]),
       ]),
     ]),

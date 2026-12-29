@@ -1,14 +1,17 @@
 // views/dashboard-log.js — the Progress card's Log button and the dialog it opens:
-// dated notes, offers and counters with their prices, and links to the deal's
-// papers (js/log.js). It works on a copy, like the photo gallery: Save stores it
-// as one undo step, Cancel leaves the deal as it was.
+// dated notes, offers and counters with their prices, and the deal's papers: files
+// kept in the account (FR-65) and links (js/log.js). It works on a copy, like the photo
+// gallery: Save stores it as one undo step, Cancel leaves the deal as it was.
 
 import { el, render, houseDialog, field, cancelButton, primaryButton, toast, viewOnlyOffline } from '../dom.js';
 import * as fmt from '../format.js';
 import { commitNumericInput } from '../mathinput.js';
 import { safeImageUrl as safeUrl } from '../media.js';
 import { KINDS, isPriced, logOf, linkName } from '../log.js';
+import { DOCUMENTS, opensHere, sizeText } from '../dealfiles.js';
+import { addressesOf, canKeep } from '../filestore.js';
 import { cardButton } from './dashboard-dialogs.js';
+import { saveFiles, tidy, uploadBox } from './upload-box.js';
 
 const today = () => new Date().toLocaleDateString('en-CA');
 
@@ -16,15 +19,16 @@ export function logButton({ prop, onEdit }) {
   const button = cardButton('', '', open);
   button.classList.add('escrow-btn');
   function paint() {
-    const { notes, links } = logOf(prop), n = notes.length + links.length;
+    const { notes, links, files } = logOf(prop), n = notes.length + links.length + files.length;
     button.textContent = n ? `Log (${n})` : 'Log';
     button.setAttribute('aria-label', n ? `Deal log, ${n} ${n === 1 ? 'entry' : 'entries'}` : 'Deal log');
   }
 
   function open(opener) {
-    const before = logOf(prop);
-    let { notes, links } = logOf(prop);
-    const noteList = el('ul', { class: 'log-list' }), linkList = el('ul', { class: 'log-list' });
+    const before = logOf(prop), here = location.hash;
+    let { notes, links, files } = logOf(prop);
+    let at = null;   // where each file opens, once known
+    const noteList = el('ul', { class: 'log-list' }), fileList = el('ul', { class: 'log-list' }), linkList = el('ul', { class: 'log-list' });
     const text = (props) => el('input', { class: 'input', type: 'text', autocomplete: 'off', ...props });
     const on = el('input', { class: 'input', type: 'date', value: today() });
     const kind = el('select', { class: 'input' }, KINDS.map((k) => el('option', { value: k, text: k })));
@@ -49,8 +53,20 @@ export function logButton({ prop, onEdit }) {
       render(linkList, links.map((l) => row(linkName(l), [
         el('a', { class: 'link-action', href: l.url, target: '_blank', rel: 'noopener noreferrer', 'aria-label': `${linkName(l)}, opens in a new tab`, text: `${linkName(l)} ↗` }),
       ], () => take(() => { links = links.filter((x) => x !== l); }, name))));
+      render(fileList, files.map((f) => row(f.name, [el('div', { class: 'log-file' }, [fileLink(f), el('span', { class: 'view-note', text: `${sizeText(f.size)}${f.on ? `, added ${fmt.shortDate(f.on)}` : ''}` })])],
+        () => take(() => { files = files.filter((x) => x !== f); }, name))));
+      fileList.hidden = !files.length;
       noteList.hidden = !notes.length;
       linkList.hidden = !links.length;
+    }
+    // A file opens at an address made for it when the log is opened.
+    function fileLink(f) {
+      if (!at) return el('span', { text: f.name });
+      if (!at.has(f.path)) return el('span', { text: `${f.name}: ${canKeep() ? 'this file is no longer in your account.' : 'sign in to open this file.'}` });
+      const url = at.get(f.path);
+      return opensHere(f.path)
+        ? el('a', { class: 'link-action', href: url, target: '_blank', rel: 'noopener noreferrer', 'aria-label': `${f.name}, opens in a new tab`, text: `${f.name} ↗` })
+        : el('a', { class: 'link-action', href: `${url}&download=${encodeURIComponent(f.name)}`, 'aria-label': `Download ${f.name}`, text: f.name });
     }
     function take(change, focusOn) { change(); paintLists(); d.setDirty(true); focusOn.focus(); }
 
@@ -74,6 +90,7 @@ export function logButton({ prop, onEdit }) {
       return true;
     }
 
+    const upload = uploadBox({ takes: DOCUMENTS, words: 'Drag an offering memorandum, rent roll or lease here', onChange: () => d.setDirty(true) });
     const add = (label, run) => el('button', { class: 'btn', type: 'button', text: label, 'data-writes': '', onclick: run });
     const save = primaryButton('Save');
     const d = houseDialog({
@@ -84,23 +101,37 @@ export function logButton({ prop, onEdit }) {
         el('div', { class: 'log-add' }, [add('Add to log', addNote)]),
         noteList,
         el('h3', { text: 'Documents' }),
+        canKeep() ? upload.node : null,
+        fileList,
         el('div', { class: 'log-form log-form--link' }, [field('Name', name), field('Link', url)]),
         el('div', { class: 'log-add' }, [add('Add link', addLink)]),
         linkList,
-      ],
+      ].filter(Boolean),
       footer: [cancelButton(), save],
     });
     paintLists();
     viewOnlyOffline(d);
-    save.addEventListener('click', () => {
+    d.done.then(upload.close);
+    if (files.length) {
+      addressesOf(files.map((f) => f.path)).then((found) => { at = found; paintLists(); },
+        () => window.House.message(fileList, "Your files can't be opened right now. Check your connection, then open the log again."));
+    }
+    save.addEventListener('click', async () => {
       // Something typed and not added yet is meant to be kept.
       if ((noteTyped() && !addNote()) || (linkTyped() && !addLink())) return;
-      const next = logOf({ log: { notes, links } });
+      const off = before.files.filter((f) => !files.some((x) => x.path === f.path));
+      const kept = await saveFiles({ dialog: d, save, upload, dealId: prop.id, off });
+      if (!kept) return;
+      if (location.hash !== here) {   // Back was pressed while it was uploading: another page is up
+        tidy(kept); d.close(); toast('You left the deal, so its log was not saved.', { error: true }); return;
+      }
+      const next = logOf({ log: { notes, links, files: [...files, ...kept] } });
       d.close();
       if (JSON.stringify(next) === JSON.stringify(before)) return;
       prop.log = next;
       paint();
       if (onEdit()) toast('Deal log saved.');   // a refused save says so itself
+      else tidy(kept);
     });
   }
   paint();
