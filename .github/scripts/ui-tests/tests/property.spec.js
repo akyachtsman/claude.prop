@@ -632,6 +632,11 @@ test('S13 KPI formula popup — hovering a metric reveals its formula, clamped t
   await capLabel.focus();
   await expect(tip).toHaveText('NOI ÷ Offer Price');
   await expect(tip).toBeVisible();
+  // a mouse resting on another number and then leaving it does not take it away
+  await page.locator('.kpi--info').last().hover();
+  await page.mouse.move(0, 0);
+  await expect(tip).toHaveText('NOI ÷ Offer Price');
+  await expect(tip).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(tip).toBeHidden();
 });
