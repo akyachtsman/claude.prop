@@ -640,6 +640,12 @@ test('S91 reset link — a dead one is explained though the tab is looked at aga
   await tab.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); });
   await inApp(tab);
   await expect(tab.locator('.toast.err')).toContainText('That link no longer works');
+  // With the deals not loading either, both are said.
+  service.slow = 0;
+  await context.route('**/rest/v1/properties**', (r) => r.abort());
+  await tab.goto('./js/config.js', { waitUntil: 'load' });
+  await tab.goto('./?error_code=otp_expired', { waitUntil: 'load' });
+  await expect(tab.locator('.toast.err')).toHaveText(/That link no longer works.*Couldn't load your account/, { timeout: 15_000 });
 });
 
 for (const refused of [false, true]) {

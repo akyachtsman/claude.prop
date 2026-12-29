@@ -80,7 +80,8 @@ async function applySession(session, gone) {
   } catch (e) {
     if (gone()) return;
     if (e && e.isAuth) { onAuthLost(); return; }   // expired session → sign out, don't reconcile
-    toast("Couldn't load your account, so these are the deals saved on this device.", { error: true });
+    toast(`${linkFailed ? `${linkFailed} ` : ''}Couldn't load your account, so these are the deals saved on this device.`, { error: true });
+    linkFailed = null;   // one message shows at a time, so it said both
     return;   // the reconcile needs the account's real rows; the next sign-in runs it
   }
   await reconcile(session.user.id);
@@ -449,11 +450,12 @@ export async function initAccount({ rerender: rr }) {
       // after Not now. The account is already applied then: only look for edits made elsewhere.
       if (!formEnds && (signedIn || event === 'INITIAL_SESSION') && booted && uid && uid === store.sessionUid()) { pickUpChanges(); return; }
       if (formEnds || signedIn || event === 'INITIAL_SESSION' || event === 'SIGNED_OUT') {
+        if (uid && openedWith !== undefined && openedWith !== uid) linkFailed = null;   // a sign-in made since then needs no other link
         const atStart = !booted, ready = useSession(sess);
         if (formEnds && booted) rerender();    // the form goes at once, however slow the deals are
         if (!await ready) { done(); return; }
-        if (sess && linkFailed) {              // a sign-in made since then needs no other link
-          if (openedWith === undefined || openedWith === uid) toast(`${linkFailed} To get a new one, sign out and choose Forgot password?`, { error: true });
+        if (sess && linkFailed) {
+          toast(`${linkFailed} To get a new one, sign out and choose Forgot password?`, { error: true });
           linkFailed = null;
         }
         if (!booted) done();
