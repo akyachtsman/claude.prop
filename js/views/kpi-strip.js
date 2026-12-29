@@ -19,11 +19,6 @@ export function kpiStrip(onChanged) {
     placeAbove(tip, anchor, { gap: 6, margin: 8, align: 'center' });   // flips below if it would leave the viewport
   }
   const hideTip = () => tip.classList.remove('kpi-tip--on');
-  // The formula the keyboard opened stays while its label has the focus. Scrolling to
-  // that label slides tiles past a still mouse, so only a mouse that moves takes over,
-  // and leaving a tile hands the formula back.
-  let held = null;
-  const release = () => { held = null; hideTip(); };
 
   const tiles = KPIS.map(({ label, formula }, i) => {
     const value = el('div', { class: 'kpi__value' });
@@ -36,17 +31,11 @@ export function kpiStrip(onChanged) {
       labelBtn, value, note,
       el('span', { class: 'sr-only', id: 'kpi-f' + i, text: 'Formula: ' + formula }),
     ]);
-    tile.addEventListener('mouseenter', () => { if (!held) showTip(tile, formula); });
-    tile.addEventListener('mousemove', (e) => { if (held && (e.movementX || e.movementY)) showTip(tile, formula); });
-    tile.addEventListener('mouseleave', () => (held ? held() : hideTip()));
-    labelBtn.addEventListener('pointerdown', () => { held = null; });   // from here it follows the pointer
-    labelBtn.addEventListener('focus', () => {
-      const open = () => showTip(tile, formula);
-      if (labelBtn.matches(':focus-visible')) held = open;
-      open();
-    });
-    labelBtn.addEventListener('blur', release);
-    labelBtn.addEventListener('keydown', (e) => { if (e.key === 'Escape') release(); });
+    tile.addEventListener('mouseenter', () => showTip(tile, formula));
+    tile.addEventListener('mouseleave', hideTip);
+    labelBtn.addEventListener('focus', () => showTip(tile, formula));
+    labelBtn.addEventListener('blur', hideTip);
+    labelBtn.addEventListener('keydown', (e) => { if (e.key === 'Escape') hideTip(); });
     return { tile, value, note };
   });
   const strip = el('section', { class: 'kpi-strip', 'aria-label': 'Key metrics' }, GROUPS.map((g) =>
