@@ -153,7 +153,8 @@ export async function installFiles(page) {
       return state.stored.has(path) ? route.fulfill({ status: 200, contentType: state.stored.get(path).startsWith('image/') ? 'image/png' : state.stored.get(path), body: pixel }) : refuse('404', 'Object not found');
     }
     if (req.method() === 'POST' && at === 'sign/deal-files') {
-      return answer(200, req.postDataJSON().paths.map((path) => (state.stored.has(path) && own(path) ? { path, signedURL: `/object/sign/deal-files/${path}?token=t`, error: null } : { path, signedURL: null, error: 'Either the object does not exist or you do not have access to it' })));
+      const under = new URL(req.url()).pathname.split('storage/v1')[1];   // Storage answers with a path below its own address
+      return answer(200, req.postDataJSON().paths.map((path) => (state.stored.has(path) && own(path) ? { path, signedURL: `${under}/${path}?token=t`, error: null } : { path, signedURL: null, error: 'Either the object does not exist or you do not have access to it' })));
     }
     if (req.method() === 'POST' && at === 'list/deal-files') {
       const { prefix } = req.postDataJSON();
