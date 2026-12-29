@@ -120,8 +120,10 @@ read-only, later phase.
   same address is offered first) and what to take; unticked and unread values leave the deal as
   it is. Tenants are taken as the whole building: the ticked rows replace the deal's tenants,
   and lease terms the document does not give are kept from the deal's tenant of the same name.
-  Rent given by the year, or by the SF and year, is turned into rent a month. An expense line
-  the app has no row for is added as a line of its own. The seller's own NOI, cap rate and
+  Rent given by the year, or by the SF and year, is turned into rent a month. Expenses given
+  for part of a year (a month, a quarter, a year to date) are worked out to a whole one, and
+  the review says so. A ticked expense counts in NOI, even where the deal had it switched off.
+  An expense line the app has no row for is added as a line of its own. The seller's own NOI, cap rate and
   occupancy are shown beside what the deal works out to from what was read, and change no
   figure. A PDF that is pictures of pages, a file with nothing readable, and a file that is not
   one of the four kinds each say so and save nothing. Nothing is added to the property analysis

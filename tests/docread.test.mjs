@@ -943,3 +943,36 @@ test('a broken workbook is given up on quickly', () => {
   assert.ok(performance.now() - started < 2000);
   assert.deepEqual(shownAs('<numFmts><numFmt numFmtId="164" formatCode="[>100]0.0%"/></numFmts><cellXfs><xf numFmtId="164"/><xf numFmtId="14"/></cellXfs>'), ['percent', 'date']);
 });
+
+test('expenses for part of a year are worked out to a whole one, and it says so', () => {
+  const costs = [['Real Estate Taxes', 600], ['Insurance', 300], ['Utilities', 300]];
+  const read = (heads, f, titles = []) => {
+    const got = readDocument([gridPage([...titles.map((t) => [t]), ['Item', ...heads], ...costs.map(([l, v]) => [l, ...f(v).map(String)]), ['Total Expenses', ...f(1200).map(String)]], 'x')], new Date('2026-12-28'));
+    return [got.expenses.reduce((s, e) => s + e.amount, 0), got.notes.filter((n) => !n.ok).map((n) => n.text).join(' ')];
+  };
+  const one = (v) => [v];
+  for (const head of ['YTD June 2026', 'Year to Date 6/30/2026', 'Jan - Jun 2026', '6 Months']) assert.deepEqual(read([head], one), [2400, 'The document gives expenses for 6 months. A year is worked out from them.'], head);
+  for (const title of ['Six Months Ended June 30, 2026', 'Period = Jan 2026-Jun 2026']) assert.equal(read(['Amount'], one, ['Sample Plaza', title])[0], 2400, title);
+  assert.equal(read(['Q1 2026'], one)[0], 4800);
+  assert.equal(read(['Jan', 'Feb', 'Mar', 'YTD Total'], (v) => [v, v, v, v * 3])[0], 14400);
+  assert.deepEqual(read(['Q1', 'Q2', 'Q3', 'Q4'], (v) => [v, v, v, v]), [4800, '']);
+  assert.deepEqual(read(['2025 Actual', 'YTD June 2026'], (v) => [v * 2, v]), [2400, '']);
+  assert.deepEqual(read(['Dec 2027', 'Dec 2028', 'Dec 2029'], (v) => [v, v * 2, v * 3]), [1200, '']);
+  assert.match(read(['YTD'], one)[1], /does not say how many months/);
+  for (const title of ['Twelve Months Ended June 30, 2026', 'Offered June 2026', 'Rent Roll as of June 30, 2026']) assert.deepEqual(read(['Amount'], one, [title]), [1200, ''], title);
+});
+
+test('a sum under the tenants with no "Total" is no tenant', () => {
+  for (const last of ['Annual Rent,,42000', 'Monthly Rent,,3500', 'Annual Income,,42000', 'Rent per SF,,22', 'Leasable Area,1900,']) {
+    assert.deepEqual(table(`Tenant,SF,Monthly Rent\nAlpha,1000,2000\nBeta,900,1500\n${last}`).tenants.map((t) => t.tenant.name), ['Alpha', 'Beta'], last);
+  }
+  const roll = table('Tenant,SF,Monthly Rent,Status\nAlpha,1000,2000,Not Vacant\nBeta,900,1500,Vacant');
+  assert.deepEqual(roll.tenants.map((t) => t.tenant.name), ['Alpha', 'Vacant']);
+});
+
+test('units rented go by the spaces read, whichever are ticked', () => {
+  const read = table('Unit,Tenant,SF,Monthly Rent\n1,Alpha,500,900\n2,Beta,500,900\n3,Vacant,500,');
+  const deal = newProperty({ id: 'x' });
+  deal.info.units = 3; deal.info.unitsRented = 3;
+  assert.equal(applyReading(deal, { tenants: read.tenants.filter((t) => !t.empty) }).info.unitsRented, 2);
+});

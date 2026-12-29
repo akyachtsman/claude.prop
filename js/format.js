@@ -29,6 +29,9 @@ export function moneyCents(v) {
   })));
 }
 
+/** $1,234.56, or $1,234 when there are no cents. */
+export const moneyShort = (v) => moneyCents(v).replace(/\.00$/, '');
+
 /** Whole-number percent from a ratio (0.073 → "7%"). design.md default. */
 export function percent(v) {
   return orDash(v, (n) => Math.round(n * 100) + '%');

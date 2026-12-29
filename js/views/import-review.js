@@ -87,7 +87,7 @@ export function reviewReading({ reading, fileName, deals, blank, into: chosen, w
       part('tenants', `Tenants: ${tenants.length - empties}${empties ? `, and ${empties} empty ${empties === 1 ? 'space' : 'spaces'}` : ''}`,
         `Found ${/^(page|sheet)/.test((tenants[0] || {}).where) ? 'on' : 'in'} ${(tenants[0] || {}).where}.${held ? ` The ticked rows replace the ${held === 1 ? 'tenant' : `${held} tenants`} on the deal now.${tenants.some((t) => t.kept) ? ' Lease terms the document does not give stay as they are.' : ''}` : ''}`, tenants,
         [['Tenant'], ['SF', true], ['Rent / mo', true], ...(anyEnd ? [['Lease ends']] : []), ...(anyOptions ? [['Options']] : []), ...(anyUp ? [['Yearly increase', true]] : []), ...(anyPays ? [['Shared expenses']] : [])],
-        ({ tenant: t, empty: vacant }) => [t.name, show('rentableSF', t.sf), vacant ? '$0' : fmt.moneyCents(t.monthlyIncome).replace(/\.00$/, ''),
+        ({ tenant: t, empty: vacant }) => [t.name, show('rentableSF', t.sf), fmt.moneyShort(vacant ? 0 : t.monthlyIncome),
           ...(anyEnd ? [fmt.shortDate(t.leaseExpires)] : []), ...(anyOptions ? [t.leaseOptions || '—'] : []),
           ...(anyUp ? [t.increase === undefined ? '—' : fmt.percent2(t.increase)] : []), ...(anyPays ? [t.pays ? 'Pays its share' : '—'] : [])]),
       part('expenses', 'Expenses, a year', expenses.some((e) => !e.amount) ? 'A cost the document puts at $0 starts unticked.' : '', expenses, [['Line'], ['In the document', true], ...nowHead, ['Found on']],
