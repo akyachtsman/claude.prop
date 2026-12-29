@@ -324,11 +324,16 @@ test('a backup over rates only the weekly run put here: what was typed into the 
   store.saveSettings({ market: { conditions: weekly, markets: [] } });
   load(undefined);
   assert.deepEqual(store.settings().market.conditions, weekly);
+  load({ ratesAsOf: '2026-12-28', treasury10: 0.05 });                                   // a backup of an earlier run's
+  assert.deepEqual(store.settings().market.conditions, weekly);
   load(typed);
   assert.deepEqual(store.settings().market.conditions, typed);
   store.saveSettings({ market: { conditions: { ...typed, ...weekly }, markets: [] } });   // the run, over typed ones
   load(typed);
   assert.deepEqual(store.settings().market.conditions, { ...typed, ...weekly });
+  reset();                                                                               // a fresh browser takes either
+  load(weekly);
+  assert.deepEqual(store.settings().market.conditions, weekly);
 });
 
 test('landed() tells whether a save reached the account, and a new deal that did not is not kept', async () => {

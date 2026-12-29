@@ -55,7 +55,7 @@ export function ratesSql({ treasury, mortgage }, { preview = false } = {}) {
   }
   const start = JSON.stringify(Object.fromEntries(['asOf', ...RATES].map((k) => [k, DEFAULT_CONDITIONS[k]])));
   const was = (k) => `(c->>'${k}')::numeric`;
-  const moved = (k) => `round(${was(k)} + ${treasury.rate} - ${was('treasury10')}, 4)`;
+  const moved = (k) => `round(${was(k)} + ${treasury.rate} - ${was('treasury10')}, 6)`;
   const side = (from) => `jsonb_build_object(${RATES.map((k) => `'${k}', ${from}->'${k}'`).join(', ')})`;
   return `with held as (
   select u.id as user_id, p.data, '${start}'::jsonb || coalesce(p.data #> '{values,market,conditions}', '{}') as c
