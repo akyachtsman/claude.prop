@@ -118,5 +118,6 @@ test('a saved split moves no figure, and is on the report only when ticked', () 
   assert.deepEqual(part.table.rows[0].cells, ['Put in at closing', '-$355,030', '-$35,503', '-$319,527']);
   assert.match(part.notes[2], /loses money is paid in by share of the cash/);   // its loans cost more than it earns
   assert.equal(buildReport({ ...plain(), split: TEN }, { split: true }).sections[0].notes.length, 2);
-  assert.match(part.notes[0], /I put in 10% of the cash and partners 90%.*8% preferred return.*I get 30%/);
+  assert.match(part.notes[0], /I put in 10% of the cash and partners 90%.*a preferred return of 8%.*I get 30%/);
+  assert.match(part.notes[1], /The sale is \$47,561 short of returning the cash with the preferred return, so none of it is split\. Before tax\.$/);
 });

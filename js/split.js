@@ -60,6 +60,8 @@ export function splitDeal(p, m, terms = splitTerms(p)) {
 
 const pct = (v) => `${fmt.percentInput(v)}%`;
 
+const shortfall = (s) => (Math.round(s.short) > 0 ? `The sale is ${fmt.money(s.short)} short of returning the cash with the preferred return, so none of it is split.` : '');
+
 /** What the split does for you, in a sentence or two. `s` is splitDeal()'s. */
 export function splitAnswer(s) {
   const { whole, you } = s, extra = Math.round(you.profit - whole.profit * s.own);
@@ -67,7 +69,7 @@ export function splitAnswer(s) {
   const result = whole.profit < 0 ? `The deal loses ${fmt.money(-whole.profit)}. ${yours}.`
     : mine < 0 ? `${yours} on a deal that makes ${fmt.money(whole.profit)}.`
       : `You get ${fmt.money(mine)} of the ${fmt.money(whole.profit)} profit${extra && s.own > 0 ? `, ${fmt.money(Math.abs(extra))} ${extra > 0 ? 'more' : 'less'} than ${pct(s.own)} of it` : ''}.`;
-  return result + (Math.round(s.short) > 0 ? ` The sale is ${fmt.money(s.short)} short of returning the cash with the preferred return, so none of it is split.` : '');
+  return [result, shortfall(s)].filter(Boolean).join(' ');
 }
 
 /** The split's own table: { heads, rows: [{ label, cells, total }] }, formatted.
@@ -91,8 +93,8 @@ export function splitReport(p, m) {
   return {
     table: { heads, words: 1, rows: rows.map((r) => ({ cells: [r.label, ...r.cells], total: r.total })) },
     notes: [
-      `I put in ${pct(s.own)} of the cash and partners ${pct(1 - s.own)}. Each year first pays a ${pct(s.pref)} preferred return on the cash put in. I get ${pct(s.above)} of what is above it and partners ${pct(1 - s.above)}.`,
-      `The sale at the end of year ${s.year} pays any preferred return still owed, returns the cash put in, then splits the rest the same way. Before tax.`,
+      `I put in ${pct(s.own)} of the cash and partners ${pct(1 - s.own)}. Each year first pays a preferred return of ${pct(s.pref)} on the cash put in. I get ${pct(s.above)} of anything above it and partners ${pct(1 - s.above)}.`,
+      `The sale at the end of year ${s.year} pays any preferred return still owed, then the cash put in, then splits anything left the same way. ${[shortfall(s), 'Before tax.'].filter(Boolean).join(' ')}`,
       ...(s.rows.slice(1, -1).some((r) => r.whole < 0) ? ['A year that loses money is paid in by share of the cash. That cash earns the preferred return from the next year and comes back at the sale.'] : []),
     ],
   };
