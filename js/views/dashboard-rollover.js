@@ -5,9 +5,9 @@
 
 import { el, render, houseDialog, scrollWrap, field, cancelButton, primaryButton, toast, viewOnlyOffline, tableHead } from '../dom.js';
 import * as fmt from '../format.js';
-import { compute } from '../model.js';
+import { HOLD_YEARS, compute } from '../model.js';
 import { leaseSummary } from '../leases.js';
-import { HOLD_YEARS, releasingCost, releasingTerms } from '../releasing.js';
+import { releasingCost, releasingTerms } from '../releasing.js';
 import { criteria, UNKNOWN_DEBT } from '../criteria.js';
 import { RELEASING, numberInput } from './criteria-form.js';
 import { cardButton, facts, numCell, yearsText } from './dashboard-dialogs.js';

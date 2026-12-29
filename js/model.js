@@ -7,7 +7,7 @@
 import { feesTotal } from './cash.js';
 import { billedBack, ownGrowth } from './lease-terms.js';
 
-const HOLD_YEARS = 5;
+export const HOLD_YEARS = 5;   // the headline hold; the after-tax, re-leasing and loan-quote sums run over it too
 const MAX_YEARS = 10;
 
 /** Safe divide: null on divide-by-zero / non-finite (renders as "—"). */
