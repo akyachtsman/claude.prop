@@ -12,3 +12,7 @@
 
 export const SUPABASE_URL = 'https://yucnxlimmrgzbqtdizle.supabase.co';
 export const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_rkz5kMusAPXep8d8LTbXZQ_5SRFHuC9';
+
+// Whether the sign-in page offers Create an account. It only shows or hides the way in: the
+// lock is Supabase's own setting, and the two change together (.main/SECURITY.md → Accounts).
+export const SIGN_UPS_OPEN = false;
