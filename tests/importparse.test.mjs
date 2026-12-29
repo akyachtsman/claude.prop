@@ -27,21 +27,21 @@ test('parseLoopNetHtml extracts a property from pasted page source', () => {
   const res = parseLoopNetHtml(html);
   assert.equal(res.ok, true);
   const p = res.property;
-  assert.equal(p.id, 'loopnet-41097591');
-  assert.equal(p.name, '1835 Fulton Ave');
+  assert.equal(p.id, 'loopnet-10000001');
+  assert.equal(p.name, '1835 Example Ave');
   assert.equal(p.info.propertyType, 'Retail');
   assert.equal(p.info.subtype, 'Storefront Retail/Office');
   assert.equal(p.info.askingPrice, 1050000);
   assert.equal(p.offer.offerPrice, 1050000);
   assert.equal(p.info.rentableSF, 4697);
-  assert.deepEqual([p.info.address, p.info.city, p.info.state, p.info.zip], ['1835 Fulton Ave', 'Sacramento', 'CA', '95825']);
+  assert.deepEqual([p.info.address, p.info.city, p.info.state, p.info.zip], ['1835 Example Ave', 'Sacramento', 'CA', '95825']);
   assert.equal(p.info.yearBuilt, '1960');
   assert.equal(p.info.zoning, 'SPA LC');
   assert.equal(p.info.lotSize, '0.25 AC');
-  assert.equal(p.info.apn, '278-0240-010');
+  assert.equal(p.info.apn, '000-0000-010');
   assert.equal(p.info.appraisedValue, 808746);
-  assert.equal(p.info.broker, 'Daniel Mueller & Cameron Freelove — Century 21 Select Real Estate Inc.');
-  assert.match(p.info.source, /loopnet\.com\/Listing\/1835-Fulton-Ave-Sacramento-CA\/41097591/);
+  assert.equal(p.info.broker, 'Sample Agent A & Sample Agent B — Sample Realty Inc.');
+  assert.match(p.info.source, /loopnet\.com\/Listing\/1835-Example-Ave-Sacramento-CA\/10000001/);
   assert.equal(p.media.photos.length, 3);
   assert.ok(p.media.photos[0].includes('Building-Photo-1-Large.jpg'));
   // opportunity zone / walk score have no dedicated field → folded into description
