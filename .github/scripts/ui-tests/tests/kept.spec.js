@@ -1,9 +1,9 @@
-// kept.spec.js — S77: kept listings at your price (atYourPrice() in js/prospects.js), at each project's own size.
+// kept.spec.js — S86: kept listings at your price (atYourPrice() in js/prospects.js), at each project's own size.
 
 import { test, expect } from './lib/fixtures.js';
 import { installSignedIn, sampleProspects } from './_supabase-mock.js';
 
-test('S77 Kept listings at your price — Home counts them, the Kept tab marks them, and both follow the buying criteria', async ({ page, renderWitness }) => {
+test('S86 Kept listings at your price — Home counts them, the Kept tab marks them, and both follow the buying criteria', async ({ page, renderWitness }) => {
   renderWitness();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));

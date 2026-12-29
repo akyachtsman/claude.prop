@@ -153,7 +153,7 @@ export async function installShares(page, shares = new Map()) {
   });
   await page.route('**/rest/v1/rpc/read_shared_report', (route) => {
     const row = shares.get(JSON.parse(route.request().postData()).link);
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(row ? { report: row.report, until: row.expires_at } : null) });
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(row && Date.parse(row.expires_at) > Date.now() ? { report: row.report, until: row.expires_at } : null) });
   });
   return shares;
 }

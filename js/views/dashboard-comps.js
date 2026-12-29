@@ -3,7 +3,7 @@
 // not on the dashboard, so the deal's page has nothing more on it. It works on a
 // copy: Save stores it as one undo step, Cancel leaves the deal as it was.
 
-import { el, render, houseDialog, scrollWrap, field, cancelButton, primaryButton, toast, viewOnlyOffline } from '../dom.js';
+import { el, render, houseDialog, scrollWrap, field, cancelButton, primaryButton, toast, viewOnlyOffline, tableHead } from '../dom.js';
 import * as fmt from '../format.js';
 import { compute } from '../model.js';
 import { rentPer } from '../stabilized.js';
@@ -40,7 +40,7 @@ function table(p, m, { sold, asked }) {
   const count = (x, show) => (x.mid === null ? '—' : [show(x.mid), el('small', { text: `of ${x.n}` })]);
   const row = (label, ...cells) => el('tr', {}, [el('th', { scope: 'row', text: label }), ...cells.map((inside) => el('td', { class: 'num' }, inside))]);
   return el('table', { class: 'table comps-table' }, [
-    el('thead', {}, el('tr', {}, ['', 'Sold', 'Asking', 'This deal'].map((h, i) => el('th', { scope: 'col', class: i ? 'num' : null, text: h })))),
+    tableHead(['', 'Sold', 'Asking', 'This deal']),
     el('tbody', {}, [
       row('Price per SF', count(sold.perSF, perSF), count(asked.perSF, perSF), perSF(m.priceSF || null)),
       row('CAP', count(sold.cap, fmt.percent2), count(asked.cap, fmt.percent2), m.noi > 0 ? fmt.percent2(m.cap) : '—'),
