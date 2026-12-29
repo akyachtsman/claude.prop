@@ -12,7 +12,8 @@ test('S80 Hold, sell or refinance — each owned building three ways today, from
   // The worked example: worth $2,000,000, $1,100,000 owed, $150,000 of income, $96,000 of payments.
   const example = { ...sampleProperty(), id: 'a', name: 'Alpha', track: { stage: 'Closed' }, offer: { offerPrice: 2000000, fees: 0, improvements: 0 },
     loans: [{ ltv: 0.55, rate: 96000 / 1100000, termYears: 25, maturityYears: 0, type: 'IO' }], owned: { boughtOn: '2025-09-22', rent: 190000, expenses: 40000 } };
-  const { rows } = await installSignedIn(page, { seed: [example, { ...sampleProperty(), id: 'b', name: 'Beta', track: { stage: 'Closed' } }] });
+  const { rows } = await installSignedIn(page, { seed: [example, { ...sampleProperty(), id: 'b', name: 'Beta', track: { stage: 'Closed' } },
+    { ...sampleProperty(), id: 'c', name: 'Gamma', track: { stage: 'Closed' }, owned: { rent: 1000, expenses: 5000 } }] });
   await page.goto('./#/owned', { waitUntil: 'load' });
   const table = page.locator('.owned-table', { hasText: 'Hold: equity earns' }), row = (name) => table.locator('tbody tr', { hasText: name });
   const cells = (name) => row(name).locator('td');
@@ -24,7 +25,8 @@ test('S80 Hold, sell or refinance — each owned building three ways today, from
   await expect(cells('Beta').nth(0)).toContainText('a year as planned');
   await expect(cells('Beta').nth(2)).toHaveClass(/neg/);
   await expect(cells('Beta').nth(3)).toContainText('now, as planned');
-  await expect(page.locator('#view')).toContainText('The whole loan counts as still owed on Beta');
+  await expect(page.locator('#view')).toContainText('The whole loan counts as still owed on Beta, Gamma: press Update to enter the day you bought each.');
+  await expect(cells('Gamma').nth(2)).toHaveText('—no income to carry a loan');   // no loan to speak of, so no figures for one
   await expect(page.locator('#view')).toContainText('Loan rates are the ones on Markets, entered ');
 
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);

@@ -98,10 +98,10 @@ function choicesTable(rows) {
       el('th', { scope: 'row', text: nameOf(r.p) }),
       earns === null ? none(sell ? 'no equity' : 'no value yet') : numCell(fmt.percent2(earns), { bad: earns < 0, sub: `${fmt.money(r.afterDebt)} a year${r.actual ? '' : ' as planned'}` }),
       sell ? numCell(fmt.money(sell.net), { bad: sell.net < 0, sub: `after ${fmt.money(sell.costs)} to sell` }) : none('no value yet'),
-      ...(refi ? [
-        numCell(fmt.money(refi.out), { bad: refi.out < 0, sub: refi.loan > 0 ? `${fmt.money(refi.loan)} loan at ${fmt.percent2(refi.rate)}` : refi.sizedBy === 'income' ? 'no income to carry a loan' : 'no new loan' }),
+      ...(refi && refi.loan > 0 ? [
+        numCell(fmt.money(refi.out), { bad: refi.out < 0, sub: `${fmt.money(refi.loan)} loan at ${fmt.percent2(refi.rate)}` }),
         numCell(fmt.money(refi.after), { bad: refi.after < 0, sub: `${fmt.money(r.afterDebt)} now${r.actual ? '' : ', as planned'}` }),
-      ] : [none(sell ? 'no rate on Markets' : 'no value yet'), none('')]),
+      ] : [none(!sell ? 'no value yet' : !refi ? 'no rate on Markets' : refi.sizedBy === 'income' ? 'no income to carry a loan' : 'no new loan'), none('')]),
     ]);
   }));
 }
@@ -111,7 +111,7 @@ function choicesNotes(rows) {
   return [
     `Below zero is money to pay in. A sale counts ${fmt.percentInput(t.selling)}% to sell. A new loan is the smaller of ${fmt.percentInput(t.ltv)}% of the value and what the income carries at ${fmt.ratio(lenderNeeds())} DSCR, less ${fmt.percentInput(t.costs)}% in costs. A property with its own percentages in Sell or refinance uses those.`,
     `Loan rates are the ones on Markets, entered ${fmt.shortDate(c.asOf)}.${conditionsAge(c).stale ? ' They are over 30 days old: update them there first.' : ''} Before tax, without any fee for paying a loan off early.`,
-    undated.length ? `The whole loan counts as still owed on ${undated.join(', ')}: press Update to enter the day you bought it.` : null,
+    undated.length ? `The whole loan counts as still owed on ${undated.join(', ')}: press Update to enter the day you bought ${undated.length === 1 ? 'it' : 'each'}.` : null,
   ].filter(Boolean);
 }
 
