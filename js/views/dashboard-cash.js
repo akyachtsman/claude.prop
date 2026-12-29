@@ -30,7 +30,7 @@ export function cashButton({ prop, onEdit }) {
     const typed = () => {
       const { feeLines, ...offer } = prop.offer;
       const next = Object.fromEntries(lines.map((l) => [l.key, l.value()]));
-      return { ...offer, fees: commitNumericInput(other.input.value).value,   // may be below 0: a credit from the seller
+      return { ...offer, fees: commitNumericInput(other.input.value, { money: true }).value,   // may be below 0: a credit from the seller
         ...(Object.values(next).some((v) => v > 0) ? { feeLines: next } : {}) };
     };
     const answer = el('div', { role: 'status' });

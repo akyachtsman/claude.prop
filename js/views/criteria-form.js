@@ -4,9 +4,10 @@
 import { el, houseDialog, field, cancelButton, primaryButton } from '../dom.js';
 import * as fmt from '../format.js';
 import { commitNumericInput } from '../mathinput.js';
+import { keepNumber } from './fields.js';
 import { criteria, DEFAULTS } from '../criteria.js';
 
-// [label, path in the criteria, 'pct' stored as a ratio | 'num' | 'money', shown with commas]
+// [label, path in the criteria, 'pct' stored as a ratio | 'num' | 'money' and 'count', shown with commas]
 const MINIMUMS = [
   ['Minimum CAP %', ['minCap'], 'pct'], ['Minimum DSCR', ['minDscr'], 'num'],
   ['Minimum cash on cash %', ['minCashOnCash'], 'pct'], ['Minimum IRR %', ['minIrr'], 'pct'],
@@ -29,8 +30,9 @@ const read = (from, path) => path.reduce((o, k) => o[k], from);
 /** One number's box: { input, show(v), value() }, never below 0. */
 export function numberInput(kind, start, blankZero = false) {
   const input = el('input', { class: 'input', type: 'text', inputmode: 'decimal', autocomplete: 'off' });
-  const show = (v) => { input.value = blankZero && !v ? '' : kind === 'pct' ? fmt.percentInput(v) : kind === 'money' ? fmt.numberField(v) : String(v); };
+  const show = (v) => { input.value = blankZero && !v ? '' : kind === 'pct' ? fmt.percentInput(v) : kind === 'money' || kind === 'count' ? fmt.numberField(v) : String(v); };
   show(start);
+  keepNumber(input);
   return { input, show, value: () => { const { value } = commitNumericInput(input.value, { money: kind === 'money' }); return Math.max(0, kind === 'pct' ? value / 100 : value); } };
 }
 

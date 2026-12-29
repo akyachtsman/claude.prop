@@ -1548,9 +1548,12 @@ test('S49 Buying criteria — saved for the account, judging every deal, and sta
     const held = JSON.parse(localStorage.getItem(key)).map((d) => (d.id === 'app-settings' ? { ...d, values: { ...d.values, minCap: 0.06 } } : d));
     localStorage.setItem(key, JSON.stringify(held));
   });
+  await dlg.getByLabel('Months empty').fill('6m');              // months, not millions
+  await dlg.getByLabel('Loan to value %').fill('abc');          // straight to Save: the old number stays
   await dlg.getByLabel('Minimum IRR %').fill('9');
+  await dlg.getByLabel('Interest rate %').fill('7,2,5');
   await dlg.locator('button', { hasText: 'Save' }).click();
-  await expect.poll(() => rows.get('app-settings').data.values).toMatchObject({ minCap: 0.06, minIrr: 0.09, loan: { rate: 0.0725 } });
+  await expect.poll(() => rows.get('app-settings').data.values).toMatchObject({ minCap: 0.06, minIrr: 0.09, loan: { rate: 0.0725 }, releasing: { monthsEmpty: 6 } });
 });
 
 test('S58 The most you can pay — on the deal, its card, Compare and Targets, following the buying criteria', async ({ page }) => {
@@ -2756,6 +2759,15 @@ test('S64 Cash to close — the fees by line, and whether each deal and listing 
   await box.getByLabel('Title and escrow').fill('6,000');
   await expect(box.locator('.dialog-facts')).toContainText('$370,480');
   await expect(box.locator('.dialog-facts')).toContainText('$345,480 still to bring after your $25,000 deposit.');
+  // a typo keeps the number that was there, in the total too, and says so
+  await box.getByLabel('Lender points').focus();
+  await box.getByLabel('Title and escrow').fill('60,00');
+  await box.getByLabel('Lender points').focus();
+  await expect(box.getByLabel('Title and escrow')).toHaveValue('6,000');
+  await expect(box.locator('.dialog-facts')).toContainText('$370,480');
+  await expect(box.getByText('“60,00” is not a number')).toBeVisible();      // in the window: a toast is behind it
+  await box.getByLabel('Title and escrow').fill('7,000');
+  await expect(box.getByText('is not a number')).toHaveCount(0);
   await box.locator('button:has-text("Cancel")').click();
   await expect(box).toHaveCount(0);
   await expect(strip.locator('.deal-cell--accent .deal-cell__val')).toHaveText('$355,030');

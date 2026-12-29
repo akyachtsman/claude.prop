@@ -116,7 +116,8 @@ export function dayOf(text) {
   const at = y ? new Date(y, mo - 1, d) : /[a-z]{3}.*\d{4}/i.test(s) ? new Date(s) : null;
   return !at || Number.isNaN(at.getTime()) || (y && (at.getMonth() !== mo - 1 || at.getDate() !== d)) ? '' : at.toLocaleDateString('en-CA');
 }
-const num = (text) => Math.max(0, commitNumericInput(text).value);   // "$1.3M" too
+const num = (text) => Math.max(0, commitNumericInput(text).value);
+const dollars = (text) => Math.max(0, commitNumericInput(text, { money: true }).value);   // "$1.3M" too
 // "6.5%", "6.5" and a spreadsheet's 0.065 are one cap rate.
 const capOf = (text) => { const v = num(text); return v >= 1 || /%/.test(text) ? v / 100 : v; };
 
@@ -141,8 +142,8 @@ export function parseComps(text, per = 'SF') {
     return isPerSF === (per === 'SF') ? typed : isPerSF ? typed * sf : sf > 0 ? typed / sf : 0;
   };
   const all = lines.slice(hasHead ? 1 : 0).map(cells).map((row) => {
-    const typed = num(at(row, 'rent')) / (yearly ? 12 : 1), sf = num(at(row, 'sf')), isRent = typed > 0 && !(num(at(row, 'price')) > 0);
-    return { kind: isRent ? 'rent' : 'sale', name: at(row, 'name'), on: dayOf(at(row, 'on')), price: isRent ? 0 : num(at(row, 'price')), sf,
+    const typed = dollars(at(row, 'rent')) / (yearly ? 12 : 1), sf = num(at(row, 'sf')), isRent = typed > 0 && !(dollars(at(row, 'price')) > 0);
+    return { kind: isRent ? 'rent' : 'sale', name: at(row, 'name'), on: dayOf(at(row, 'on')), price: isRent ? 0 : dollars(at(row, 'price')), sf,
       cap: isRent ? 0 : capOf(at(row, 'cap')), rent: isRent ? rentFor(typed, sf) : 0, per: isRent ? per : '' };
   });
   const rows = all.filter((r) => !compProblem(r));

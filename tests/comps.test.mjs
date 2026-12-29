@@ -109,3 +109,8 @@ test('a rent kept per SF is not compared with a deal since changed to apartments
 test('dates: US, ISO, two-digit years and words; nonsense is no date', () => {
   assert.deepEqual(['3/5/26', '2026-03-05', 'Mar 5, 2026', '13/45/2026', 'soon', ''].map(dayOf), ['2026-03-05', '2026-03-05', '2026-03-05', '', '', '']);
 });
+
+test('a pasted price may say M, and a size in m\u00b2 is not millions', () => {
+  const { rows } = parseComps('Address\tPrice\tSF\tCAP\n1 Main St\t$1.3M\t450 m\u00b2\t6.5%');
+  assert.deepEqual([rows[0].price, rows[0].sf, rows[0].cap], [1300000, 450, 0.065]);
+});

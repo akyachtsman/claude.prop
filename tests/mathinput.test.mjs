@@ -54,8 +54,8 @@ test('commitNumericInput maps to {value, display}', () => {
 
 test('a price in thousands or millions is the full amount', () => {
   for (const [typed, value] of [['950k', 950000], ['1.3M', 1300000], ['1.3m', 1300000], ['$1.3MM', 1300000], ['$1.25 million', 1250000],
-    ['1.3M+50k', 1350000], ['1,300k', 1300000], ['1.115M', 1115000]]) assert.deepEqual(commitNumericInput(typed), { value, display: String(value) }, typed);
-  assert.equal(commitNumericInput('10 mo').value, 10);   // a word that starts with m is no million
+    ['1.3M+50k', 1350000], ['1,300k', 1300000], ['1.115M', 1115000]]) assert.deepEqual(commitNumericInput(typed, { money: true }), { value, display: String(value) }, typed);
+  assert.equal(commitNumericInput('10 mo', { money: true }).value, 10);   // a word that starts with m is no million
 });
 
 test('a sum may start with =, and thousands may be spaced', () => {
@@ -70,14 +70,14 @@ test('what cannot be read says so, and is never a part of what was typed', () =>
 });
 
 test('a number with only words or signs after it is that number', () => {
-  for (const [typed, value] of [['$1.25/SF', 1.25], ['$1,200/mo', 1200], ['450,000+', 450000], ['6.5% (pro forma)', 6.5], ['5,000 SF (approx. 2019)', 5000], ['1.25x', 1.25]]) {
+  for (const [typed, value] of [['$1.25/SF', 1.25], ['$1,200/mo', 1200], ['450,000+', 450000], ['6.5% (pro forma)', 6.5], ['5,000 SF (approx. 2019)', 5000], ['1.25x', 1.25], ['+5000 SF', 5000], ['450 m\u00b2', 450]]) {
     assert.deepEqual(commitNumericInput(typed), { value, display: String(value) }, typed);
   }
 });
 
 test('a lone m is a million only where the box holds money', () => {
-  assert.equal(commitNumericInput('6m').value, 6000000);
-  assert.equal(commitNumericInput('6m', { money: false }).value, 6);
-  assert.equal(commitNumericInput('12 m', { money: false }).value, 12);
-  assert.equal(commitNumericInput('12k', { money: false }).value, 12000);
+  assert.equal(commitNumericInput('6m', { money: true }).value, 6000000);
+  assert.equal(commitNumericInput('6m').value, 6);
+  assert.equal(commitNumericInput('12 m').value, 12);
+  assert.equal(commitNumericInput('12k').value, 12000);
 });
