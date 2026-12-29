@@ -315,7 +315,7 @@ export async function initAccount({ rerender: rr }) {
     const applyAndRender = async (sess) => {
       recovering = false;
       if (sess) { await applySession(sess); renderControl(sess); }
-      else { store.setSession(null); renderControl(null); }
+      else { store.forgetAccounts(); renderControl(null); }
       refreshOnline();
     };
     onAuthChange(async (event, sess) => {
@@ -330,7 +330,7 @@ export async function initAccount({ rerender: rr }) {
       }
       if (event === 'SIGNED_OUT') {
         recovering = false;
-        store.setSession(null); renderControl(null); setReadonly(false);
+        store.forgetAccounts(); renderControl(null); setReadonly(false);
         booted ? rerender() : done();
         return;
       }

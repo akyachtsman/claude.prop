@@ -83,6 +83,10 @@ export function scrollWrap(className, child) {
   return wrap;
 }
 
+/** A table's heading row: the first `words` columns hold words, the rest numbers. */
+export const tableHead = (names, words = 1) =>
+  el('thead', {}, el('tr', {}, names.map((h, i) => el('th', { scope: 'col', class: i >= words ? 'num' : null, text: h }))));
+
 /** Place a position:fixed pop-up (the KPI formula, the "Saved" cue) just above
  *  `anchor`, or below it when there is no room above, kept `margin` px inside
  *  the window. `align` 'center' centres it on the anchor; 'right' lines its

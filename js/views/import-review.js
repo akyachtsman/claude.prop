@@ -3,7 +3,7 @@
 // read, each with a tick, beside what the deal holds now, for a new property or one
 // already here. Nothing is stored until the button; the caller saves.
 
-import { el, render, houseDialog, scrollWrap, field, cancelButton, primaryButton, toast, noFileDrop } from '../dom.js';
+import { el, render, houseDialog, scrollWrap, field, cancelButton, primaryButton, toast, noFileDrop, tableHead } from '../dom.js';
 import * as fmt from '../format.js';
 import { compute } from '../model.js';
 import { applyReading, costRow, coveredBy, dealAt, infoLabel, keepTerms, rentsBy } from '../docread.js';
@@ -114,7 +114,7 @@ export function reviewReading({ reading, fileName, deals, blank, into: chosen, w
     render(sums, [...twice.map((c) => el('p', { class: 'view-note', text: `${c.label} is stored but not counted: the deal has one figure for taxes and insurance together.` })), rented !== null && rented !== undefined && rented !== before ? el('p', { class: 'view-note', text: `Units rented becomes ${fmt.integer(rented)} of ${fmt.integer(after.info.units)}.` }) : null, ...(lines.length ? [
       el('h3', { text: 'The seller\u2019s numbers' }),
       scrollWrap('table-wrap', el('table', { class: 'table review-table' }, [
-        el('thead', {}, el('tr', {}, ['', 'The document says', 'This deal works out to'].map((h, i) => el('th', { scope: 'col', class: i ? 'num' : null, text: h })))),
+        tableHead(['', 'The document says', 'This deal works out to']),
         el('tbody', {}, lines.map(([label, said, ours, f]) => el('tr', {}, [el('th', { scope: 'row', text: label }), el('td', { class: 'num', text: f(said) }), el('td', { class: 'num', text: f(ours) })]))),
       ])),
       el('p', { class: 'view-note', text: 'A seller often counts rent on empty space, or leaves costs out. These are for comparing: nothing here changes a figure.' }),

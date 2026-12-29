@@ -1,0 +1,82 @@
+// security.spec.js — S76: what stays on the device after Sign out, and report links that
+// ended or were mistyped. S77: what the real database answers someone who is not signed in.
+
+import { test, expect } from './lib/fixtures.js';
+import { installSignedIn, installShares, CLOUD_KEY } from './_supabase-mock.js';
+import { sampleProperty } from '../../../../js/sample.js';
+import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from '../../../../js/config.js';
+
+const DAY = 864e5;
+const alpha = () => ({ ...sampleProperty(), id: 'a', name: 'Alpha' });
+
+test('S76 Sign out — the account\'s deals leave this browser, in every tab', async ({ page, renderWitness }) => {
+  renderWitness();
+  await installSignedIn(page, { seed: [alpha()] });
+  await page.goto('./#/properties', { waitUntil: 'load' });
+  await expect(page.locator('.lcard')).toContainText('Alpha');
+  const other = await page.context().newPage();   // a second tab of the same browser
+  await installSignedIn(other, { seed: [alpha()] });
+  await other.goto('./#/properties', { waitUntil: 'load' });
+  await expect(other.locator('.lcard')).toContainText('Alpha');
+  const kept = () => page.evaluate(() => JSON.stringify({ ...localStorage }));
+  expect(await page.evaluate((k) => localStorage.getItem(k), CLOUD_KEY)).toContain('Alpha');
+  await page.click('#topbar-menu');
+  await page.locator('#topbar-account button', { hasText: 'Sign out' }).click();
+  await expect(page.locator('.authgate__title')).toBeVisible();
+  await expect(other.locator('.authgate__title')).toBeVisible();
+  await expect.poll(kept).not.toContain('Alpha');
+  await expect(page.locator('body')).not.toContainText('Alpha');
+});
+
+test('S76 Report links — an ended one says so and can be removed, and opens nothing', async ({ page, browser, renderWitness }) => {
+  renderWitness();
+  const { shares } = await installSignedIn(page, { seed: [alpha()] });
+  const token = '11111111-1111-4111-8111-111111111111', at = (days) => new Date(Date.now() + days * DAY).toISOString();
+  shares.set(token, { deal_id: 'a', token, report: { title: 'Old report' }, created_at: at(-31), expires_at: at(-1) });
+  const box = page.locator('.share-modal');
+  await page.goto('./#/report/a', { waitUntil: 'load' });
+  await page.locator('button:text-is("Share a link")').click();
+  await expect(box.locator('.share-links li')).toHaveCount(1);
+  await expect(box.locator('.share-links')).toContainText(/Made .+, ended /);
+  await expect(box.locator('.share-links .input, .share-links button:text-is("Copy")')).toHaveCount(0);   // nothing to send
+
+  const visit = await browser.newContext();
+  const guest = await visit.newPage();
+  await installShares(guest, shares);
+  await guest.goto(`./#/shared/${token}`, { waitUntil: 'load' });
+  await expect(guest.locator('#view')).toContainText('This link no longer works.');
+  await expect(guest.locator('#view')).not.toContainText('Old report');
+
+  // Mistyped, but as long as a real one: not a question of the connection, and nothing is asked.
+  let asked = 0;
+  guest.on('request', (r) => { if (r.url().includes('read_shared_report')) asked += 1; });
+  await guest.goto(`./#/shared/${'-'.repeat(36)}`);
+  await expect(guest.locator('#view')).toContainText('This link no longer works.');
+  expect(asked).toBe(0);
+  await visit.close();
+
+  await box.getByRole('button', { name: /^Remove the link made / }).click();
+  await expect(box).toContainText('No links yet.');
+  expect(shares.size).toBe(0);
+});
+
+// Every other scenario answers for the database itself. This one asks the real one, with
+// what any visitor to the public page holds. It only reads. It runs against the deployed
+// site alone, so a pull request never depends on the database being reachable.
+test('S77 Live access — signed out, the real database gives nothing away', async ({ request, baseURL }, info) => {
+  test.skip(/^(localhost|127\.0\.0\.1)$/.test(new URL(baseURL).hostname), 'asks the real database: the deployed site only');
+  test.skip(info.project.name !== 'desktop', 'no page is drawn, so one project is enough');
+  const headers = { apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: `Bearer ${SUPABASE_PUBLISHABLE_KEY}` };
+  for (const table of ['properties', 'prospects', 'shared_reports']) {
+    const res = await request.get(`${SUPABASE_URL}/rest/v1/${table}?select=*&limit=1`, { headers });
+    expect(res.status(), table).toBe(401);
+    expect((await res.json()).code, table).toBe('42501');   // Postgres: permission denied
+  }
+  const link = await request.post(`${SUPABASE_URL}/rest/v1/rpc/read_shared_report`, { headers, data: { link: crypto.randomUUID() } });
+  expect(link.status()).toBe(200);
+  expect(await link.json()).toBeNull();
+  // The kept files (FR-65): Storage lists what a caller may read, so a visitor's list is empty.
+  const files = await request.post(`${SUPABASE_URL}/storage/v1/object/list/deal-files`, { headers, data: { prefix: '', limit: 1 } });
+  expect(files.status()).toBe(200);
+  expect(await files.json()).toEqual([]);
+});
