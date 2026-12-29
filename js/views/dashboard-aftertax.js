@@ -2,23 +2,22 @@
 // dialog: each year of the hold after income tax (js/aftertax.js). A dialog, so
 // the dashboard stays on one screen (S11). Nothing is stored until Save.
 
-import { el, render, houseDialog, scrollWrap, field, cancelButton, primaryButton, toast, viewOnlyOffline } from '../dom.js';
+import { el, render, houseDialog, scrollWrap, field, cancelButton, primaryButton, toast, viewOnlyOffline, tableHead } from '../dom.js';
 import * as fmt from '../format.js';
-import { compute } from '../model.js';
-import { HOLD_YEARS, afterTax, taxTerms } from '../aftertax.js';
+import { HOLD_YEARS, compute } from '../model.js';
+import { afterTax, taxTerms } from '../aftertax.js';
 import { numberInput } from './criteria-form.js';
-import { cardButton, facts } from './dashboard-dialogs.js';
+import { cardButton, facts, numCell } from './dashboard-dialogs.js';
 
 const COLUMNS = ['Year', 'NOI', 'Interest', 'Depreciation', 'Taxable', 'Tax', 'Cash flow', 'After tax', 'Cash on cash'];
-const cell = (v, show = fmt.money) => el('td', { class: 'num' + (v < 0 ? ' neg' : ''), text: show(v) });
 
 function table({ years }) {
   return el('table', { class: 'table aftertax-table' }, [
-    el('thead', {}, el('tr', {}, COLUMNS.map((h, i) => el('th', { scope: 'col', class: i ? 'num' : null, text: h })))),
+    tableHead(COLUMNS),
     el('tbody', {}, years.map((y) => el('tr', {}, [
       el('th', { scope: 'row', text: `Year ${y.year}` }),
-      cell(y.income), cell(y.interest), cell(y.depreciation), cell(y.taxable), cell(y.tax),
-      cell(y.cash), cell(y.after), cell(y.onCash, fmt.percent2),
+      numCell(y.income), numCell(y.interest), numCell(y.depreciation), numCell(y.taxable), numCell(y.tax),
+      numCell(y.cash), numCell(y.after), numCell(y.onCash, fmt.percent2),
     ]))),
   ]);
 }

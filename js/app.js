@@ -566,7 +566,7 @@ function openImport() {
   // design.md §10: one dialog shell; the error or the success line sits right
   // under the box (§18, House.message), never only in a toast.
   const d = houseDialog({
-    title: 'Import', className: 'import-modal', initialFocus: chooseBtn,
+    title: 'Import listing or rent roll', className: 'import-modal', initialFocus: chooseBtn,
     body: [
       upload,
       field('Or paste a listing URL, page source or table', input),
