@@ -2,7 +2,7 @@
 // own size. The browser setting is map.spec.js's: it keeps the address finder's
 // sandboxed frame inside the stubs, so no run asks the real service.
 
-import { test, expect } from './lib/fixtures.js';
+import { test, expect } from './_site.js';
 import { fitProblems } from './lib/fit.js';
 import { installSignedIn, installMapServices } from './_supabase-mock.js';
 import { sampleProperty } from '../../../../js/sample.js';
