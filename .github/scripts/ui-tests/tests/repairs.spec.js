@@ -108,6 +108,7 @@ test('S78 Big repairs — with a set-aside and re-leasing against the cash flow,
   await expect(box).toContainText('Enter an amount, like 60,000.');
   await box.getByLabel('Set aside each year $').fill('10,000');
   await line(0).getByLabel('Cost $').fill('60 000');
+  await expect(said).toHaveText(/^Big repairs take \$27,000 /);               // nor counted as $60 meanwhile
   await box.locator('.btn-primary').click();
   await expect(box).toContainText('Enter an amount, like 60,000.');
   await line(0).getByLabel('Cost $').fill('-60000');

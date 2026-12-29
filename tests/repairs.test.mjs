@@ -49,6 +49,7 @@ test('a repair draws nearer as time passes, as a lease end does, and one past is
   const at = (day) => releasingCost(sampleProperty(), compute(sampleProperty()), undefined, new Date(day)).years;
   assert.equal(repairYear(by(3), at('2026-12-28')), 3);
   assert.equal(repairYear(by(3), at('2026-12-29')), 3);
+  assert.equal(repairYear(by(3), at('2026-12-27')), 3);   // a clock a day behind
   assert.equal(repairYear(by(3), at('2028-01-15')), 2);
   assert.equal(repairYear(by(3), at('2029-01-15')), 1);
   assert.equal(repairYear(by(3), at('2031-01-15')), 1);

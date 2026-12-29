@@ -16,6 +16,8 @@ export const yearsListed = (years) => (years.length === 1 ? 'year ' : 'years ') 
 // Something typed that is not an amount: "60k" would otherwise be kept as $60.
 const unread = (input) => { const n = evalMath(input.value); return !n.empty && !(n.ok && n.value >= 0); };
 
+const read = (box) => (unread(box.input) ? 0 : box.value());
+
 // The answer in a sentence or two.
 function answer(r, reserve) {
   if (!r.cost && !reserve) return 'Type what a repair costs, or a set-aside, to see whether the cash flow covers it.';
@@ -58,7 +60,7 @@ export function repairsPart(prop, years, changed) {
     const remove = el('button', { class: 'btn btn-icon log-remove', type: 'button', 'aria-label': 'Remove repair', title: 'Remove repair' }, [window.House.icon('x')]);
     const row = {
       what, price, named: () => what.value.trim() !== '' && what.value.trim() !== name,
-      value: () => ({ name: what.value.trim(), cost: price.value(),
+      value: () => ({ name: what.value.trim(), cost: read(price),
         by: by && when.value === year ? by : years[when.value - 1].ends.toISOString().slice(0, 10) }),   // left alone, it keeps its day
       node: el('div', { class: 'repairs-row' }, [field('Repair', what), field('Cost $', price.input), field('Year', when), remove]),
     };
@@ -71,7 +73,7 @@ export function repairsPart(prop, years, changed) {
   add.addEventListener('click', () => { const row = rowOf({ name: '', cost: 0 }); rows.push(row); list.append(row.node); row.what.focus(); });
   reserve.input.addEventListener('input', () => { window.House.message(reserve.input, ''); changed(true); });
 
-  const plan = () => repairsOf({ repairs: { rows: rows.map((r) => r.value()), reserve: reserve.value() } });
+  const plan = () => repairsOf({ repairs: { rows: rows.map((r) => r.value()), reserve: read(reserve) } });
   render(list, rows.map((r) => r.node));
   return {
     body: [

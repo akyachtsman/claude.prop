@@ -6,6 +6,7 @@
 /** The repairs a deal starts with, each without a cost until one is typed. */
 export const USUAL_REPAIRS = ['Roof', 'Heating and cooling', 'Parking lot'];
 
+const DAY_MS = 24 * 3600 * 1000;
 const amount = (v) => Math.max(0, Number(v) || 0);
 
 /** What is kept on the deal as `repairs` (absent until saved), with every part present:
@@ -21,10 +22,11 @@ export function repairsOf(p) {
 }
 
 /** The year of the hold `by` falls in, 1 to 5, of the re-leasing table's `years`. One
- *  already past, or with no day, is year 1: it is still to be paid for. */
+ *  already past, or with no day, is year 1: it is still to be paid for. A day's slack
+ *  keeps the chosen year on a device whose clock is behind the one that saved it. */
 export function repairYear(by, years) {
-  const day = new Date(by);
-  return Number.isNaN(day.getTime()) ? 1 : (years.find((y) => day <= y.ends) || years[years.length - 1]).year;
+  const day = new Date(by).getTime() - DAY_MS;
+  return Number.isNaN(day) ? 1 : (years.find((y) => day <= y.ends.getTime()) || years[years.length - 1]).year;
 }
 
 /** `releasing` is releasingCost() of the same deal; `plan` is repairsOf(). Each year's
