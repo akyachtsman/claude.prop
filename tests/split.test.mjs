@@ -119,5 +119,18 @@ test('a saved split moves no figure, and is on the report only when ticked', () 
   assert.match(part.notes[2], /loses money is paid in by share of the cash/);   // its loans cost more than it earns
   assert.equal(buildReport({ ...plain(), split: TEN }, { split: true }).sections[0].notes.length, 2);
   assert.match(part.notes[0], /I put in 10% of the cash and partners 90%.*a preferred return of 8%.*I get 30%/);
-  assert.match(part.notes[1], /The sale is \$47,561 short of returning the cash with the preferred return, so none of it is split\. Before tax\.$/);
+  assert.match(part.notes[1], /The sale is \$22,754 short of returning the cash with the preferred return, so none of it is split\. Before tax\.$/);
+});
+
+test('a loan with no years to pay it off is named, never split as if it were free', () => {
+  const p = plain({ loans: [{ type: 'CONV', ltv: 0.5, rate: 0.065 }], split: TEN });
+  assert.deepEqual(split(p, TEN), { missing: 'A loan is missing its type or years.' });
+  assert.ok(!partsFor(p).some((x) => x.key === 'split'));
+});
+
+test('each year split is the Pro-Forma card\'s, a loan paid off along the way included', () => {
+  const p = plain({ loans: [{ type: 'CONV', ltv: 0.5, rate: 0.065, termYears: 3 }], assumptions: { cashflowAppr: 0.02, capitalAppr: 0.02 } });
+  const s = split(p, TEN), { noi, debt } = compute(p).proforma;
+  s.rows.slice(1, -1).forEach((r, i) => { near(r.whole, noi[i] - debt[i]); near(r.you + r.partners, r.whole); });
+  near(debt[3], 0); assert.ok(debt[0] > 0);
 });
