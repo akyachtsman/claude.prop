@@ -207,7 +207,7 @@ export async function seedLocalDealForReconcile(page) {
 /**
  * Stand in for the two outside services the map uses, and record what they were
  * asked. The address finder answers its JSONP for the addresses in `places`
- * ({ [address]: [lat, lng] }) and "no match" for any other; the map pictures are
+ * ({ [address]: [lat, lng] }, or [[lat, lng, matched address], …]) and "no match" for any other; the map pictures are
  * one grey pixel. `hold` is a promise the address finder waits for.
  * @param {import('@playwright/test').Page} page
  * @returns {Promise<{ asked: string[], tiles: () => number }>}
@@ -219,8 +219,8 @@ export async function installMapServices(page, places = {}, { hold } = {}) {
     const q = new URL(route.request().url()).searchParams, address = q.get('address');
     asked.push(address);
     await hold;
-    const at = places[address];
-    const body = { result: { addressMatches: at ? [{ coordinates: { y: at[0], x: at[1] } }] : [] } };
+    const at = places[address] || [], hits = Array.isArray(at[0]) ? at : at.length ? [at] : [];   // [lat, lng, its own address], or a list of them
+    const body = { result: { addressMatches: hits.map(([y, x, name]) => ({ coordinates: { y, x }, matchedAddress: name || address.toUpperCase() })) } };
     return route.fulfill({ contentType: 'application/javascript', body: `${q.get('callback')}(${JSON.stringify(body)})` });
   });
   await page.route('https://tile.openstreetmap.org/**', (route) => {

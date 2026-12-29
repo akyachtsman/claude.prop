@@ -6,7 +6,7 @@ import { sampleProperty } from '../js/sample.js';
 import { compute } from '../js/model.js';
 import { checkTally, dealChecks } from '../js/checks.js';
 import { buildReport, startingPicks } from '../js/report.js';
-import { FLOOD_WORDS, aboutPeople, aroundAddress, aroundOf, floodUrl, livesOnNeighbours, milesApart, peopleUrl, peopleWords, readFlood, readPeople } from '../js/around.js';
+import { FLOOD_WORDS, aboutPeople, aroundAddress, aroundOf, floodUrl, livesOnNeighbours, milesApart, peopleUrl, peopleWords, readFlood, readPeople, waysToAsk } from '../js/around.js';
 
 const AT = [38.8977, -77.0365];
 const zone = (FLD_ZONE, ZONE_SUBTY = null, SFHA_TF = 'F') => ({ attributes: { FLD_ZONE, ZONE_SUBTY, SFHA_TF } });
@@ -59,6 +59,16 @@ test('only the spot is asked about, longitude first', () => {
   }
   assert.equal(new URL(peopleUrl(AT)).searchParams.get('distance'), '5');
   assert.equal(aroundAddress(deal(null, { state: '' })), '');   // without a state the place would be a guess
+});
+
+test('a house number with a hyphen is asked for whole, and a range by its first number too', () => {
+  const asks = (address) => waysToAsk(aroundAddress(deal(null, { address, city: 'Flushing', state: 'NY', zip: '11354' })));
+  const rest = (n) => `${n} Prince St, Flushing, NY 11354`;
+  assert.deepEqual(asks('37-12 Prince St'), [rest('37-12')]);
+  assert.deepEqual(asks('100 - 110 Prince St, Suite 2'), [rest('100-110'), rest('100')]);
+  assert.deepEqual(asks('100 & 102 Prince St'), [rest('100-102'), rest('100')]);
+  assert.deepEqual(asks('37 Prince St'), [rest('37')]);
+  assert.notEqual(asks('37-12 Prince St')[0], asks('37-40 Prince St')[0]);
 });
 
 test('what was found belongs to the address it was found for', () => {

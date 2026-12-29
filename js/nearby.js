@@ -4,7 +4,7 @@
 // FEMA's flood map and the Census Bureau's map. All three are free and need no key.
 
 import { findPlaces } from './geocode.js';
-import { floodUrl, peopleUrl, readFlood, readPeople } from './around.js';
+import { floodUrl, peopleUrl, readFlood, readPeople, waysToAsk } from './around.js';
 
 const WAIT_MS = 10000;
 
@@ -18,25 +18,33 @@ async function ask(url) {
 }
 
 // FEMA's service drops about one connection in four (30 asked, 2026-12-28), so each
-// question is put again after a short wait before it counts as not answered.
-const PAUSES_MS = [300, 900, 1800];
+// question is put again after a short wait before it counts as not answered. One that
+// hangs is not waited for past ENOUGH_MS, since the other's answer waits with it.
+const PAUSES_MS = [300, 900, 1800], ENOUGH_MS = 15000;
 async function askUntil(url, read) {
+  const start = Date.now();
   for (let i = 0; ; i++) {
     try { return read(await ask(url)); } catch (e) {
-      if (i === PAUSES_MS.length) return null;
+      if (i === PAUSES_MS.length || Date.now() - start > ENOUGH_MS) return null;
       await new Promise((r) => setTimeout(r, PAUSES_MS[i]));
     }
   }
 }
 
-/** { place: 'found', flood, people }, either null when that service did not answer;
- *  { place: 'unknown' } when the address is not known; { place: 'failed' } when the
- *  address finder did not answer. */
+/** { place: 'found', name, flood, people }, flood or people null when that service did
+ *  not answer and `name` the address the finder matched; { place: 'several', names }
+ *  when more than one fits; { place: 'unknown' } when none does; { place: 'failed' }
+ *  when the address finder did not answer. */
 export async function lookAround(address) {
-  const found = await findPlaces([address]);
-  if (!(address in found)) return { place: 'failed' };
-  const at = found[address];
-  if (!at) return { place: 'unknown' };
+  let hits = [];
+  for (const way of waysToAsk(address)) {
+    hits = (await findPlaces([way], { every: true }))[way];
+    if (!hits) return { place: 'failed' };
+    if (hits.length) break;
+  }
+  if (!hits.length) return { place: 'unknown' };
+  const names = [...new Set(hits.map((h) => h.name))], { at, name } = hits[0];
+  if (names.length > 1) return { place: 'several', names };
   const [flood, people] = await Promise.all([askUntil(floodUrl(at), readFlood), askUntil(peopleUrl(at), (a) => readPeople(a, at))]);
-  return { place: 'found', flood, people };
+  return { place: 'found', name, flood, people };
 }

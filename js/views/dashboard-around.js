@@ -24,8 +24,9 @@ export function aroundLines(prop, open) {
 
 const lookedUp = ({ on }) => (on ? `, looked up ${fmt.shortDate(on)}` : '');
 
-function answer({ flood, people: n }) {
+function answer({ place, flood, people: n }) {
   return [
+    place ? el('p', { text: `Found as ${place}. If that is another building, correct the address in Listing details.` }) : null,
     flood ? el('p', { class: 'releasing-answer', text: `${floodName(flood)}.` }) : null,
     flood ? el('p', { text: FLOOD_WORDS[flood.kind][1] }) : el('p', { text: 'Flood zone not known yet: FEMA did not answer.' }),
     n ? scrollWrap('table-wrap', el('table', { class: 'table' }, [
@@ -73,7 +74,9 @@ export function openAround({ prop, onEdit }, opener) {
     }
     ready();
     if (got.place !== 'found') {
-      say(got.place === 'unknown' ? 'The address finder does not know this address. Check it in Listing details.' : "Couldn't reach the address finder. Try again.", true);
+      say(got.place === 'unknown' ? 'The address finder does not know this address. Check it in Listing details.'
+        : got.place === 'several' ? `More than one place fits this address: ${got.names.join('; ')}. Write the right one in Listing details.`
+          : "Couldn't reach the address finder. Try again.", true);
       return;
     }
     // What one service did not answer this time keeps what it said before, and its day.
@@ -82,7 +85,7 @@ export function openAround({ prop, onEdit }, opener) {
     const why = missed(got.flood, got.people);
     say(why, true);
     if (!got.flood && !got.people) return;
-    const next = { address, flood, people: n };
+    const next = { address, place: got.name, flood, people: n };
     if (!sameRecord(prop.around, next)) prop.around = next;   // the same answer again is no new step for Undo
     const saved = onEdit();                      // when not saved, a message says why
     if (!opener.isConnected) { d.close(); return; }   // refused: a newer copy of the deal has been drawn behind this window

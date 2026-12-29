@@ -166,6 +166,31 @@ test('S79 Around this address — an address nobody knows, and a deal without on
   await expect(box).toContainText('The address finder needs a street number');
 });
 
+test('S79 Around this address — several places that fit are named and none is taken; the one found is shown', async ({ page, renderWitness }) => {
+  renderWitness();
+  const spots = await installAround(page, { flood: LOW, people: PEOPLE });
+  const { asked } = await installMapServices(page, {
+    [ADDRESS]: [[...AT, '715 N PLUMAS ST, YUBA CITY, CA, 95991'], [...AT, '715 S PLUMAS ST, YUBA CITY, CA, 95991']],
+    '100 Main St, Yuba City, CA 95991': [...AT, '100 MAIN AVE, YUBA CITY, CA, 95991'],
+  });
+  const { rows } = await installSignedIn(page, { seed: [deal(), { ...deal({ address: '100-110 Main St' }), id: 'b', name: 'Bravo' }] });
+  const box = page.locator('.around-modal');
+  const look = async (id) => {
+    await page.goto(`./#/p/${id}`, { waitUntil: 'load' });
+    await page.locator('.checks-btn').click();
+    await page.locator('.checks-modal .around-lines button').click();
+    await box.locator('.btn-primary').click();
+  };
+  await look('a');
+  await expect(box.locator('[role="alert"]')).toHaveText('More than one place fits this address: 715 N PLUMAS ST, YUBA CITY, CA, 95991; 715 S PLUMAS ST, YUBA CITY, CA, 95991. Write the right one in Listing details.');
+  expect(spots).toEqual([]);
+  expect(rows.get('a').data.around).toBeUndefined();
+  await box.locator('button[aria-label="Close"]').click();
+  await look('b');
+  await expect(box).toContainText('Found as 100 MAIN AVE, YUBA CITY, CA, 95991. If that is another building, correct the address in Listing details.');
+  expect(asked.slice(1)).toEqual(['100-110 Main St, Yuba City, CA 95991', '100 Main St, Yuba City, CA 95991']);
+});
+
 test('S79 Around this address — an old answer keeps its own day, and a refused save closes the window with nothing kept', async ({ page, renderWitness }) => {
   test.setTimeout(60_000);
   renderWitness();

@@ -46,7 +46,8 @@
   the Census Bureau's address finder, as the map sends it, and the spot it gives back, alone, to
   `hazards.fema.gov` (flood zone) and `tigerweb.geo.census.gov` (people), without a referrer or a sign-in.
 - Those two answer a browser with plain JSON and no key (checked 2026-12-28), so no script of theirs runs. Their
-  answers are checked in `js/around.js` and only a zone, its kind and three counts are kept.
+  answers are checked in `js/around.js` and only a zone, its kind and three counts are kept,
+  with the address the finder matched. Several matches are never guessed between.
 - `api.census.gov` (household income) refuses a request without a key since 2026-05-12. A key is never committed.
 
 ## Report links (`#/shared/<token>`, FR-56; the user's decision card, 2026-12-28)

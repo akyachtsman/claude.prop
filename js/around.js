@@ -14,12 +14,20 @@ export const CHECK_RING = 3;   // the one the people check reads
 /** The address looked up: the street, city, state and ZIP, or '' without enough of it. The
  *  state must be there: the map's guess at one could save another town's flood zone here. */
 export function aroundAddress({ info = {} }) {
-  return String(info.state || '').trim() ? lookupAddress(info) : '';
+  const one = String(info.state || '').trim() ? lookupAddress(info) : '', all = String(info.address || '').trim().match(/^\d+[a-z]?(?:\s*[-–&]\s*\d+[a-z]?)+(?=\s)/i);
+  return one && all ? one.replace(/^\S+/, all[0].replace(/\s*[-–&]\s*/g, '-')) : one;
+}
+/** What to ask the address finder, in order. "37-12 Prince St" is one house in Queens;
+ *  "100-110 Main St" is a range, and the finder may know only its first number. */
+export function waysToAsk(address) {
+  const [first, ...rest] = address.split(/\s/, 1)[0].split('-').map((n) => parseInt(n, 10)), last = rest.at(-1);
+  return last > first && (last - first) % 2 === 0 ? [address, address.replace(/^(\w+)\S*/, '$1')] : [address];
 }
 
 const isCount = (v) => Number.isFinite(v) && v >= 0;
 
-/** What is kept for the deal's address as it is now, or null: { flood, people }.
+/** What is kept for the deal's address as it is now, or null: { place, flood, people }.
+ *  `place` is the address the finder matched it to, which can be another street's.
  *  `flood` is { zone, kind, on }, or null when FEMA did not answer; `people` is
  *  { 1, 3, 5, on }, or null when the Census Bureau did not. Each has its own day,
  *  since one can be asked again without the other answering. An answer about
@@ -29,6 +37,7 @@ export function aroundOf(p) {
   if (!a || !a.address || a.address !== aroundAddress(p)) return null;
   const f = a.flood, n = a.people;
   return {
+    place: String(a.place || ''),
     flood: f && FLOOD_WORDS[f.kind] ? { zone: String(f.zone || ''), kind: f.kind, on: f.on || '' } : null,
     people: n && RINGS.every((r) => isCount(n[r])) ? { ...n, on: n.on || '' } : null,
   };
@@ -36,8 +45,9 @@ export function aroundOf(p) {
 
 // ── FEMA's National Flood Hazard Layer ──
 const FEMA = 'https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28/query';
-// ── The Census Bureau's map service: block groups, with the 2020 count ──
-const CENSUS = 'https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/Tracts_Blocks/MapServer/11/query';
+// ── The Census Bureau's map service: census blocks, its smallest areas, with the 2020 count.
+// Block groups would be fewer, but one can be miles wide: a small town came out as nobody within a mile. ──
+const CENSUS = 'https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/Tracts_Blocks/MapServer/12/query';
 
 const pointQuery = ([lat, lng], rest) => new URLSearchParams({
   geometry: `${lng},${lat}`, geometryType: 'esriGeometryPoint', inSR: '4326', spatialRel: 'esriSpatialRelIntersects',
@@ -84,7 +94,7 @@ export function milesApart([a, b], [c, d]) {
   return 2 * EARTH_MILES * Math.asin(Math.sqrt(h));
 }
 
-/** The Census Bureau's answer → { 1, 3, 5 }: the people in every block group whose
+/** The Census Bureau's answer → { 1, 3, 5 }: the people in every census block whose
  *  middle is within that many miles. Throws when the answer is not one. */
 export function readPeople(answer, at) {
   const areas = rowsOf(answer).map((a) => ({ n: Number(a.POP100), miles: milesApart(at, [Number(a.INTPTLAT), Number(a.INTPTLON)]) }));
