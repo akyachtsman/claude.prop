@@ -15,8 +15,9 @@
 
 ## The one outbound integration
 - The `import-listing` Edge Function (server side, so no secret in the browser) fetches only known
-  provider hosts from an id parsed out of a recognized listing URL, never an arbitrary URL, and is
-  `verify_jwt` gated. Everything else is computed client-side.
+  provider hosts from an id parsed out of a recognized listing URL, never an arbitrary URL. It asks the sign-in service
+  who the caller is (`signed-in.mjs`) and answers a signed-in person only; `verify_jwt` alone also lets the public key
+  through. Everything else is computed client-side.
 - Listing text and links in `public.prospects` were written by other people: shown through
   `textContent`, linked only when `safeImageUrl()` finds a web address, and loaded as one quoted JSON
   value (`.github/scripts/prospects-sql.mjs`).
@@ -80,6 +81,8 @@
   the advisor names only the two accepted lints. Its behavior (another user, a visitor, a wrong, expired or
   switched-off token, a deleted deal) was proven on a scratch Postgres 16, not on the live database.
 - S77 asks the real database, signed out, after every deploy (`qa-live`): the three tables refuse, an unknown link gets
-  nothing. It only reads. What one signed-in account sees of another's is not covered by it.
+  nothing. It only reads. What one signed-in account sees of another's is `supabase/checks/shared_reports_access.sql`,
+  run by hand through `execute_sql` with the user's approval: 16 checks on a made-up deal, always undone. Run it after a
+  change to a policy, a grant or `read_shared_report()`.
 - The password-reset email round-trip: manual. The user sets Auth Site URL + Redirect URLs to the
   Pages URL and `http://localhost:8099`.

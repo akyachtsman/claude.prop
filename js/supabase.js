@@ -76,12 +76,12 @@ export async function getSession() {
  */
 export async function importListing(url) {
   const session = await getSession();
-  const token = (session && session.access_token) || SUPABASE_PUBLISHABLE_KEY;
+  if (!session) return { ok: false, error: 'Sign in again to import a listing.' };
   let res;
   try {
     res = await fetch(`${SUPABASE_URL}/functions/v1/import-listing`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: `Bearer ${token}` },
+      headers: { 'Content-Type': 'application/json', apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: `Bearer ${session.access_token}` },
       body: JSON.stringify({ url }),
     });
   } catch {

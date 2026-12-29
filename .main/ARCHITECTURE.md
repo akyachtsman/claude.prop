@@ -145,7 +145,7 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
 - `supabase/functions/import-listing/` — Edge Function: takes a listing URL, fetches the provider
   API **server-side** (browsers can't, cross-origin), normalizes to a property, returns
   `{ property }`. Only known provider hosts (Crexi now), from an id parsed out of the URL; never
-  an arbitrary URL (no SSRF).
+  an arbitrary URL (no SSRF). `signed-in.mjs` asks the sign-in service who is calling: a signed-in person only.
 - `js/sample.js` — the sample deal + `EXPECTED` fixture (drives the fidelity test).
 - `js/property.js` — pure record shape: `newProperty()` (the one blank-property template, used by
   `+ Add property` and the LoopNet import), `normalizeLoans()` (the Loan 2 backfill),

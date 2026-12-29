@@ -8,9 +8,11 @@
 //
 // SECURITY: only known provider hosts are ever fetched, and only from an id
 // parsed out of a recognized listing URL — never an arbitrary user-supplied URL
-// (no SSRF surface). verify_jwt is on, so only signed-in callers reach it.
+// (no SSRF surface). Only a signed-in person is answered (signed-in.mjs): verify_jwt
+// alone also lets the app's public key through.
 
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { signedIn } from "./signed-in.mjs";
 
 const ALLOW_ORIGINS = new Set([
   "https://akyachtsman.github.io",
@@ -109,6 +111,13 @@ Deno.serve(async (req: Request) => {
   const origin = req.headers.get("Origin");
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(origin) });
   if (req.method !== "POST") return json({ error: "Use POST." }, 405, origin);
+  const who = await signedIn({
+    authorization: req.headers.get("Authorization"),
+    apikey: req.headers.get("apikey") || Deno.env.get("SUPABASE_ANON_KEY"),
+    url: Deno.env.get("SUPABASE_URL"), fetch,
+  });
+  if (who === "unknown") return json({ error: "Couldn't check your sign-in. Try again in a minute." }, 503, origin);
+  if (who === "no") return json({ error: "Sign in again to import a listing." }, 401, origin);
   let body: any;
   try { body = await req.json(); } catch { return json({ error: "Invalid JSON body." }, 400, origin); }
   const parsed = parseListing(body?.url || "");
