@@ -14,12 +14,12 @@
 // must stay one-screen (S11) and touch inputs are 44px tall; the gallery/viewer
 // layering and every dismissal path are S30/S40's subject.
 
-import { el, clear, toast, houseDialog, field, cancelButton, primaryButton, viewOnlyOffline } from '../dom.js';
+import { el, clear, toast, houseDialog, field, cancelButton, primaryButton, viewOnlyOffline, noFileDrop } from '../dom.js';
 import { marketData, typeFits } from '../markets.js';
 import { safeImageUrl, parsePhotoUrls } from '../media.js';
 import { PICTURES, photoPath, photoRef } from '../dealfiles.js';
 import { canKeep, showPhoto } from '../filestore.js';
-import { saveFiles, tidy, uploadBox } from './upload-box.js';
+import { saveFiles, settle, uploadBox } from './upload-box.js';
 
 /** Build the Photos (N) and Listing-details buttons, each fully wired to
  *  its overlay. `onEdit` is the dashboard's commit + auto-save hook, called only
@@ -110,13 +110,14 @@ function openGallery() {
   });
   renderThumbs();
   viewOnlyOffline(d);
+  noFileDrop(d.box);
   d.done.then(upload.close);
   save.addEventListener('click', async () => {
     const off = prop.media.photos.filter((ref) => photoPath(ref) && !photos.includes(ref)).map((ref) => ({ path: photoPath(ref), name: 'this photo' }));
     const kept = await saveFiles({ dialog: d, save, upload, dealId: prop.id, off });
     if (!kept) return;
     if (location.hash !== here) {   // Back was pressed while it was uploading: another page is up
-      tidy(kept); d.close(); toast('You left the deal, so its photos were not saved.', { error: true }); return;
+      settle(prop.id, kept, []); d.close(); toast('You left the deal, so its photos were not saved.', { error: true }); return;
     }
     photos.push(...kept.map((f) => photoRef(f.path)));
     const changed = photos.length !== prop.media.photos.length || photos.some((u, i) => u !== prop.media.photos[i]);
@@ -124,8 +125,9 @@ function openGallery() {
     d.close();
     refreshPhotosBtn();
     if (!changed) return;
-    if (onEdit()) toast('Photos saved.');   // a refused save says so itself
-    else tidy(kept);
+    const saved = onEdit();   // a refused save says so itself
+    settle(prop.id, kept, off);
+    if (saved) toast('Photos saved.');
   });
 }
 

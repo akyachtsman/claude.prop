@@ -27,8 +27,7 @@ import { reviewReading } from './views/import-review.js';
 import { prospectDeal, dealFor } from './prospects.js';
 import { isOwned } from './owned.js';
 import { withFile } from './log.js';
-import { tidy } from './views/upload-box.js';
-import { canKeep, deleteFilesOf, keepFile, sinceDeleted, useFiles } from './filestore.js';
+import { canKeep, deleteFilesOf, keepFile, settleFiles, sinceDeleted, tidy, useFiles } from './filestore.js';
 import { DOCUMENTS, judge, pathsOf } from './dealfiles.js';
 import { newProperty, normalizeLoans, applyEstimates, sameListing, updateFromListing, isActive, isArchived } from './property.js';
 
@@ -283,8 +282,8 @@ function showArchive() {
       if (!yes) return;
       const now = store.get(p.id);
       if (!now || !isArchived(now)) { showArchive(); return; }
-      // Its files first: once the deal is gone, nothing names them.
-      if (pathsOf(now).length && store.isOnline() && canKeep()) {
+      // Its files first, and any its record no longer names: once the deal is gone, no page can reach them.
+      if (store.isOnline() && canKeep()) {
         try { await deleteFilesOf(p.id); }
         catch (e) { toast(`Couldn't delete the files of ${name}, so it is still here. Try again.`, { error: true }); return; }
       }
@@ -678,10 +677,11 @@ async function takeReading(reading, fileName, into, was, file) {
   const choice = await reviewReading({ reading, fileName, deals: activeDeals(), blank, into, was, keep });
   if (!choice) return;
   const { kept } = choice, withKept = (p) => (kept ? withFile(p, kept) : p);
-  const again = (target, answer) => { if (kept) tidy([kept]); takeReading(reading, fileName, target, answer, file); };
+  const settle = (dealId) => { if (kept) settleFiles(dealId, { kept: [kept.path] }); };   // a save the account refuses takes its file back
+  const again = (target, answer) => { if (kept) tidy([kept.path]); takeReading(reading, fileName, target, answer, file); };
   if (!choice.deal) {
     const p = saveNew({ ...withKept(applyReading(blank(), choice.taken, { offerToo: true })), name: choice.name || 'New property' });
-    if (p) { if (store.isStorageOK()) toast('Property added.'); else warnStorage(); openProperty(p.id); } else again('', choice);   // not saved: what was read is not lost
+    if (p) { settle(p.id); if (store.isStorageOK()) toast('Property added.'); else warnStorage(); openProperty(p.id); } else again('', choice);   // not saved: what was read is not lost
     return;
   }
   const id = choice.deal.id, held = store.get(id);
@@ -700,6 +700,7 @@ async function takeReading(reading, fileName, into, was, file) {
   normalizeLoans(before);
   const saved = store.save(withKept(applyReading(before, choice.taken)));
   if (!saved) { again(id, choice); return; }   // offline reject (store toasts): what was read is not lost
+  settle(id);
   // One change, so Undo on the deal's page takes the whole reading back.
   const sameHistory = historyId === id && committedState && committedState.updatedAt === held.updatedAt;
   undoStack = [...(sameHistory ? undoStack : []), before];
@@ -815,7 +816,7 @@ if (!store.probe() && parseHash().route !== 'shared') toast("Saving is off: the 
 // showing a dead gate.
 try {
   account = await import('./account.js');
-  useFiles(account.files, store.sessionUid);
+  useFiles(account.files, store.sessionUid, store);
   await account.initAccount({ rerender: router });
 } catch (e) {
   account = null;

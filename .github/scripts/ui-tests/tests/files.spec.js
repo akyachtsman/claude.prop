@@ -78,16 +78,11 @@ test('S82 Deal log files — chosen files are sent on Save, open from the log, a
   await expect(ask).toContainText(`Delete ${PDF.name}?`);
   await ask.locator('button:has-text("Cancel")').click();
   expect(files.stored.size).toBe(2);
-  files.fail = 'remove';
-  await save.click();
-  await ask.locator('.btn-delete').click();
-  await expect(box.getByRole('alert')).toContainText('could not be deleted');
-  files.fail = null;
   await save.click();
   await ask.locator('.btn-delete').click();
   await expect(box).toHaveCount(0);
   await expect(log).toHaveText('Log (1)');
-  expect(files.stored.size).toBe(1);
+  await expect.poll(() => files.stored.size).toBe(1);
   // Undo does not bring back the name of a file that is gone.
   await page.locator('button[aria-label="Undo last change"]').click();
   await expect(log).toHaveText('Log (1)');
@@ -193,4 +188,90 @@ test('S82 Import — the document read stays with its deal, or not when unticked
   expect(deal().log).toBeUndefined();
   expect(files.stored.size).toBe(1);
   expect(errors).toEqual([]);
+});
+
+test('S82 A file is deleted only once the deal without it is saved, and one sent for a refused save is taken back', async ({ page }) => {
+  const path = `${TEST_UID}/a/11111111-1111-4111-8111-111111111111.pdf`;
+  const { files, deal, rows } = await openDeal(page, { log: { notes: [], links: [], files: [{ path, name: 'Lease.pdf', size: 1000, on: '2026-12-28' }] } });
+  files.stored.set(path, 'application/pdf');
+  const log = page.locator('.escrow-btn', { hasText: 'Log' }), box = page.locator('.log-modal'), save = box.locator('.dialog-footer .btn-primary');
+  const names = () => deal().log.files.map((f) => f.name);
+  const swap = async () => {
+    await log.click();
+    await box.locator('button[aria-label="Remove Lease.pdf"]').click();
+    await box.locator('input[type=file]').setInputFiles(SHEET);
+    await expect(box.locator('.upload-list li')).toHaveCount(1);
+    await save.click();
+    await page.locator('dialog.dialog[open]').last().locator('.btn-delete').click();
+  };
+
+  // Changed on another device meanwhile: the account refuses the save.
+  rows.get('a').data.updatedAt = '2027-01-01T00:00:00.000Z';
+  await swap();
+  await expect(page.locator('.toast.err')).toContainText('changed somewhere else');
+  await expect(log).toHaveText('Log (1)');
+  await expect.poll(() => [...files.stored.keys()]).toEqual([path]);
+  expect(names()).toEqual(['Lease.pdf']);
+
+  // Back pressed while the new file is on its way.
+  let letGo;
+  const held = new Promise((done) => { letGo = done; });
+  await page.route('**/storage/v1/object/deal-files/**', async (route) => { await held; return route.fallback(); });
+  await swap();
+  await expect(save).toHaveText('Uploading…');
+  await page.evaluate(() => { location.hash = '#/properties'; });
+  await expect(page.locator('.lcard')).toHaveCount(1);
+  letGo();
+  await expect(page.locator('.toast.err', { hasText: 'You left the deal' })).toBeVisible();
+  await expect.poll(() => [...files.stored.keys()]).toEqual([path]);
+  expect(names()).toEqual(['Lease.pdf']);
+
+  // This browser's own storage is full, but the account took the save: both are done.
+  await page.goto('./#/p/a');
+  await page.evaluate(() => { Storage.prototype.setItem = () => { throw new DOMException('full', 'QuotaExceededError'); }; });
+  await swap();
+  await expect.poll(names).toEqual([SHEET.name]);
+  await expect.poll(() => [...files.stored.keys()]).toEqual([deal().log.files[0].path]);
+
+  // One that will not go says so. It goes with the deal, though nothing names it any more.
+  files.fail = 'remove';
+  await log.click();
+  await box.locator(`button[aria-label="Remove ${SHEET.name}"]`).click();
+  await save.click();
+  await page.locator('dialog.dialog[open]').last().locator('.btn-delete').click();
+  await expect(page.locator('.toast.err', { hasText: `${SHEET.name} could not be deleted` })).toBeVisible();
+  await expect.poll(names).toEqual([]);
+  expect(files.stored.size).toBe(1);
+  files.fail = null;
+  await page.goto('./#/properties');
+  await page.locator('button[aria-label^="Archive "]').click();
+  await page.locator('dialog.dialog[open] .btn-danger').click();
+  await page.locator('#nav-archive').click();
+  await page.locator('.archive-del').click();
+  await page.locator('dialog.dialog[open] .btn-delete').click();
+  await expect.poll(() => rows.size).toBe(0);
+  expect(files.stored.size).toBe(0);
+});
+
+test('S82 Save waits for files still being read, and a file dropped beside the box does not replace the app', async ({ page }) => {
+  await page.addInitScript(() => {
+    const real = window.createImageBitmap;
+    window.createImageBitmap = async (...a) => { await new Promise((done) => { window.letRead = done; }); return real(...a); };
+  });
+  const { files } = await openDeal(page);
+  const button = page.locator('.photos-btn', { hasText: 'Photos' }), box = page.locator('.gallery-modal'), save = box.locator('.dialog-footer .btn-primary');
+  await button.click();
+  expect(await box.locator('.gallery__grid').evaluate((grid) => {
+    const dataTransfer = new DataTransfer();
+    dataTransfer.items.add(new File(['x'], 'x.pdf'));
+    return ['dragover', 'drop'].map((type) => grid.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer })));
+  })).toEqual([false, false]);
+  await box.locator('input[type=file]').setInputFiles(PNG);
+  await expect(box.locator('.deal-upload .btn', { hasText: 'Reading…' })).toBeVisible();
+  await save.click();
+  await expect(save).toHaveText('Reading…');
+  await page.evaluate(() => window.letRead());
+  await expect(box).toHaveCount(0);
+  await expect(button).toHaveText('Photos (1)');
+  expect(files.stored.size).toBe(1);
 });

@@ -3,7 +3,7 @@
 // kept in the account (FR-65) and links (js/log.js). It works on a copy, like the photo
 // gallery: Save stores it as one undo step, Cancel leaves the deal as it was.
 
-import { el, render, houseDialog, field, cancelButton, primaryButton, toast, viewOnlyOffline } from '../dom.js';
+import { el, render, houseDialog, field, cancelButton, primaryButton, toast, viewOnlyOffline, noFileDrop } from '../dom.js';
 import * as fmt from '../format.js';
 import { commitNumericInput } from '../mathinput.js';
 import { safeImageUrl as safeUrl } from '../media.js';
@@ -11,7 +11,7 @@ import { KINDS, isPriced, logOf, linkName } from '../log.js';
 import { DOCUMENTS, opensHere, sizeText } from '../dealfiles.js';
 import { addressesOf, canKeep } from '../filestore.js';
 import { cardButton } from './dashboard-dialogs.js';
-import { saveFiles, tidy, uploadBox } from './upload-box.js';
+import { saveFiles, settle, uploadBox } from './upload-box.js';
 
 const today = () => new Date().toLocaleDateString('en-CA');
 
@@ -111,6 +111,7 @@ export function logButton({ prop, onEdit }) {
     });
     paintLists();
     viewOnlyOffline(d);
+    noFileDrop(d.box);
     d.done.then(upload.close);
     if (files.length) {
       addressesOf(files.map((f) => f.path)).then((found) => { at = found; paintLists(); },
@@ -123,15 +124,16 @@ export function logButton({ prop, onEdit }) {
       const kept = await saveFiles({ dialog: d, save, upload, dealId: prop.id, off });
       if (!kept) return;
       if (location.hash !== here) {   // Back was pressed while it was uploading: another page is up
-        tidy(kept); d.close(); toast('You left the deal, so its log was not saved.', { error: true }); return;
+        settle(prop.id, kept, []); d.close(); toast('You left the deal, so its log was not saved.', { error: true }); return;
       }
       const next = logOf({ log: { notes, links, files: [...files, ...kept] } });
       d.close();
       if (JSON.stringify(next) === JSON.stringify(before)) return;
       prop.log = next;
       paint();
-      if (onEdit()) toast('Deal log saved.');   // a refused save says so itself
-      else tidy(kept);
+      const saved = onEdit();   // a refused save says so itself
+      settle(prop.id, kept, off);
+      if (saved) toast('Deal log saved.');
     });
   }
   paint();

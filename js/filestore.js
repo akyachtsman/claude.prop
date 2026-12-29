@@ -2,11 +2,12 @@
 // the short-lived address each opens at, and deleting. Views use this, never the
 // storage itself. js/app.js hands it the account's own operations at start.
 
-import { TYPES, pathFor, photoPath, withoutFiles } from './dealfiles.js';
+import { TYPES, pathFor, pathsOf, photoPath, withoutFiles } from './dealfiles.js';
 
-let ops = null, uidNow = () => null;
-/** `files` is js/account.js `files`; `uid()` the signed-in account's id, or null. */
-export function useFiles(files, uid) { ops = files; uidNow = uid; }
+let ops = null, uidNow = () => null, deals = null;
+/** `files` is js/account.js `files`; `uid()` the signed-in account's id, or null;
+ *  `store` is js/store.js, which knows what each saved deal names. */
+export function useFiles(files, uid, store) { ops = files; uidNow = uid; deals = store; }
 export const canKeep = () => !!ops && !!uidNow();
 
 // An address works for an hour (js/cloud.js); one is used for 50 minutes, then asked for again.
@@ -44,6 +45,26 @@ export async function deleteFiles(paths) {
   if (!paths.length) return;
   await ops.remove(paths);
   paths.forEach((p) => { gone.add(p); known.delete(p); });
+}
+/** Take back files sent for a change that was not saved. Nothing names them, so one
+ *  that will not go does no harm: it goes when the deal is deleted. */
+export async function tidy(paths) {
+  try { await deleteFiles(paths); } catch (e) { console.warn('Unused files left in storage', e); }
+}
+/** Call straight after saving a deal, refused or not. A file is deleted only once the
+ *  account's own record does not name it: `off` (taken off the deal) when the save has
+ *  reached the account, `kept` (sent for it) when it was refused there or here.
+ *  Throws when a file taken off could not be deleted. */
+export async function settleFiles(dealId, { kept = [], off = [] }) {
+  if (!canKeep() || !(kept.length + off.length)) return;
+  const unnamed = (paths) => { const deal = deals.get(dealId), held = new Set(deal ? pathsOf(deal) : []); return paths.filter((p) => !held.has(p)); };
+  const landing = deals.landed(dealId), unused = unnamed(kept), leaving = deals.get(dealId) ? unnamed(off) : [];
+  leaving.forEach((p) => gone.add(p));   // an Undo meanwhile does not name them again
+  if (await landing) { await tidy(unused); await deleteFiles(leaving); return; }
+  leaving.forEach((p) => gone.delete(p));
+  // The answer may have been lost and not the save, so ask what the account holds.
+  try { await deals.refresh(); } catch (e) { return; }
+  if (deals.isOnline()) await tidy(unnamed(kept));
 }
 /** Delete everything kept for a deal, whatever its record names. */
 export const deleteFilesOf = (dealId) => ops.removeAll(uidNow(), dealId);

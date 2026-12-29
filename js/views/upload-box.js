@@ -2,15 +2,16 @@
 // deal, and what a dialog's Save does with them. Chosen files wait in the box, each
 // with a ×, and are sent only on Save, so Cancel leaves nothing behind.
 
-import { el, render } from '../dom.js';
+import { el, render, toast } from '../dom.js';
 import { acceptOf, judge, sizeText } from '../dealfiles.js';
-import { deleteFiles, keepFile, readyPhoto } from '../filestore.js';
+import { canKeep, keepFile, readyPhoto, settleFiles, tidy } from '../filestore.js';
 
 /** `takes` is DOCUMENTS or PICTURES (js/dealfiles.js); `words` say what to drag here;
  *  `onChange` runs when a file is added or taken off. */
 export function uploadBox({ takes, words, onChange }) {
   const photosOnly = !takes.kinds.includes('pdf');
   let waiting = [];   // [{ name, kind, blob, picture }]
+  let reading = null;   // while chosen files are read: whether all of them could be
   const picker = el('input', { type: 'file', accept: acceptOf(takes), multiple: true, hidden: true, 'aria-label': words });
   const choose = el('button', { class: 'btn', type: 'button', text: 'Choose file', 'data-writes': '', onclick: () => picker.click() });
   const list = el('ul', { class: 'upload-list' });
@@ -33,8 +34,11 @@ export function uploadBox({ takes, words, onChange }) {
     ])));
   }
 
-  async function add(files) {
+  function add(files) {
     if (!files.length || choose.disabled) return;
+    reading = read(files).finally(() => { reading = null; });
+  }
+  async function read(files) {
     const refused = [];
     say('');
     choose.disabled = true; choose.textContent = 'Reading…';
@@ -52,6 +56,7 @@ export function uploadBox({ takes, words, onChange }) {
     paint();
     if (refused.length) say(refused.join(' '));
     onChange();
+    return !refused.length;
   }
   picker.addEventListener('change', () => { const files = [...picker.files]; picker.value = ''; add(files); });
   const over = (on) => (e) => { if (on !== null) e.preventDefault(); box.classList.toggle('is-over', !!on); };
@@ -61,7 +66,9 @@ export function uploadBox({ takes, words, onChange }) {
   paint();
 
   return {
-    node, say, count: () => waiting.length,
+    node, count: () => waiting.length,
+    /** While chosen files are read, a promise: false when one was refused, which the box says. */
+    reading: () => reading,
     /** Send what waits: what the deal keeps for each, or null after saying why not. */
     async send(dealId) {
       const bar = el('progress', { class: 'upload-bar', max: '1', value: '0', 'aria-label': 'Uploading' });
@@ -76,7 +83,7 @@ export function uploadBox({ takes, words, onChange }) {
           catch (e) {
             say(e.isFull ? `${f.name} was not kept: your account's 5 GB for files is full. Delete some first.`
               : `${f.name} could not be uploaded. Check your connection and press Save again.`);
-            await tidy(kept);
+            await tidy(kept.map((k) => k.path));
             return null;
           }
           before += f.blob.size;
@@ -91,33 +98,34 @@ export function uploadBox({ takes, words, onChange }) {
   };
 }
 
-/** Take back files sent for a change that was then not saved. Nothing names them, so
- *  one that will not go does no harm. */
-export async function tidy(kept) {
-  try { await deleteFiles(kept.map((f) => f.path)); } catch (e) { console.warn('Unused files left in storage', e); }
-}
-
 /** A dialog's Save, for what it keeps in files: ask before deleting the kept files
- *  taken off (`off`, [{ path, name }]), send what waits, then delete. Resolves to what
- *  was sent, or null with the dialog as it was. */
+ *  taken off (`off`, [{ path, name }]), then send what waits. Resolves to what was
+ *  sent, or null with the dialog as it was. Nothing is deleted yet: settle() does that. */
 export async function saveFiles({ dialog, save, upload, dealId, off }) {
-  if (!off.length && !upload.count()) return [];
-  if (off.length && !await window.House.confirm({
+  const was = save.textContent;
+  const busy = (text) => { dialog.setBusy(!!text); save.disabled = !!text; save.textContent = text || was; };
+  if (upload.reading()) {   // what was chosen is meant to be kept
+    busy('Reading…');
+    const all = await upload.reading();
+    busy('');
+    if (!all) { save.focus(); return null; }
+  }
+  if (off.length && canKeep() && !await window.House.confirm({
     title: off.length === 1 ? `Delete ${off[0].name}?` : `Delete ${off.length} files?`,
     body: `${off.length === 1 ? 'It is' : 'They are'} deleted from your account for good. Undo does not bring ${off.length === 1 ? 'it' : 'them'} back.`,
     confirm: 'Delete', kind: 'delete', opener: save,
   })) return null;
-  const was = save.textContent;
-  dialog.setBusy(true); save.disabled = true; save.textContent = upload.count() ? 'Uploading…' : 'Saving…';
-  try {
-    const kept = await upload.send(dealId);
-    if (!kept) return null;
-    try { await deleteFiles(off.map((f) => f.path)); }
-    catch (e) {
-      upload.say(`${off.length === 1 ? off[0].name : 'The files'} could not be deleted. Check your connection and press Save again.`);
-      await tidy(kept);
-      return null;
-    }
-    return kept;
-  } finally { dialog.setBusy(false); save.disabled = false; save.textContent = was; }
+  if (!upload.count()) return [];
+  busy('Uploading…');
+  try { return await upload.send(dealId); } finally { busy(''); }
+}
+
+/** Straight after the dialog's change was saved or refused: delete what was taken off,
+ *  or take back what was sent. */
+export async function settle(dealId, kept, off) {
+  try { await settleFiles(dealId, { kept: kept.map((f) => f.path), off: off.map((f) => f.path) }); }
+  catch (e) {
+    const one = off.length === 1;
+    toast(`${one ? off[0].name.replace(/^this photo$/, 'This photo') : 'Some files'} could not be deleted from your account. ${one ? 'It is' : 'They are'} off the deal, and ${one ? 'goes' : 'go'} for good when the deal is deleted.`, { error: true });
+  }
 }
