@@ -586,3 +586,24 @@ test('S91 start — a slow first load leaves typing alone, and its end is not to
   await expect(tab.getByLabel('Email')).toHaveValue('me@exam');
   await expect(tab.locator('.toast.err')).toHaveCount(0);
 });
+
+test('S91 start — signing out and straight back in during a slow first load sets the account up once', async ({ context }) => {
+  const service = await standIn(context);
+  const tab = await open(context);
+  await signIn(tab);
+  await inApp(tab);
+  const sent = [];
+  tab.on('request', (r) => { if (r.method() === 'POST' && r.url().includes('rest/v1/properties')) sent.push(service.loads); });
+  service.loads = 0;
+  tab.on('response', (r) => { if (r.url().includes('rest/v1/properties') && r.request().method() === 'GET') service.loads += 1; });
+  await context.addInitScript((id) => { localStorage.removeItem('propanalytics.reconciled.' + id); }, TEST_UID);
+  service.slow = 8000;
+  await tab.reload({ waitUntil: 'load' });
+  await inApp(tab);
+  await signOut(tab);
+  await atGate(tab);
+  await signIn(tab);                                    // the sign-in page stays until the deals are in
+  await expect.poll(() => service.loads, { timeout: 20_000 }).toBeGreaterThan(1);
+  await expect.poll(() => sent.length).toBeGreaterThan(0);
+  expect(sent.filter((loads) => loads < 2)).toEqual([]);   // not on the first load's answer, which was from before the sign-out
+});

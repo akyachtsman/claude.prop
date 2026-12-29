@@ -69,10 +69,9 @@ async function readable(uid) {
     await new Promise((r) => setTimeout(r, 50));
   }
 }
-async function applySession(session) {
+async function applySession(session, gone) {
   if (!session || !session.user) { store.setSession(null); return; }
   store.setSession(session, cloudOps, { notify: toast, onAuthLost, onResync });
-  const gone = () => store.sessionUid() !== session.user.id;   // signed out, or another account in, meanwhile
   try {
     await readable(session.user.id);
     if (gone()) return;
@@ -87,13 +86,17 @@ async function applySession(session) {
   await reconcile(session.user.id);
 }
 
-// Make `session` this tab's: the account with its deals, or signed out.
+// Make `session` this tab's: the account with its deals, or signed out. Resolves to whether it still
+// is: a sign-out or a sign-in meanwhile, the same account's too, leaves the rest to the later call.
+let turn = 0;
 async function useSession(session) {
+  const mine = turn += 1, gone = () => mine !== turn;
   let ready;
-  if (session) ready = applySession(session); else store.forgetAccounts();
+  if (session) ready = applySession(session, gone); else store.forgetAccounts();
   renderControl(session);                     // Sign out and the offline notice are there while the deals load
   refreshOnline();
   await ready;
+  return !gone();
 }
 
 // The Targets page's account access: an expired session signs out here, as it
@@ -445,8 +448,7 @@ export async function initAccount({ rerender: rr }) {
       if (formEnds || signedIn || event === 'INITIAL_SESSION' || event === 'SIGNED_OUT') {
         const atStart = !booted, ready = useSession(sess);
         if (formEnds && booted) rerender();    // the form goes at once, however slow the deals are
-        await ready;
-        if (uid !== store.sessionUid()) { done(); return; }   // signed out, or another account in, meanwhile
+        if (!await ready) { done(); return; }
         if (sess && linkFailed) {              // a sign-in made since then needs no other link
           if (opening) toast(`${linkFailed} To get a new one, sign out and choose Forgot password?`, { error: true });
           linkFailed = null;
