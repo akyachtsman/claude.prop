@@ -3,7 +3,7 @@
 // fetch, and the offline read-only state. Everything routes through store's
 // stable interface; views are untouched.
 
-import { signIn, signUp, resetPassword, updatePassword, signOut, getSession, onAuthChange, openLink } from './supabase.js';
+import { signIn, signUp, resetPassword, updatePassword, signOut, getSession, heldSession, onAuthChange, openLink } from './supabase.js';
 import { SIGN_UPS_OPEN } from './config.js';
 import { cloudOps, fileOps, prospectOps, shareOps } from './cloud.js';
 import * as store from './store.js';
@@ -14,7 +14,7 @@ import { missingFixtures } from './reconcile.js';
 const slot = document.getElementById('topbar-account');
 const banner = document.getElementById('offline-banner');
 let rerender = () => {};      // set by init() — re-renders the current view
-let linkFailed = false;       // the emailed link this tab was opened with did not work, and nobody was told yet
+let linkFailed = null;        // why the emailed link this tab was opened with did not work, until it is told
 
 // ── first-sign-in reconcile (D6 fixed order: upload wins, then gap-seed) ────
 function fixtures() { return [sampleProperty(), ...demoProperties()]; }
@@ -118,7 +118,6 @@ const RESET_KEY = 'propanalytics.reset';           // this tab's, so a reload ke
 const RESET_DONE = 'propanalytics.resetDone';      // this browser's last saved password or sign-out: a tab asleep then does not ask again
 let resetting = null;         // the account id the form is for, or null
 let resetCard = null;         // the form itself, kept so drawing the page again never empties it
-let lastSession;              // as the library last told it; undefined until it has
 
 function startReset(uid) {
   resetting = uid;
@@ -139,14 +138,13 @@ function endEveryReset() {
   try { localStorage.setItem(RESET_DONE, String(Date.now())); } catch (e) { /* the tabs awake are told anyway */ }
 }
 async function leaveReset() {
-  // As at start-up, wait 3 seconds at most: with no connection the library tries for half a minute.
-  const late = new Promise((r) => setTimeout(r, 3000));
-  const asked = await Promise.race([getSession(), late.then(() => ({ trouble: 'slow' }))]);
   if (!resetting) return;                     // another way out was quicker
   endReset();
-  // The sign-in could not be renewed just now: go by what the library last said, as any open tab does.
-  const session = asked.trouble ? lastSession : asked.session;
-  if (session !== undefined) await Promise.race([useSession(session).then(() => rerender()), late]);
+  let drawn = false;
+  const opened = useSession(heldSession()).then(() => { if (drawn) redraw(); });
+  // As at start-up, 3 seconds at most: a slow account's deals are drawn when they come, never under typing.
+  await Promise.race([opened, new Promise((r) => setTimeout(r, 3000))]);
+  drawn = true;
   rerender();
 }
 
@@ -173,7 +171,6 @@ function authCard(host, children) {
   ]));
 }
 
-const LINK_FAILED = 'That link no longer works: it was used, has expired, or was opened in another browser.';
 const MIN_PASSWORD = 12;   // as in Supabase's Email provider settings
 
 // The gate's three modes: the words, the password field's autocomplete (none:
@@ -262,7 +259,7 @@ function renderGate(host) {
 
   authCard(host, [title, sub, field('Email', email), pwField, submitBtn, links]);
   paint();
-  if (linkFailed) { linkFailed = false; say(submitBtn, `${LINK_FAILED} Choose Forgot password? to get a new one.`); }
+  if (linkFailed) { say(submitBtn, `${linkFailed} Choose Forgot password? to get a new one.`); linkFailed = null; }
   email.focus();
 }
 
@@ -304,6 +301,7 @@ function renderReset(host) {
     ]),
   ]);
   resetCard = host.firstElementChild;
+  if (linkFailed) { H.message(btn, `${linkFailed} You can still set a password here.`); linkFailed = null; }
   password.focus();
 }
 
@@ -397,7 +395,6 @@ export async function initAccount({ rerender: rr }) {
     const done = () => { if (!booted) { booted = true; resolve(); } };
     const onEvent = async (event, sess) => {
       const uid = sess && sess.user ? sess.user.id : null;
-      lastSession = sess;
       if (event === 'SIGNED_OUT') endEveryReset();
       if (resetting && uid === resetting) {
         // Whatever is said again about this account, the form stays. A saved password ends it,
@@ -416,7 +413,7 @@ export async function initAccount({ rerender: rr }) {
       if (signedIn && booted && uid && uid === store.sessionUid()) { pickUpChanges(); return; }
       if (formEnds || signedIn || event === 'INITIAL_SESSION' || event === 'SIGNED_OUT') {
         await useSession(sess);
-        if (sess && linkFailed) { linkFailed = false; toast(`${LINK_FAILED} To get a new one, sign out and choose Forgot password?`, { error: true }); }
+        if (sess && linkFailed) { toast(`${linkFailed} To get a new one, sign out and choose Forgot password?`, { error: true }); linkFailed = null; }
         booted ? rerender() : done();
         return;
       }
@@ -424,9 +421,8 @@ export async function initAccount({ rerender: rr }) {
       if (!booted) done();
     };
     openLink().then((link) => {
-      if (!link) resetting = keptReset();
-      else if (link.resetFor) startReset(link.resetFor);
-      else { endReset(); linkFailed = !!link.failed; }
+      if (link && link.resetFor) startReset(link.resetFor);
+      else { resetting = keptReset(); linkFailed = (link && link.failed) || null; }
       onAuthChange(onEvent);
     });
     // Safety net: never hang boot if no auth event arrives (treat as logged out).

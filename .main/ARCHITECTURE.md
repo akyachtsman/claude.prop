@@ -175,7 +175,8 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
 - `js/supabase.js` — the Supabase client (from `./vendor/supabase-js.js`), auth
   (`signIn` / `signUp` / `resetPassword` / `updatePassword`; the gate has sign-in, create-account
   (only while `SIGN_UPS_OPEN`) and forgot modes; the set-new-password form belongs to the tab the emailed
-  link opened), `openLink()`, which finishes that link, and `importListing(url)`, which calls
+  link opened), `openLink()`, which finishes that link, `heldSession()`, the sign-in this browser keeps even when
+  it cannot be renewed just now, and `importListing(url)`, which calls
   the Edge Function; the client saves the result through the normal RLS store.
 - `js/config.js` — what a setup of the app is made of: the public Supabase URL + publishable key, `SIGN_UPS_OPEN`, and the
   parts it can go without, both on here: `TARGETS_ON` (Targets, and its listings on the map and in Comps) and

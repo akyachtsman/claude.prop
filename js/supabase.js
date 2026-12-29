@@ -54,7 +54,7 @@ export async function resetPassword(email) {
 }
 
 /** Finish the emailed link this tab was opened with, and take it off the address.
- *  Resolves null (no link), { failed: true }, or { resetFor }: the account whose
+ *  Resolves null (no link), { failed: why }, or { resetFor }: the account whose
  *  password the link is there to change, null for a link that only confirms an email. */
 export async function openLink() {
   const here = new URL(window.location.href);
@@ -67,7 +67,10 @@ export async function openLink() {
   if (url.hash.startsWith('#error=')) url.hash = '';
   window.history.replaceState(window.history.state, '', url);
   const { session, redirectType } = answer.data || {};
-  if (!session) return { failed: true };
+  if (!session) {
+    return { failed: !retryable(answer.error) ? 'That link no longer works: it was used, has expired, or was opened in another browser.'
+      : `That link could not be opened, and it works only once. ${outcome(answer).error}` };
+  }
   return { resetFor: redirectType === 'recovery' ? session.user.id : null };
 }
 
@@ -78,6 +81,14 @@ export async function updatePassword(password) {
 
 export async function signOut() {
   return outcome(await supabase.auth.signOut());
+}
+
+/** The sign-in this browser keeps, due for renewal or not; null when logged out. Never waits or asks anyone. */
+export function heldSession() {
+  try {
+    const held = JSON.parse(localStorage.getItem(supabase.auth.storageKey));   // where the library keeps it
+    return held && held.user ? held : null;
+  } catch (e) { return null; }
 }
 
 /** { session }, null when logged out. `trouble` says why when the sign-in is still there but could not be renewed just now. */
@@ -113,8 +124,10 @@ export async function importListing(url) {
   return { ok: true, property: data.property };
 }
 
-/** Subscribe to auth changes. cb(event, session). Returns an unsubscribe fn. */
+/** Subscribe to auth changes. cb(event, session). Returns an unsubscribe fn.
+ *  The library starts with "no session" when it could not renew one, too: that person is still signed in. */
 export function onAuthChange(cb) {
-  const { data } = supabase.auth.onAuthStateChange(cb);
+  const { data } = supabase.auth.onAuthStateChange((event, session) =>
+    cb(event, event === 'INITIAL_SESSION' && !session ? heldSession() : session));
   return () => data.subscription.unsubscribe();
 }

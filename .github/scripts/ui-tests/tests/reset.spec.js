@@ -13,7 +13,7 @@ const json = (status, body) => ({ status, contentType: 'application/json', body:
 
 /** The account service and database for a whole browser. `service` is live: change it mid-test. */
 async function standIn(context) {
-  const service = { saved: [], slow: 0, slowLink: 0, slowSave: 0, refuse: null, linkDead: false, down: false, fault: null };
+  const service = { saved: [], slow: 0, slowLink: 0, slowSave: 0, refuse: null, linkDead: false, down: false, fault: null, deal: 'Alpha' };
   let n = 0;
   const session = (id) => {
     n += 1;
@@ -46,7 +46,7 @@ async function standIn(context) {
     if (!/^Bearer 0000/.test(route.request().headers().authorization || '')) return route.fulfill(json(401, { code: '42501', message: 'permission denied' }));
     const deals = route.request().url().includes('rest/v1/properties') && route.request().method() === 'GET';
     if (deals && service.slow) await new Promise((r) => setTimeout(r, service.slow));
-    await route.fulfill(json(200, deals ? [{ id: 'a', name: 'Alpha', data: { ...sampleProperty(), id: 'a', name: 'Alpha' } }] : [])).catch(() => {});
+    await route.fulfill(json(200, deals ? [{ id: 'a', name: service.deal, data: { ...sampleProperty(), id: 'a', name: service.deal } }] : [])).catch(() => {});
   });
   return service;
 }
@@ -297,6 +297,10 @@ test('S91 reset link — with no connection and the sign-in due for renewal, the
   await onForm(tab);
   const direct = await openLink(context, 'two');
   await onForm(direct);
+  const early = await openLink(context, 'three');
+  await onForm(early);
+  const late = await openLink(context, 'four');
+  await onForm(late);
   const other = await open(context);
   await inApp(other);
   await expect.poll(() => tab.evaluate((id) => (localStorage.getItem('propanalytics.cloud.' + id) || '').includes('Alpha'), TEST_UID)).toBe(true);
@@ -304,6 +308,12 @@ test('S91 reset link — with no connection and the sign-in due for renewal, the
   service.down = true;
   await tab.evaluate((k) => { const s = JSON.parse(localStorage.getItem(k)); s.expires_at = 1; localStorage.setItem(k, JSON.stringify(s)); }, SESSION);
   // Left at once, or after a try at saving: the deals open within seconds, not after the renewal's half minute.
+  // A reload keeps the form, before and after the library has given up on the renewal.
+  await Promise.all([early, late].map((t) => t.reload({ waitUntil: 'load' })));
+  await onForm(early);
+  await notNow(early).click();
+  await inApp(early);
+  await expect(early.locator('#view')).toContainText('Alpha');
   await notNow(direct).click();
   await inApp(direct);
   await expect(direct.locator('#view')).toContainText('Alpha');
@@ -313,6 +323,12 @@ test('S91 reset link — with no connection and the sign-in due for renewal, the
   await notNow(tab).click();
   await inApp(tab);
   await expect(tab.locator('#view')).toContainText('Alpha');
+  await expect(late.locator('.authgate .inline-msg.err')).toHaveCount(0);
+  await late.waitForFunction(() => performance.now() > 40_000, null, { timeout: 45_000 });
+  await onForm(late);
+  await notNow(late).click();
+  await inApp(late);
+  await expect(late.locator('#view')).toContainText('Alpha');
   expect(service.saved).toEqual([]);
 });
 
@@ -325,4 +341,55 @@ test('S91 reset link — a fault at the account service does not read as a lost 
   await tab.getByLabel('Email').fill('me@example.com');
   await tab.locator('.authgate__send').click();
   await expect(tab.locator('.authgate .inline-msg.err')).toHaveText('The account service did not answer properly. Try again in a few minutes.');
+});
+
+test('S91 reset link — deals that come late after Not now are drawn without locking a deal being typed in', async ({ context }) => {
+  const service = await standIn(context);
+  const other = await openLink(context, 'one');
+  await notNow(other).click();
+  await inApp(other);                                   // the deals are on this device now
+  const tab = await openLink(context, 'two');
+  await onForm(tab);
+  await tab.evaluate(() => { location.hash = '#/p/a'; });
+  service.slow = 6000;
+  const deals = tab.waitForResponse((r) => r.url().includes('rest/v1/properties') && r.request().method() === 'GET', { timeout: 15_000 });
+  await notNow(tab).click();
+  await tab.click('.topbar__edit');
+  const offer = tab.locator('input[aria-label="Offer price"]');
+  await offer.fill('777');
+  await deals;
+  await tab.waitForTimeout(500);
+  await expect(offer).toHaveValue('777');
+  await expect(offer).toBeFocused();
+  await tab.close();
+  await other.close();
+  // With nobody typing, what changed is drawn when it comes.
+  service.slow = 0;
+  const idle = await openLink(context, 'three');
+  await onForm(idle);
+  service.slow = 4500;
+  service.deal = 'Beta';
+  await notNow(idle).click();
+  await inApp(idle);
+  await expect(idle.locator('#view')).toContainText('Alpha');
+  await expect(idle.locator('#view')).toContainText('Beta');
+});
+
+test('S91 reset link — one that could not be opened says why, and a dead one leaves a form that still works', async ({ context }) => {
+  const service = await standIn(context);
+  service.down = true;
+  const cut = await openLink(context);
+  await atGate(cut);
+  await expect(cut.locator('.authgate .inline-msg.err')).toContainText('could not be opened, and it works only once. Network error');
+  service.down = false;
+  const tab = await openLink(context, 'two');
+  await onForm(tab);
+  service.linkDead = true;
+  await tab.goto('./?code=old', { waitUntil: 'load' });
+  await onForm(tab);
+  await expect(tab.locator('.authgate .inline-msg.err')).toContainText('You can still set a password here.');
+  await box(tab).fill('a brand new one');
+  await save(tab).click();
+  await inApp(tab);
+  expect(service.saved).toEqual([[TEST_UID, 'a brand new one']]);
 });
