@@ -4,7 +4,7 @@
 // FEMA's flood map and the Census Bureau's map. All three are free and need no key.
 
 import { findPlaces } from './geocode.js';
-import { firstOfRange, floodUrl, peopleUrl, readFlood, readPeople } from './around.js';
+import { firstOfRange, floodUrl, isSameAddress, peopleUrl, readFlood, readPeople } from './around.js';
 
 const WAIT_MS = 10000;
 
@@ -32,18 +32,22 @@ async function askUntil(url, read) {
 }
 
 /** { place: 'found', name, flood, people }, flood or people null when that service did
- *  not answer and `name` the address the finder matched; { place: 'several', names }
- *  when more than one fits; { place: 'unknown' } when none does; { place: 'failed' }
- *  when the address finder did not answer. */
+ *  not answer and `name` the address as the finder writes it; { place: 'several', names }
+ *  when more than one fits; { place: 'other', names } when it knows only different ones;
+ *  { place: 'unknown' } when none; { place: 'failed' } when the finder did not answer. */
 export async function lookAround(address) {
-  const find = async (a) => (await findPlaces([a], { every: true }))[a];
-  let hits = await find(address);
-  const first = hits && firstOfRange(address, hits.map((h) => h.name));
-  if (first) { const one = await find(first); if (!one || one.length) hits = one; }
-  if (!hits) return { place: 'failed' };
-  if (!hits.length) return { place: 'unknown' };
-  const names = [...new Set(hits.map((h) => h.name))], { at, name } = hits[0];
-  if (names.length > 1) return { place: 'several', names };
+  let known = [], fits = [];
+  for (const ask of [firstOfRange(address), address].filter(Boolean)) {
+    const hits = (await findPlaces([ask], { every: true }))[ask];
+    if (!hits) return { place: 'failed' };
+    known = [...known, ...hits];
+    fits = hits.filter((h) => isSameAddress(address, h.name));
+    if (fits.length) break;
+  }
+  const names = [...new Set((fits.length ? fits : known).map((h) => h.name))];
+  if (!names.length) return { place: 'unknown' };
+  if (!fits.length || names.length > 1) return { place: fits.length ? 'several' : 'other', names };
+  const { at, name } = fits[0];
   const [flood, people] = await Promise.all([askUntil(floodUrl(at), readFlood), askUntil(peopleUrl(at), (a) => readPeople(a, at))]);
   return { place: 'found', name, flood, people };
 }

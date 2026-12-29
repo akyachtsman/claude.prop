@@ -17,20 +17,43 @@ export function aroundAddress({ info = {} }) {
   const one = String(info.state || '').trim() ? lookupAddress(info) : '', all = String(info.address || '').trim().match(/^\d+[a-z]?(?:\s*[-–&]\s*\d+[a-z]?)+(?=\s)/i);
   return one && all ? one.replace(/^\S+/, all[0].replace(/\s*[-–&]\s*/g, '-')) : one;
 }
-/** "100-110 Main St" is a range, placed by its first number as on the map; "37-12 Prince
- *  St" is one house in Queens. Given the addresses the finder matched to the whole, the
- *  address to ask for instead, or '' to take them: it knew the number whole, or it knew
- *  nothing and the number does not read as a range. */
-export function firstOfRange(address, matched) {
-  const whole = address.split(' ', 1)[0], [first, ...rest] = whole.split('-').map((n) => parseInt(n, 10)), last = rest.at(-1);
-  if (!rest.length || matched.some((name) => name.toUpperCase().startsWith(`${whole.toUpperCase()} `))) return '';
-  return matched.length || (last > first && (last - first) % 2 === 0) ? address.replace(/^(\w+)\S*/, '$1') : '';
+// "37-12 Prince St, … NY" and "94-216 Farrington Hwy, … HI" are one house each; elsewhere
+// "100-110 Main St" is a range, and any of its numbers is the building.
+const ONE_HOUSE = /^\d+-\d+[a-z]?\s.*,\s*(NY|New York|HI|Hawaii)\b[^,]*$/i;
+const numbersOf = (address) => { const whole = address.split(' ', 1)[0].toUpperCase(); return ONE_HOUSE.test(address) ? [whole] : [...new Set([whole, ...whole.split('-')])]; };
+
+/** A range is placed by its first number, as on the map: that address, or '' when this is not one. */
+export function firstOfRange(address) {
+  const [whole, first] = numbersOf(address);
+  return first ? address.replace(/^\S+/, first) : '';
+}
+
+// How the finder writes the words people spell out.
+const SHORT = Object.fromEntries(Object.entries({
+  N: 'NORTH', S: 'SOUTH', E: 'EAST', W: 'WEST', NE: 'NORTHEAST', NW: 'NORTHWEST', SE: 'SOUTHEAST', SW: 'SOUTHWEST',
+  ST: 'STREET SAINT', AVE: 'AVENUE AV', BLVD: 'BOULEVARD', RD: 'ROAD', DR: 'DRIVE', LN: 'LANE', CT: 'COURT', PL: 'PLACE', HWY: 'HIGHWAY', PKWY: 'PARKWAY',
+  CIR: 'CIRCLE', SQ: 'SQUARE', TER: 'TERRACE', TRL: 'TRAIL', EXPY: 'EXPRESSWAY', FWY: 'FREEWAY', PLZ: 'PLAZA', WAY: 'WY', ALY: 'ALLEY',
+  '1ST': 'FIRST', '2ND': 'SECOND', '3RD': 'THIRD', '4TH': 'FOURTH', '5TH': 'FIFTH', '6TH': 'SIXTH', '7TH': 'SEVENTH', '8TH': 'EIGHTH', '9TH': 'NINTH', '10TH': 'TENTH',
+}).flatMap(([short, long]) => long.split(' ').map((w) => [w, short])));
+const MAY_ADD = new Set(['N', 'S', 'E', 'W', 'NE', 'NW', 'SE', 'SW', 'ST', 'AVE', 'BLVD', 'RD', 'DR', 'LN', 'CT', 'PL', 'HWY', 'PKWY', 'CIR', 'SQ', 'TER', 'TRL', 'EXPY', 'FWY', 'PLZ', 'WAY', 'ALY']);
+const words = (t) => t.toUpperCase().replace(/['.’]/g, '').split(/[^A-Z0-9]+/).filter(Boolean).map((w) => SHORT[w] || w);
+
+/** Whether the finder's match is the address asked for: it answers "100 Main St" with
+ *  100 MAIN AVE, and "200 N Spring St" with 200 S SPRING ST, when it knows no better. The
+ *  match may add a direction or a street type that was left out, and nothing else. */
+export function isSameAddress(asked, matched) {
+  const [street, ...rest] = asked.split(','), [other, city = '', , otherZip = ''] = matched.split(',');
+  const mine = words(street.replace(/^\S+/, '')), theirs = words(other.trim().replace(/^\S+/, ''));
+  const zip = (asked.match(/(\d{5})(-\d{4})?\s*$/) || [])[1];
+  return numbersOf(asked).includes(other.trim().split(' ', 1)[0].toUpperCase())
+    && mine.every((w) => theirs.includes(w)) && theirs.every((w) => mine.includes(w) || MAY_ADD.has(w))
+    && (zip ? otherZip.trim() === zip : words(rest[0]).join() === words(city).join());
 }
 
 const isCount = (v) => Number.isFinite(v) && v >= 0;
 
 /** What is kept for the deal's address as it is now, or null: { place, flood, people }.
- *  `place` is the address the finder matched it to, which can be another street's.
+ *  `place` is the address as the finder writes it.
  *  `flood` is { zone, kind, on }, or null when FEMA did not answer; `people` is
  *  { 1, 3, 5, on }, or null when the Census Bureau did not. Each has its own day,
  *  since one can be asked again without the other answering. An answer about

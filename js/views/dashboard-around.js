@@ -26,7 +26,7 @@ const lookedUp = ({ on }) => (on ? `, looked up ${fmt.shortDate(on)}` : '');
 
 function answer({ place, flood, people: n }) {
   return [
-    place ? el('p', { text: `Found as ${place}. If that is another building, correct the address in Listing details.` }) : null,
+    place ? el('p', { text: `Found as ${place}.` }) : null,
     flood ? el('p', { class: 'releasing-answer', text: `${floodName(flood)}.` }) : null,
     flood ? el('p', { text: FLOOD_WORDS[flood.kind][1] }) : el('p', { text: 'Flood zone not known yet: FEMA did not answer.' }),
     n ? scrollWrap('table-wrap', el('table', { class: 'table' }, [
@@ -76,7 +76,8 @@ export function openAround({ prop, onEdit }, opener) {
     if (got.place !== 'found') {
       say(got.place === 'unknown' ? 'The address finder does not know this address. Check it in Listing details.'
         : got.place === 'several' ? `More than one place fits this address: ${got.names.join('; ')}. Write the right one in Listing details.`
-          : "Couldn't reach the address finder. Try again.", true);
+          : got.place === 'other' ? `The address finder knows ${got.names.join('; ')}, not this address. If that is the building, write it that way in Listing details.`
+            : "Couldn't reach the address finder. Try again.", true);
       return;
     }
     // What one service did not answer this time keeps what it said before, and its day.

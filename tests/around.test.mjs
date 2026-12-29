@@ -6,7 +6,7 @@ import { sampleProperty } from '../js/sample.js';
 import { compute } from '../js/model.js';
 import { checkTally, dealChecks } from '../js/checks.js';
 import { buildReport, startingPicks } from '../js/report.js';
-import { FLOOD_WORDS, aboutPeople, aroundAddress, aroundOf, firstOfRange, floodUrl, livesOnNeighbours, milesApart, peopleUrl, peopleWords, readFlood, readPeople } from '../js/around.js';
+import { FLOOD_WORDS, aboutPeople, aroundAddress, aroundOf, firstOfRange, floodUrl, isSameAddress, livesOnNeighbours, milesApart, peopleUrl, peopleWords, readFlood, readPeople } from '../js/around.js';
 
 const AT = [38.8977, -77.0365];
 const zone = (FLD_ZONE, ZONE_SUBTY = null, SFHA_TF = 'F') => ({ attributes: { FLD_ZONE, ZONE_SUBTY, SFHA_TF } });
@@ -61,16 +61,34 @@ test('only the spot is asked about, longitude first', () => {
   assert.equal(aroundAddress(deal(null, { state: '' })), '');   // without a state the place would be a guess
 });
 
-test('a house number with a hyphen is asked for whole, and a range is placed by its first number', () => {
-  const asked = (address) => aroundAddress(deal(null, { address, city: 'Flushing', state: 'NY', zip: '11354' }));
-  const at = (n) => `${n} Prince St, Flushing, NY 11354`;
-  assert.deepEqual(['37-12 Prince St', '100 - 110 Prince St, Suite 2', '100 & 102 Prince St', '37 Prince St'].map(asked), ['37-12', '100-110', '100-102', '37'].map(at));
-  assert.equal(firstOfRange(at('37'), []), '');
-  assert.equal(firstOfRange(at('37-12'), [at('37-12').toUpperCase()]), '');       // one house, known whole
-  assert.equal(firstOfRange(at('37-12'), []), '');                                // not known: 37 would be another building
-  assert.equal(firstOfRange(at('100-110'), []), at('100'));
-  assert.equal(firstOfRange(at('715-725'), [at('725').toUpperCase()]), at('715'));  // the finder took the last
-  assert.equal(firstOfRange(at('400-100'), [at('100').toUpperCase()]), at('400'));
+test('a house number with a hyphen is asked for whole, and a range by its first number', () => {
+  const asked = (address, state = 'NY', zip = '11354') => aroundAddress(deal(null, { address, city: 'Flushing', state, zip }));
+  assert.deepEqual(['37-12 Prince St', '100 - 110 Prince St, Suite 2', '100 & 102 Prince St', '37 Prince St'].map((a) => asked(a, 'CA', '95815')),
+    ['37-12', '100-110', '100-102', '37'].map((n) => `${n} Prince St, Flushing, CA 95815`));
+  assert.deepEqual([asked('37-12 Prince St'), asked('37-51 Prince St'), asked('94-216 Farrington Hwy', 'HI', '96797'), asked('37 Prince St', 'CA')].map(firstOfRange), ['', '', '', '']);
+  assert.equal(firstOfRange(asked('715-725 Plumas St', 'CA', '95991')), '715 Plumas St, Flushing, CA 95991');
+});
+
+test('only the address asked for is taken from the finder', () => {
+  const same = (pairs) => pairs.map(([a, b]) => isSameAddress(a, b));
+  assert.ok(same([
+    ['1600 Pennsylvania Avenue N.W., Washington, DC 20500', '1600 PENNSYLVANIA AVE NW, WASHINGTON, DC, 20500'],
+    ['100 Main, Yuba City, CA 95991', '100 N MAIN ST, YUBA CITY, CA, 95991'],
+    ['12 First Street, St. Louis, MO', '12 1ST ST, SAINT LOUIS, MO, 63102'],
+    ['37-12 Prince St, Flushing, NY 11354', '37-12 PRINCE ST, FLUSHING, NY, 11354'],
+    ['715-725 Plumas St, Yuba City, CA 95991', '725 PLUMAS ST, YUBA CITY, CA, 95991'],
+    ["9 O'Farrell St, San Francisco, CA 94102", '9 OFARRELL ST, SAN FRANCISCO, CA, 94102'],
+  ]).every(Boolean));
+  assert.ok(!same([
+    ['100 Main St, Sacramento, CA', '100 MAIN AVE, SACRAMENTO, CA, 95838'],
+    ['200 N Spring St, Los Angeles, CA 90012', '200 S SPRING ST, LOS ANGELES, CA, 90012'],
+    ['37-51 Prince St, Flushing, NY 11354', '37 PRINCE ST, FLUSHING, NY, 11354'],
+    ['100 Main St, Sacramento, CA 95814', '100 MAIN ST, SACRAMENTO, CA, 95838'],
+    ['100 Main St, Yuba City, CA', '100 MAIN ST, MARYSVILLE, CA, 95901'],
+    ['100 Main St, Yuba City, CA 95991', '100 OLD MAIN ST, YUBA CITY, CA, 95991'],
+    ['100 Main St, Yuba City, CA 95991', '102 MAIN ST, YUBA CITY, CA, 95991'],
+    ['100 Main St, Yuba City, CA 95991', ''],
+  ]).some(Boolean));
 });
 
 test('what was found belongs to the address it was found for', () => {

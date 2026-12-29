@@ -221,7 +221,7 @@ export async function installMapServices(page, places = {}, { hold } = {}) {
     asked.push(address);
     await hold;
     const at = places[address] || [], hits = Array.isArray(at[0]) ? at : at.length ? [at] : [];   // [lat, lng, its own address], or a list of them
-    const body = { result: { addressMatches: hits.map(([y, x, name]) => ({ coordinates: { y, x }, matchedAddress: name || address.toUpperCase() })) } };
+    const body = { result: { addressMatches: hits.map(([y, x, name]) => ({ coordinates: { y, x }, matchedAddress: name || address.toUpperCase().replace(/ (\d{5})$/, ', $1') })) } };
     return route.fulfill({ contentType: 'application/javascript', body: `${q.get('callback')}(${JSON.stringify(body)})` });
   });
   await page.route('https://tile.openstreetmap.org/**', (route) => {
