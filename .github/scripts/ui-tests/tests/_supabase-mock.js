@@ -94,7 +94,8 @@ export async function installSignedIn(page, { email = 'tester@example.com', seed
       return route.fulfill({ status: hits.length > 1 ? 206 : 200, contentType: 'application/json', body: JSON.stringify(hits.slice(0, 1).map(({ id: one }) => ({ id: one }))),
         headers: { 'content-range': `${hits.length ? '0-0' : '*'}/${hits.length}`, 'access-control-expose-headers': 'content-range' } });
     }
-    if (req.method() === 'GET') return answer([...prospectRows.values()]);
+    const status = searchParams.get('status');
+    if (req.method() === 'GET') return answer([...prospectRows.values()].filter((r) => !status || 'eq.' + r.status === status));
     if (req.method() === 'PATCH' && prospectRows.has(id)) {
       prospectRows.set(id, { ...prospectRows.get(id), ...JSON.parse(req.postData() || '{}') });
       return answer([{ id }]);
