@@ -12,13 +12,13 @@ const day = (d) => d.toISOString().slice(0, 10);
 
 /** The dated entries, soonest first: { uid, date, title, note, remind }, `remind`
  *  the days ahead to be told. Every open next step (late ones too: they are still
- *  to do); for a property you own, the leases ending and loans due from today on. */
+ *  to do), a 1031 exchange's among them; for a property you own, the leases ending and loans due from today on. */
 export function calendarEvents(deals, now = new Date()) {
   const today = now.toLocaleDateString('en-CA');
   return deals.flatMap((p) => {
     const name = p.name || 'Untitled property';
     const entry = (key, date, what, note, remind) => ({ uid: `${p.id}-${key}@property-analytics`, date, title: `${what} (${name})`, note, remind });
-    const steps = nextSteps(p).filter((s) => s.date).map((s) => entry(s.key, s.date, s.text || 'Follow up', '', 1));
+    const steps = nextSteps(p).filter((s) => s.date).map((s) => entry(s.key, s.date, s.text || 'Follow up', s.note || '', s.remind || 1));
     if (!isOwned(p)) return steps;
     const leases = payingTenants(p).filter((t) => t.end)
       .map((t) => entry(`lease${t.row + 1}`, day(t.end), `Lease ends: ${t.name || 'Unnamed tenant'}`, `Rent ${fmt.money(t.rent)} a month.`, 180));
