@@ -145,7 +145,7 @@ test('S79 Around this address — an address nobody knows, and a deal without on
   renderWitness();
   const spots = await installAround(page, { flood: LOW, people: PEOPLE });
   await installMapServices(page, {});
-  const { rows } = await installSignedIn(page, { seed: [deal(), { ...deal({ address: '', city: '' }), id: 'b', name: 'Bravo' }, { ...deal({ address: 'Highway 99 and Bogue Rd' }), id: 'c', name: 'Charlie' }] });
+  const { rows } = await installSignedIn(page, { seed: [deal(), { ...deal({ address: '', city: '' }), id: 'b', name: 'Bravo' }, { ...deal({ address: 'Highway 99 and Bogue Rd' }), id: 'c', name: 'Charlie' }, { ...deal({ address: '500-E Main St' }), id: 'd', name: 'Delta' }] });
   const open = async (id) => {
     await page.goto(`./#/p/${id}`, { waitUntil: 'load' });
     await page.locator('.checks-btn').click();
@@ -166,6 +166,9 @@ test('S79 Around this address — an address nobody knows, and a deal without on
   await box.locator('button[aria-label="Close"]').click();
   await open('c');
   await expect(box).toContainText('The address finder needs a street number');
+  await box.locator('button[aria-label="Close"]').click();
+  await open('d');
+  await expect(box).toContainText('Write 500 E Main St, or 500 Main St Unit E');
 });
 
 test('S79 Around this address — without an exact match the places found are offered, and only the one pressed is used', async ({ page, renderWitness }) => {

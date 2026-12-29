@@ -46,8 +46,9 @@ const today = () => new Date().toLocaleDateString('en-CA');
 const missed = (flood, n) => (flood && n ? '' : `${!flood && !n ? 'FEMA and the Census Bureau' : flood ? 'The Census Bureau' : 'FEMA'} did not answer. Try again in a few minutes.`);
 
 // Why there is nothing to look up.
-const noAddress = ({ info }) => (String(info.address || '').trim()
-  ? 'The address finder needs a street number, a city and a state, such as 100 Main St, Sacramento, CA. Complete the address in Listing details, then come back.'
+const noAddress = ({ info }) => (/^\s*\d+[a-z]?-[nsew]\s/i.test(info.address || '')
+  ? 'A letter joined to the street number can be a direction or a unit. Write 500 E Main St, or 500 Main St Unit E, in Listing details, then come back.'
+  : String(info.address || '').trim() ? 'The address finder needs a street number, a city and a state, such as 100 Main St, Sacramento, CA. Complete the address in Listing details, then come back.'
   : 'This deal has no street address yet. Add its address, city and state in Listing details, then come back.');
 
 /** The person's own Census key: where to get one and the box for it, or that it is saved.
