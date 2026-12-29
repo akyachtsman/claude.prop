@@ -4,7 +4,7 @@
 import { test, expect } from './lib/fixtures.js';
 import { installSignedIn, installShares, CLOUD_KEY } from './_supabase-mock.js';
 import { sampleProperty } from '../../../../js/sample.js';
-import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from '../../../../js/config.js';
+import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, SIGN_UPS_OPEN } from '../../../../js/config.js';
 
 const DAY = 864e5;
 const alpha = () => ({ ...sampleProperty(), id: 'a', name: 'Alpha' });
@@ -79,5 +79,5 @@ test('S77 Live access — signed out, the real database gives nothing away', asy
   const imported = await request.post(`${SUPABASE_URL}/functions/v1/import-listing`, { headers, data: { url: 'https://example.com/' } });
   expect(imported.status()).toBe(401);
   const auth = await (await request.get(`${SUPABASE_URL}/auth/v1/settings`, { headers })).json();
-  expect(auth.disable_signup, 'new accounts are closed').toBe(true);
+  expect(auth.disable_signup, 'Supabase and SIGN_UPS_OPEN disagree').toBe(!SIGN_UPS_OPEN);
 });

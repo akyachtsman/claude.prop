@@ -138,10 +138,10 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
   (`js/vendor/pdf.min.mjs`, `pdf.worker.min.mjs`, npm's `legacy/build` unchanged), loaded only when one is chosen.
   Nothing is saved before `js/views/import-review.js`; `takeReading()` in `js/app.js` saves it.
 - `js/supabase.js` — the Supabase client (from `./vendor/supabase-js.js`), auth
-  (`signIn` / `resetPassword` / `updatePassword`; the gate has sign-in and forgot modes plus a
-  recovery form) and `importListing(url)`, which calls
+  (`signIn` / `signUp` / `resetPassword` / `updatePassword`; the gate has sign-in, create-account
+  (only while `SIGN_UPS_OPEN`) and forgot modes plus a recovery form) and `importListing(url)`, which calls
   the Edge Function; the client saves the result through the normal RLS store.
-- `js/config.js` — the public Supabase URL + publishable key.
+- `js/config.js` — the public Supabase URL + publishable key, and `SIGN_UPS_OPEN`.
 - `supabase/functions/import-listing/` — Edge Function: takes a listing URL, fetches the provider
   API **server-side** (browsers can't, cross-origin), normalizes to a property, returns
   `{ property }`. Only known provider hosts (Crexi now), from an id parsed out of the URL; never

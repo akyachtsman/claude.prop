@@ -14,8 +14,9 @@
   wipes existing data.
 
 ## Accounts
-- New accounts are closed (user's decision card, 2026-12-28): Supabase → Authentication → Sign In / Providers, *Allow new
-  users to sign up* off. The sign-in page offers none, and S77 fails if the setting is ever turned back on.
+- New accounts are closed for now (user's decision card, 2026-12-28): Supabase → Authentication → Sign In / Providers,
+  *Allow new users to sign up* off, and `SIGN_UPS_OPEN = false` (`js/config.js`), which hides **Create an account**. To
+  reopen, change both together: S77 fails when they differ.
 - A password is at least 12 characters: the same number in the Email provider's settings and `MIN_PASSWORD`
   (`js/account.js`).
 

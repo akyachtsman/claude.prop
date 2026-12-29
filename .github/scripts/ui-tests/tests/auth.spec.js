@@ -95,6 +95,32 @@ test('S24 password sign-in — valid credentials sign in and reveal the app', as
   expect(errors).toEqual([]);
 });
 
+test('S24 create an account — offered only while sign-ups are open, and then it asks to confirm the email', async ({ page }) => {
+  await stubLoggedOut(page);
+  const link = page.locator('.authgate__link', { hasText: 'Create an account' });
+  await page.goto('./', { waitUntil: 'load' });
+  await expect(page.locator('.authgate__link', { hasText: 'Forgot password?' })).toBeVisible();
+  await expect(link).toHaveCount(0);
+  // The same page with the switch on, as it will be when the app is open to others.
+  const sent = [];
+  await page.route('**/js/config.js', async (r) => {
+    const res = await r.fetch();
+    await r.fulfill({ response: res, body: (await res.text()).replace('SIGN_UPS_OPEN = false', 'SIGN_UPS_OPEN = true') });
+  });
+  await page.route('**/auth/v1/signup**', (r) => {
+    sent.push(JSON.parse(r.request().postData()).email);
+    r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: '00000000-0000-0000-0000-000000000002', email: 'new@example.com', aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {} }) });
+  });
+  await page.reload({ waitUntil: 'load' });
+  await link.click();
+  await expect(page.locator('.authgate__sub')).toContainText('at least 12 characters');
+  await page.getByLabel('Email').fill('new@example.com');
+  await page.getByLabel('Password').fill('twelve chars');
+  await page.locator('.authgate__send', { hasText: 'Create account' }).click();
+  await expect(page.locator('.authgate .inline-msg.ok')).toContainText('confirm your email (new@example.com)');
+  expect(sent).toEqual(['new@example.com']);
+});
+
 test('S25 forgot password — "Send reset link" shows the check-your-email state', async ({ page }) => {
   await stubLoggedOut(page, { resetOk: true });
   await page.goto('./', { waitUntil: 'load' });
