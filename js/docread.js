@@ -617,7 +617,7 @@ const TAIL = `,?\\s+(${STATES})\\.?,?\\s+(\\d{5})(?:-\\d{4})?(?!\\d)`;
 const WITH_COMMA = new RegExp(`(\\d{1,6}(?:\\s?[-–&]\\s?\\d{1,6})?\\s+[\\w.'’#\\- ]{3,50}?)\\s*[,|·]\\s*([A-Za-z][A-Za-z.'’() ]{1,40}?)${TAIL}`, 'i');
 const WITH_SUFFIX = new RegExp(`(\\d{1,6}(?:\\s?[-–&]\\s?\\d{1,6})?\\s+[\\w.'’#\\- ]{1,40}?\\b${SUFFIX}\\b\\.?(?:\\s+(?:N|S|E|W|NE|NW|SE|SW)\\b)?)[,|·]?\\s+([A-Za-z][A-Za-z.'’ ]{1,40}?)${TAIL}`, 'i');
 // An address with no ZIP, its state in short or in full: read only when no other is given.
-const STATE_NAMES = { alabama: 'AL', arizona: 'AZ', arkansas: 'AR', california: 'CA', colorado: 'CO', connecticut: 'CT', delaware: 'DE', florida: 'FL', georgia: 'GA', idaho: 'ID', illinois: 'IL', indiana: 'IN', iowa: 'IA', kansas: 'KS', kentucky: 'KY',
+export const STATE_NAMES = { alabama: 'AL', arizona: 'AZ', arkansas: 'AR', california: 'CA', colorado: 'CO', connecticut: 'CT', delaware: 'DE', florida: 'FL', georgia: 'GA', idaho: 'ID', illinois: 'IL', indiana: 'IN', iowa: 'IA', kansas: 'KS', kentucky: 'KY',
   louisiana: 'LA', maine: 'ME', maryland: 'MD', massachusetts: 'MA', michigan: 'MI', minnesota: 'MN', mississippi: 'MS', missouri: 'MO', montana: 'MT', nebraska: 'NE', nevada: 'NV', 'new hampshire': 'NH', 'new jersey': 'NJ', 'new mexico': 'NM', 'new york': 'NY',
   'north carolina': 'NC', 'north dakota': 'ND', ohio: 'OH', oklahoma: 'OK', oregon: 'OR', pennsylvania: 'PA', 'rhode island': 'RI', 'south carolina': 'SC', 'south dakota': 'SD', tennessee: 'TN', texas: 'TX', utah: 'UT', vermont: 'VT', virginia: 'VA', washington: 'WA',
   'west virginia': 'WV', wisconsin: 'WI', wyoming: 'WY' };

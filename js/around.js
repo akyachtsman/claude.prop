@@ -6,6 +6,7 @@
 import * as fmt from './format.js';
 import { dealType } from './prospects.js';
 import { lookupAddress } from './places.js';
+import { STATE_NAMES } from './docread.js';
 
 /** Straight-line distances, in miles, that people are counted within. */
 export const RINGS = [1, 3, 5];
@@ -14,12 +15,13 @@ export const CHECK_RING = 3;   // the one the people check reads
 /** The address looked up: the street, city, state and ZIP, or '' without enough of it. The
  *  state must be there: the map's guess at one could save another town's flood zone here. */
 export function aroundAddress({ info = {} }) {
-  const one = String(info.state || '').trim() ? lookupAddress(info) : '', all = String(info.address || '').trim().match(/^\d+[a-z]?(?:\s*[-–&]\s*\d+[a-z]?)+(?=\s)/i);
-  return one && all ? one.replace(/^\S+/, all[0].replace(/\s*[-–&]\s*/g, '-')) : one;
+  const one = String(info.state || '').trim() ? lookupAddress(info) : '', all = String(info.address || '').trim().match(/^\d+[a-z]?(?:\s*[-–]\s*\d+[a-z]?)+(?=\s)/i);
+  return (all && one ? one.replace(/^\S+/, all[0].replace(/\s*[-–]\s*/g, '-')) : one).replace(/^([^,]*?\s\S.*?)\s+(units|suites|apts|floors?|spaces?|rooms?)\b[^,]*/i, '$1');
 }
-// "37-12 Prince St, … NY" and "94-216 Farrington Hwy, … HI" are one house each; elsewhere
-// "100-110 Main St" is a range, and any of its numbers is the building.
-const ONE_HOUSE = /^\d+-\d+[a-z]?\s.*,\s*(NY|New York|HI|Hawaii)\b[^,]*$/i;
+// "37-12 Prince St, … NY" and "94-216 Farrington Hwy, … HI" are one house each. Any other
+// hyphen, "100-110 Main St" or "1500-1510 Broadway, … NY", is a range, and each of its
+// numbers is the building.
+const ONE_HOUSE = /^(\d{1,3}-\d\d[a-z]?\s.*,\s*(NY|New York)|\d\d-\d{1,4}[a-z]?\s.*,\s*(HI|Hawaii))\b[^,]*$/i;
 const numbersOf = (address) => { const whole = address.split(' ', 1)[0].toUpperCase(); return ONE_HOUSE.test(address) ? [whole] : [...new Set([whole, ...whole.split('-')])]; };
 
 /** A range is placed by its first number, as on the map: that address, or '' when this is not one. */
@@ -36,18 +38,20 @@ const SHORT = Object.fromEntries(Object.entries({
   '1ST': 'FIRST', '2ND': 'SECOND', '3RD': 'THIRD', '4TH': 'FOURTH', '5TH': 'FIFTH', '6TH': 'SIXTH', '7TH': 'SEVENTH', '8TH': 'EIGHTH', '9TH': 'NINTH', '10TH': 'TENTH',
 }).flatMap(([short, long]) => long.split(' ').map((w) => [w, short])));
 const MAY_ADD = new Set(['N', 'S', 'E', 'W', 'NE', 'NW', 'SE', 'SW', 'ST', 'AVE', 'BLVD', 'RD', 'DR', 'LN', 'CT', 'PL', 'HWY', 'PKWY', 'CIR', 'SQ', 'TER', 'TRL', 'EXPY', 'FWY', 'PLZ', 'WAY', 'ALY']);
+const CODES = { ...STATE_NAMES, alaska: 'AK', hawaii: 'HI', 'district of columbia': 'DC' };
+const stateOf = (t) => { const s = t.replace(/[\d.-]/g, '').trim(); return CODES[s.toLowerCase()] || s.toUpperCase(); };
 const words = (t) => t.toUpperCase().replace(/['.’]/g, '').split(/[^A-Z0-9]+/).filter(Boolean).map((w) => SHORT[w] || w);
 
 /** Whether the finder's match is the address asked for: it answers "100 Main St" with
  *  100 MAIN AVE, and "200 N Spring St" with 200 S SPRING ST, when it knows no better. The
  *  match may add a direction or a street type that was left out, and nothing else. */
 export function isSameAddress(asked, matched) {
-  const [street, ...rest] = asked.split(','), [other, city = '', , otherZip = ''] = matched.split(',');
+  const [street, ...rest] = asked.split(','), [other, city = '', state = '', otherZip = ''] = matched.split(',');
   const mine = words(street.replace(/^\S+/, '')), theirs = words(other.trim().replace(/^\S+/, ''));
   const zip = (asked.match(/(\d{5})(-\d{4})?\s*$/) || [])[1];
   return numbersOf(asked).includes(other.trim().split(' ', 1)[0].toUpperCase())
     && mine.every((w) => theirs.includes(w)) && theirs.every((w) => mine.includes(w) || MAY_ADD.has(w))
-    && (zip ? otherZip.trim() === zip : words(rest[0]).join() === words(city).join());
+    && stateOf(rest.at(-1) || '') === stateOf(state) && (zip ? otherZip.trim() === zip : words(rest[0]).join() === words(city).join());
 }
 
 const isCount = (v) => Number.isFinite(v) && v >= 0;
