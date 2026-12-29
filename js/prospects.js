@@ -7,12 +7,21 @@ import { loanPayment } from './model.js';
 import { newProperty, sameListing } from './property.js';
 import { criteria, applyDefaults } from './criteria.js';
 import * as fmt from './format.js';
+import { safeImageUrl } from './media.js';
 
 /** The page's tabs: [status in the table, word on the screen]. */
 export const STATUSES = [['new', 'New'], ['kept', 'Kept'], ['dismissed', 'Dismissed'], ['added', 'Added']];
 
 const SOURCE_NAMES = { loopnet: 'LoopNet', crexi: 'Crexi' };
 export const sourceName = (source) => SOURCE_NAMES[source] || 'Listing';
+
+/** A listing's link as { url, site }, named by the site it opens, whatever the row calls it; null
+ *  for an address on neither site. LoopNet's emails link through link.mail.loopnet.com. */
+export function listingLink(raw) {
+  const url = safeImageUrl(raw), host = url && new URL(url).hostname;
+  const source = host && Object.keys(SOURCE_NAMES).find((s) => host === `${s}.com` || host.endsWith(`.${s}.com`));
+  return source ? { url, site: SOURCE_NAMES[source] } : null;
+}
 
 // Words the two sites write differently for one address.
 const STREET_TYPES = { street: 'st', avenue: 'ave', av: 'ave', boulevard: 'blvd', road: 'rd', lane: 'ln', drive: 'dr', circle: 'cir', court: 'ct',

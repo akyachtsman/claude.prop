@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { prospectKey, coverage, mostForListing, pricePerSf, otherPrices, dealType, prospectDeal, dealFor, prospectText, filterListing, weeksListed, priceChange, cameBack } from '../js/prospects.js';
+import { prospectKey, coverage, mostForListing, pricePerSf, otherPrices, dealType, prospectDeal, dealFor, prospectText, filterListing, weeksListed, priceChange, cameBack, listingLink } from '../js/prospects.js';
 import { setCriteria } from '../js/criteria.js';
 import { mergeListings, loadSql } from '../.github/scripts/prospects-sql.mjs';
 
@@ -170,4 +170,11 @@ test('priceChange and cameBack: against the first price seen, and only once some
   for (const same of [p(1000000, { on: `${y}-11-01`, price: 1000000 }), p(null, { on: `${y}-11-01`, price: 5 }), p(5), { price: 5 }]) assert.equal(priceChange(same), '');
   assert.equal(cameBack(p(1, { on: `${y}-11-01`, price: 1 }, { on: `${y}-12-28`, price: 1, back: `${y}-11-28` })), 'Back Dec 28, last seen Nov 28');
   assert.equal(cameBack(p(1, { on: `${y}-11-01`, price: 1 })), '');
+});
+
+test('listingLink: named by the site it opens, and only for the two sites', () => {
+  const site = (url) => listingLink(url)?.site ?? null;
+  for (const url of ['https://www.loopnet.com/Listing/1/', 'https://loopnet.com/Listing/1/', 'https://link.mail.loopnet.com/ls/click?upn=u001.x']) assert.equal(site(url), 'LoopNet');
+  assert.equal(site('https://www.crexi.com/properties/2'), 'Crexi');
+  for (const url of ['https://example.com/www.loopnet.com', 'https://loopnet.com.example.com/', 'https://notloopnet.com/', 'https://www.crexi.com@example.com/', 'javascript:alert(1)', '', null]) assert.equal(listingLink(url), null);
 });
