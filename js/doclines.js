@@ -22,9 +22,9 @@ export function gridPage(rows, where) {
 // the headings. Such a row is put back where there is one way to do it, and unless "000" makes it
 // certain the review says so. A row that has as many cells as the headings stays as it came. `quotes` says which cells stood in quotes: those are
 // whole. `rows.over` counts the rows that can be read two ways.
-const HEADING = /tenant|name|rent|unit|suite|\bsf\b|\bsq|area|size|lease|amount|month|annual|year|total|expense|category|account|item|description|budget|actual|cost|\bytd\b|\bq[1-4]\b|\bt-?\d{1,2}\b|\bfy\s?'?\d{2,4}\b|\b(19|20)\d\d\b/i;
-const AMOUNT = /rent(?!able)|amount|annual|month|year|total|cost|budget|actual|\bytd\b|\bq[1-4]\b|\bt-?\d{1,2}\b|\bfy\s?'?\d{2,4}\b|\bsf\b|\bsq|area|size|\b(19|20)\d\d\b/i;   // headings that figures stand under
-const MONEY = /rent(?!able)|rate|price|amount|annual|month|year|total|cost|charge|deposit|security|cam\b|nnn|tax|insur|fee|balance|income|budget|actual|expense|psf|\bper\b|[$/]|\d/i;
+const HEADING = /\b(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sept?(ember)?|oct(ober)?|nov(ember)?|dec(ember)?)\b|tenant|name|rent|unit|suite|\bsf\b|\bsq|area|size|lease|amount|month|annual|year|total|expense|category|account|item|description|budget|actual|cost|\bytd\b|\bq[1-4]\b|\bt-?\d{1,2}\b|\bfy\s?'?\d{2,4}\b|\b(19|20)\d\d\b/i;
+const AMOUNT = /\b(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sept?(ember)?|oct(ober)?|nov(ember)?|dec(ember)?)\b|rent(?!able)|amount|annual|month|year|total|cost|budget|actual|\bytd\b|\bq[1-4]\b|\bt-?\d{1,2}\b|\bfy\s?'?\d{2,4}\b|\bsf\b|\bsq|area|size|\b(19|20)\d\d\b/i;   // headings that figures stand under
+const MONEY = /\b(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sept?(ember)?|oct(ober)?|nov(ember)?|dec(ember)?)\b|rent(?!able)|rate|price|amount|annual|month|year|total|cost|charge|deposit|security|cam\b|nnn|tax|insur|fee|balance|income|budget|actual|expense|psf|\bper\b|[$/]|\d/i;
 const CODE = /^\W*(unit|suite|ste|space|apt|bay|no|number|id|code|bldg|building|floor)\b|#/i;   // their "001" is no part of a figure
 const figure = (c) => /\d/.test(c) && (/\$/.test(c) || !/[a-z]/i.test(c)) && !/^\s*(19|20)\d\d\s*$/.test(c);
 const named = (r) => r.filter((c) => HEADING.test(c)).length > 1;
@@ -107,10 +107,13 @@ function rejoin(rows, quotes) {
     if (kept.length === top.length) return done(kept);
     // Every way to put the first `n` cells back to `to` cells; a "$2" left alone before three digits is the worst.
     const back = (n, to) => {
+      if (n > 80) return null;   // no table of rents: too many ways to try
       let ways = [[[row[0]], 0]];
       for (let k = 1; k < n; k += 1) {
         ways = ways.flatMap(([out, left]) => {
-          const end = out[out.length - 1], on = fits(k) && (end.includes(',') || !/^0/.test(end)) && !(cash(end) && end.split(',').length > 2), code = /^0/.test(row[k]) && !zero(k, out.length);
+          const end = out[out.length - 1], bare = !cash(end) && !/^000/.test(row[k]),
+            // With no "$", "950,250" is more likely a rent and a cell with no heading, and "1000,250,300" are three months.
+            on = fits(k) && (end.includes(',') ? !bare && !(cash(end) && end.split(',').length > 2) : !/^0/.test(end) && !(bare && /\d{3}/.test(end))), code = /^0/.test(row[k]) && !zero(k, out.length);
           return [...(on ? [[[...out.slice(0, -1), `${end},${row[k].trim()}`], left]] : []),
             ...(on && zero(k, out.length) ? [] : [[[...out, row[k]], left + (on && !code && cash(end) && !end.includes(',') ? 1 : 0)]])];
         }).filter(([out]) => out.length <= to && out.length + n - k - 1 >= to).slice(0, 500);
@@ -174,7 +177,7 @@ export function parseDelimited(text) {
     return small;
   });
   const sure = rows.some((r) => r.some((c) => /\d\.\d{3},\d{2}\b/.test(c)));   // a price per SF has its comma there too
-  const own = (c, k, i) => (!sure && (smalls[i].has(k) || /\b(acres?|percent|cap rate|ratio|factor|dscr)\b/i.test(rows[i][0]))) || /%|\d\s*(k|m|mm|mn|mil|million|thousand)(?![\w²])/i.test(c);
+  const own = (c, k, i) => (!sure && (smalls[i].has(k) || (filled(rows[i]) === 2 && /\b(acres?|percent|cap rate|ratio|factor|dscr)\b/i.test(rows[i][0])))) || /%|\d\s*(k|m|mm|mn|mil|million|thousand)(?![\w²])/i.test(c);
   const any = (re) => rows.some((r, i) => r.some((c, k) => !own(c, k, i) && re.test(c.trim())));
   const maybe = !sure && any(/^[\s($€£-]*[1-9]\d{0,2}(\.\d{3})+\D*$/), guess = maybe && !any(/^[\s($€£-]*\d+\.\d{1,2}\D*$|\d,\d{3}\b/);
   if (sep === ';' && (sure || guess)) {
