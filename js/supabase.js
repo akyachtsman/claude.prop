@@ -112,7 +112,11 @@ export async function updatePassword(password) {
  *  renew the sign-in, after trying for up to half a minute, or at once if that failed within the last
  *  minute; the sign-in then leaves this browser only. */
 export async function signOut() {
+  const mine = heldSession();
   const { trouble } = await getSession();
+  // Someone signed in meanwhile, in another tab: that sign-in is not the one to end.
+  const held = heldSession();
+  if (mine && held && (held.user.id !== mine.user.id || (trouble && held.refresh_token !== mine.refresh_token))) return { ok: true };
   if (trouble) { try { localStorage.removeItem(supabase.auth.storageKey); } catch (e) { /* nothing is kept here */ } }
   return outcome(await supabase.auth.signOut());
 }

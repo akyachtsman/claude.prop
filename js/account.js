@@ -141,6 +141,7 @@ function renderControl(session) {
 const RESET_KEY = 'propanalytics.reset';           // this tab's, so a reload keeps the form
 const RESET_DONE = 'propanalytics.resetDone';      // this browser's last saved password or sign-out: a tab asleep then does not ask again
 let resetting = null;         // the account id the form is for, or null
+let updated = false;          // a password was saved, here or in another tab, since this one was sent
 let resetCard = null;         // the form itself, kept so drawing the page again never empties it
 
 function startReset(uid) {
@@ -304,12 +305,13 @@ function renderReset(host) {
     if (!password.value || password.value.length < MIN_PASSWORD) { H.message(password, `Use at least ${MIN_PASSWORD} characters.`); password.focus(); return; }
     H.message(password, '');
     const done = H.busy(btn, 'Saving…');
+    updated = false;
     const { session, trouble } = await getSession();
     const r = session && session.user.id === uid ? await updatePassword(password.value)
       : { error: trouble || 'Your sign-in has ended. To get a new link, choose Forgot password? on the sign-in page.' };
     if (!r.ok) {
       const why = r.error || 'Could not set the password.';
-      if (resetting !== uid) { toast(`Your password was not changed. ${why}`, { error: true }); return; }   // left by Not now meanwhile
+      if (resetting !== uid) { if (!updated) toast(`Your password was not changed. ${why}`, { error: true }); return; }   // left by Not now meanwhile
       done(); H.message(btn, why); return;
     }
     endEveryReset();
@@ -432,6 +434,7 @@ export async function initAccount({ rerender: rr }) {
       const uid = sess && sess.user ? sess.user.id : null;
       if (event === 'INITIAL_SESSION' || event === 'SIGNED_OUT') openedWith = uid;
       if (event === 'SIGNED_OUT') endEveryReset();
+      if (event === 'USER_UPDATED') updated = true;
       if (resetting && uid === resetting) {
         // Whatever is said again about this account, the form stays. A saved password ends it,
         // from any tab; next turn, as the library waits here before it tells whoever saved it.

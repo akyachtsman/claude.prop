@@ -13,7 +13,7 @@ const json = (status, body) => ({ status, contentType: 'application/json', body:
 
 /** The account service and database for a whole browser. `service` is live: change it mid-test. */
 async function standIn(context) {
-  const service = { saved: [], slow: 0, slowLink: 0, slowSave: 0, refuse: null, linkDead: false, down: false, fault: null, deal: 'Alpha', slowRenew: 0, renewDead: false, signOuts: 0, linkFor: TEST_UID };
+  const service = { saved: [], slow: 0, slowLink: 0, slowSave: 0, refuse: null, linkDead: false, down: false, fault: null, deal: 'Alpha', slowRenew: 0, renewDead: false, renewDown: false, signOuts: 0, linkFor: TEST_UID };
   let n = 0;
   const session = (id) => {
     n += 1;
@@ -30,6 +30,7 @@ async function standIn(context) {
     if (url.includes('token?grant_type=pkce') && service.slowLink) await new Promise((r) => setTimeout(r, service.slowLink));
     if (url.includes('token?grant_type=pkce')) return route.fulfill(service.linkDead ? json(404, { code: 'flow_state_not_found', message: 'invalid flow state' }) : json(200, session(service.linkFor)));
     if (url.includes('token?grant_type=refresh_token')) {
+      if (service.renewDown) return route.abort();
       if (service.slowRenew) await new Promise((r) => setTimeout(r, service.slowRenew));
       return route.fulfill(service.renewDead ? json(400, { code: 'refresh_token_not_found', message: 'Invalid Refresh Token' }) : json(200, session(TEST_UID)));
     }
@@ -709,4 +710,46 @@ test('S91 reset link — signed out elsewhere just after Not now, what is typed 
   await tab.getByLabel('Email').fill('me@exam');
   await tab.waitForTimeout(3500);
   await expect(tab.getByLabel('Email')).toHaveValue('me@exam');
+});
+
+test('S91 sign out — waiting on a renewal that fails, it leaves a sign-in made meanwhile in another tab alone', async ({ context }) => {
+  test.slow();
+  const service = await standIn(context);
+  const tab = await open(context), other = await open(context);
+  await signIn(tab);
+  await inApp(tab);
+  await inApp(other);
+  service.renewDown = true;
+  await dueForRenewal(tab);
+  await signOut(tab);
+  await expect(tab.locator('.toast', { hasText: 'Signing out…' })).toBeVisible();
+  await other.evaluate(async () => { const m = await import(new URL('js/supabase.js', document.baseURI).href); await m.signIn('other@example.com', 'x'); });
+  await expect(other.locator('.account__email')).toHaveText('other@example.com', { timeout: 45_000 });
+  await tab.waitForFunction(() => performance.now() > 45_000, null, { timeout: 50_000 });   // the renewal is given up by then
+  await expect(other.locator('.account__email')).toHaveText('other@example.com');
+  await expect(tab.locator('.account__email')).toHaveText('other@example.com');
+  expect(service.signOuts).toBe(0);
+});
+
+test('S91 reset link — the same password saved in two tabs: the slower one, refused, does not say it was not changed', async ({ context }) => {
+  const service = await standIn(context);
+  const slow = await openLink(context);
+  await onForm(slow);
+  const quick = await openLink(context, 'two');
+  await onForm(quick);
+  service.slowSave = 3000;
+  const answer = slow.waitForResponse((r) => r.request().method() === 'PUT', { timeout: 15_000 });
+  await box(slow).fill('a brand new one');
+  await save(slow).click();
+  await expect(save(slow)).toHaveText('Saving…');
+  await slow.waitForTimeout(300);                        // its save is on the way
+  service.slowSave = 0;
+  await box(quick).fill('a brand new one');
+  await save(quick).click();
+  await inApp(quick);
+  await inApp(slow);
+  service.refuse = 'New password should be different from the old password.';
+  await answer;
+  await slow.waitForTimeout(500);
+  await expect(slow.locator('.toast.err')).toHaveCount(0);
 });
