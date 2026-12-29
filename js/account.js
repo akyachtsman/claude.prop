@@ -280,7 +280,9 @@ function renderGate(host) {
 
   authCard(host, [title, sub, field('Email', email), pwField, submitBtn, links]);
   paint();
-  if (linkFailed) say(submitBtn, `${linkFailed} Choose Forgot password? to get a new one.`);   // again if the page is drawn again
+  if (linkFailed) {                           // again if the page is drawn again
+    say(submitBtn, `${linkFailed} ${SIGN_UPS_OPEN ? 'If it was to confirm your email, just sign in. If not, choose' : 'Choose'} Forgot password? to get a new one.`);
+  }
   email.focus();
 }
 
