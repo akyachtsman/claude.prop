@@ -81,8 +81,10 @@ function rejoin(rows, quotes) {
       const ends = AMOUNT.test(top[full(top) - 1]);
       const off = (c, k) => (cash(c) && !MONEY.test(top[k] || ''))
         || (/^\s*\d{1,3}(\.\d+)?\s*$/.test(c) && /\b(end|ends|expir\w*|start|commence\w*|dates?|until|through|thru|notes?|comments?|remarks?)\b/i.test(top[k] || ''));
-      const slight = (k) => /^\D*\d{1,2}$/.test(row[k]) && AMOUNT.test(top[k] || '');
-      return row.some((c, k) => fits(k) && (/^000/.test(c) || slight(k - 1) || ((cash(row[k - 1]) || !ends) && !(trust && neat(top, k - 1))))) || (row.some((_, k) => fits(k)) && row.some(off));
+      const slight = (k) => /^\D*\d{1,2}$/.test(row[k]) && (AMOUNT.test(top[k] || '') || MONEY.test(top[k] || ''));
+      // Words or a date in the last cell: the row has all its cells, none went missing.
+      const settled = trust && /[a-z]{2}|\d[-/]\d/i.test(row[top.length - 1] || '');
+      return row.some((c, k) => fits(k) && (/^000/.test(c) || slight(k - 1) || ((cash(row[k - 1]) || !ends) && !settled && !(trust && neat(top, k - 1))))) || (row.some((_, k) => fits(k)) && row.some(off));
     };
     if (top && row.length === top.length) { if (doubt(true) || split()) over += 1; return row; }
     // Only what has to be one figure: "$2" before "000", and what stands between them in "$1,250,000".
@@ -170,7 +172,7 @@ export function parseDelimited(text) {
     return small;
   });
   const sure = rows.some((r) => r.some((c) => /\d\.\d{3},\d{2}\b/.test(c)));   // a price per SF has its comma there too
-  const own = (c, k, i) => (!sure && (smalls[i].has(k) || /acre|percent|cap rate|ratio|factor|dscr/i.test(rows[i][0]))) || /%|\d\s*(k|m|mm|mn|mil|million|thousand)(?![\w²])/i.test(c);
+  const own = (c, k, i) => (!sure && (smalls[i].has(k) || /\b(acres?|percent|cap rate|ratio|factor|dscr)\b/i.test(rows[i][0]))) || /%|\d\s*(k|m|mm|mn|mil|million|thousand)(?![\w²])/i.test(c);
   const any = (re) => rows.some((r, i) => r.some((c, k) => !own(c, k, i) && re.test(c.trim())));
   const maybe = !sure && any(/^[\s($€£-]*[1-9]\d{0,2}(\.\d{3})+\D*$/), guess = maybe && !any(/^[\s($€£-]*\d+\.\d{1,2}\D*$|\d,\d{3}\b/);
   if (sep === ';' && (sure || guess)) {

@@ -1038,6 +1038,9 @@ test('figures a CSV file writes its own way: "1.500", and "$2,000" with no quote
   assert.deepEqual((await read('Tenant;Monthly Rent;SF\nUnits 1,2;1.500;600\nSuite 1.100;1.800;700')).tenants.map((t) => [t.tenant.name, t.tenant.monthlyIncome]), [['Units 1,2', 1500], ['Suite 1.100', 1800]]);
   for (const text of ['Unit,Tenant,SF,Monthly Rent,Notes\n101,Smith, John,900,$2,000\n102,Beta,850,1800,', 'Tenant,SF,Monthly Rent,Notes\nAlpha, Inc.,900,$2,000', 'Tenant,SF,Monthly Rent,Status\nAlpha,LLC,900,2000\nBeta,850,1800,NNN']) assert.ok(await told(text), text);
   assert.deepEqual((await read('Tenant,SF,Rent\nAlpha,900,15000\nBeta,850,18000\nGamma,100,200')).notes.filter((n) => /under \$20/.test(n.text)).map((n) => n.as), ['yr']);
+  assert.equal(await told('Tenant,SF,Monthly Rent,Lease End\nAlpha,850,900,6/30/2028\nBeta,700,875,6/30/2029'), false);
+  assert.ok(await told('Tenant,CAM,Monthly Rent\nAlpha,1,200,\nBeta,100,950'));
+  assert.deepEqual(await costs('Expense;Amount\nAdministration;1.200\nInsurance;900'), [1200, 900]);
   assert.equal(await told('Tenant, SF, Monthly Rent\nAlpha, 900, 2000\nBeta, 850, Vacant'), false);
   assert.equal(parseDelimited(`Tenant,Rent\nA${',000'.repeat(20000)}`).length, 2);
   const words = `Name;Note\n${'abc;def\n'.repeat(20000)}`, start = Date.now();
