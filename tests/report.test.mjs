@@ -51,6 +51,13 @@ test('my own view of the deal is out until it is ticked, and leaves no trace', (
   assert.deepEqual(section(all, 'listing').notes, ['Corner retail.']);
 });
 
+test('a loan with no years says so, with no payment and no term beside it', () => {
+  const r = make(deal((p) => { p.loans[0].termYears = 0; }));
+  assert.deepEqual(section(r, 'purchase').notes, ['A loan is missing its type or years.']);
+  const loan = cells(r, 'purchase')[0];
+  assert.deepEqual([loan[1], loan[5]], ['—', '—']);
+});
+
 test('without tenant names nobody is named, and an unticked part is not in it at all', () => {
   const r = make(deal(), { names: false, purchase: false });
   assert.deepEqual(cells(r, 'rent').map((c) => c[0]), ['Tenant 1', 'Tenant 2', 'Tenant 3', 'Tenant 4', 'Total']);

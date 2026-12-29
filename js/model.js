@@ -89,7 +89,10 @@ export function compute(property) {
   // Financing
   const loanCalc = loans.map((ln) => {
     const amount = offerPrice * num(ln.ltv);
-    const payment = loanPayment({ ...ln, amount });
+    // A loan with no amortization years (or no valid type) has no payment to work out. It
+    // is not free: its payment is unknown (NaN), and so is everything worked out from it,
+    // which shows as "—". Never read it as `payment || 0`.
+    const payment = loanPayment({ ...ln, amount }) ?? (amount > 0 ? NaN : 0);
     // A commercial note often matures (comes due) before its amortization term
     // ends, leaving a balloon that must be refinanced or paid. This is
     // reported for context only — it does not change the payment, DSCR, or NPV
@@ -99,10 +102,8 @@ export function compute(property) {
     const balloon = hasBalloon ? remainingBalance({ ...ln, amount }, maturityYears * 12) : null;
     return { ...ln, amount, payment, maturityYears, hasBalloon, balloon };
   });
-  // A loan with no amortization years (or no valid type) has no payment to work out. It
-  // is not free: what depends on it is unknown (NaN, shown as "—"), never figured at $0.
-  const debtKnown = loanCalc.every((l) => l.amount <= 0 || l.payment !== null);
-  const annualDebt = debtKnown ? loanCalc.reduce((s, l) => s + num(l.payment), 0) * 12 : NaN;
+  const annualDebt = loanCalc.reduce((s, l) => s + l.payment, 0) * 12;
+  const debtKnown = !Number.isNaN(annualDebt);
   const financeTotal = loanCalc.reduce((s, l) => s + num(l.amount), 0);
   const downPayment = offerPrice - financeTotal;
   const fees = feesTotal(offer, financeTotal);   // the typed number and any lines beside it

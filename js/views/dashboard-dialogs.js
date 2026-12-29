@@ -7,7 +7,7 @@ import { el, houseDialog, primaryButton } from '../dom.js';
 import * as fmt from '../format.js';
 import { compute } from '../model.js';
 import { lenderView } from '../lender.js';
-import { criteria } from '../criteria.js';
+import { criteria, UNKNOWN_DEBT } from '../criteria.js';
 import { openQuotes, quotesLabel } from './dashboard-quotes.js';
 
 export const yearsText = (v) => (v === null ? '—' : `${v.toFixed(1)} yr`);
@@ -33,7 +33,8 @@ export function cardButton(text, label, open) {
 /** The Offer & Debt Service card's button; its dialog leads on to the loan quotes. */
 export function lenderButton({ prop, onEdit, redraw }) {
   return cardButton('Lender view', 'Lender view', (opener) => {
-    const v = lenderView(prop, compute(prop), criteria().minDscr);
+    const m = compute(prop), v = lenderView(prop, m, criteria().minDscr);
+    const paid = (text) => (m.debtKnown ? text : UNKNOWN_DEBT);
     const room = v.room === null ? '' : v.room >= 0 ? `${fmt.money(v.room)} more than Loan 1 today.` : `${fmt.money(-v.room)} less than Loan 1 today.`;
     const quotes = primaryButton(quotesLabel(prop));
     const d = houseDialog({
@@ -41,8 +42,8 @@ export function lenderButton({ prop, onEdit, redraw }) {
       body: [facts([
         ['Debt yield', fmt.percent2(v.debtYield), 'NOI ÷ total loans. Many commercial lenders look for 8% to 10%.'],
         ['Loan to value', fmt.percent2(v.ltv), 'Total loans ÷ offer price.'],
-        ['DSCR', fmt.ratio(v.dscr), `Against the ${fmt.ratio(v.need)} minimum in your criteria.`],
-        [`Largest loan at ${fmt.ratio(v.need)} DSCR`, fmt.money(v.maxLoan), `On Loan 1's rate and amortization. ${room}`.trim()],
+        ['DSCR', fmt.ratio(v.dscr), paid(`Against the ${fmt.ratio(v.need)} minimum in your criteria.`)],
+        [`Largest loan at ${fmt.ratio(v.need)} DSCR`, fmt.money(v.maxLoan), paid(`On Loan 1's rate and amortization. ${room}`.trim())],
         ...(v.due.length
           ? v.due.map((d) => [`Loan ${d.loan} balance when due`, fmt.money(d.balance), `Due in ${d.years} years, before it is paid off.`])
           : [['Balance when due', '—', 'No loan comes due before it is paid off. Enter a maturity to see it.']]),

@@ -701,7 +701,7 @@ test('A loan with no amortization years shows no return, not one with a free loa
   // the sample misses its CAP either way; an offer that meets it still has no verdict without the loan
   await setField(page, 'input[aria-label="Offer price"]', '600000');
   await expect(page.locator('.verdict').first()).toHaveText('No verdict');
-  for (const [button, says] of [['After tax', 'A loan is missing'], ['Sell or refinance', 'A loan is missing'], ['Lease rollover', 'A loan is missing']]) {
+  for (const [button, says] of [['Lender view', 'A loan is missing'], ['After tax', 'A loan is missing'], ['Sell or refinance', 'A loan is missing'], ['Lease rollover', 'A loan is missing']]) {
     await page.locator(`button[aria-label="${button}"]`).click();
     await expect(page.locator('dialog[open]')).toContainText(says);
     await expect(page.locator('dialog[open]')).not.toContainText('NaN');

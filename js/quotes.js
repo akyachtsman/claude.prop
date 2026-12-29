@@ -51,7 +51,7 @@ function rateWithFees(loan, upfront) {
 /** The deal's figures on the loan `q`; null for each that needs a term still missing. */
 export function quoteFigures(p, q) {
   const m = compute({ ...p, ...onQuote(p, q) }), loan = m.loans[0];
-  if (!(loan.amount > 0) || loan.payment === null) return { amount: loan.amount, payment: null, dscr: null, cash: null, cashOnCash: null, cost: null, balloon: null };
+  if (!(loan.amount > 0) || Number.isNaN(loan.payment)) return { amount: loan.amount, payment: null, dscr: null, cash: null, cashOnCash: null, cost: null, balloon: null };
   return {
     amount: loan.amount, payment: loan.payment, dscr: m.dscr, cash: m.allInCost, cashOnCash: m.cashOnCash,
     cost: rateWithFees(loan, q.points * loan.amount + q.fees), balloon: loan.balloon,

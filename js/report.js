@@ -11,7 +11,7 @@ import * as fmt from './format.js';
 import { compute } from './model.js';
 import { KPIS } from './kpis.js';
 import { lenderView } from './lender.js';
-import { verdict } from './criteria.js';
+import { verdict, UNKNOWN_DEBT } from './criteria.js';
 import { mostToPay } from './most.js';
 import { dealChecks } from './checks.js';
 import { normalizeMedia, safeImageUrl } from './media.js';
@@ -55,10 +55,10 @@ function purchase(p, m) {
     ],
     table: loans.length ? {
       heads: ['Loan', 'Repaid', 'Amount', 'LTV', 'Rate', 'Payment / mo', 'Balance when due'], words: 2,
-      rows: loans.map((l) => line(l.name, l.type === 'IO' ? 'Interest only' : `Over ${l.termYears} years`, fmt.money(l.amount), fmt.percent2(l.ltv),
+      rows: loans.map((l) => line(l.name, l.type === 'IO' ? 'Interest only' : Number.isNaN(l.payment) ? '—' : `Over ${l.termYears} years`, fmt.money(l.amount), fmt.percent2(l.ltv),
         fmt.percent2(l.rate), fmt.money(l.payment), l.hasBalloon ? `${fmt.money(l.balloon)} in year ${l.maturityYears}` : '—')),
     } : null,
-    notes: loans.length ? [] : ['Bought without a loan.'],
+    notes: !loans.length ? ['Bought without a loan.'] : m.debtKnown ? [] : [UNKNOWN_DEBT],
   };
 }
 

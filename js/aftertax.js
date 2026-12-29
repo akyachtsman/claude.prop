@@ -22,7 +22,7 @@ const share = (v) => Math.min(1, Math.max(0, Number(v) || 0));
 function interest(loan, t) {
   const owed = (months) => remainingBalance(loan, months);
   const left = loan.type === 'IO' ? 12 : Math.min(12, Math.max(0, (Number(loan.termYears) || 0) * 12 - 12 * (t - 1)));
-  return left * (loan.payment || 0) - (owed(12 * (t - 1)) - owed(12 * t));
+  return left * loan.payment - (owed(12 * (t - 1)) - owed(12 * t));
 }
 
 /** `m` is compute(p).

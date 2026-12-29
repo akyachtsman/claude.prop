@@ -31,7 +31,7 @@ export function ownedProperty(p, now = new Date()) {
   const typed = Number.isFinite(o.rent) && Number.isFinite(o.expenses);
   const owed = m.loans.map((l) => remainingBalance(l, months));
   const debt = owed.reduce((s, v) => s + v, 0);
-  const debtService = m.loans.reduce((s, l, i) => s + (owed[i] > 0 ? (l.payment ?? NaN) * 12 : 0), 0);
+  const debtService = m.loans.reduce((s, l, i) => s + (owed[i] > 0 ? l.payment * 12 : 0), 0);
   const sheet = (rent, expenses, loans) => ({ rent, expenses, income: rent - expenses, dscr: share(rent - expenses, loans) });
   const plan = sheet(m.rentLessCollection + m.billedLessCollection, m.includedExpense, m.annualDebt);
   const actual = typed ? sheet(o.rent, o.expenses, debtService) : null;

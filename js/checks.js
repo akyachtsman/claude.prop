@@ -189,7 +189,7 @@ export const CHECKS = [
       const on = dates.map((at) => {
         const isDue = (l) => l.balloon > 0 && l.maturityYears <= at;
         const paidOff = (l) => l.type === 'CONV' && Number(l.termYears) <= at;
-        const staying = m.loans.reduce((s, l) => s + (isDue(l) || paidOff(l) ? 0 : (l.payment || 0) * 12), 0);
+        const staying = m.loans.reduce((s, l) => s + (isDue(l) || paidOff(l) ? 0 : l.payment * 12), 0);
         return {
           value: Math.max(0, (m.noiLessCollection / BARS.refiDscr - staying) / cost),
           bar: m.loans.reduce((s, l) => s + (isDue(l) ? l.balloon : 0), 0),

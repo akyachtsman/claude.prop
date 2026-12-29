@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { newProperty, newTenant, isBlankTenant, USUAL_TENANTS, sameListing, updateFromListing, normalizeLoans, emptyLoan2, applyEstimates, ESTIMATES, STAGES, stageOf, nextStep, isLate, isActive, isArchived } from '../js/property.js';
 import { compute } from '../js/model.js';
+import { afterTax } from '../js/aftertax.js';
 import { offerForTarget, mostToPay } from '../js/most.js';
 import { setCriteria, verdict } from '../js/criteria.js';
 import { KPIS } from '../js/kpis.js';
@@ -125,6 +126,7 @@ test('a loan with no years is unknown, not free: what depends on it has no numbe
   setCriteria({ minCap: 0.09, minDscr: 1.25 });
   assert.equal(verdict(m).pass, false, 'a missed CAP fails it either way');
   setCriteria(null);
+  assert.ok(afterTax(p, m).years.every((y) => Number.isNaN(y.interest)), 'its interest is not $0 either');
   p.loans[0].ltv = 0;                                          // nothing borrowed: nothing is missing
   assert.equal(compute(p).debtKnown, true);
 });

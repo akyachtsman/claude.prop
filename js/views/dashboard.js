@@ -594,7 +594,7 @@ export function renderDashboard(container, ctx) {
     // debt
     m.loans.forEach((l, i) => {
       setText(out.debtNodes['loanAmt' + i], fmt.money(l.amount));
-      setText(out.debtNodes['pay' + i], l.payment === null && l.amount > 0 ? (prop.loans[i].type === 'CONV' ? 'Add years' : 'Invalid type') : fmt.money(l.payment || 0));
+      setText(out.debtNodes['pay' + i], Number.isNaN(l.payment) ? (prop.loans[i].type === 'CONV' ? 'Add years' : 'Invalid type') : fmt.money(l.payment));
       const balloonNode = out.debtNodes['balloon' + i];
       if (balloonNode) {
         setText(balloonNode, l.hasBalloon ? fmt.money(l.balloon) : '—');   // when: Maturity, above
