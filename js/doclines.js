@@ -18,34 +18,45 @@ export function gridPage(rows, where) {
   return { where, grid: true, lines };
 }
 
-// "$2,000" with no quotes round it falls apart at its comma. Its row then has more cells
-// than the headings, and the pieces say where. `rows.over` counts the rows that cannot be mended.
-function rejoin(rows) {
-  let width = 0, over = 0;
-  const mended = rows.map((row) => {
-    const long = row.findLastIndex((c) => c.trim()) + 1, whole = row.slice(0, long);
-    if (long >= 2 && !/\d/.test(whole.join('')) && (long > 2 || !width)) { width = long; return row; }
-    if (long === width || !/\d/.test(whole.join(''))) return row;
-    // A piece that goes on: three digits after one to three. One that starts with 0 has to.
-    const head = /^\s*\(?-?\$?\s?\d{1,3}$/, more = /^\d{3}(\.\d+)?\)?\s*$/, dollar = (c) => /\$/.test(c);
-    const fits = (k) => k > 0 && more.test(whole[k]) && head.test(whole[k - 1]);
-    if (!width || long < width) {
-      const put = whole.reduce((out, c, k) => { if (fits(k) && dollar(out[out.length - 1])) out[out.length - 1] += `,${c.trim()}`; else out.push(c); return out; }, []);
-      return put.length < long ? put : row;
-    }
-    // Every way to put the row back to the headings' width; a lone "$2" before three digits is the worst.
-    let ways = [[[whole[0]], 0]];
-    for (let k = 1; k < long; k += 1) {
-      ways = ways.flatMap(([out, lone]) => {
-        const last = out[out.length - 1], on = fits(k) && !(last.includes(',') && dollar(last) && last.split(',').length > 2);
-        const joined = [[...out.slice(0, -1), `${last},${whole[k].trim()}`], lone];
-        return [...(on ? [joined] : []), ...(on && /^0/.test(whole[k]) ? [] : [[[...out, whole[k]], lone + (on && dollar(last) && !last.includes(',') ? 1 : 0)]])];
-      }).filter(([out]) => out.length <= width && out.length + long - k - 1 >= width).slice(0, 500);
-    }
-    const best = Math.min(...ways.map(([, lone]) => lone)), at = ways.filter(([, lone]) => lone === best);
-    if (at.length === 1) return at[0][0];
-    over += 1;
-    return row;
+// "$2,000" with no quotes round it falls apart at its comma, and its row then has more cells than
+// the headings. `quotes` says which cells stood in quotes: those are whole. `rows.over` counts the
+// rows that can be read two ways; they stay as they came.
+function rejoin(rows, quotes) {
+  const lone = /^\s*\(?-?\$?\s?\d{1,3}$/, more = /^\d{3}(\.\d+)?\)?\s*$/, cash = (c) => /\$/.test(c), digits = (r) => /\d/.test(r.join(''));
+  const full = (r) => r.findLastIndex((c) => c.trim()) + 1;
+  let head = null, over = 0;
+  const heads = rows.map((r) => { const n = full(r); if (n >= 2 && !digits(r) && (n > 2 || !head)) head = r; return head; });
+  // A row as long as its headings, or a longer one that is filled to its end, says that no
+  // comma is left over at the ends of the lines: there the count of cells can be trusted.
+  const exact = rows.some((r, i) => heads[i] && digits(r) && r.length >= heads[i].length && (r.length === heads[i].length || r[r.length - 1].trim()));
+  const mended = rows.map((row, i) => {
+    if (row === heads[i] || !digits(row)) return row;
+    const fits = (k) => k > 0 && more.test(row[k]) && lone.test(row[k - 1]) && !quotes[i][k] && !quotes[i][k - 1];
+    // "$2" before "000" is one figure whatever the count: no cell of its own starts that way.
+    const must = row.map(() => false);
+    row.forEach((c, k) => { if (!cash(c)) return; let end = k; for (let j = k + 1; j < row.length && fits(j); j += 1) if (/^0/.test(row[j])) end = j; must.fill(true, k + 1, end + 1); });
+    const put = (joins) => row.reduce((out, c, k) => { if (joins(k)) out[out.length - 1] += `,${c.trim()}`; else out.push(c); return out; }, []);
+    if (!heads[i]) return put((k) => must[k] || (fits(k) && row.slice(0, k).some((c, j) => cash(c) && row.slice(j + 1, k).every((_, x) => fits(j + 1 + x)))));
+    const kept = put((k) => must[k]), long = full(row), width = full(heads[i]);
+    if (kept.length === heads[i].length) return kept;
+    // Every way to put the first `n` cells back to `to` cells; a "$2" left alone before three digits is the worst.
+    const back = (n, to) => {
+      let ways = [[[row[0]], 0]];
+      for (let k = 1; k < n; k += 1) {
+        ways = ways.flatMap(([out, left]) => {
+          const last = out[out.length - 1], on = fits(k) && !(cash(last) && last.split(',').length > 2);
+          return [...(on ? [[[...out.slice(0, -1), `${last},${row[k].trim()}`], left]] : []),
+            ...(must[k] || (on && /^0/.test(row[k])) ? [] : [[[...out, row[k]], left + (on && cash(last) && !last.includes(',') ? 1 : 0)]])];
+        }).filter(([out]) => out.length <= to && out.length + n - k - 1 >= to).slice(0, 500);
+      }
+      const best = Math.min(...ways.map(([, left]) => left)), at = ways.filter(([, left]) => left === best);
+      return at.length === 1 ? at[0][0] : null;
+    };
+    const cells = full(kept);
+    const way = exact && kept.length > heads[i].length ? back(row.length, heads[i].length) : cells > width ? back(long, width) : null;
+    if (way) return way;
+    if (cells > width || row.some((c, k) => fits(k) && !must[k] && cash(row[k - 1]))) over += 1;
+    return kept;
   });
   return Object.assign(mended, { over });
 }
@@ -61,7 +72,7 @@ export function parseDelimited(text) {
   // "Taxes: $12,000", a line each: the comma is the figure's own.
   const said = first.filter((l) => /^[^,:]{2,40}:\s/.test(l));
   if (sep === ',' && said.length * 2 >= first.length && said.some((l) => /[:$]\s*\d{1,3}(,\d{3})+/.test(l))) return s.split('\n').map((l) => { const m = /^([^:]{2,40}):\s+(.*)$/.exec(l); return m ? [m[1], m[2]] : [l]; });
-  const rows = [];
+  const rows = [], quotes = [[]];
   let row = [], cell = '', quoted = false;
   // A quote opens a cell only where another closes it; alone it is a mark like any other.
   const closed = new RegExp(`"(?:[^"]|"")*"(?=[ ]*(?:${sep}|\\n|$))`, 'y');
@@ -71,17 +82,22 @@ export function parseDelimited(text) {
     if (quoted) {
       if (ch !== '"') cell += ch;
       else if (s[i + 1] === '"') { cell += '"'; i += 1; } else quoted = false;
-    } else if (ch === '"' && !cell.trim() && opens(i)) { quoted = true; cell = ''; }
+    } else if (ch === '"' && !cell.trim() && opens(i)) { quoted = true; cell = ''; quotes[rows.length][row.length] = true; }
     else if (ch === sep) { row.push(cell); cell = ''; }
-    else if (ch === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; }
+    else if (ch === '\n') { row.push(cell); rows.push(row); quotes.push([]); row = []; cell = ''; }
     else cell += ch;
   }
   if (cell || row.length) { row.push(cell); rows.push(row); }
-  if (sep === ',') return rejoin(rows);
+  if (sep === ',') return rejoin(rows, quotes);
   // "1.500,00" is how much of Europe writes 1,500.00, with semicolons between the cells; "1.500"
-  // is 1,500 there too, unless other figures have a dot before their cents or a comma in their thousands.
-  const any = (re) => rows.some((r) => r.some((c) => re.test(c.trim())));
-  if (sep === ';' && (any(/\d\.\d{3},\d{2}\b/) || (any(/^\D*[1-9]\d{0,2}(\.\d{3})+\D*$/) && !any(/^\D*\d+\.\d{1,2}\D*$|\d,\d{3}\b/)))) return rows.map((r) => r.map((c) => (/^\D*\d{1,3}(\.\d{3})*(,\d+)?\D*$/.test(c) ? c.replace(/[.€£]/g, '').replace(',', '.') : c)));
+  // is 1,500 there too, unless other figures have a dot before their cents or a comma in their
+  // thousands. A percentage or a price per SF has decimals of its own and tells nothing here.
+  const small = new Set(rows.slice(0, 20).filter((r) => !/\d/.test(r.join(''))).flatMap((r) => r.flatMap((c, k) => (/%|percent|increase|escalat|\brate\b|psf|(\/|\bper\b)\s*(sf|sq)/i.test(c) ? [k] : []))));
+  const own = (c, k) => small.has(k) || /%/.test(c);
+  const any = (re) => rows.some((r) => r.some((c, k) => !own(c, k) && re.test(c.trim())));
+  if (sep === ';' && (any(/\d\.\d{3},\d{2}\b/) || (any(/^\D*[1-9]\d{0,2}(\.\d{3})+\D*$/) && !any(/^\D*\d+\.\d{1,2}\D*$|\d,\d{3}\b/)))) {
+    return rows.map((r) => r.map((c, k) => (own(c, k) ? c.replace(/^(\D*\d+),(\d+\D*)$/, '$1.$2') : /^\D*\d{1,3}(\.\d{3})*(,\d+)?\D*$/.test(c) ? c.replace(/[.€£]/g, '').replace(',', '.') : c)));
+  }
   return rows;
 }
 
