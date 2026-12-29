@@ -11,6 +11,8 @@ let ops = null, uidNow = () => null, deals = null;
 export function useFiles(files, uid, store) {
   ops = files; uidNow = uid; deals = store;
   window.addEventListener('online', sweep);
+  // Closing the page would end a file on its way.
+  window.addEventListener('beforeunload', (e) => { if (sending) e.preventDefault(); });
 }
 export const canKeep = () => !!ops && !!uidNow();
 
@@ -47,11 +49,14 @@ export function showPhoto(img, ref) {
     () => { if (still()) img.dispatchEvent(new Event('error')); });
 }
 
+let sending = 0;   // files on their way
 /** Send one file into the deal's folder: { path, name, size, on }, what the deal keeps. */
 export async function keepFile(dealId, { blob, kind, name }, onPart) {
   const path = pathFor(uidNow(), dealId, kind);
+  sending += 1;
   try { await ops.send(path, blob, TYPES[kind], onPart); }
   catch (e) { takeBack(dealId, [path]); throw e; }   // it may have arrived and only the answer been lost
+  finally { sending -= 1; }
   sweep();
   return { path, name, size: blob.size, on: new Date().toLocaleDateString('en-CA') };
 }

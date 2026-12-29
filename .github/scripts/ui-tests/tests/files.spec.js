@@ -149,6 +149,13 @@ test('S82 Deleting a deal permanently deletes its files, and a file that is gone
   await page.locator('.escrow-btn', { hasText: 'Log (2)' }).click();
   await expect(page.locator('.log-modal')).toContainText('Lost.pdf: this file is no longer in your account.');
   await page.locator('.log-modal button:has-text("Cancel")').click();
+  // Offline the log only opens to look at, also once its files' addresses are known.
+  await page.context().setOffline(true);
+  await page.locator('.escrow-btn', { hasText: 'Log (2)' }).click();
+  await expect(page.locator('.log-modal a', { hasText: 'Lease.pdf' })).toBeVisible();
+  await expect(page.locator('.log-modal .log-remove:enabled')).toHaveCount(0);
+  await page.locator('.log-modal button:has-text("Cancel")').click();
+  await page.context().setOffline(false);
 
   await page.goto('./#/properties');
   await page.locator('button[aria-label^="Archive "]').click();
@@ -413,11 +420,14 @@ test('S82 An upload that stops moving is given up, and what arrived of it is tak
   expect(sizes).toEqual([[100, 5000]]);   // a picture to read keeps its size
   await save.click();
   await expect.poll(() => sent).toBe(2);
+  const asksFirst = () => page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true })));
+  expect(await asksFirst()).toBe(true);   // closing the page now would end it
   expect([...files.stored.keys()][1]).toMatch(/\.jpg$/);   // redrawn, so it says nothing of where it was taken
   await page.clock.fastForward(61000);
   await expect(box.getByRole('alert')).toContainText('Rent roll.png could not be uploaded');
   await expect(save).toBeEnabled();
   expect(files.stored.size).toBe(2);
+  expect(await asksFirst()).toBe(false);
   // The next upload that works takes those two back.
   dead = false;
   await save.click();
