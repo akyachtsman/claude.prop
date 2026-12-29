@@ -377,7 +377,8 @@ test('S79 Around this address — a key pasted before pressing one of the places
   await expect(box.locator('.btn-primary')).toBeEnabled();
 });
 
-test('S79 Around this address — signed out while saving the key: the window closes and the key is not kept on the device', async ({ page }) => {
+test('S79 Around this address — signed out while saving the key: the window closes and the key is not kept on the device', async ({ page, renderWitness }) => {
+  renderWitness();
   const KEY = '0123456789abcdef0123456789abcdef01234567';
   await installSignedIn(page, { seed: [deal()] });
   const box = page.locator('.around-modal');

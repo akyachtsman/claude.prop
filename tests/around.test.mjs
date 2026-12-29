@@ -66,6 +66,7 @@ test('a house number with a hyphen is asked for whole, and its first number is o
   const asked = (address) => aroundAddress(deal(null, { address, city: 'Flushing', state: 'NY', zip: '11354' }));
   assert.deepEqual(['37-12 Prince St', '100 - 110 Prince St, Suite 2', '100 & 102 Prince St', '37 Prince St'].map(asked), ['37-12', '100-110', '100', '37'].map((n) => `${n} Prince St, Flushing, NY 11354`));
   assert.equal(asked('100-A Main St'), '100 Main St, Flushing, NY 11354');
+  assert.equal(asked('500-E Main St'), '');                 // may be E Main St, another street
   assert.deepEqual(['37-12 Prince St', '37 Prince St', '9 Wilkes-Barre Blvd', '100-A Main St'].map(asked).map(firstOfRange), ['37 Prince St, Flushing, NY 11354', '', '', '']);
 });
 
@@ -139,7 +140,7 @@ test('a deal not looked up is judged exactly as before', () => {
 test('a report with the deal checks says how sure the flood zone is, only where one is given', () => {
   const notes = (p) => buildReport(p, { ...startingPicks(), checks: true }, new Date(2026, 11, 28)).sections.find((s) => s.key === 'checks').notes;
   assert.match(notes(deal(found())).join(), /estimated along the street/);
-  assert.match(notes(deal(found({ place: '1600 PENNSYLVANIA AVE NW' }))).join(), /map for 1600 PENNSYLVANIA AVE NW, at/);
+  assert.match(notes(deal(found({ place: '1600 PENNSYLVANIA AVE NW' }))).join(), /map for 1600 PENNSYLVANIA AVE NW, on Dec 28.*, at a spot/);
   assert.match(check(deal(found()), 'floodZone').why, /estimated along the street/);
   assert.deepEqual([notes(deal()), notes(deal(found({ flood: null })))], [[], []]);
 });
