@@ -16,7 +16,7 @@ const CASH = [['Cash to invest $', ['cashToInvest'], 'money']];
 const NEW_DEAL = [
   ['Loan to value %', ['loan', 'ltv'], 'pct'], ['Interest rate %', ['loan', 'rate'], 'pct'],
   ['Amortization, years', ['loan', 'termYears'], 'num'], ['Maturity, years', ['loan', 'maturityYears'], 'num'],
-  ['Collection loss %', ['assumptions', 'collectionLoss'], 'pct'], ['Cashflow growth %', ['assumptions', 'cashflowAppr'], 'pct'],
+  ['Collection loss %', ['assumptions', 'collectionLoss'], 'pct'], ['Income growth %', ['assumptions', 'cashflowAppr'], 'pct'],
   ['Property growth %', ['assumptions', 'capitalAppr'], 'pct'], ['Return you want on cash %', ['assumptions', 'minOppCostEquity'], 'pct'],
   ['Income tax rate %', ['assumptions', 'taxRate'], 'pct'],
 ];

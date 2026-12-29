@@ -8,6 +8,7 @@ import { lenderNeeds, usualExit } from '../exit.js';
 import { conditionsAge, marketData } from '../markets.js';
 import * as fmt from '../format.js';
 import { commitNumericInput } from '../mathinput.js';
+import { UNKNOWN_DEBT } from '../criteria.js';
 import { keepNumber } from './fields.js';
 import { boughtOn, portfolio } from '../owned.js';
 import { planned } from '../plan.js';
@@ -128,16 +129,17 @@ export function renderOwned(container, ctx) {
   const all = portfolio(deals);
   const known = all.rows.filter((r) => r.actual);
   const waiting = all.rows.length - known.length;
+  const paid = (text) => (Number.isFinite(all.afterDebt) ? text : UNKNOWN_DEBT);
   const note = (text) => el('p', { class: 'view-note', text });
   render(container, [
     backLink(ctx),
     el('h1', { text: 'Owned' }),
     el('div', { class: 'card owned-totals' }, [facts([
       ['Value', fmt.money(all.value), 'What each is worth today, or what you paid.'],
-      ['Debt', fmt.money(all.debt), 'Still owed on the loans today.'],
+      ['Debt', fmt.money(all.debt), paid('Still owed on the loans today.')],
       ['Equity', fmt.money(all.equity), 'Value less debt.'],
-      ['Income after debt', fmt.money(all.afterDebt), 'A year, after expenses and loan payments.'],
-      ['Combined DSCR', fmt.ratio(all.dscr), 'All the income ÷ all the loan payments.'],
+      ['Income after debt', fmt.money(all.afterDebt), paid('A year, after expenses and loan payments.')],
+      ['Combined DSCR', fmt.ratio(all.dscr), paid('All the income ÷ all the loan payments.')],
     ])]),
     el('h2', { class: 'home-head', text: 'Properties' }),
     propertiesTable(all.rows, ctx),

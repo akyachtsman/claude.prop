@@ -172,11 +172,11 @@ export const EXPECTED = {
   annualDebt: 74384,
   allInCost: 355030,
   totalRent: 90000,
-  npv: -29512,         // negative at the price paid (app-corrected NPV)
-  totalReturn: 94121,
-  irr: 0.0529,         // ~5.29%
+  npv: -12162,         // negative at the price paid (app-corrected NPV)
+  totalReturn: 117116,
+  irr: 0.0650,         // ~6.50%
   // 10-year hold projection (forward projection)
-  npv10: -45941,
-  totalReturn10: 195766,
-  irr10: 0.0548,       // ~5.48%
+  npv10: 19316,
+  totalReturn10: 304655,
+  irr10: 0.0808,       // ~8.08%
 };

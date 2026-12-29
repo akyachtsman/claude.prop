@@ -14,8 +14,10 @@ function orDash(v, fmt) {
   return isBlank(v) ? DASH : fmt(v);
 }
 
-// "-$" or "$", then `digits` (formatted from the absolute value).
-const dollars = (n, digits) => (n < 0 ? '-$' : '$') + digits;
+// "-$" or "$", then `digits` (formatted from the absolute value); never "-$0".
+const dollars = (n, digits) => (n < 0 && /[1-9]/.test(digits) ? '-$' : '$') + digits;
+// A loss too small to show is zero, not "-0.00".
+const noMinusZero = (s) => (/[1-9]/.test(s) ? s : s.replace('-', ''));
 
 /** $1,234 (no cents). */
 export function money(v) {
@@ -39,12 +41,12 @@ export function percent(v) {
 
 /** Two-decimal percent from a ratio (0.0730 → "7.30%") — for headline rates. */
 export function percent2(v) {
-  return orDash(v, (n) => (n * 100).toFixed(2) + '%');
+  return orDash(v, (n) => noMinusZero((n * 100).toFixed(2)) + '%');
 }
 
 /** Two-decimal ratio (1.192 → "1.19") — DSCR, 1% rule. */
 export function ratio(v) {
-  return orDash(v, (n) => n.toFixed(2));
+  return orDash(v, (n) => noMinusZero(n.toFixed(2)));
 }
 
 /** Editable percent field value: a stored ratio → the bare number the user

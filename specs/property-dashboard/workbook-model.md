@@ -160,6 +160,12 @@ Educational text to display in the dashboard (an info/methodology panel):
      `NPV(rate, M18:R18)` discounted the initial investment one period).
    IRR and 5Y Total Return are unaffected. Sample deal NPV moves
    $18,859 → $20,325. See `spec.md` → Clarifications item 1.
+   - **Years 2 onward** (owner decision, 2026-12-29) grow NOI by the income
+     growth rate and take the loan payments off as they are: a payment is fixed,
+     and stops once its loan is paid off. The workbook grew the cash left after
+     debt (O16..R16), so a fixed payment grew too and a losing deal lost more
+     each year. Sample deal: IRR 5.29% → 6.50%, 5Y NPV −$29,512 → −$12,162,
+     5Y return $94,121 → $117,116. Year 1 and every headline ratio are unaffected.
 
 ## Workbook visual language (reference only — design is modernized)
 

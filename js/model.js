@@ -1,7 +1,8 @@
 // model.js — the fidelity core. Pure calc engine mirroring workbook-model.md
-// with the two owner-approved corrections (spec.md Clarifications 1):
+// with the owner-approved corrections (its fidelity note 3):
 //   (a) YR-1 cashflow subtracts BOTH loans' payments.
 //   (b) NPV = -allInCost + Σ(t=1..5) CFₜ/(1+WACC)ᵗ  (initial undiscounted).
+//   (c) From YR 2 only NOI grows; a loan's payments are fixed and end with it.
 // No DOM, no storage, no globals. compute(property) → metrics.
 
 import { feesTotal } from './cash.js';
@@ -45,7 +46,7 @@ export function remainingBalance({ amount, rate, termYears, type }, monthsPaid) 
   if (p <= 0) return 0;
   if (k <= 0) return p;
   if (type === 'IO') return p;            // interest-only: principal never reduces
-  if (type !== 'CONV') return p;          // unknown type: assume no amortization
+  if (type !== 'CONV' || !(n > 0)) return p;   // unknown type or years: assume no amortization
   if (k >= n) return 0;                   // fully paid off by maturity
   if (r === 0) return p * (1 - k / n);    // zero-interest: linear paydown
   // Balance_k = P(1+r)^k − PMT · ((1+r)^k − 1)/r
@@ -75,6 +76,9 @@ export function irr(series) {
   return (lo + hi) / 2;
 }
 
+/** The months of year `t` (1 is the first) in which a loan is still being paid. */
+export const monthsPaid = (loan, t) => (loan.type === 'CONV' && num(loan.termYears) > 0 ? Math.min(12, Math.max(0, num(loan.termYears) * 12 - 12 * (t - 1))) : 12);
+
 /** Compute every derived metric for a Property. */
 export function compute(property) {
   const p = property || {};
@@ -89,17 +93,21 @@ export function compute(property) {
   // Financing
   const loanCalc = loans.map((ln) => {
     const amount = offerPrice * num(ln.ltv);
-    const payment = loanPayment({ ...ln, amount });
+    // A loan with no amortization years (or no valid type) has no payment to work out. It
+    // is not free: its payment is unknown (NaN), and so is everything worked out from it,
+    // which shows as "—". Never read it as `payment || 0`.
+    const payment = loanPayment({ ...ln, amount }) ?? (amount > 0 ? NaN : 0);
     // A commercial note often matures (comes due) before its amortization term
     // ends, leaving a balloon that must be refinanced or paid. This is
     // reported for context only — it does not change the payment, DSCR, or NPV
     // (a refinance is cash-neutral at maturity).
     const maturityYears = num(ln.maturityYears);
-    const hasBalloon = amount > 0 && maturityYears > 0 && (ln.type === 'IO' || maturityYears < num(ln.termYears));
-    const balloon = hasBalloon ? remainingBalance({ ...ln, amount }, maturityYears * 12) : null;
+    const hasBalloon = amount > 0 && maturityYears > 0 && (ln.type === 'IO' || !(maturityYears >= num(ln.termYears) && num(ln.termYears) > 0));   // no years: due all the same, balance unknown
+    const balloon = !hasBalloon ? null : Number.isNaN(payment) ? NaN : remainingBalance({ ...ln, amount }, maturityYears * 12);
     return { ...ln, amount, payment, maturityYears, hasBalloon, balloon };
   });
-  const annualDebt = loanCalc.reduce((s, l) => s + num(l.payment), 0) * 12;
+  const annualDebt = loanCalc.reduce((s, l) => s + l.payment, 0) * 12;
+  const debtKnown = !Number.isNaN(annualDebt);
   const financeTotal = loanCalc.reduce((s, l) => s + num(l.amount), 0);
   const downPayment = offerPrice - financeTotal;
   const fees = feesTotal(offer, financeTotal);   // the typed number and any lines beside it
@@ -128,8 +136,10 @@ export function compute(property) {
   const cap = div(noi, offerPrice);
   const dscr = annualDebt <= 0 ? null : div(noiLessCollection, annualDebt);
   const noiDebtService = noi - annualDebt;
-  const cashOnCash = div(noiDebtService, allInCost);
-  const returnOnCost = div(noi, allInCost);
+  // No return on cash when none goes in (loans over the price): a loss would read as a gain.
+  const onCash = (v) => (allInCost > 0 ? div(v, allInCost) : null);
+  const cashOnCash = onCash(noiDebtService);
+  const returnOnCost = onCash(noi);
   const onePctRule = totalMonthlyRent - offerPrice * 0.01;
   const wacc = loanCalc.reduce((s, l) => s + num(l.ltv) * num(l.rate) * (1 - taxRate), 0)
     + (1 - loanCalc.reduce((s, l) => s + num(l.ltv), 0)) * minOpp;
@@ -147,16 +157,18 @@ export function compute(property) {
   // stays meaningful even on a partly-vacant building.
   const priceSF = div(offerPrice, num(info.rentableSF));
 
-  // Pro-forma projections (correction a: YR-1 subtracts BOTH loans via annualDebt).
-  // The 5-year hold is the fidelity baseline (unchanged); the 10-year hold is a
+  // Pro-forma projections (corrections a and c). The 5-year hold is the headline; the 10-year hold is a
   // forward projection using the same assumptions, with the return of equity
   // deferred to the final held year.
   const cfAppr = num(a.cashflowAppr), capAppr = num(a.capitalAppr);
-  // Operating cashflow (no equity return) and appreciation, per year 1..MAX_YEARS.
-  const operating = [];
-  // A lease with its own yearly increase grows at that instead of the deal's rate, and a billing cap does not grow.
-  { let ob = noi - annualDebt;
-    for (let t = 1; t <= MAX_YEARS; t++) { operating.push(ob + ownGrowth(property, t, cfAppr)); ob = ob * (1 + cfAppr); } }
+  // Per year 1..MAX_YEARS: NOI, the loan payments, operating cashflow (what is left of
+  // one after the other, no equity return) and appreciation. Only NOI grows: a payment is
+  // fixed, and stops once the loan is paid off. A lease with its own yearly increase grows
+  // at that instead of the deal's rate, and a billing cap does not grow.
+  const years = Array.from({ length: MAX_YEARS }, (_, i) => i + 1);
+  const noiYear = years.map((t) => noi * (1 + cfAppr) ** (t - 1) + ownGrowth(property, t, cfAppr));
+  const debtYear = years.map((t) => loanCalc.reduce((s, l) => s + l.payment * monthsPaid(l, t), 0));
+  const operating = noiYear.map((v, i) => v - debtYear[i]);
   const apprYear = [];
   { let acc = 0;
     for (let t = 1; t <= MAX_YEARS; t++) { const inc = (offerPrice + acc) * capAppr; apprYear.push(inc); acc += inc; } }
@@ -178,7 +190,7 @@ export function compute(property) {
   const h5 = holdScenario(HOLD_YEARS), h10 = holdScenario(MAX_YEARS);
   return {
     // financing
-    loans: loanCalc, annualDebt, downPayment, fees, allInCost,
+    loans: loanCalc, debtKnown, annualDebt, downPayment, fees, allInCost,
     // income
     totalMonthlyRent, totalRent, totalTenantSF, avgRentPerSF, rentLessCollection,
     tenantRentPerSF,
@@ -189,21 +201,8 @@ export function compute(property) {
     onePctRule, wacc, irr: h5.irr, npv: h5.npv, totalReturn: h5.totalReturn,
     breakevenOccupancy, expenseRatio, priceSF,
     // proforma: per-year series + both hold horizons
-    proforma: { operating, apprYear, h5, h10 },
+    proforma: { noi: noiYear, debt: debtYear, operating, apprYear, h5, h10 },
   };
-}
-
-/** Goal-seek: the Offer Price at which the deal's CAP or DSCR becomes `target`,
- *  given its current metrics `m`; null when no price does. CAP = NOI ÷ offer.
- *  Debt service scales with the offer, so for DSCR it is the income available
- *  for debt over (target × a year's payments per $1 of offer), across BOTH loans
- *  and each loan's own type, through the same loanPayment() compute() uses. */
-export function offerForTarget(property, kind, target, m) {
-  if (!(target > 0)) return null;
-  if (kind === 'cap') return m.noi > 0 ? m.noi / target : null;
-  const debtPerDollar = (property.loans || []).reduce(
-    (s, ln) => s + num(ln.ltv) * num(loanPayment({ ...ln, amount: 1 })) * 12, 0);
-  return div(m.noiLessCollection, target * debtPerDollar);
 }
 
 export function onePctVerdict(onePctRule) {

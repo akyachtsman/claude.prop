@@ -35,7 +35,7 @@ export function mapItems(deals, prospects) {
     ...prospects.filter((p) => p.status === 'new' || p.status === 'kept').map((p) => {
       const cover = coverage(Number(p.cap_rate) || 0);
       return { kind: 'listing', id: p.id, name: p.name, where: lookupAddress(p), tone: toneOf(cover === null || !(minDscr > 0) ? null : cover >= minDscr),
-        facts: [cover === null ? 'No cap rate stated' : `Loan coverage ${fmt.ratio(cover)}`, p.price > 0 ? fmt.money(Number(p.price)) : 'No price stated'], links: p.links || [] };
+        facts: [!(Number(p.cap_rate) > 0) ? 'No cap rate stated' : `Loan coverage ${fmt.ratio(cover)}`, p.price > 0 ? fmt.money(Number(p.price)) : 'No price stated'], links: p.links || [] };
     }),
   ];
 }
