@@ -128,6 +128,12 @@ read-only, later phase.
   figure. A PDF that is pictures of pages, a file with nothing readable, and a file that is not
   one of the four kinds each say so and save nothing. Nothing is added to the property analysis
   page: on an existing deal the reading is one change, undone by Undo there.
+  **Known limits** (arash, 2026-12-29: live with rare layouts unsupported; the person checks the
+  figures against the document). Shown as a note in the review: a table of unit types gives no
+  tenants; of several rent rolls only the longest is used; a list of tenants with no headings
+  is not found; expenses with no period, or headed "T3", are taken as a year's; rents or
+  expenses that miss the document's own total are flagged, not mended. Not noted: a rare layout
+  may still be misread, so the figures want checking.
 
 ### Comparison
 - **FR-18** Select 2+ saved properties and view them **side by side**: every

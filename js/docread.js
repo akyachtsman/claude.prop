@@ -325,7 +325,11 @@ function rowsUnder(page, head, start, placing) {
     const step = lines.length > 0 && figures > 0 && (/^(lease )?(years?|yrs?|months?|option)\.? *\d/i.test(named) ? bare(['sf', 'unit', 'status'])
       : bare(['sf', 'name', 'unit', 'status', 'end']) && cols.some((c) => c.kind === 'sf') && (page.grid || [...at.values()].some((t) => readDate(t))));
     lines.push({ y: l.y, h: l.h, at: step ? new Map() : at, anchor: (figures > 0 || unlet) && !step });
+    // On a sheet a unit's number alone, between two tenants', is a space with nobody in it.
+    if (page.grid && at.size === 1 && !figures && !unlet && [...at].every(([k, t]) => cols[k].kind === 'unit' && /^((unit|suite|ste|apt|bay|space)\b\.? ?)?#?[a-z]?-?\d+-?[a-z]?$/i.test(t))) lines[lines.length - 1].alone = true;
   }
+  const lastOf = lines.findLastIndex((r) => r.anchor), firstOf = lines.findIndex((r) => r.anchor);
+  lines.forEach((r, i) => { if (r.alone && i > firstOf && i < lastOf) r.anchor = true; });
   return { lines, totals, score, end, closed };
 }
 
@@ -402,7 +406,7 @@ function tenantsFrom(rows, cols) {
   const tenants = read.map((x) => {
     const { r } = x;
     const empty = emptyName(x.name, Math.max(x.mo || 0, x.yr || 0, x.rent || 0, x.psf || 0)) || EMPTY.test(r.of(at.status)) || (!x.name && EMPTY.test(r.of(at.end))) || ['mo', 'yr', 'rent'].some((k) => at[k] >= 0 && EMPTY.test(r.own.get(at[k]) ?? ''))
-      || (at.unit >= 0 && !x.name && x.sf > 0 && ![x.mo, x.yr, x.rent, x.psf].some((v) => v > 0));   // no name and no rent
+      || (!!x.unit && !x.name && ![x.mo, x.yr, x.rent, x.psf].some((v) => v > 0));   // no name and no rent
     const from = byFeet && x.psf !== null && x.sf ? null : paid.find(([k]) => x[k] !== null);
     const own = timesAYear(byFoot(r.own.get(from ? at[from[0]] : at.psf) ?? ''));
     const month = from ? x[from[0]] / (own ? 12 / own : from[1]) : (x.psf !== null && x.sf ? (x.psf * x.sf) / (own ? 12 / own : psfIsYearly ? 12 : 1) : 0);
@@ -420,7 +424,7 @@ function tenantsFrom(rows, cols) {
     const type = at.pays >= 0 ? r.of(at.pays) : typeAfter(r.own.get(from ? at[from[0]] : at.psf) ?? '');
     if (!empty && paysShare(type)) t.pays = 'share';
     // Whether its rent rests on the guess below about months and years.
-    const loose = !own && (from ? from[0] === 'rent' && !spoken : x.psf !== null && !cols[at.psf].period);
+    const loose = !own && (from ? from[0] === 'rent' && !spoken : x.psf !== null && !cols[at.psf].period && (byFeet || at.rent < 0));
     return { tenant: t, empty, loose, unpriced: r.sheet && !!x.name && (!!x.unit || !!t.leaseExpires), exact: empty ? 0 : month, asking: empty ? Math.round(month * 100) / 100 : 0, said: { rent: !!from || (x.psf !== null && x.sf > 0), ...endOf(r.of(at.end)), options: says(r.of(at.options)) || /^none\W*$/i.test(r.of(at.options)), pays: leaseType(type) } };
   }).filter((x) => x.empty || x.tenant.monthlyIncome > 0 || x.tenant.sf > 0 || x.unpriced);
   const byRent = byFeet ? undefined : at.mo >= 0 !== at.yr >= 0 ? at.mo >= 0 : at.mo < 0 && at.rent >= 0 ? !rentIsYearly : undefined;
@@ -667,7 +671,8 @@ function typeOf(pages) {
 
 // ── expenses ─────────────────────────────────────────────────────────────
 // Nor is what a tax is worked out from: its year, rate, parcel or the value taxed.
-const NOT_EXPENSE = /^(property|realestate|re)?tax(year|able|id|parcel|rate|map|lot|block|code|basis|account|number|assess(ed|ment$))|value|millage|total|netoperating|^noi|vacan|debt|income|revenue|effective|cashflow|reimb|(^|[^n]|[^o]n|[^n]on)recover|perunit|caprate|^net|gross|principal|mortgage|loan|price|capital(?!reserve|repl)/;
+const NOT_EXPENSE = /^(property|realestate|re)?tax(year|able|id|parcel|rate|map|lot|block|code|basis|account|number|assess(ed|ment$))|value|millage|total|netoperating|^noi|vacan|debt|income|revenue|effective|cashflow|reimb|(^|[^n]|[^o]n|[^n]on)recover|perunit|caprate|^net|gross|principal|mortgage|loan|price|capital(?!reserve|repl)|depreciat|amorti[sz]|^interest|^(federal|state|corporate|and|&)*incometax/;
+const NOT_RUNNING = /depreciat|amorti[sz]|^interest|incometax|principal|mortgage|debtservice|loan|capital/;   // costs, but not of running the building
 const LINES = [
   // First what another row's words would catch: "Waste Management", "Payroll Taxes".
   [null, /(payroll|sales|income|franchise|employment|license|excise|business|receipts|occupancy|hotel|lodging|^use)(and)?tax|tax(return|prep|service|consult|appeal|advis|filing)|pest/], ['utilities', /waste|trash|garbage|refuse/],
@@ -680,12 +685,13 @@ const inFull = (text) => text.replace(/\b(r\s*(&|and|\/)\s*m|m\s*&\s*r)\b/i, 're
 const spelled = (text) => String(text).replace(/\bmo(s?)\b/gi, 'month$1').replace(/\bmn?th?ly\b/gi, 'monthly').replace(/\bmn?th(s?)\b/gi, 'month$1').replace(/\byrs?\b/gi, 'year').replace(/\bqtr(ly)?\b/gi, 'quarter$1');
 const PERIOD = /annual|year|month|\bytd\b|\b[pm]td\b|to[\s-]date|\bt-?12\b|trailing|actual|budget|pro ?forma|quarter|\bq[1-4]\b|\b[1-4]q|\b20\d\d\b|^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b/i;
 // "Taxes & Insurance" as one figure: a line of its own, in place of the deal's two.
-const bothIn = (label) => /tax/i.test(label) && /insur|\bins\b/i.test(label);
+const bothIn = (label) => !/payroll|wage|salar|employ|worker|labor|personnel|staff|(sales|income) tax/i.test(label) && /tax/i.test(label) && /insur|\bins\b/i.test(label);
 const lineKey = (said) => { const text = inFull(said), k = squash(text.replace(/\(.*$/, '')) || squash(text); return NOT_EXPENSE.test(k) || k.length > 45 ? null : (LINES.find(([, re]) => re.test(k)) || [null])[0]; };
 
 // How many months a heading or a title covers: "YTD June 2026" is 6, "Q1 2026" 3. 0 when it does not
-// say, -1 for a year to date with no month.
+// say, -1 for a year to date with no month, -2 for "T3", which may be a year's already.
 const QUARTER = /\bq[1-4]\b|\b[1-4]q(\d\d)?\b|\b(1st|2nd|3rd|4th|first|second|third|fourth) quarter\b/i;
+const LAST_FEW = /\bt-?([1-9]|1[01])\b/i;
 const COUNTS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
 const TO_DATE = /\bytd\b|year[\s-]*to[\s-]*date/i, SO_FAR = /\b[pm]td\b|(period|month)[\s-]*to[\s-]*date|current period/i;
 function monthsCovered(said) {
@@ -702,7 +708,7 @@ function monthsCovered(said) {
   const between = /\b([a-z]{3,9})\.?\s*(?:[-–—]|to|thru|through)\s*([a-z]{3,9})\b/i.exec(text), [a, b] = between ? [monthOf(between[1]), monthOf(between[2])] : [0, 0];
   if (a && b) return ((b - a + 12) % 12) + 1;
   if (/\bmonth (of|end(ed|ing))\b/i.test(text)) return 1;
-  return TO_DATE.test(text) ? lastMonth(text) || -1 : 0;
+  return TO_DATE.test(text) ? lastMonth(text) || -1 : LAST_FEW.test(text) ? -2 : 0;
 }
 // The month the words end in: "June 2026", "as of 6/30/2026", "YTD June", "6/30".
 const lastMonth = (text) => Number((datesIn(text).pop() || '').slice(5, 7)) || (/\b(\d{1,2})\/\d{1,2}\b/.exec(text) || [])[1] % 13
@@ -825,6 +831,7 @@ function expenses(pages, size, units, now, roll) {
   const covered = (v) => {
     const said = headed(v).map((c) => c.text).join(' '), own = monthsCovered(said), h = head(v);
     if (own > 0) return own;
+    if (own === -2) return own;
     if (own < 0) return (span && span[1] > 0 && span[1]) || asOf || -1;
     if (SO_FAR.test(said)) return span ? span[1] : -1;
     if (!span || /annual|month|quarter|t12|proforma|budget|market|stabil|(^|\D)year(\D|$)/.test(h)) return 0;
@@ -840,7 +847,7 @@ function expenses(pages, size, units, now, roll) {
   const rate = (v, i, most) => {
     const h = head(v);
     if (/psf|persf|\/sf|%|perunit|\/unit/.test(h)) return -5;
-    const said = headed(v).map((c) => c.text).join(' '), part = SO_FAR.test(said) ? 1.5 : TO_DATE.test(said) ? 0.5 : QUARTER.test(said) ? 1 : 0;
+    const said = headed(v).map((c) => c.text).join(' '), part = SO_FAR.test(said) ? 1.5 : TO_DATE.test(said) ? 0.5 : LAST_FEW.test(said) ? 1 : QUARTER.test(said) ? 1 : 0;
     return (/annual|year(?!todate)|total|actual|current|t12|amount/.test(h) ? 2 : 0) - part - (/proforma|stabil|market|budget/.test(h) ? 1 : 0) - (dated(h) ? (latest - dated(h)) * 0.3 : 0) - (yearOf(h) > 1 ? 1 : 0) - (v.v < most / 6 ? 2 : 0) - i * 0.1;
   };
   // Every line is read from one column, the best on the whole, so a year is never
@@ -886,23 +893,29 @@ function expenses(pages, size, units, now, roll) {
   // Costs may all be written as negatives; one of the other sign is a refund.
   const usually = sum(best.inside, (r) => (r.values.find((v) => Math.min(v.x1, usual.x1) - Math.max(v.x0, usual.x0) > 0) || r.values[0] || { sign: 0 }).sign) < 0 ? -1 : 1;
   let rated = '';
-  const read = [], blank = [];
+  const read = [], blank = [], aside = [];
   for (const r of best.inside) {
     if (!r.values.length || r.total) continue;
     const label = (r.text || r.c.text).replace(/^[*•\s]+|[*:\s]+$/g, '').replace(/^estimated\s+/i, '').slice(0, 40);
-    if (!r.key && NOT_EXPENSE.test(squash(label))) continue;
+    if (!r.key && NOT_EXPENSE.test(squash(label))) { const cost = NOT_RUNNING.test(squash(label)) && pick(r); if (cost) aside.push({ label, amount: cost }); continue; }
     const amount = pick(r);
     if (amount === null && r.key && other(r.values[0]) && !blank.includes(label)) blank.push(label);
     if (amount === null || (!amount && !r.key)) continue;   // a $0 matters only on a row the deal has
     read.push({ key: bothIn(label) ? null : r.key, amount, label });
   }
-  const total = best.closed ? pick(best.closed) : null, out = [];
-  const kept = withoutParts(read, total), parts = read.filter((x) => !kept.includes(x)).map((x) => x.label);
+  const out = [];
+  let total = best.closed ? pick(best.closed) : null, kept = withoutParts(read, total);
+  // The document's total may count the costs left out here.
+  const rest = total && aside.length ? total - sum(aside, (x) => x.amount) : 0;
+  if (rest > 0 && !near(sum(kept, (x) => x.amount), total, 0.01) && near(sum(withoutParts(read, rest), (x) => x.amount), rest, 0.01)) { total = rest; kept = withoutParts(read, rest); }
+  const parts = read.filter((x) => !kept.includes(x)).map((x) => x.label);
   for (const { key, amount, label } of kept) {
     const had = out.find((x) => (key ? x.key === key : !x.key && squash(x.label) === squash(label)));
     if (had) { had.amount += amount; had.labels.push(label); } else out.push({ key, amount, labels: [label], label });
   }
-  return { list: out, where: best.page.where, total, rated, blank, parts, months: each * months.length, covers: months.length > 1 || titled ? 0 : covers };
+  return { list: out, where: best.page.where, total, rated, blank, parts, months: each * months.length, covers: months.length > 1 || titled ? 0 : covers, aside: aside.map((x) => x.label),
+    unsaid: !!usual && !months.length && !titled && !covers && !rated && !headed(usual).some((c) => PERIOD.test(c.text)) && !best.inside.some((r) => r.values.some((v) => v.year) || /month|quarter|annual|year/i.test(spelled(r.text || r.c.text)))
+      && !titles.some((t) => /annual|yearly|\byear end|budget|pro ?forma|12.months?|twelve|20\d\d.*(expens|operat|statement|budget|income)|(expens|operat|statement|budget|income).*20\d\d/i.test(t)) };
 }
 
 // "Utilities 5,000", then "Water 2,000" and "Electric 3,000": the parts of a line are left
@@ -992,8 +1005,8 @@ export const infoLabel = (key) => INFO[key];
  *  name       what to call the deal, '' when there is nothing to go by
  *  info       [{ key, value, where }], the details of `prop.info` it states; the
  *             address carries its city, state and ZIP in `also`
- *  tenants    [{ tenant, empty, asking, where, of }], rows for `prop.tenants`; asking is
- *             the rent wanted for an empty space, which is brought in at $0; `of` counts the roll's rows
+ *  tenants    [{ tenant, empty, asking, where, of, let }], rows for `prop.tenants`; asking is
+ *             the rent wanted for an empty space, which is brought in at $0; `of` counts the roll's rows, `let` those rented
  *  expenses   [{ key, label, amount, where }]; key '' is a line the app has no row for
  *  stated     { noi, cap, occupancy }, the seller's own, null when not given
  *  notes      sentences the person should read before saving; one with `as` holds only
@@ -1006,7 +1019,7 @@ export function readDocument(pages, now = new Date()) {
   const real = rolls.filter((r) => !r.guess);
   const worth = (r) => r.list.length + (['rent', 'size'].includes(checked(r)) ? 0.5 : 0);
   const roll = (real.length ? real : rolls).reduce((a, b) => (!a || worth(b) > worth(a) ? b : a), null) || ((x) => (x && (x.named || !top.units) ? x : null))(oneTenant(pages, now));
-  const tenants = roll ? roll.list.map((x) => ({ ...x, where: roll.where, of: roll.list.length })) : [];
+  const tenants = roll ? roll.list.map((x) => ({ ...x, where: roll.where, of: roll.list.length, let: roll.list.filter((y) => !y.empty).length })) : [];
   const mix = !roll && pages.find((p) => !isComps(p) && p.lines.some((l) => l.cells.length >= 3 && isMix(l.cells.map((c) => squash(c.text)), (k) => l.cells.some((c) => kindOf(c.text).kind === k)) && l.cells.some((c) => ['rent', 'psf'].includes(kindOf(c.text).kind))));
   const size = sum(tenants, (x) => x.tenant.sf);
 
@@ -1052,9 +1065,13 @@ export function readDocument(pages, now = new Date()) {
   if (spent && spent.parts.length) notes.push({ ok: false, text: `Left out as parts of another line, which they add up to: ${few(spent.parts)}.` });
   if (spent && spent.months && spent.list.length) notes.push(spent.months === 12 ? { ok: true, text: 'The expenses are twelve months added up.' } : { ok: false, text: spent.months > 1 ? `The document gives expenses for ${spent.months} months. A year is worked out from them.` : 'The expenses stand under a single month\u2019s name, and are taken as a year\u2019s. Check that they are.' });
   if (spent && spent.list.length && !spent.months && spent.covers && spent.covers < 12) {
-    notes.push({ ok: false, text: spent.covers < 0 ? 'The expenses are for part of a year, and the document does not say how many months. They are taken as a whole year\u2019s: change them if they are not.'
+    notes.push({ ok: false, text: spent.covers === -2 ? 'The expenses are of the last few months, such as \u201cT3\u201d. They are taken as worked out to a year already: check that they are.'
+      : spent.covers < 0 ? 'The expenses are for part of a year, and the document does not say how many months. They are taken as a whole year\u2019s: change them if they are not.'
       : `The document gives expenses for ${spent.covers === 1 ? 'one month' : `${spent.covers} months`}. A year is worked out from them.` });
   }
+  if (spent && spent.unsaid && spent.list.length) notes.push({ ok: false, text: 'The document does not say what period its expenses cover. They are taken as a year\u2019s: check that they are.' });
+  if (spent && spent.aside.length && spent.list.length) notes.push({ ok: false, text: `Left out, as not a cost of running the building: ${few(spent.aside)}.` });
+  if (!roll && !mix) notes.push({ ok: false, text: 'No tenants were found. If the document lists them, type them in on the property\u2019s page.' });
   if (spent && spent.blank.length && spent.list.length) notes.push({ ok: false, text: `The expenses are read from one column, which has no figure for ${spent.blank.join(', ')}.` });
   const costs = spent ? spent.list.map((e) => ({ key: e.key || '', label: e.key ? [...new Set(e.labels)].join(', ') : e.label, amount: e.amount, where: spent.where, ...(bothIn(e.label) ? { covers: ['taxes', 'insurance'] } : {}) })) : [];
   for (const e of costs) if (e.covers) notes.push({ ok: true, text: `\u201c${e.label}\u201d is one figure in the document. It comes in as a line of its own, in place of the deal\u2019s separate two.` });
@@ -1143,7 +1160,7 @@ export function applyReading(deal, { info = [], tenants = [], expenses: costs = 
   if (price && offerToo) next.offer.offerPrice = price.value;
   if (tenants.length) next.tenants = keepTerms(deal, tenants).map((x) => ({ ...x.tenant }));
   // A roll of all the building's units says how many are rented.
-  if (tenants.length && tenants[0].of > 1 && next.info.units === tenants[0].of) next.info.unitsRented = tenants.filter((x) => !x.empty).length;
+  if (tenants.length && tenants[0].of > 1 && next.info.units === tenants[0].of) next.info.unitsRented = tenants[0].let;
   // The deal's one figure for taxes and insurance gives way to both, not to one of them.
   const apart = PAIR.every((k) => costs.some((c) => c.key === k)), held = coveredBy(deal, costs);
   costs.forEach((c, i) => {

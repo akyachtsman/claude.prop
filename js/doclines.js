@@ -26,6 +26,9 @@ export function parseDelimited(text) {
   const first = s.split('\n').filter((l) => l.trim()).slice(0, 10);
   const on = (d) => first.filter((l) => l.includes(d)).length, count = (d) => first.join('').split(d).length;
   const sep = on('\t') >= Math.min(2, first.length || 1) ? '\t' : on(';') > on(',') || (on(';') === on(',') && count(';') > count(',')) ? ';' : ',';
+  // "Taxes: $12,000", a line each: the comma is the figure's own.
+  const said = first.filter((l) => /^[^,:]{2,40}:\s/.test(l));
+  if (sep === ',' && said.length * 2 >= first.length && said.some((l) => /[:$]\s*\d{1,3}(,\d{3})+/.test(l))) return s.split('\n').map((l) => { const m = /^([^:]{2,40}):\s+(.*)$/.exec(l); return m ? [m[1], m[2]] : [l]; });
   const rows = [];
   let row = [], cell = '', quoted = false;
   // A quote opens a cell only where another closes it; alone it is a mark like any other.

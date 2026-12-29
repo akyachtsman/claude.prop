@@ -120,7 +120,7 @@ export function reviewReading({ reading, fileName, deals, blank, into: chosen, w
   const d = houseDialog({
     title: 'What was read', className: 'review-modal',
     body: [
-      el('p', { text: `From ${fileName || 'the table you pasted'}. Untick anything that is wrong or not wanted. Nothing is saved yet.` }),
+      el('p', { text: `From ${fileName || 'the table you pasted'}. Check it against the document, and untick anything that is wrong or not wanted. Nothing is saved yet.` }),
       el('div', { class: 'desc-grid' }, [field('Put it in', into), nameField, reading.assumed ? field('Its rents are', by) : null]),
       remarks,
       body,

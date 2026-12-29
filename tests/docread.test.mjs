@@ -948,7 +948,7 @@ test('expenses for part of a year are worked out to a whole one, and it says so'
   const costs = [['Real Estate Taxes', 600], ['Insurance', 300], ['Utilities', 300]];
   const read = (heads, f, titles = []) => {
     const got = readDocument([gridPage([...titles.map((t) => [t]), ['Item', ...heads], ...costs.map(([l, v]) => [l, ...f(v).map(String)]), ['Total Expenses', ...f(1200).map(String)]], 'x')], new Date('2026-12-28'));
-    return [got.expenses.reduce((s, e) => s + e.amount, 0), got.notes.filter((n) => !n.ok).map((n) => n.text).join(' ')];
+    return [got.expenses.reduce((s, e) => s + e.amount, 0), got.notes.filter((n) => !n.ok && !/^No tenants/.test(n.text)).map((n) => n.text).join(' ')];
   };
   const one = (v) => [v];
   for (const head of ['YTD June 2026', 'Year to Date 6/30/2026', 'Jan - Jun 2026', '6 Months']) assert.deepEqual(read([head], one), [2400, 'The document gives expenses for 6 months. A year is worked out from them.'], head);
@@ -959,7 +959,8 @@ test('expenses for part of a year are worked out to a whole one, and it says so'
   assert.deepEqual(read(['2025 Actual', 'YTD June 2026'], (v) => [v * 2, v]), [2400, '']);
   assert.deepEqual(read(['Dec 2027', 'Dec 2028', 'Dec 2029'], (v) => [v, v * 2, v * 3]), [1200, '']);
   assert.match(read(['YTD'], one)[1], /does not say how many months/);
-  for (const title of ['Twelve Months Ended June 30, 2026', 'Offered June 2026', 'Rent Roll as of June 30, 2026']) assert.deepEqual(read(['Amount'], one, [title]), [1200, ''], title);
+  for (const title of ['Twelve Months Ended June 30, 2026', 'Offered June 2026', 'Rent Roll as of June 30, 2026']) assert.deepEqual(read(['Amount'], one, [title]), [1200, title.startsWith('Twelve') ? '' : 'The document does not say what period its expenses cover. They are taken as a year\u2019s: check that they are.'], title);
+  assert.match(read(['T3'], one)[1], /worked out to a year already/);
 });
 
 test('a sum under the tenants with no "Total" is no tenant', () => {
@@ -975,4 +976,34 @@ test('units rented go by the spaces read, whichever are ticked', () => {
   const deal = newProperty({ id: 'x' });
   deal.info.units = 3; deal.info.unitsRented = 3;
   assert.equal(applyReading(deal, { tenants: read.tenants.filter((t) => !t.empty) }).info.unitsRented, 2);
+});
+
+test('what is not a cost of running the building is left out, and said', () => {
+  const got = table('Operating Expenses,Annual\nProperty Taxes,12000\nInsurance,3000\nRepairs,2000\nDepreciation,40000\nInterest Expense,30000\nAmortization,1000\nTotal Expenses,88000');
+  assert.equal(got.expenses.reduce((s, e) => s + e.amount, 0), 17000);
+  assert.ok(got.notes.some((n) => /Left out, as not a cost/.test(n.text)) && got.notes.some((n) => n.ok && /add up/.test(n.text)));
+});
+
+test('payroll taxes and insurance are not the building\u2019s', () => {
+  const got = table('Operating Expenses,Annual\nProperty Taxes,12000\nInsurance,3000\nUtilities,2000\nPayroll Taxes & Insurance,5000\nTotal Expenses,22000');
+  const next = applyReading(newProperty({ id: 'x' }), { expenses: got.expenses });
+  assert.equal(next.expenses.filter((e) => e.included).reduce((s, e) => s + (['taxes', 'insurance'].includes(e.key) ? e.amount : 0), 0), 15000);
+});
+
+test('a unit with nobody named in it is an empty space, with no size given too', () => {
+  for (const row of ['2,,0', '2,,']) {
+    const got = table(`Unit,Tenant,Monthly Rent\n1,John Smith,1400\n${row}\n3,Jane Doe,1800`);
+    assert.deepEqual(got.tenants.map((t) => t.tenant.name), ['John Smith', 'Vacant (Unit 2)', 'Jane Doe'], row);
+  }
+});
+
+test('rent by the square foot keeps its year when the other rents change period', () => {
+  const got = table('Tenant,SF,Rent,Rent/SF\nAcme,1000,2000,24\nBeta,900,,20');
+  assert.equal(got.assumed, 'mo');
+  assert.deepEqual(rentsBy(got, 'yr').map((t) => t.tenant.monthlyIncome), [166.67, 1500]);
+});
+
+test('a text file of labels and figures keeps its commas', () => {
+  const got = readDocument([gridPage(parseDelimited('Property Taxes: $12,000\nUtilities: $2,500\nManagement: $4,800'), 'x')]);
+  assert.deepEqual(got.expenses.map((e) => e.amount), [12000, 2500, 4800]);
 });

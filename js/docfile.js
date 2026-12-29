@@ -29,7 +29,9 @@ async function pdfPages(data, onPage) {
   let doc;
   try { doc = await task.promise; }
   catch (e) {
-    if (e && /password/i.test(e.name + e.message) || task.destroyed) refuse('This PDF is locked with a password. Save an unlocked copy and choose that.');
+    const locked = task.destroyed;
+    task.destroy();
+    if (e && /password/i.test(e.name + e.message) || locked) refuse('This PDF is locked with a password. Save an unlocked copy and choose that.');
     if (e && /worker|dynamically imported|module script/i.test(e.message)) refuse(NOT_LOADED);
     refuse('This PDF could not be opened. It may be damaged. Try saving it again.');
   }
