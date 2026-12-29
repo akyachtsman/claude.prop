@@ -19,18 +19,27 @@ export function gridPage(rows, where) {
 }
 
 // "$2,000" with no quotes round it falls apart at its comma, and its row then has more cells than
-// the headings. Such a row is put back where there is one way to do it. A row that has as many
-// cells as the headings stays as it came. `quotes` says which cells stood in quotes: those are
-// whole. `rows.over` counts the rows that can be read two ways, which the review tells of.
+// the headings. Such a row is put back where there is one way to do it, and unless "000" makes it
+// certain the review says so. A row that has as many cells as the headings stays as it came. `quotes` says which cells stood in quotes: those are
+// whole. `rows.over` counts the rows that can be read two ways.
 const HEADING = /tenant|name|rent|unit|suite|\bsf\b|\bsq|area|size|lease|amount|month|annual|year|total|expense|category|account|\b(19|20)\d\d\b/i;
 const CODE = /^\W*(unit|suite|ste|space|apt|bay|no|number|id|code|bldg|building|floor)\b|#/i;   // their "001" is no part of a figure
 const figure = (c) => /\d/.test(c) && (/\$/.test(c) || !/[a-z]/i.test(c)) && !/^\s*(19|20)\d\d\s*$/.test(c);
 const named = (r) => r.filter((c) => HEADING.test(c)).length > 1;
 const isHead = (r) => !r.some(figure) && (!/\d/.test(r.join('')) || named(r));
+const filled = (r) => (r || []).filter((c) => c.trim()).length;
+const costsBegin = (r) => filled(r) === 1 && /expense|operating cost/i.test(r.join(''));   // a table with no headings of its own may follow
 function rejoin(rows, quotes) {
   const full = (r) => r.findLastIndex((c) => c.trim()) + 1, cash = (c) => /\$/.test(c);
-  let head = null, over = 0;
-  const heads = rows.map((r) => { const n = full(r); if (n >= 2 && isHead(r) && (!head || (n > 2 && (named(r) || full(head) < 3)))) head = r; return head; });   // "Beta,Vacant,MTM" is no headings
+  let head = null, over = 0, band = false;
+  const heads = rows.map((r) => {
+    const n = full(r);
+    if (costsBegin(r)) head = null;
+    // Headings may take a few rows, of which the longest counts; "Beta,Vacant,MTM" is none.
+    else if (n >= 2 && isHead(r) && (!head || (band ? r.length > head.length : named(r)) || (n > 2 && full(head) < 3))) head = r;
+    band = n > 0 && !costsBegin(r) && !r.some(figure);
+    return head;
+  });
   // A row as long as its headings, or a longer one that is filled to its end, says that no
   // comma is left over at the ends of the lines: there the count of cells can be trusted.
   const exact = rows.some((r, i) => heads[i] && r !== heads[i] && r.some(figure) && r.length >= heads[i].length && (r.length === heads[i].length || r[r.length - 1].trim()));
@@ -42,7 +51,14 @@ function rejoin(rows, quotes) {
       && (/^\s*\(?-?\$?\s?[1-9]\d{0,2}$/.test(row[k - 1]) || (/^\d{3}$/.test(row[k - 1]) && fits(k - 1)));
     const zero = (k, col) => /^000/.test(row[k]) || (/^0/.test(row[k]) && !(top && CODE.test(top[col] || '')));
     const loose = row.some((c, k) => fits(k) && cash(row[k - 1]));   // a "$950" with three digits after it
-    if (top && row.length === top.length) { if (row.some((c, k) => fits(k) && cash(row[k - 1]) && /^000/.test(c))) over += 1; return row; }
+    const done = (out) => { if (out.some((c) => !row.includes(c) && !/^[^,]+(,000)+(\.\d+)?\)?\s*$/.test(c))) over += 1; return out; };
+    if (top && row.length === top.length) {
+      // It stays, but dollars under "SF" or a bare "900" under "Lease End" say that a comma may have moved them.
+      const off = (c, k) => (cash(c) && /\bsf\b|\bsq|area|size|tenant|name|unit|suite/i.test(top[k]) && !/rent|rate|price|psf|\bper\b|[$/]/i.test(top[k]))
+        || (/^\s*\d{1,3}(\.\d+)?\s*$/.test(c) && /\b(end|ends|expir\w*|start|commence\w*|dates?|until|through|thru)\b/i.test(top[k]));
+      if (row.some((c, k) => fits(k) && cash(row[k - 1]) && /^000/.test(c)) || (row.some((_, k) => fits(k)) && row.some(off))) over += 1;
+      return row;
+    }
     // Only what has to be one figure: "$2" before "000", and what stands between them in "$1,250,000".
     let last = 0;
     const kept = row.reduce((out, c, k) => {
@@ -53,10 +69,9 @@ function rejoin(rows, quotes) {
     if (!top) {
       // No headings to count by, as in a plain list of costs: a "$12" before three digits is taken as one figure.
       const whole = row.reduce((out, c, k) => { if (fits(k) && cash(out[out.length - 1])) out[out.length - 1] += `,${c.trim()}`; else out.push(c); return out; }, []);
-      if (whole.length < kept.length) over += 1;
-      return whole;
+      return done(whole);
     }
-    if (kept.length === top.length) return kept;
+    if (kept.length === top.length) return done(kept);
     // Every way to put the first `n` cells back to `to` cells; a "$2" left alone before three digits is the worst.
     const back = (n, to) => {
       let ways = [[[row[0]], 0]];
@@ -72,9 +87,9 @@ function rejoin(rows, quotes) {
     };
     const long = full(kept) > full(top);
     const way = exact && kept.length > top.length ? back(row.length, top.length) : long ? back(full(row), full(top)) : null;
-    if (way) return way;
+    if (way) return done(way);
     if (long || loose) over += 1;
-    return kept;
+    return done(kept);
   });
   return Object.assign(mended, { over });
 }
@@ -110,11 +125,11 @@ export function parseDelimited(text) {
   // "1.500,00" is how much of Europe writes 1,500.00, with semicolons between the cells; "1.500"
   // is 1,500 there too, unless other figures have a dot before their cents or a comma in their
   // thousands. A percentage, a price per SF and "$1.500k" have decimals of their own and tell nothing here.
-  const filled = (r) => (r || []).filter((c) => c.trim()).length;
   let small = new Set(), band = [];
   const smalls = rows.map((r, i) => {   // the price-per-SF columns of the table each row stands in; its headings may take a few rows
     if (!filled(r) || r.some(figure)) { band = []; return small; }
     band.push(r);
+    if (costsBegin(r)) small = new Set();
     if (band.some((x) => filled(x) > 1 && isHead(x) && (named(x) || filled(rows[i - band.length]) < 2))) {
       const words = band.flatMap((x) => x.map((_, k) => k)).reduce((m, k) => m.set(k, band.map((x) => x[k] || '').join(' ')), new Map());
       small = new Set([...words].filter(([, w]) => /psf|\/r?sf|persf|persq|\/sq/.test(w.toLowerCase().replace(/[^a-z/]/g, ''))).map(([k]) => k));
@@ -123,9 +138,9 @@ export function parseDelimited(text) {
   });
   const own = (c, k, i) => smalls[i].has(k) || /%|\d\s*(k|m|mm|mn|mil|million|thousand)(?![\w²])/i.test(c);
   const any = (re) => rows.some((r, i) => r.some((c, k) => !own(c, k, i) && re.test(c.trim())));
-  const sure = any(/\d\.\d{3},\d{2}\b/), guess = !sure && any(/^\D*[1-9]\d{0,2}(\.\d{3})+\D*$/) && !any(/^\D*\d+\.\d{1,2}\D*$|\d,\d{3}\b/);
+  const sure = any(/\d\.\d{3},\d{2}\b/), guess = !sure && any(/^[\s($€£-]*[1-9]\d{0,2}(\.\d{3})+\D*$/) && !any(/^[\s($€£-]*\d+\.\d{1,2}\D*$|\d,\d{3}\b/);
   if (sep === ';' && (sure || guess)) {
-    const out = rows.map((r, i) => r.map((c, k) => (own(c, k, i) && !/\d\.\d{3},\d/.test(c) ? c.replace(/^(\D*\d+),(\d+\D*)$/, '$1.$2') : /^\D*\d{1,3}(\.\d{3})*(,\d+)?\D*$/.test(c) ? c.replace(/[.€£]/g, '').replace(',', '.') : c)));
+    const out = rows.map((r, i) => r.map((c, k) => (own(c, k, i) && !/\d\.\d{3},\d/.test(c) ? c.replace(/^(\D*\d+),(\d+\D*)$/, '$1.$2') : /^\D*\d{1,3}(\.\d{3})*(,\d+)?\D*$/.test(c) ? c.replace(/\d{1,3}(\.\d{3})*(,\d+)?/, (v) => v.replace(/\./g, '').replace(',', '.')).replace(/[€£]/g, '') : c)));
     return Object.assign(out, { guess });   // the review tells of a guess
   }
   return rows;

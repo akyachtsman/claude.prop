@@ -1013,6 +1013,14 @@ test('figures a CSV file writes its own way: "1.500", and "$2,000" with no quote
   const rents = async (text) => (await read(text)).tenants.map((t) => [t.tenant.sf, t.tenant.monthlyIncome]);
   assert.deepEqual(await rents('Unit;SF;Monthly Rent\n1;600;1.500\n2;1.700;1.800 €'), [[600, 1500], [1700, 1800]]);
   assert.deepEqual(await rents('Unit;SF;Monthly Rent\n1;600;1500.50\n2;700;$1,800'), [[600, 1500.5], [700, 1800]]);
+  // What is put back on a count alone is told; "$2,000" is certain.
+  const told = async (text) => (await read(text)).notes.some((n) => /two ways/.test(n.text));
+  assert.deepEqual([await told('Tenant,SF,Monthly Rent\nA Co,1500,950,100\nB Co,1800,975,125'), await told('Tenant,SF,Monthly Rent\nA Co,1000,$2,000\nB Co,900,$3,000'), await told('Tenant,Monthly Rent,SF,Lease End\nA Co,$25,500,900\nB Co,$950,500,6/30/2028')], [true, false, true]);
+  const roll = 'Tenant,SF,Monthly Rent\nA Co,1000,2000\nB Co,900,1500\n\n', costs = async (text) => (await read(text)).expenses.map((e) => e.amount);
+  assert.deepEqual(await costs(`${roll}Operating Expenses,Annual\nTaxes,$12,500\nInsurance,$3,500\nUtilities,$2,400`), [12500, 3500, 2400]);
+  assert.deepEqual(await costs(`${roll}Operating Expenses\nTaxes,$12,500\nInsurance,$3,500\nUtilities,$2,400`), [12500, 3500, 2400]);
+  assert.deepEqual(await costs('Tenant;SF;Annual Rent/SF\nAlpha;1.000,00;24,00\nBeta;900;24,00\n\nOperating Expenses\nTaxes;;12.000\nInsurance;;3.000'), [12000, 3000]);
+  assert.deepEqual((await read('Unit;Tenant;SF;Monthly Rent\n1;J.C. Penney No. 12;600;1.500\n2;Bldg 2.1 Cafe;700;1.800')).tenants.map((t) => [t.tenant.name, t.tenant.monthlyIncome]), [['J.C. Penney No. 12', 1500], ['Bldg 2.1 Cafe', 1800]]);
   // Headings with a year in them still say how many cells a row has, and a unit "001" is no part of the rent before it.
   assert.deepEqual(await rents('Tenant,2026 Monthly Rent,SF\nAlpha,$950,500\nBeta,$975,900'), [[500, 950], [900, 975]]);
   assert.deepEqual(await rents('Tenant,Monthly Rent,Unit,SF\nAlpha,$950,001,500\nBeta,$2,975,002,900'), [[500, 950], [900, 2975]]);
@@ -1037,8 +1045,8 @@ test('figures a CSV file writes its own way: "1.500", and "$2,000" with no quote
   const ends = async (rows) => { const d = await read(`Tenant,Monthly Rent,SF,Lease End\n${rows}`); return [...d.tenants.map((t) => [t.tenant.sf, t.tenant.monthlyIncome]), d.notes.some((n) => /two ways/.test(n.text))]; };
   assert.deepEqual(await ends('A Co,$950,500,\nB Co,$1200,700,6/30/2028'), [[500, 950], [700, 1200], false]);
   assert.deepEqual(await ends('A Co,"$950",500\nB Co,"$1,200",700,6/30/2028'), [[500, 950], [700, 1200], false]);
-  assert.deepEqual(await ends('A Co,$2,000,500,\nB Co,$1,200,700,6/30/2028'), [[500, 2000], [700, 1200], false]);
-  assert.deepEqual(await ends('A Co,$2,500,500,\nB Co,$1,200,700,6/30/2028'), [[500, 2500], [700, 1200], false]);
+  assert.deepEqual(await ends('A Co,$2,000,500,\nB Co,$1,200,700,6/30/2028'), [[500, 2000], [700, 1200], true]);
+  assert.deepEqual(await ends('A Co,$2,500,500,\nB Co,$1,200,700,6/30/2028'), [[500, 2500], [700, 1200], true]);
   assert.deepEqual(await ends('A Co,$950,500\nB Co,$1200,700,6/30/2028'), [[500, 950], [700, 1200], true]);
   assert.deepEqual(await ends('Beta,Vacant,MTM\nA Co,$950,500,6/30/2028\nB Co,$1200,700,6/30/2028').then((x) => x.slice(-3)), [[500, 950], [700, 1200], false]);
   assert.deepEqual(await ends('A Co,$950,500,,\nB Co,$975,900,6/30/2028,'), [[500, 950], [900, 975], true]);
