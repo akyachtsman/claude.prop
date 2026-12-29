@@ -907,7 +907,7 @@ test('S31 import — one box takes a Crexi URL (server) or LoopNet page source (
   await page.fill(box, 'https://www.crexi.com/properties/2606773/california-3091-marysville-boulevard');
   await page.click('.import-modal .dialog-footer .btn-primary');
   await expect(page.locator('.toast', { hasText: 'Listing imported.' })).toBeVisible();   // confirmed before the detail screen
-  await notNow();                         // S76: its rent roll is asked for first
+  await notNow();                         // S87: its rent roll is asked for first
   await page.waitForSelector('.kpi-strip');
   await expect(page.locator('button[aria-label^="Photos"]')).toContainText('2');
   await page.click('button[aria-label="Listing details"]');
@@ -2157,7 +2157,7 @@ test('S55 Targets — Keep, Dismiss and Restore move a listing, Add to my proper
   await tab('Kept').click();
   await page.click('button[aria-label="Add to my properties: Corner Shops"]');
   await expect(page.locator('.toast', { hasText: 'Corner Shops added to your properties.' })).toBeVisible();
-  await page.click('.papers-modal .dialog-footer button:text-is("Not now")');   // S76: its rent roll is asked for
+  await page.click('.papers-modal .dialog-footer button:text-is("Not now")');   // S87: its rent roll is asked for
   await expect(page.locator('[role="tabpanel"]:visible')).toContainText('Nothing kept yet.');
   await expect.poll(() => rows.size).toBe(1);
   const deal = rows.get('target-100-high-sacramento').data;
@@ -2170,7 +2170,7 @@ test('S55 Targets — Keep, Dismiss and Restore move a listing, Add to my proper
   await tab('New').click();
   await page.click('button[aria-label="Add to my properties: 200 Low St"]');
   await expect(page.locator('.toast', { hasText: '200 Low St added to your properties.' })).toBeVisible();
-  await page.click('.papers-modal .dialog-footer button:text-is("Not now")');   // S76: its rent roll is asked for
+  await page.click('.papers-modal .dialog-footer button:text-is("Not now")');   // S87: its rent roll is asked for
   await expect(tab('New')).toHaveText('New (2)');
   await expect(tab('Kept')).toHaveText('Kept (0)');
   await expect.poll(() => rows.size).toBe(2);
@@ -2221,7 +2221,7 @@ test('S55 Targets — a refused change leaves the listing where it was, a failed
   failDeal = false;
   await page.click('button[aria-label="Add to my properties: Corner Shops"]');
   await expect(page.locator('[role="tab"]', { hasText: 'Added' })).toHaveText('Added (1)');
-  await page.click('.papers-modal .dialog-footer button:text-is("Not now")');   // S76: its rent roll is asked for
+  await page.click('.papers-modal .dialog-footer button:text-is("Not now")');   // S87: its rent roll is asked for
   expect(rows.size).toBe(1);
 
   fail = true;

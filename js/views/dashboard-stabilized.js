@@ -3,19 +3,19 @@
 // rent (js/stabilized.js). A dialog, so the dashboard stays on one screen (S11).
 // Nothing is stored until Save.
 
-import { el, render, houseDialog, scrollWrap, field, cancelButton, primaryButton, toast, viewOnlyOffline } from '../dom.js';
+import { el, render, houseDialog, scrollWrap, field, cancelButton, primaryButton, toast, viewOnlyOffline, tableHead } from '../dom.js';
 import * as fmt from '../format.js';
 import { compute } from '../model.js';
 import { marketOf } from '../markets.js';
 import { rentPer, stabilized, stabilizedTerms, usualTerms } from '../stabilized.js';
-import { numberInput } from './criteria-form.js';
-import { cardButton, facts } from './dashboard-dialogs.js';
+import { exactInput } from './criteria-form.js';
+import { cardButton, facts, keepOwn, numCell } from './dashboard-dialogs.js';
 
 function table(m, s) {
   const row = (label, now, full, show) => el('tr', {}, [el('th', { scope: 'row', text: label }),
-    ...[now, full].map((v) => el('td', { class: 'num' + (v < 0 ? ' neg' : ''), text: show(v) }))]);
+    ...[now, full].map((v) => numCell(v, show))]);
   return el('table', { class: 'table stabilized-table' }, [
-    el('thead', {}, el('tr', {}, ['', 'Today', 'Once full'].map((h, i) => el('th', { scope: 'col', class: i ? 'num' : null, text: h })))),
+    tableHead(['', 'Today', 'Once full']),
     el('tbody', {}, [
       row('Rent a year', m.totalRent, s.rent, fmt.money),
       row('Held empty', null, 0 - s.held, fmt.money),
@@ -48,11 +48,7 @@ export function stabilizedButton({ prop, onEdit }) {
     const inputs = [
       ['rent', `Market rent, $ a month per ${rentPer(prop)}`, 'num'], ['vacancy', 'Held empty %', 'pct'],
       ['cap', 'Market CAP %', 'pct'], ['spend', 'More to spend to fill it $', 'money'],
-    ].map(([key, label, kind]) => {
-      const n = numberInput(kind, now[key], key !== 'vacancy'), shown = n.input.value;
-      // Left alone, a number stays exact: the field may show it rounded.
-      return { key, label, input: n.input, value: () => (n.input.value === shown ? now[key] : n.value()) };
-    });
+    ].map(([key, label, kind]) => ({ key, label, ...exactInput(kind, now[key], key !== 'vacancy') }));
     const terms = () => Object.fromEntries(inputs.map((i) => [i.key, i.value()]));
     const said = el('div', { class: 'aftertax-answer', role: 'status' });
     const paint = () => render(said, answer(prop, m, stabilized(prop, m, terms())));
@@ -74,9 +70,7 @@ export function stabilizedButton({ prop, onEdit }) {
       const next = terms();
       d.close();
       if (inputs.every((i) => next[i.key] === now[i.key])) return;
-      // Only what differs is kept, so the rest follows the market.
-      const own = Object.fromEntries(Object.entries(next).filter(([k, v]) => Math.abs(v - usual[k]) > 1e-9));
-      if (Object.keys(own).length) prop.stabilized = own; else delete prop.stabilized;
+      keepOwn(prop, 'stabilized', next, usual);
       if (onEdit()) toast('Once full saved.');   // a refused save says so itself
     });
   });

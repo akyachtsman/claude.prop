@@ -345,6 +345,7 @@ Every figure is typed in by the person; nothing is fetched (NG-2 stands).
   Expenses the deal does not count are named, with their amounts. It prints on its own, or saves as a PDF
   from the browser. Share a link stores that page as it is and gives an address anyone can open without signing in,
   for 30 days or until it is switched off; later changes to the deal do not show, and nothing else of the account does.
+  An ended link stays listed as ended until the person removes it, which deletes the stored page.
 
 ### Comps (added 2026-12-28)
 - **FR-58** A deal can be held against comparable buildings, from its Deal checks; nothing is added

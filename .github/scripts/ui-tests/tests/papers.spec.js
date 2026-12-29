@@ -1,4 +1,4 @@
-// papers.spec.js — S76: a listing and its rent roll in one import, from Properties and from
+// papers.spec.js — S87: a listing and its rent roll in one import, from Properties and from
 // Targets, at each project's own size.
 
 import { fileURLToPath } from 'node:url';
@@ -21,7 +21,7 @@ async function boot(page, baseURL, opts) {
   return { ...account, errors, away };
 }
 
-test('S76 a listing and its rent roll \u2014 one import ends as one deal, and Not now leaves the listing as it is', async ({ page, baseURL, renderWitness }) => {
+test('S87 a listing and its rent roll \u2014 one import ends as one deal, and Not now leaves the listing as it is', async ({ page, baseURL, renderWitness }) => {
   renderWitness();
   test.setTimeout(90_000);
   const { rows, errors, away } = await boot(page, baseURL, { seed: [sampleProperty()] });
@@ -103,7 +103,7 @@ test('S76 a listing and its rent roll \u2014 one import ends as one deal, and No
   expect(errors).toEqual([]);
 });
 
-test('S76 Targets \u2014 Add to my properties asks for the rent roll; Not now stays on Targets, a file fills the deal it made', async ({ page, baseURL }) => {
+test('S87 Targets \u2014 Add to my properties asks for the rent roll; Not now stays on Targets, a file fills the deal it made', async ({ page, baseURL }) => {
   test.setTimeout(60_000);
   const { rows, prospectRows, errors, away } = await boot(page, baseURL, { prospects: sampleProspects() });
   const papers = page.locator('dialog.papers-modal'), review = page.locator('dialog.review-modal');
