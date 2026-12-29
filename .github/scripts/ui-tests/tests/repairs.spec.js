@@ -103,13 +103,17 @@ test('S78 Big repairs — with a set-aside and re-leasing against the cash flow,
 
   // What cannot be read as a number is asked about, never dropped.
   await open.click();
-  await box.getByLabel('Set aside each year $').fill('about ten');
+  await box.getByLabel('Set aside each year $').fill('10k');
   await box.locator('.btn-primary').click();
-  await expect(box).toContainText('Enter a number, or leave it blank.');
+  await expect(box).toContainText('Enter an amount, like 60,000.');
   await box.getByLabel('Set aside each year $').fill('10,000');
-  await line(0).getByLabel('Cost $').fill('about 60000');
+  await line(0).getByLabel('Cost $').fill('60 000');
   await box.locator('.btn-primary').click();
-  await expect(box).toContainText('Enter what it costs.');
+  await expect(box).toContainText('Enter an amount, like 60,000.');
+  await line(0).getByLabel('Cost $').fill('-60000');
+  await expect(box).not.toContainText('Enter an amount');
+  await box.locator('.btn-primary').click();
+  await expect(box).toContainText('Enter an amount, like 60,000.');
   await box.locator('button:has-text("Cancel")').click();
   expect(kept().rows).toHaveLength(3);
 

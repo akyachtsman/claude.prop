@@ -6,14 +6,15 @@ import { el, render, scrollWrap, field, tableHead } from '../dom.js';
 import * as fmt from '../format.js';
 import { USUAL_REPAIRS, repairsOf, repairsPlan, repairYear } from '../repairs.js';
 import { HOLD_YEARS } from '../model.js';
+import { evalMath } from '../mathinput.js';
 import { exactInput } from './criteria-form.js';
 import { numCell } from './dashboard-dialogs.js';
 
 /** "year 2", "years 2, 3 and 5". */
 export const yearsListed = (years) => (years.length === 1 ? 'year ' : 'years ') + years.map((y) => y.year).join(', ').replace(/, (\d+)$/, ' and $1');
 
-// Something typed that is not a number, nor a plain 0.
-const unread = (input) => /[^\s$0.,]/.test(input.value);
+// Something typed that is not an amount: "60k" would otherwise be kept as $60.
+const unread = (input) => { const n = evalMath(input.value); return !n.empty && !(n.ok && n.value >= 0); };
 
 // The answer in a sentence or two.
 function answer(r, reserve) {
@@ -89,10 +90,10 @@ export function repairsPart(prop, years, changed) {
       render(table, planned ? [scrollWrap('table-wrap', planTable(r))] : []);
     },
     take() {
-      const bare = rows.find((r) => !(r.price.value() > 0) && (r.named() || unread(r.price.input)));
-      const at = bare ? bare.price.input : !(reserve.value() > 0) && unread(reserve.input) ? reserve.input : null;
+      const bare = rows.find((r) => unread(r.price.input) || (r.named() && !(r.price.value() > 0)));
+      const at = bare ? bare.price.input : unread(reserve.input) ? reserve.input : null;
       if (!at) return plan();
-      window.House.message(at, bare ? 'Enter what it costs.' : 'Enter a number, or leave it blank.', bare ? { after: bare.node } : {});
+      window.House.message(at, unread(at) ? 'Enter an amount, like 60,000.' : 'Enter what it costs.', bare ? { after: bare.node } : {});
       at.focus();
       return null;
     },

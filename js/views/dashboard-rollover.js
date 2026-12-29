@@ -58,15 +58,16 @@ export function rolloverButton({ prop, onEdit }) {
     const terms = () => Object.fromEntries(inputs.map((i) => [i.key, i.value()]));
     const said = el('p', { class: 'releasing-answer', role: 'status' });
     const table = el('div', {});
+    let now;   // the re-leasing sums on the numbers typed
     const paint = () => {
-      const c = releasingCost(prop, m, terms());
+      const c = now = releasingCost(prop, m, terms());
       said.textContent = answer(c);
       said.classList.toggle('neg', c.short.length > 0);
       render(table, [scrollWrap('table-wrap', releasingTable(c, m.billed > 0))]);
       repairs.paint(c);
     };
     const c = releasingCost(prop, m);
-    const repairs = repairsPart(prop, c.years, (typed) => { paint(); if (!typed) d.setDirty(true); });
+    const repairs = repairsPart(prop, c.years, (typed) => { repairs.paint(now); if (!typed) d.setDirty(true); });
     const left = [
       c.undated ? `${c.undated} ${c.undated === 1 ? 'lease has' : 'leases have'} no end date and ${c.undated === 1 ? 'is' : 'are'} left out.` : '',
       c.unsized ? `${c.unsized} ${c.unsized === 1 ? 'tenant has' : 'tenants have'} no SF, so no improvements are counted there.` : '',
