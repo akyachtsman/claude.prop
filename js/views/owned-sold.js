@@ -29,8 +29,10 @@ export function openSale(p, opener, ctx) {
   const figures = el('div');
 
   const amount = (input) => Math.max(0, commitNumericInput(input.value).value);
+  // A tick counts only while it is shown: a corrected date can take its question away.
+  const told = ({ box, node }) => box.checked && !node.hidden && !ticks.hidden;
   const read = () => ({ on: on.value, price: amount(price), costs: amount(costs), exchange: exchange.box.checked,
-    named: named.box.checked, extended: extended.box.checked, bought: bought.box.checked });
+    named: told(named), extended: told(extended), bought: told(bought) });
   const draw = () => {
     const x = exchangeOf(read());
     clock.hidden = !exchange.box.checked;
@@ -66,6 +68,7 @@ export function openSale(p, opener, ctx) {
     footer: [undo, cancelButton(), saveBtn],
   });
   viewOnlyOffline(d);
+  if (undo) undo.disabled = document.body.classList.contains('is-readonly');
 
   const refuse = (input, why) => { window.House.message(input, why); input.focus(); };
   const save = (next) => {

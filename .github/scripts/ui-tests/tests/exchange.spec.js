@@ -70,6 +70,8 @@ test('S84 1031 exchange — a building marked sold leaves Owned, and its dates a
   await expect(box).toHaveCount(0);
   await expect(page.locator('.owned-totals dd').first()).toHaveText('$2,600,000');
   await sell.click();
+  await box.getByLabel('Sale closed on').fill('2021-02-01');
+  await bought.check();                                                      // then the date is corrected: the tick goes with it
   await box.getByLabel('Sale closed on').fill(on);
   await box.getByLabel('Sale price $').fill('1,500,000');
   await box.getByLabel('Selling costs $').fill('100000');
@@ -80,6 +82,7 @@ test('S84 1031 exchange — a building marked sold leaves Owned, and its dates a
   await expect(sold).toHaveText(/Alpha.*In 35 days.*In 170 days.*\$1,400,000.*for \$1,500,000/);
   await noSideways(page);
   await expect.poll(() => rows.get('a').data.sold?.price).toBe(1500000);
+  expect(rows.get('a').data.sold.bought).toBe(false);
   const head = page.locator('.home-head--action', { hasText: 'Sold' });
   const [own] = await Promise.all([page.waitForEvent('download'), head.locator('button').click()]);
   expect(readFileSync(await own.path(), 'utf8')).toContain('1031 exchange: name the replacement');
