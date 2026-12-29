@@ -126,6 +126,10 @@ test('a loan with no years is unknown, not free: what depends on it has no numbe
   setCriteria({ minCap: 0.09, minDscr: 1.25 });
   assert.equal(verdict(m).pass, false, 'a missed CAP fails it either way');
   setCriteria(null);
+  p.loans[0].maturityYears = 5;
+  const [due] = compute(p).loans;
+  assert.deepEqual([due.hasBalloon, due.balloon], [true, NaN], 'it still comes due, for a sum not known');
+  p.loans[0].maturityYears = 0;
   assert.ok(afterTax(p, m).years.every((y) => Number.isNaN(y.interest)), 'its interest is not $0 either');
   p.loans[0].ltv = 0;                                          // nothing borrowed: nothing is missing
   assert.equal(compute(p).debtKnown, true);

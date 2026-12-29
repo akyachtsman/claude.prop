@@ -98,8 +98,8 @@ export function compute(property) {
     // reported for context only — it does not change the payment, DSCR, or NPV
     // (a refinance is cash-neutral at maturity).
     const maturityYears = num(ln.maturityYears);
-    const hasBalloon = amount > 0 && maturityYears > 0 && (ln.type === 'IO' || maturityYears < num(ln.termYears));
-    const balloon = hasBalloon ? remainingBalance({ ...ln, amount }, maturityYears * 12) : null;
+    const hasBalloon = amount > 0 && maturityYears > 0 && (ln.type === 'IO' || !(maturityYears >= num(ln.termYears) && num(ln.termYears) > 0));   // no years: due all the same, balance unknown
+    const balloon = !hasBalloon ? null : Number.isNaN(payment) ? NaN : remainingBalance({ ...ln, amount }, maturityYears * 12);
     return { ...ln, amount, payment, maturityYears, hasBalloon, balloon };
   });
   const annualDebt = loanCalc.reduce((s, l) => s + l.payment, 0) * 12;

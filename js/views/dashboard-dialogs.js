@@ -18,6 +18,9 @@ export const facts = (rows) => el('dl', { class: 'dialog-facts' }, rows.map(([la
 /** A number in a table, marked when it is below zero. */
 export const numCell = (v, show = fmt.money) => el('td', { class: 'num' + (v < 0 ? ' neg' : ''), text: show(v) });
 
+/** Why a table's loan figures are blank, or null when they are not. */
+export const debtNote = (m) => (m.debtKnown ? null : el('p', { class: 'view-note', text: UNKNOWN_DEBT }));
+
 /** Keep on the deal, as `prop[key]`, only what differs from the `usual` numbers, so the rest follows them. */
 export function keepOwn(prop, key, next, usual) {
   const own = Object.fromEntries(Object.entries(next).filter(([k, v]) => Math.abs(v - usual[k]) > 1e-9));
