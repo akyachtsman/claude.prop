@@ -1007,3 +1007,16 @@ test('a text file of labels and figures keeps its commas', () => {
   const got = readDocument([gridPage(parseDelimited('Property Taxes: $12,000\nUtilities: $2,500\nManagement: $4,800'), 'x')]);
   assert.deepEqual(got.expenses.map((e) => e.amount), [12000, 2500, 4800]);
 });
+
+test('figures a CSV file writes its own way: "1.500", and "$2,000" with no quotes', async () => {
+  const read = async (text) => readDocument(await readFile(new File([text], 'x.csv')));
+  const rents = async (text) => (await read(text)).tenants.map((t) => [t.tenant.sf, t.tenant.monthlyIncome]);
+  assert.deepEqual(await rents('Unit;SF;Monthly Rent\n1;600;1.500\n2;1.700;1.800 €'), [[600, 1500], [1700, 1800]]);
+  assert.deepEqual(await rents('Unit;SF;Monthly Rent\n1;600;1500.50\n2;700;$1,800'), [[600, 1500.5], [700, 1800]]);
+  assert.deepEqual(await rents('Tenant,SF,Monthly Rent\nA Co,1000,$2,000\nB Co,900,$1,500.50'), [[1000, 2000], [900, 1500.5]]);
+  assert.deepEqual(await rents('Tenant,SF,Monthly Rent\nA Co,1,000,2,000\nB Co,900,950'), [[1000, 2000], [900, 950]]);
+  assert.deepEqual(await rents('Tenant,Monthly Rent,SF\nA Co,$950,500\nB Co,$975,900'), [[500, 950], [900, 975]]);
+  assert.deepEqual((await read('Operating Expenses,Annual\nTaxes,$12,000\nInsurance,$3,000\nTotal Expenses,$15,000')).expenses.map((e) => e.amount), [12000, 3000]);
+  assert.ok((await read('Tenant,SF,Monthly Rent\nA Co,5,600,950\nB Co,900,1500')).notes.some((n) => /more cells/.test(n.text)));
+  assert.ok((await read('Tenant,SF,Monthly Rent\nA Co,1000,2\nB Co,900,1500')).notes.some((n) => /under \$20/.test(n.text)));
+});

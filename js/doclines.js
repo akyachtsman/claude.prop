@@ -18,6 +18,38 @@ export function gridPage(rows, where) {
   return { where, grid: true, lines };
 }
 
+// "$2,000" with no quotes round it falls apart at its comma. Its row then has more cells
+// than the headings, and the pieces say where. `rows.over` counts the rows that cannot be mended.
+function rejoin(rows) {
+  let width = 0, over = 0;
+  const mended = rows.map((row) => {
+    const long = row.findLastIndex((c) => c.trim()) + 1, whole = row.slice(0, long);
+    if (long >= 2 && !/\d/.test(whole.join('')) && (long > 2 || !width)) { width = long; return row; }
+    if (long === width || !/\d/.test(whole.join(''))) return row;
+    // A piece that goes on: three digits after one to three. One that starts with 0 has to.
+    const head = /^\s*\(?-?\$?\s?\d{1,3}$/, more = /^\d{3}(\.\d+)?\)?\s*$/, dollar = (c) => /\$/.test(c);
+    const fits = (k) => k > 0 && more.test(whole[k]) && head.test(whole[k - 1]);
+    if (!width || long < width) {
+      const put = whole.reduce((out, c, k) => { if (fits(k) && dollar(out[out.length - 1])) out[out.length - 1] += `,${c.trim()}`; else out.push(c); return out; }, []);
+      return put.length < long ? put : row;
+    }
+    // Every way to put the row back to the headings' width; a lone "$2" before three digits is the worst.
+    let ways = [[[whole[0]], 0]];
+    for (let k = 1; k < long; k += 1) {
+      ways = ways.flatMap(([out, lone]) => {
+        const last = out[out.length - 1], on = fits(k) && !(last.includes(',') && dollar(last) && last.split(',').length > 2);
+        const joined = [[...out.slice(0, -1), `${last},${whole[k].trim()}`], lone];
+        return [...(on ? [joined] : []), ...(on && /^0/.test(whole[k]) ? [] : [[[...out, whole[k]], lone + (on && dollar(last) && !last.includes(',') ? 1 : 0)]])];
+      }).filter(([out]) => out.length <= width && out.length + long - k - 1 >= width).slice(0, 500);
+    }
+    const best = Math.min(...ways.map(([, lone]) => lone)), at = ways.filter(([, lone]) => lone === best);
+    if (at.length === 1) return at[0][0];
+    over += 1;
+    return row;
+  });
+  return Object.assign(mended, { over });
+}
+
 /** CSV or a table copied out of a spreadsheet (tabs) → rows of strings. */
 export function parseDelimited(text) {
   const s = String(text || '').replace(/^\ufeff/, '').replace(/\r\n?/g, '\n');   // an old Mac's CSV ends its lines with \r alone
@@ -45,8 +77,11 @@ export function parseDelimited(text) {
     else cell += ch;
   }
   if (cell || row.length) { row.push(cell); rows.push(row); }
-  // "1.500,00" is how much of Europe writes 1,500.00, with semicolons between the cells.
-  if (sep === ';' && rows.some((r) => r.some((c) => /\d\.\d{3},\d{2}\b/.test(c)))) return rows.map((r) => r.map((c) => (/^\D*\d{1,3}(\.\d{3})*(,\d+)?\D*$/.test(c) ? c.replace(/\./g, '').replace(',', '.') : c)));
+  if (sep === ',') return rejoin(rows);
+  // "1.500,00" is how much of Europe writes 1,500.00, with semicolons between the cells; "1.500"
+  // is 1,500 there too, unless other figures have a dot before their cents or a comma in their thousands.
+  const any = (re) => rows.some((r) => r.some((c) => re.test(c.trim())));
+  if (sep === ';' && (any(/\d\.\d{3},\d{2}\b/) || (any(/^\D*[1-9]\d{0,2}(\.\d{3})+\D*$/) && !any(/^\D*\d+\.\d{1,2}\D*$|\d,\d{3}\b/)))) return rows.map((r) => r.map((c) => (/^\D*\d{1,3}(\.\d{3})*(,\d+)?\D*$/.test(c) ? c.replace(/[.€£]/g, '').replace(',', '.') : c)));
   return rows;
 }
 

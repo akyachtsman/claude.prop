@@ -1071,6 +1071,9 @@ export function readDocument(pages, now = new Date()) {
   }
   if (spent && spent.unsaid && spent.list.length) notes.push({ ok: false, text: 'The document does not say what period its expenses cover. They are taken as a year\u2019s: check that they are.' });
   if (spent && spent.aside.length && spent.list.length) notes.push({ ok: false, text: `Left out, as not a cost of running the building: ${few(spent.aside)}.` });
+  if (pages.some((p) => p.over)) notes.push({ ok: false, text: 'Some rows have more cells than there are headings, because of commas inside their figures. Check each figure below, or save the file as Excel and choose that.' });
+  const low = tenants.filter((t) => !t.empty && t.exact > 0 && t.exact < 20).map((t) => t.tenant.name);
+  if (low.length) notes.push({ ok: false, text: `The rent read for ${few(low)} is under $20 a month. Check it against the document.` });
   if (!roll && !mix) notes.push({ ok: false, text: 'No tenants were found. If the document lists them, type them in on the property\u2019s page.' });
   if (spent && spent.blank.length && spent.list.length) notes.push({ ok: false, text: `The expenses are read from one column, which has no figure for ${spent.blank.join(', ')}.` });
   const costs = spent ? spent.list.map((e) => ({ key: e.key || '', label: e.key ? [...new Set(e.labels)].join(', ') : e.label, amount: e.amount, where: spent.where, ...(bothIn(e.label) ? { covers: ['taxes', 'insurance'] } : {}) })) : [];

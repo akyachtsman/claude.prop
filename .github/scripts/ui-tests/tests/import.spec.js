@@ -44,7 +44,9 @@ test('S74 import \u2014 a rent roll or offering memorandum is read on the device
   await review.getByRole('button', { name: 'Add property' }).click();
   await page.waitForSelector('.kpi-strip');
   await expect(page.locator('.income-table input[aria-label*="ame"]').first()).toHaveValue('Sample Dental');
-  await expect(page.locator('body')).not.toContainText('Pest control');
+  const costs = () => [...rows.values()].find((r) => r.name === 'Juniper Corner Shops')?.data.expenses.map((e) => e.label) || [];
+  await expect.poll(() => costs().length).toBeGreaterThan(0);
+  expect(costs()).not.toContain('Pest control');
 
   // (d) into a deal already here: its tenants are replaced, its details kept, one Undo takes it back
   await open();

@@ -89,7 +89,7 @@ export async function readFile(file, onPage) {
 
 /** The pages of a table pasted out of a spreadsheet, or of a CSV file's text. */
 export function textPages(text, where = 'what you pasted') {
-  const rows = parseDelimited(text), page = gridPage(rows, where);
+  const rows = parseDelimited(text), page = Object.assign(gridPage(rows, where), { over: rows.over || 0 });
   if (!page.lines.length) refuse('There is nothing in it to read.');
   return [page];
 }

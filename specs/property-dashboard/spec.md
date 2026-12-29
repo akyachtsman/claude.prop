@@ -132,7 +132,8 @@ read-only, later phase.
   figures against the document). Shown as a note in the review: a table of unit types gives no
   tenants; of several rent rolls only the longest is used; a list of tenants with no headings
   is not found; expenses with no period, or headed "T3", are taken as a year's; rents or
-  expenses that miss the document's own total are flagged, not mended. Not noted: a rare layout
+  expenses that miss the document's own total are flagged, not mended; so are rents under $20 a
+  month and CSV rows whose figures' commas cannot be told from the cells'. Not noted: a rare layout
   may still be misread, so the figures want checking.
 
 ### Comparison
