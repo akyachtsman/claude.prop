@@ -194,15 +194,16 @@ function makeCloudBackend(uid, ops, hooks) {
 
   // Fetch the account's rows into the cache once no write is in flight, so a
   // fetch never puts back a value that a pending write is about to replace.
-  // Returns whether anything changed; gives up quietly if writes keep coming.
-  async function pull() {
+  // Returns whether anything changed; gives up quietly if writes keep coming. The
+  // first load takes the rows as they are, versions or not.
+  async function pull(first = false) {
     for (let i = 0; i < 5; i++) {
       const before = writes;   // counted before the wait: a write may start during it
       await Promise.all([...chains.values()]);
       if (before !== writes) continue;
       const rows = await ops.fetchAll();
       if (before !== writes) continue;
-      const changed = !sameVersions(cache.read(), rows);
+      const changed = first || !sameVersions(cache.read(), rows);
       if (changed) cache.write(rows);
       return changed;
     }
@@ -316,10 +317,10 @@ function makeCloudBackend(uid, ops, hooks) {
     hasSeeded() { return true; },
     markSeeded() { /* n/a for cloud */ },
     // Pull the account's rows into the cache (initial fetch on sign-in, T16).
+    // The cached deals can be edited meanwhile, so it keeps out of a write's way as any other pull.
     async fetchAll() {
-      const rows = await ops.fetchAll();
-      cache.write(rows);
-      return rows.slice();
+      await pull(true);
+      return cache.read().slice();
     },
     // Pick up edits made on another device. Resolves to whether anything changed.
     async refresh() { return isOnline() ? pull() : false; },

@@ -35,6 +35,7 @@ test('a fetch still on its way at sign-out does not put the deals back', async (
   let answer;
   signIn('u1', { fetchAll: () => new Promise((r) => { answer = r; }) });
   const fetching = store.fetchAll();
+  await new Promise((r) => setTimeout(r));   // asked for by now
   store.forgetAccounts();
   answer([deal('late')]);
   await fetching;
