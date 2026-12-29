@@ -13,7 +13,7 @@ test('S86 Kept listings at your price — Home counts them, the Kept tab marks t
     listing('a', 'Reached St'),
     // Cut to under its $1,125,000 with no new cap rate stated: the income is still the one quoted at $1,500,000.
     listing('b', 'Cut St', { price: 1100000, cap_rate: 0.06, history: [{ on: '2026-06-04', price: 1500000 }, { on: '2026-08-10', price: 1100000 }],
-      links: [{ source: 'crexi', listingId: '2', url: 'https://www.crexi.com/properties/2', price: 1100000, capRate: 0.06, income: 90000 }] }),
+      links: [{ source: 'crexi', listingId: '2', url: 'https://www.crexi.com/properties/2', price: 1100000, capRate: 0.06, capPrice: 1500000 }] }),
     listing('c', 'Dear St', { cap_rate: 0.06 }),
     listing('d', 'Silent St', { cap_rate: null }),
     listing('e', 'New St', { status: 'new' }),

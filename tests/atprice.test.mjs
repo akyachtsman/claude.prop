@@ -8,7 +8,7 @@ afterEach(() => setCriteria(null));   // the usual minimums: 8% CAP, 1.25 DSCR
 const link = (source, over) => ({ source, url: `https://www.${source}.com/1`, ...over });
 
 test('a listing asking the most to pay or less is at your price; a dollar more is not', () => {
-  const p = { cap_rate: 0.06, links: [link('crexi', { price: 1500000, capRate: 0.06, income: 90000 })] };   // 90,000 / 8% = 1,125,000
+  const p = { cap_rate: 0.06, links: [link('crexi', { price: 1500000, capRate: 0.06, capPrice: 1500000 })] };   // 90,000 / 8% = 1,125,000
   assert.equal(atYourPrice({ ...p, price: 1125000 }), 'At your price');
   assert.equal(atYourPrice({ ...p, price: 1000000 }), 'At your price');
   assert.equal(atYourPrice({ ...p, price: 1125001 }), '');
@@ -31,13 +31,16 @@ test('two sites at two prices: the income is the cap rate at its own site’s pr
   assert.equal(mostForListing({ price: 515000, cap_rate: 0.06, links }), 993700);
   assert.equal(atYourPrice({ price: 515000, cap_rate: 0.06, links }), 'At your price');
   // Only the other site is low enough: the mark says which.
-  const low = [link('loopnet', { price: 1400000 }), link('crexi', { price: 900000, capRate: 0.06, income: 79500 })];
+  const low = [link('loopnet', { price: 1400000 }), link('crexi', { price: 900000, capRate: 0.06, capPrice: 1325000 })];
   assert.equal(atYourPrice({ price: 1400000, cap_rate: 0.06, links: low }), 'At your price on Crexi');
+  // Even when the two ask nearly the same.
+  const near = [link('loopnet', { price: 1128000 }), link('crexi', { price: 1125000, capRate: 0.06, capPrice: 1500000 })];
+  assert.equal(atYourPrice({ price: 1128000, cap_rate: 0.06, links: near }), 'At your price on Crexi');
 });
 
-test('the weekly load keeps the income a cap rate was quoted on', () => {
+test('the weekly load keeps the price a cap rate was quoted at', () => {
   const at = (over) => mergeListings([{ source: 'crexi', url: 'https://www.crexi.com/properties/2', address: '1 A St', city: 'Sacramento', ...over }]);
-  assert.equal(at({ price: 1500000, capRate: 0.06 })[0].links[0].income, 90000);
-  for (const part of [{ price: 1500000 }, { capRate: 0.06 }]) assert.equal(at(part)[0].links[0].income, null);
-  assert.match(loadSql(at({ price: 1 })), /jsonb_build_object\('income'/);
+  assert.equal(at({ price: 1500000, capRate: 0.06 })[0].links[0].capPrice, 1500000);
+  for (const part of [{ price: 1500000 }, { capRate: 0.06 }]) assert.equal(at(part)[0].links[0].capPrice, null);
+  assert.match(loadSql(at({ price: 1 })), /jsonb_build_object\('capRate', l->'capRate', 'capPrice'/);
 });

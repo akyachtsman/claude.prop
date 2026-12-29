@@ -62,14 +62,15 @@ function criteriaNow() {
 // The one card filled from the account: it is there at once, and the count and
 // the kept listings at your price fill in.
 function targetsNow(ctx) {
-  const now = el('span', { class: 'home-card__now', role: 'status', text: ctx.signedIn ? 'Counting…' : 'Sign in to see your targets' });
+  const found = el('span', { text: ctx.signedIn ? 'Counting…' : 'Sign in to see your targets' });
+  const now = el('span', { class: 'home-card__now', role: 'status' }, [found]);
   if (ctx.signedIn) {
-    Promise.all([ctx.newTargets(), ctx.keptTargets()]).then(([n, kept]) => {
+    ctx.newTargets().then((n) => { found.textContent = n ? count(n, 'new listing', 'new listings') : 'No new listings'; })
+      .catch(() => { found.textContent = "Couldn't count your listings"; });
+    ctx.keptTargets().then((kept) => {
       const reached = kept.filter(atYourPrice).length;
-      now.textContent = n ? count(n, 'new listing', 'new listings') : 'No new listings';
       if (reached) now.append(' ', el('span', { class: 'home-card__good', text: `${count(reached, 'kept listing', 'kept listings')} at your price` }));
-    })
-      .catch(() => { now.textContent = "Couldn't count your listings"; });
+    }).catch(() => now.append(' ', el('span', { class: 'card-sub', text: "Couldn't check your kept listings" })));
   }
   return now;
 }

@@ -52,11 +52,11 @@ function yearlyPayments() {
 }
 
 // The yearly income the seller advertises: the cap rate times the price it was
-// quoted at, which is its own site's. The weekly load keeps it as the link's
-// `income`, so a price cut that states no new cap rate leaves it as it was.
+// quoted at, which is its own site's. The weekly load keeps that price as the
+// link's `capPrice`, so a cut that states no new cap rate leaves the income alone.
 function advertisedIncome({ price, cap_rate: capRate, links }) {
   const from = (links || []).find((l) => l.capRate > 0);
-  return Number(from && from.income) || Number((from && from.price) || price) * Number(capRate);
+  return Number((from && (from.capPrice || from.price)) || price) * Number(capRate);
 }
 
 /** The most to pay for a listing: the price at which the income the seller
@@ -76,7 +76,7 @@ export function atYourPrice(p) {
   const most = mostForListing(p), meets = (price) => Number(price) > 0 && Number(price) <= most;
   if (most === null) return '';
   if (meets(p.price)) return 'At your price';
-  const link = otherPrices(p).find((l) => meets(l.price));
+  const link = (p.links || []).find((l) => meets(l.price));
   return link ? `At your price on ${sourceName(link.source)}` : '';
 }
 
