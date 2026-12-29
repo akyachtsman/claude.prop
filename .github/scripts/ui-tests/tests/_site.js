@@ -30,7 +30,7 @@ async function answer(route, state) {
 export const test = base.extend({
   // Every context: the tests' own, and the ones a test opens for a visitor.
   browser: [async ({ browser }, use, { project }) => {
-    const site = project.use.baseURL;
+    const site = new URL(project.use.baseURL).href;   // written the way the browser writes it
     if (LOCAL.test(new URL(site).hostname)) return use(browser);
     const open = browser.newContext;
     browser.newContext = async (...options) => {
