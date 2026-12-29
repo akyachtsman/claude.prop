@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { sampleProperty } from '../js/sample.js';
 import { compute } from '../js/model.js';
 import { checkTally, dealChecks } from '../js/checks.js';
-import { FLOOD_WORDS, aboutPeople, aroundAddress, aroundOf, floodUrl, livesOnNeighbours, milesApart, peopleUrl, readFlood, readPeople } from '../js/around.js';
+import { FLOOD_WORDS, aboutPeople, aroundAddress, aroundOf, floodUrl, livesOnNeighbours, milesApart, peopleUrl, peopleWords, readFlood, readPeople } from '../js/around.js';
 
 const AT = [38.8977, -77.0365];
 const zone = (FLD_ZONE, ZONE_SUBTY = null, SFHA_TF = 'F') => ({ attributes: { FLD_ZONE, ZONE_SUBTY, SFHA_TF } });
@@ -46,6 +46,7 @@ test('people are added up by how far the middle of their area is', () => {
   assert.deepEqual(near, { 1: 1200, 3: 4240, 5: 4251 });
   assert.ok(Math.abs(milesApart([38.8977, -77.0365], [39.2904, -76.6122]) - 35.4) < 0.5);   // Washington to Baltimore
   assert.deepEqual([aboutPeople(389214), aboutPeople(47972), aboutPeople(434)], [389200, 48000, 430]);
+  assert.deepEqual([peopleWords(30044), peopleWords(4), peopleWords(0)], ['About 30,000', 'Very few', 'Very few']);
 });
 
 test('only the spot is asked about, longitude first', () => {
@@ -56,6 +57,7 @@ test('only the spot is asked about, longitude first', () => {
     assert.doesNotMatch(url, /Pennsylvania|1600/);
   }
   assert.equal(new URL(peopleUrl(AT)).searchParams.get('distance'), '5');
+  assert.equal(aroundAddress(deal(null, { state: '' })), '');   // without a state the place would be a guess
 });
 
 test('what was found belongs to the address it was found for', () => {

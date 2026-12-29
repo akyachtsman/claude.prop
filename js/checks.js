@@ -10,7 +10,7 @@
 import * as fmt from './format.js';
 import { compute } from './model.js';
 import { payingTenants as paying, rentOf, shareEndingBy, averageYearsLeft, firstLoanDue, monthsOn } from './leases.js';
-import { CHECK_RING, aboutPeople, aroundOf, livesOnNeighbours } from './around.js';
+import { CHECK_RING, aboutPeople, aroundOf, livesOnNeighbours, peopleWords } from './around.js';
 import { MARKET_BARS, loanCost, marketData, marketOf, todaysLoan } from './markets.js';
 
 /** Every threshold, in one place. */
@@ -296,7 +296,7 @@ export const CHECKS = [
     why: `People living within ${CHECK_RING} miles, from the 2020 Census. A shop lives on who is nearby.`,
     // the rounded count, so what is judged is what is shown
     measure: (p) => { const { people } = aroundOf(p); return people ? { value: aboutPeople(people[CHECK_RING]), bar: BARS.peopleNearby } : none('Look up the address again.'); },
-    show: (v) => `About ${fmt.integer(v)}`, barText: (b) => `at least ${fmt.integer(b)}` },
+    show: peopleWords, barText: (b) => `at least ${fmt.integer(b)}` },
 ];
 
 // The hair of tolerance keeps a value typed at the bar itself (0.0704 against

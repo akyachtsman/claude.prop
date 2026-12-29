@@ -3,6 +3,7 @@
 // answers mean, and what is kept on the deal as `around`. js/nearby.js does the
 // asking, only on the button.
 
+import * as fmt from './format.js';
 import { dealType } from './prospects.js';
 import { lookupAddress } from './places.js';
 
@@ -10,8 +11,11 @@ import { lookupAddress } from './places.js';
 export const RINGS = [1, 3, 5];
 export const CHECK_RING = 3;   // the one the people check reads
 
-/** The address looked up: the street, city, state and ZIP, or '' without enough of it. */
-export const aroundAddress = (p) => lookupAddress(p.info || {});
+/** The address looked up: the street, city, state and ZIP, or '' without enough of it. The
+ *  state must be there: the map's guess at one could save another town's flood zone here. */
+export function aroundAddress({ info = {} }) {
+  return String(info.state || '').trim() ? lookupAddress(info) : '';
+}
 
 const isCount = (v) => Number.isFinite(v) && v >= 0;
 
@@ -90,6 +94,8 @@ export function readPeople(answer, at) {
 
 /** A count from areas cut at their middles is an estimate: to the nearest hundred, or ten when small. */
 export const aboutPeople = (n) => { const to = n < 1000 ? 10 : 100; return Math.round(n / to) * to; };
+/** In words: "About 30,000", or "Very few". */
+export const peopleWords = (n) => (aboutPeople(n) > 0 ? `About ${fmt.integer(aboutPeople(n))}` : 'Very few');
 
 /** A shop lives on who is nearby; the people check is for these deals only. */
 export function livesOnNeighbours({ info }) {

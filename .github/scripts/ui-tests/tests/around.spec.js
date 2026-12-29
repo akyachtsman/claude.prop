@@ -77,7 +77,7 @@ test('S79 Around this address — nothing is sent until the button, then the flo
   await box.locator('.btn-primary').click();
   await expect(box.locator('[role="status"]')).toHaveText('Saved with this deal.');
   await expect(box.locator('.releasing-answer')).toHaveText('Low flood risk (zone X).');
-  await expect(box.locator('tbody tr')).toHaveText(['Within 1 mile9,000', 'Within 3 miles30,000', 'Within 5 miles60,000']);
+  await expect(box.locator('tbody tr')).toHaveText(['Within 1 mileAbout 9,000', 'Within 3 milesAbout 30,000', 'Within 5 milesAbout 60,000']);
   await expect.poll(() => rows.get('a').data.around?.people?.[3]).toBe(30044);
   await box.locator('button[aria-label="Close"]').click();
   await expect(checks).toBeFocused();
@@ -207,6 +207,7 @@ test('S79 Around this address — leaving the deal while it is being looked up s
   await expect(page.locator('.switcher__name')).toContainText('Bravo');
   answer();
   await expect(page.locator('.around-modal')).toHaveCount(0);
+  await expect(page.locator('.toast')).toContainText('nothing was saved');
   await expect(page.locator('button[aria-label="Undo last change"]')).toBeDisabled();
   expect([rows.get('a').data.around, rows.get('b').data.around]).toEqual([undefined, undefined]);
 });

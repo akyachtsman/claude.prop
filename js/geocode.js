@@ -1,6 +1,7 @@
 // geocode.js — where an address is, from the US Census Bureau's address finder: a
 // public service that needs no key. Called only when the person presses the
-// button on the map, and sent the address alone.
+// button on the map, or the one in Around this address (js/nearby.js), and sent the
+// address alone.
 //
 // It answers a browser only as a script to run (JSONP), so it runs inside a
 // sandboxed frame: another origin, with no reach into this page, its storage or

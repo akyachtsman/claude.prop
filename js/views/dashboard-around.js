@@ -3,19 +3,18 @@
 // lives there, so the deal's page has nothing more on it. Nothing is sent before the
 // button that says what goes where; what comes back is saved as one undo step.
 
-import { el, render, houseDialog, scrollWrap, primaryButton, viewOnlyOffline, tableHead } from '../dom.js';
+import { el, render, houseDialog, scrollWrap, primaryButton, toast, viewOnlyOffline, tableHead } from '../dom.js';
 import * as fmt from '../format.js';
-import { CHECK_RING, FLOOD_WORDS, RINGS, aboutPeople, aroundAddress, aroundOf } from '../around.js';
+import { CHECK_RING, FLOOD_WORDS, RINGS, aroundAddress, aroundOf, peopleWords } from '../around.js';
 import { lookAround } from '../nearby.js';
 
-const people = (n) => (n > 0 ? fmt.integer(aboutPeople(n)) : 'Very few');
 const miles = (r) => `${r} ${r === 1 ? 'mile' : 'miles'}`;
 const floodName = ({ zone, kind }) => `${FLOOD_WORDS[kind][0]}${zone ? ` (zone ${zone})` : ''}`;
 
 /** Under the comps in the Deal checks dialog: one line of what was found, and the button. */
 export function aroundLines(prop, open) {
   const a = aroundOf(prop);
-  const said = a && [a.flood && `${floodName(a.flood)}.`, a.people && `${a.people[CHECK_RING] > 0 ? 'About ' : ''}${people(a.people[CHECK_RING])} people within ${miles(CHECK_RING)}.`].filter(Boolean).join(' ');
+  const said = a && [a.flood && `${floodName(a.flood)}.`, a.people && `${peopleWords(a.people[CHECK_RING])} people within ${miles(CHECK_RING)}.`].filter(Boolean).join(' ');
   return el('div', { class: 'around-lines' }, [
     el('div', {}, [el('h3', { text: 'Around this address' }), el('p', { class: 'view-note', text: said || 'The flood zone, and how many people live nearby.' })]),
     el('button', { class: 'btn', type: 'button', 'aria-haspopup': 'dialog', text: 'Nearby', onclick: open }),
@@ -30,7 +29,7 @@ function answer({ flood, people: n }) {
     flood ? el('p', { text: FLOOD_WORDS[flood.kind][1] }) : null,
     n ? scrollWrap('table-wrap', el('table', { class: 'table' }, [
       tableHead(['Distance', 'People living there']),
-      el('tbody', {}, RINGS.map((r) => el('tr', {}, [el('th', { scope: 'row', text: `Within ${miles(r)}` }), el('td', { class: 'num', text: people(n[r]) })]))),
+      el('tbody', {}, RINGS.map((r) => el('tr', {}, [el('th', { scope: 'row', text: `Within ${miles(r)}` }), el('td', { class: 'num', text: peopleWords(n[r]) })]))),
     ])) : null,
     el('p', { class: 'view-note', text: [
       flood && `Flood zone from FEMA’s flood map${lookedUp(flood)}, for a spot placed along the street: near the edge of a zone, look at the map itself.`,
@@ -44,7 +43,7 @@ const missed = (flood, n) => (flood && n ? '' : `${!flood && !n ? 'FEMA and the 
 
 // Why there is nothing to look up.
 const noAddress = ({ info }) => (String(info.address || '').trim()
-  ? 'The address finder needs a street number and a city or ZIP, such as 100 Main St, Sacramento. Complete the address in Listing details, then come back.'
+  ? 'The address finder needs a street number, a city and a state, such as 100 Main St, Sacramento, CA. Complete the address in Listing details, then come back.'
   : 'This deal has no street address yet. Add its address and city in Listing details, then come back.');
 
 /** ctx: { prop, onEdit } */
@@ -64,7 +63,11 @@ export function openAround({ prop, onEdit }, opener) {
     said.textContent = 'Asking FEMA and the Census Bureau…';
     const got = await lookAround(address);
     if (!d.box.isConnected) return;              // closed meanwhile: nothing is changed behind it
-    if (!opener.isConnected) { d.close(); return; }   // the deal's page was left (Back), so it is not this deal's turn
+    if (!opener.isConnected) {                   // the deal's page was left (Back) or drawn again behind this window
+      d.close();
+      toast('The page changed during the lookup, so nothing was saved. Look the address up again.', { error: true });
+      return;
+    }
     ready();
     if (got.place !== 'found') {
       said.textContent = got.place === 'unknown' ? 'The address finder does not know this address. Check it in Listing details.' : "Couldn't reach the address finder. Try again.";
