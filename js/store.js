@@ -72,7 +72,8 @@ function makeCache(key) {
         const raw = localStorage.getItem(key);
         if (!raw) return [];
         const parsed = JSON.parse(raw);
-        return Array.isArray(parsed) ? parsed : [];
+        // An id is text; a backup written by hand may have brought in a number.
+        return Array.isArray(parsed) ? parsed.map((p) => (p && typeof p.id === 'number' ? { ...p, id: String(p.id) } : p)) : [];
       } catch (e) { storageOK = false; return memory; }
     },
     write(list) {

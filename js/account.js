@@ -61,7 +61,7 @@ function confirmUpload(n) {
 // ── apply a session to the store (initial fetch + reconcile) ────────────────
 async function applySession(session) {
   if (!session || !session.user) { store.setSession(null); return; }
-  store.setSession(session, cloudOps, { notify: toast, onAuthLost, onResync: redraw });
+  store.setSession(session, cloudOps, { notify: toast, onAuthLost, onResync });
   try {
     await store.fetchAll();                 // initial cloud pull → cache
   } catch (e) {
@@ -261,9 +261,10 @@ window.addEventListener('online', async () => {
 const REFRESH_EVERY_MS = 5000;
 let refreshedAt = 0;
 let later = null;   // a return too soon after the last fetch looks again when it may
+const inDialog = () => !!document.querySelector('dialog[open]');
 const isTyping = () => {
   const a = document.activeElement;
-  return !!document.querySelector('dialog[open]') || (!!a && a.matches('input, textarea') && a.value !== a.defaultValue);
+  return inDialog() || (!!a && a.matches('input, textarea') && a.value !== a.defaultValue);
 };
 // `due`: newer data was fetched but not drawn yet, because someone was typing.
 let due = false;
@@ -273,6 +274,14 @@ function repaintIfDue() {
   rerender({ refresh: true });
 }
 function redraw() { due = true; repaintIfDue(); }
+// A save that failed: the screen still shows what was refused, so it is drawn again
+// even under typing. Waiting would only get the next edit refused too.
+function onResync() {
+  due = true;
+  if (inDialog()) return;
+  due = false;
+  rerender({ refresh: true });
+}
 async function pickUpChanges() {
   if (document.visibilityState !== 'visible' || store.backendKind() !== 'cloud') return;
   clearTimeout(later);

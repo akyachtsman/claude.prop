@@ -66,5 +66,18 @@ test('a sum may start with =, and thousands may be spaced', () => {
 });
 
 test('what cannot be read says so, and is never a part of what was typed', () => {
-  for (const typed of ['!!', 'abc', '1/0', '1,3', '1.300.000', '1e5', '2+']) assert.deepEqual(commitNumericInput(typed), { value: 0, display: '', unread: true }, typed);
+  for (const typed of ['!!', 'abc', '1/0', '1,3', '1.300.000', '1e5', '2*', '1..3M', '1.2.3M', '1.3M.5', '12 x 5', '1,3M']) assert.deepEqual(commitNumericInput(typed), { value: 0, display: '', unread: true }, typed);
+});
+
+test('a number with only words or signs after it is that number', () => {
+  for (const [typed, value] of [['$1.25/SF', 1.25], ['$1,200/mo', 1200], ['450,000+', 450000], ['6.5% (pro forma)', 6.5], ['5,000 SF (approx. 2019)', 5000], ['1.25x', 1.25]]) {
+    assert.deepEqual(commitNumericInput(typed), { value, display: String(value) }, typed);
+  }
+});
+
+test('a lone m is a million only where the box holds money', () => {
+  assert.equal(commitNumericInput('6m').value, 6000000);
+  assert.equal(commitNumericInput('6m', { money: false }).value, 6);
+  assert.equal(commitNumericInput('12 m', { money: false }).value, 12);
+  assert.equal(commitNumericInput('12k', { money: false }).value, 12000);
 });

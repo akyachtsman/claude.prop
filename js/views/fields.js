@@ -21,10 +21,10 @@ function fieldInput(type, value, label, onCommit) {
 // number formatted by `show` ($1,300,000); while it is being edited, the bare
 // number. `toValue` maps the typed number to the stored one. `setNumber(v)` is
 // how the page changes it from outside.
-function numericInput(value, label, onChange, { toValue = (v) => v, show = String } = {}) {
+function numericInput(value, label, onChange, { toValue = (v) => v, show = String, money = false } = {}) {
   let bare = String(value ?? '');
   const input = fieldInput('text', show(bare), label, () => {
-    const typed = input.value, { value: v, display, unread } = commitNumericInput(typed);
+    const typed = input.value, { value: v, display, unread } = commitNumericInput(typed, { money });
     if (unread) { input.setNumber(bare); toast(`\u201c${typed.trim()}\u201d is not a number, so ${label} was left as it was.`, { error: true }); return; }
     input.setNumber(display);
     onChange(display === '' ? 0 : toValue(v));
@@ -39,7 +39,7 @@ function numericInput(value, label, onChange, { toValue = (v) => v, show = Strin
   return input;
 }
 export const fieldNum = (value, onChange, label) => numericInput(value, label, onChange);
-export const fieldMoney = (value, onChange, label) => numericInput(value, label, onChange, { show: fmt.moneyField });
+export const fieldMoney = (value, onChange, label) => numericInput(value, label, onChange, { show: fmt.moneyField, money: true });
 export const fieldCount = (value, onChange, label) => numericInput(value, label, onChange, { show: fmt.numberField });
 export const fieldText = (value, onChange, label) => fieldInput('text', value, label, (input) => onChange(input.value));
 

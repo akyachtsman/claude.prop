@@ -1,10 +1,11 @@
 // The number as it was meant: a pasted "$1,300,000" or "5.5%" loses its sign (a percent
 // field takes percent) and its thousands commas or spaces, a sum may start with "=" as in
-// a spreadsheet, and "950k", "1.3M" or "$1.25 million" is the full amount.
-const SHORT = /(\d*\.?\d+)\s*(?:(k|thousand)|mm?|mil|million)(?![a-z\d])/gi;
-const plain = (raw) => String(raw ?? '').trim().replace(/^=/, '').replace(/\u2212/g, '-')
+// a spreadsheet, and "950k", "1.3M" or "$1.25 million" is the full amount. A lone "m" is
+// millions only where `money`: "6m" of months is 6.
+const SHORT = /(?<![\d.,])(\d*\.?\d+)\s*(k|thousand|mm|m|mil|million)(?![a-z\d]|\.\d)/gi;
+const plain = (raw, money = true) => String(raw ?? '').trim().replace(/^=/, '').replace(/\u2212/g, '-')
   .replace(/[$%]|,(?=\d{3})/g, '').replace(/(\d)[ \u00a0\u202f](?=\d{3}(?!\d))/g, '$1')
-  .replace(SHORT, (_, n, thousand) => String(Math.round(n * (thousand ? 1e3 : 1e6) * 100) / 100));
+  .replace(SHORT, (all, n, word) => (!money && /^m$/i.test(word) ? all : String(Math.round(n * (/^[kt]/i.test(word) ? 1e3 : 1e6) * 100) / 100)));
 
 // Excel-style arithmetic entry for numeric fields. A committed field value may be
 // a plain number OR an arithmetic expression — `2+2` commits as `4`, `1300000/2`
@@ -16,8 +17,8 @@ const plain = (raw) => String(raw ?? '').trim().replace(/^=/, '').replace(/\u221
 //   { ok: false }            — the text isn't parseable arithmetic
 // A tiny recursive-descent parser, deliberately not `eval`, so only arithmetic
 // runs — never arbitrary JS.
-export function evalMath(raw) {
-  const s = plain(raw);
+export function evalMath(raw, money) {
+  const s = plain(raw, money);
   if (s === '') return { empty: true };
   // Reject anything outside the arithmetic alphabet up front (blocks `eval`-style input).
   if (!/^[-+*/().\d\s]+$/.test(s)) return { ok: false };
@@ -68,13 +69,15 @@ export function evalMath(raw) {
 
 // DOM-layer convenience: turn a committed raw string into the number to store and
 // the text to show back in the field (Excel replaces the expression with its
-// result). A blank field is 0. A number with a word after it ("11,562 SF") is that
-// number. Anything else is 0 and `unread`: never NaN, and never a part of what was typed.
-export function commitNumericInput(raw) {
-  const r = evalMath(raw);
+// result). A blank field is 0. A number with only words or signs after it ("11,562 SF",
+// "$1.25/SF", "450,000+", "5,000 SF (approx. 2019)") is that number. Anything else ("2*") is 0
+// and `unread`: never NaN, and never a part of a number that was typed.
+const LEAD = /^(-?(?:\d+\.?\d*|\.\d+))(?!\s*[-*/]\s*$)[^\d]*(?:\([^)]*[a-z][^)]*\)[^\d]*)?$/i;
+export function commitNumericInput(raw, { money = true } = {}) {
+  const r = evalMath(raw, money);
   if (r.empty) return { value: 0, display: '' };
   if (r.ok) return { value: r.value, display: String(r.value) };
-  const lead = /^(-?\d*\.?\d+)\s*[a-z][^\d]*$/i.exec(plain(raw));
+  const lead = LEAD.exec(plain(raw, money));
   if (lead) return { value: Number(lead[1]), display: String(Number(lead[1])) };
   return { value: 0, display: '', unread: true };
 }

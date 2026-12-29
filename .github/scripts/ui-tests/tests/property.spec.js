@@ -1073,15 +1073,30 @@ test('S47b a connection lost and found under an open dialog loses nothing, and l
   const asks = () => page.evaluate(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; });
   expect(await asks()).toBe(false);
   let answer;
-  await page.route('**/rest/v1/properties**', async (route) => {
+  const slow = async (route) => {
     if (route.request().method() === 'PATCH') await new Promise((done) => { answer = done; });
     await route.fallback();
-  });
+  };
+  await page.route('**/rest/v1/properties**', slow);
   await setField(page, 'input[aria-label="Fees"]', '7000');
   await expect.poll(() => !!answer).toBe(true);
   expect(await asks()).toBe(true);
   answer();
   await expect.poll(asks).toBe(false);
+  await page.unroute('**/rest/v1/properties**', slow);
+
+  // a save the account refuses is taken off the screen at once, with the next number
+  // already in hand, so the edit after it lands
+  const down = (route) => (route.request().method() === 'PATCH' ? route.fulfill({ status: 500, json: { message: 'down' } }) : route.fallback());
+  await page.route('**/rest/v1/properties**', down);
+  const fees = page.locator('input[aria-label="Fees"]');
+  await fees.fill('8000');
+  await fees.press('Tab');
+  await expect(page.locator('.toast', { hasText: "Couldn't save that change" })).toBeVisible();
+  await expect(fees).toHaveValue('$7,000');
+  await page.unroute('**/rest/v1/properties**', down);
+  await setField(page, 'input[aria-label="Fees"]', '9000');
+  await expect.poll(() => rows.get('land').data.offer.fees).toBe(9000);
 });
 
 test('S43 Listing details — the house dialog: labelled fields, Save stores, Cancel discards, typing holds Escape', async ({ page }) => {

@@ -31,7 +31,7 @@ export function numberInput(kind, start, blankZero = false) {
   const input = el('input', { class: 'input', type: 'text', inputmode: 'decimal', autocomplete: 'off' });
   const show = (v) => { input.value = blankZero && !v ? '' : kind === 'pct' ? fmt.percentInput(v) : kind === 'money' ? fmt.numberField(v) : String(v); };
   show(start);
-  return { input, show, value: () => { const { value } = commitNumericInput(input.value); return Math.max(0, kind === 'pct' ? value / 100 : value); } };
+  return { input, show, value: () => { const { value } = commitNumericInput(input.value, { money: kind === 'money' }); return Math.max(0, kind === 'pct' ? value / 100 : value); } };
 }
 
 /** The same box for a stored number: left alone it stays exact, since the box may

@@ -331,3 +331,11 @@ test('landed() tells whether a save reached the account, and a new deal that did
   store.setSession(null);
   assert.equal(await store.landed('a'), true, 'on the device a save is there at once');
 });
+
+test('a deal stored under a number instead of text is the same deal when its backup is loaded again', () => {
+  reset();
+  mem.set('propanalytics.v1', JSON.stringify([{ ...deal(5), updatedAt: 'v1' }]));
+  assert.equal(store.get('5').id, '5');
+  const backup = JSON.stringify([deal(5)]);
+  assert.deepEqual(store.previewImport(backup), { ok: true, count: 1, replaced: 1, removed: 0 });
+});
