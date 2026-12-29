@@ -41,7 +41,7 @@ function toRow(l, i) {
     name, address, city: text(l.city), state: text(l.state), zip: text(l.zip), property_type: text(l.type),
     price, size_sf: number(l.sizeSf, 'size', at), cap_rate: capRate, year_built: number(l.yearBuilt, 'year', at, Number.isInteger),
     broker: text(l.broker), note: text(l.note),
-    links: [{ source: l.source, listingId: text(l.listingId), url, price, capRate }],
+    links: [{ source: l.source, listingId: text(l.listingId), url, price, capRate, income: price && capRate ? price * capRate : null }],
   };
 }
 
@@ -72,8 +72,11 @@ export function loadSql(rows) {
   const fill = ['address', 'city', 'state', 'zip', 'property_type', 'size_sf', 'year_built', 'broker', 'note'];
   // Every site's link, the stored ones first and brought up to date. A property
   // listed again on a site under a new number: the new link takes the old one's place.
+  // Its income is the cap rate times the price they were stated together at: worked out for a
+  // stored link that has none before a new price lands on it, so a cut without a cap rate keeps it.
+  const income = "jsonb_strip_nulls(jsonb_build_object('income', (l->>'price')::numeric * (l->>'capRate')::numeric))";
   const merged = `(
-    select l || coalesce((select jsonb_strip_nulls(case when n->>'listingId' is null then n - 'url' else n end)
+    select ${income} || l || coalesce((select jsonb_strip_nulls(case when n->>'listingId' is null then n - 'url' else n end)
       from jsonb_array_elements(excluded.links) n where ${SAME} limit 1), '{}'::jsonb) as link, t.ord
     from jsonb_array_elements(p.links) with ordinality t(l, ord)
     where exists (select 1 from jsonb_array_elements(excluded.links) n where ${SAME})
