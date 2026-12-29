@@ -397,6 +397,20 @@ test('S82 Save waits for files still being read, and a file dropped beside the b
   expect(files.stored.size).toBe(2);
 });
 
+test('S82 A deal restored on another device since the Archive was drawn keeps its row and its files', async ({ page }) => {
+  const lease = `${TEST_UID}/a/11111111-1111-4111-8111-111111111111.pdf`;
+  const { files, rows } = await openDeal(page, { archived: true, log: { notes: [], links: [], files: [{ path: lease, name: 'Lease.pdf', size: 1000, on: '2026-12-28' }] } });
+  files.stored.set(lease, 'application/pdf');
+  await page.goto('./#/archive');
+  await page.locator('.archive-del').click();
+  const row = rows.get('a');
+  rows.set('a', { ...row, data: { ...row.data, archived: false, updatedAt: new Date().toISOString() } });
+  await page.locator('dialog.dialog[open] .btn-delete').click();
+  await expect(page.locator('.toast.err')).toHaveText('Alpha was restored meanwhile, so it is still here.');
+  await expect(page.locator('.archive-del')).toHaveCount(0);
+  expect([rows.size, files.stored.size]).toEqual([1, 1]);
+});
+
 test('S82 Deleting a deal permanently holds what changed while its files went: the page that is up, and the deal', async ({ page }) => {
   const lease = `${TEST_UID}/a/11111111-1111-4111-8111-111111111111.pdf`;
   const { files, rows } = await openDeal(page, { archived: true, log: { notes: [], links: [], files: [{ path: lease, name: 'Lease.pdf', size: 1000, on: '2026-12-28' }] } });

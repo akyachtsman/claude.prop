@@ -313,7 +313,15 @@ function showArchive() {
       if (store.isOnline() && canKeep()) {
         removing.add(p.id);
         opener.closest('.row-actions').querySelectorAll('.btn').forEach((b) => { b.disabled = true; });
-        try { await deleteFilesOf(p.id); if (!canKeep()) return; emptied = pathsOf(now).length > 0; }   // signed out meanwhile: the sign-in page is what shows
+        try {
+          await store.refresh().catch(() => {});   // restored on another device since this page was drawn?
+          if (!canKeep()) return;
+          const latest = store.get(p.id);
+          if (latest && !isArchived(latest)) { toast(`${name} was restored meanwhile, so it is still here.`, { error: true }); redraw(); return; }
+          await deleteFilesOf(p.id);
+          if (!canKeep()) return;   // signed out meanwhile: the sign-in page is what shows
+          emptied = pathsOf(now).length > 0;
+        }
         catch (e) { if (!canKeep()) return; toast(`Couldn't delete the files of ${name}, so it is still here. Try again.`, { error: true }); redraw(); return; }   // even if it names none: one may be left there
         finally { removing.delete(p.id); }
       }
