@@ -13,7 +13,7 @@ const json = (status, body) => ({ status, contentType: 'application/json', body:
 
 /** The account service and database for a whole browser. `service` is live: change it mid-test. */
 async function standIn(context) {
-  const service = { saved: [], slow: 0, slowLink: 0, slowSave: 0, refuse: null, linkDead: false, down: false, fault: null, deal: 'Alpha', slowRenew: 0, renewDead: false, signOuts: 0 };
+  const service = { saved: [], slow: 0, slowLink: 0, slowSave: 0, refuse: null, linkDead: false, down: false, fault: null, deal: 'Alpha', slowRenew: 0, renewDead: false, signOuts: 0, linkFor: TEST_UID };
   let n = 0;
   const session = (id) => {
     n += 1;
@@ -28,7 +28,7 @@ async function standIn(context) {
     if (service.down) return route.abort();
     if (service.fault) return route.fulfill(json(500, { code: 'unexpected_failure', message: service.fault }));
     if (url.includes('token?grant_type=pkce') && service.slowLink) await new Promise((r) => setTimeout(r, service.slowLink));
-    if (url.includes('token?grant_type=pkce')) return route.fulfill(service.linkDead ? json(404, { code: 'flow_state_not_found', message: 'invalid flow state' }) : json(200, session(TEST_UID)));
+    if (url.includes('token?grant_type=pkce')) return route.fulfill(service.linkDead ? json(404, { code: 'flow_state_not_found', message: 'invalid flow state' }) : json(200, session(service.linkFor)));
     if (url.includes('token?grant_type=refresh_token')) {
       if (service.slowRenew) await new Promise((r) => setTimeout(r, service.slowRenew));
       return route.fulfill(service.renewDead ? json(400, { code: 'refresh_token_not_found', message: 'Invalid Refresh Token' }) : json(200, session(TEST_UID)));
@@ -667,3 +667,40 @@ for (const refused of [false, true]) {
     await expect(other.locator('.account__email')).toHaveText('other@example.com');
   });
 }
+
+test('S91 reset link — a slow save for one account leaves the form of another, opened meanwhile, as it is', async ({ context }) => {
+  const service = await standIn(context);
+  const first = await openLink(context);
+  await onForm(first);
+  service.slowSave = 4000;
+  const answer = first.waitForResponse((r) => r.request().method() === 'PUT', { timeout: 15_000 });
+  await box(first).fill('a brand new one');
+  await save(first).click();
+  service.linkFor = OTHER_UID;
+  const second = await openLink(context, 'two');
+  await onForm(second);
+  await box(second).fill('for the other');
+  await answer;
+  await second.waitForTimeout(1500);
+  await onForm(second);
+  await expect(box(second)).toHaveValue('for the other');
+  await save(second).click();
+  await inApp(second);
+  await expect(second.locator('.account__email')).toHaveText('other@example.com');
+  expect(service.saved).toEqual([[TEST_UID, 'a brand new one'], [OTHER_UID, 'for the other']]);
+});
+
+test('S91 reset link — signed out elsewhere just after Not now, what is typed on the sign-in page stays', async ({ context }) => {
+  const service = await standIn(context);
+  const tab = await openLink(context);
+  await onForm(tab);
+  const other = await open(context);
+  await inApp(other);
+  service.slow = 6000;
+  await notNow(tab).click();
+  await signOut(other);
+  await atGate(tab);
+  await tab.getByLabel('Email').fill('me@exam');
+  await tab.waitForTimeout(3500);
+  await expect(tab.getByLabel('Email')).toHaveValue('me@exam');
+});

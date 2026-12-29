@@ -165,10 +165,11 @@ async function leaveReset() {
   endReset();
   let drawn = false;
   const opened = useSession(heldSession()).then(() => { if (drawn) redraw(); });
+  const mine = turn;
   // As at start-up, 3 seconds at most: a slow account's deals are drawn when they come, never under typing.
   await Promise.race([opened, new Promise((r) => setTimeout(r, 3000))]);
   drawn = true;
-  rerender();
+  if (mine === turn || store.sessionUid()) rerender();   // signed out meanwhile: the sign-in page is drawn already
 }
 
 // Back to a page the browser had put to sleep: it was told nothing meanwhile.
@@ -438,6 +439,8 @@ export async function initAccount({ rerender: rr }) {
         else if (!resetCard) rerender();       // a slow link: the sign-in page was drawn first
         return;
       }
+      // News of a sign-in, not a new one: nothing to swap. It can even be of an account that has just left.
+      if (event === 'USER_UPDATED' || event === 'TOKEN_REFRESHED') { if (!booted) done(); return; }
       const formEnds = !!resetting;            // signed out, or another account is in now
       if (formEnds) endReset();
       // PASSWORD_RECOVERY: another tab opened a reset link. The form is that tab's; here it is a sign-in.
@@ -458,7 +461,6 @@ export async function initAccount({ rerender: rr }) {
         else rerender();
         return;
       }
-      // TOKEN_REFRESHED / USER_UPDATED: session stays valid, nothing to swap.
       if (!booted) done();
     };
     openLink().then((link) => {
