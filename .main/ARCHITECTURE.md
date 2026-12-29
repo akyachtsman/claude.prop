@@ -176,7 +176,9 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
   (`signIn` / `signUp` / `resetPassword` / `updatePassword`; the gate has sign-in, create-account
   (only while `SIGN_UPS_OPEN`) and forgot modes plus a recovery form) and `importListing(url)`, which calls
   the Edge Function; the client saves the result through the normal RLS store.
-- `js/config.js` — the public Supabase URL + publishable key, and `SIGN_UPS_OPEN`.
+- `js/config.js` — what a setup of the app is made of: the public Supabase URL + publishable key, `SIGN_UPS_OPEN`, and the
+  parts it can go without, both on here: `TARGETS_ON` (Targets, and its listings on the map and in Comps) and
+  `LISTING_IMPORT_ON` (Import from a Crexi link or LoopNet page source). Off, a part is not offered and its address opens Home (S90).
 - `supabase/functions/import-listing/` — Edge Function: takes a listing URL, fetches the provider
   API **server-side** (browsers can't, cross-origin), normalizes to a property, returns
   `{ property }`. Only known provider hosts (Crexi now), from an id parsed out of the URL; never
