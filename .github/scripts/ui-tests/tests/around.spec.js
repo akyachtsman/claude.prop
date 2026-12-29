@@ -81,8 +81,29 @@ test('S79 Around this address — nothing is sent until the button, then the flo
   await box.locator('button[aria-label="Close"]').click();
   await expect(checks).toBeFocused();
   expect(await page.locator('.kpi__value').allTextContents()).toEqual(kpis);
+  await checks.click();
+  await expect(rule('Flood zone')).toContainText('Not high risk');
+  await expect(rule('Enough people nearby')).toContainText('About 30,000, needs at least 25,000');
+  expect(errors).toEqual([]);
+});
 
-  // The same on reopening, after a trip to another page, and after Undo and Redo.
+// Apart from the scenario above so that neither runs long on the slowest device.
+test('S79 Around this address — the answer is the same on reopening, after Undo and Redo, on another page and on another device', async ({ page, renderWitness }) => {
+  renderWitness();
+  const errors = watchErrors(page), outside = [];
+  page.on('request', (r) => { if (/census\.gov|fema\.gov/.test(r.url())) outside.push(r.url()); });
+  await installMapServices(page, { [ADDRESS]: AT });
+  await installAround(page, { flood: LOW, people: PEOPLE });
+  const { rows } = await installSignedIn(page, { seed: [{ ...deal(), around: { address: ADDRESS, on: '2026-12-01', flood: { zone: 'AE', kind: 'high' }, people: null } }] });
+  const checks = page.locator('.checks-btn'), lines = page.locator('.checks-modal .around-lines'), box = page.locator('.around-modal');
+  await page.goto('./#/p/a', { waitUntil: 'load' });
+  await checks.click();
+  await expect(lines).toContainText('High-risk flood zone (zone AE).');
+  await lines.locator('button').click();
+  await box.locator('.btn-primary').click();
+  await expect(box.locator('[role="status"]')).toHaveText('Saved with this deal.');
+  await box.locator('button[aria-label="Close"]').click();
+
   const says = async (text) => {
     await checks.click();
     await expect(lines).toContainText(text);
@@ -106,8 +127,6 @@ test('S79 Around this address — nothing is sent until the button, then the flo
   await page.goto('./#/p/a', { waitUntil: 'load' });
   await checks.click();
   await expect(lines).toContainText('Low flood risk (zone X). About 30,000 people within 3 miles.');
-  await expect(rule('Flood zone')).toContainText('Not high risk');
-  await expect(rule('Enough people nearby')).toContainText('About 30,000, needs at least 25,000');
   expect(outside).toEqual([]);
   expect(errors).toEqual([]);
 });
