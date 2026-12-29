@@ -194,7 +194,7 @@ function makeCloudBackend(uid, ops, hooks) {
 
   // Fetch the account's rows into the cache once no write is in flight, so a
   // fetch never puts back a value that a pending write is about to replace.
-  // Returns whether anything changed; gives up quietly if writes keep coming. The
+  // Returns whether anything changed; gives up, with false, if writes keep coming. The
   // first load takes the rows as they are, versions or not.
   async function pull(first = false) {
     for (let i = 0; i < 5; i++) {
@@ -319,7 +319,7 @@ function makeCloudBackend(uid, ops, hooks) {
     // Pull the account's rows into the cache (initial fetch on sign-in, T16).
     // The cached deals can be edited meanwhile, so it keeps out of a write's way as any other pull.
     async fetchAll() {
-      await pull(true);
+      if (!await pull(true)) throw new Error('The deals kept changing while they were loaded');
       return cache.read().slice();
     },
     // Pick up edits made on another device. Resolves to whether anything changed.

@@ -216,7 +216,7 @@ test('S91 reset link — signing out in another tab ends the form, and so does a
   // The other tab went in with the link; there it signs out of nothing and someone else signs in.
   await inApp(other);
   await box(again).fill('meant for the first');
-  await again.evaluate(() => { window.__form = true; });
+  service.slow = 8000;                                  // the form goes at once, not when the other account's deals are in
   await other.evaluate(async () => { const m = await import(new URL('js/supabase.js', document.baseURI).href); await m.signIn('other@example.com', 'x'); });
   await inApp(again);
   await expect(again.locator('.account__email')).toHaveText('other@example.com');

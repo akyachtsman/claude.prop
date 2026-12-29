@@ -349,6 +349,16 @@ test('a deal changed while the first load is on its way keeps the change', async
   assert.equal(ops.held.get('a').rent, 5);
 });
 
+test('a first load that changes kept overtaking says it did not load', async () => {
+  reset();
+  const ops = versionedOps([{ ...deal('a'), updatedAt: 'v1' }]);
+  const quick = ops.fetchAll.bind(ops);
+  let n = 0;
+  ops.fetchAll = async () => { const rows = await quick(); store.save({ ...deal(`new-${n += 1}`) }, { asNew: true }); return rows; };
+  store.setSession(session('u1'), ops, {});
+  await assert.rejects(store.fetchAll(), /kept changing/);
+});
+
 test('refresh() also waits for a write that starts while it is already waiting', async () => {
   reset();
   const ops = versionedOps([{ ...deal('a'), updatedAt: 'v1' }]);

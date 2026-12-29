@@ -437,14 +437,18 @@ export async function initAccount({ rerender: rr }) {
       const signedIn = event === 'SIGNED_IN' || event === 'PASSWORD_RECOVERY';
       // Supabase repeats SIGNED_IN every time the tab is looked at again, and its first word can come
       // after Not now. The account is already applied then: only look for edits made elsewhere.
-      if ((signedIn || event === 'INITIAL_SESSION') && booted && uid && uid === store.sessionUid()) { pickUpChanges(); return; }
+      if (!formEnds && (signedIn || event === 'INITIAL_SESSION') && booted && uid && uid === store.sessionUid()) { pickUpChanges(); return; }
       if (formEnds || signedIn || event === 'INITIAL_SESSION' || event === 'SIGNED_OUT') {
-        await useSession(sess);
+        const ready = useSession(sess);
+        if (formEnds && booted) rerender();    // the form goes at once, however slow the deals are
+        await ready;
         if (sess && linkFailed) {              // a sign-in made since then needs no other link
           if (opening) toast(`${linkFailed} To get a new one, sign out and choose Forgot password?`, { error: true });
           linkFailed = null;
         }
-        booted ? rerender() : done();
+        if (!booted) done();
+        else if (formEnds) redraw();
+        else rerender();
         return;
       }
       // TOKEN_REFRESHED / USER_UPDATED: session stays valid, nothing to swap.
