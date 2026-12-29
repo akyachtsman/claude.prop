@@ -148,6 +148,8 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
   `js/docfile.js` picks by the file's own first bytes and gives the reason when it cannot. PDFs go through pdf.js 6.5.438
   (`js/vendor/pdf.min.mjs`, `pdf.worker.min.mjs`, npm's `legacy/build` unchanged), loaded only when one is chosen.
   Nothing is saved before `js/views/import-review.js`; `takeReading()` in `js/app.js` saves it.
+- `js/views/papers.js` — the file box Import uses (`docDrop()`), and `askForPapers()`, the step that asks for a rent roll
+  once a listing is a deal (FR-59). `offerPapers()` in `js/app.js` runs it, for Import and Targets, on a deal with no tenant yet.
 - `js/supabase.js` — the Supabase client (from `./vendor/supabase-js.js`), auth
   (`signIn` / `signUp` / `resetPassword` / `updatePassword`; the gate has sign-in, create-account
   and forgot modes plus a recovery form) and `importListing(url)`, which calls
