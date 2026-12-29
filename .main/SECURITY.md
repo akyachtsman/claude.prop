@@ -52,12 +52,12 @@
   against what was stored before them, and an upload address signed beforehand (`createSignedUploadUrl`, which the app never uses) is
   not held against it again. Close that before opening sign-ups to strangers.
 - A file added and then undone stays in the account, so that Redo can bring it back; it goes when the deal is deleted permanently.
-- A file sent for a save that failed is taken back as soon as the account answers, while the page is open (`sweep()`). Closed before that, it stays,
+- A file sent for a save that failed is taken back at once or, if the account cannot be asked then, after the next upload that works or when the connection comes back (`sweep()`). If the page is closed before that, it stays,
   out of anyone else's reach: until the deal is deleted permanently, or for good when Import never got to save that deal.
-- A file is judged by its own first bytes, never its name. HTML and SVG are not kept, so nothing kept can run as a page.
+- A file is judged by its own first bytes; its name only chooses between kinds that start alike, and text is kept only as plain text or CSV, whatever is in it. So nothing kept can run as a page.
 - An uploaded photo, in Photos or in the Deal log, is redrawn as a JPG first, which leaves out where it was taken.
 - Taking a file off a deal deletes it for good, after a confirmation, and so does deleting the deal permanently. Undo never
-  brings one back. It is deleted only after the deal without it has reached the account (`settleFiles()`). A backup holds the files' names, not the files;
+  brings one back. One taken off is deleted only after the deal without it has reached the account (`settleFiles()`). Deleting a deal permanently takes its files first, since no page can reach them after; if the deal then cannot be deleted, the app says its files are gone. A backup holds the files' names, not the files;
   loading one leaves the files added since in the account, named by no deal, until that deal is deleted permanently.
 - A report's link never carries a kept photo or its path (`forLink()`).
 
