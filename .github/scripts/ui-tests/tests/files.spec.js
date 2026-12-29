@@ -1,7 +1,7 @@
 // files.spec.js — S82: files kept with a deal (js/dealfiles.js, js/filestore.js), at
 // each project's own size, against a stand-in for the private storage.
 
-import { test, expect } from './lib/fixtures.js';
+import { test, expect } from './_site.js';
 import { TEST_UID, installSignedIn } from './_supabase-mock.js';
 import { sampleProperty } from '../../../../js/sample.js';
 
