@@ -1008,3 +1008,79 @@ test('a text file of labels and figures keeps its commas', () => {
   const got = readDocument([gridPage(parseDelimited('Property Taxes: $12,000\nUtilities: $2,500\nManagement: $4,800'), 'x')]);
   assert.deepEqual(got.expenses.map((e) => e.amount), [12000, 2500, 4800]);
 });
+
+test('figures a CSV file writes its own way: "1.500", and "$2,000" with no quotes', async () => {
+  const read = async (text) => readDocument(await readFile(new File([text], 'x.csv')));
+  const rents = async (text) => (await read(text)).tenants.map((t) => [t.tenant.sf, t.tenant.monthlyIncome]);
+  assert.deepEqual(await rents('Unit;SF;Monthly Rent\n1;600;1.500\n2;1.700;1.800 €'), [[600, 1500], [1700, 1800]]);
+  assert.deepEqual(await rents('Unit;SF;Monthly Rent\n1;600;1500.50\n2;700;$1,800'), [[600, 1500.5], [700, 1800]]);
+  // What is put back on a count alone is told; "$2,000" is certain.
+  const told = async (text) => (await read(text)).notes.some((n) => /two ways/.test(n.text));
+  assert.deepEqual([await told('Tenant,SF,Monthly Rent\nA Co,1500,950,100\nB Co,1800,975,125'), await told('Tenant,SF,Monthly Rent\nA Co,1000,$2,000\nB Co,900,$3,000'), await told('Tenant,Monthly Rent,SF,Lease End\nA Co,$25,500,900\nB Co,$950,500,6/30/2028')], [true, false, true]);
+  assert.deepEqual([await told('Expense,Annual,Notes\nTaxes,$12,500\nInsurance,$3,500'), await told('Tenant,Monthly Rent,SF\nAlpha,$25,500'), await told('Tenant,Monthly Rent,SF\nAlpha,$950,500\nBeta,$1200,900')], [true, true, false]);
+  assert.deepEqual(await rents('Tenant,SF,Monthly Rent\nAlpha,1000,950\nBeta,900,975,\nGamma,800,900'), [[1000, 950], [900, 975], [800, 900]]);
+  assert.deepEqual([await told('Tenant,SF,Monthly Rent,Notes\nAlpha,800,25,000\nBeta,900,975,ok'), await told('Tenant,SF,Monthly Rent,Notes\nAlpha,25,000,950\nBeta,900,975,ok'), await told('Tenant,SF,Monthly Rent\nAlpha,800,950,\nBeta,900,975,')], [true, true, false]);
+  for (const rows of ['101,Beta,2,500,$1,000\n102,Alpha,600,$900,ok', '101,Beta,2,500,1,000\n102,Gamma,600,12,000,ok', '101,Gamma,1,200,$900,\n102,Alpha,2500,$900,', '101,Gamma,1,200,$900\n102,Alpha,2500,$900,ok', '101,Gamma,1,200,900\n102,Alpha,2500,900,ok']) assert.ok(await told(`Unit,Tenant,Size,Monthly Rent,Notes\n${rows}`), rows);
+  for (const text of ['Tenant,SF,Monthly Rent,Start,End,Notes\nA,900,25,000\nB,800,32,500', 'Tenant,SF,Annual Rent,Start,End,Notes\nA,9000,360,000', 'Expense,Amount,Vendor,Notes\nTaxes,25,000\nInsurance,30,500']) assert.ok(await told(text), text);
+  assert.equal(await told('Tenant,SF,Monthly Rent,Start,End,Notes\nA,900,2500\nB,1200,950'), false);
+  assert.equal(await told('Unit,Beds,SF,Monthly Rent\n101,2,950,1400\n102,1,700,1200'), false);
+  // A cell with no heading, or a row of words, moves nothing.
+  assert.deepEqual(await rents('Tenant,SF,Monthly Rent\nAlpha,800,950,MTM\nBeta,900,975,MTM'), [[800, 950], [900, 975]]);
+  assert.deepEqual((await rents('Tenant,SF,Monthly Rent,Lease End\nAlpha,800,950,6/30/2028\nVacant Suite 4,Available for Lease\nGamma,900,975\nDelta,700,875')).slice(-2), [[900, 975], [700, 875]]);
+  const roll = 'Tenant,SF,Monthly Rent\nA Co,1000,2000\nB Co,900,1500\n\n', costs = async (text) => (await read(text)).expenses.map((e) => e.amount);
+  assert.deepEqual(await costs(`${roll}Operating Expenses,Annual\nTaxes,$12,500\nInsurance,$3,500\nUtilities,$2,400`), [12500, 3500, 2400]);
+  assert.deepEqual(await costs(`${roll}Operating Expenses\nTaxes,$12,500\nInsurance,$3,500\nUtilities,$2,400`), [12500, 3500, 2400]);
+  assert.deepEqual(await costs('Tenant;SF;Annual Rent/SF\nAlpha;1.000,00;24,00\nBeta;900;24,00\n\nOperating Expenses\nTaxes;;12.000\nInsurance;;3.000'), [12000, 3000]);
+  assert.deepEqual(await costs('Tenant;Rent/SF;SF;Monthly Rent\nAlpha;1,50;800;1.200,00\nBeta;1,25;900;1.125,00\nRunning costs\nTaxes;12.000\nInsurance;3.500'), [12000, 3500]);
+  assert.deepEqual([await costs('Expense,T12,Budget\nTaxes,900,950\nInsurance,300,400'), await told('Expense,T12,Budget\nTaxes,900,950\nInsurance,300,400')], [[900, 300], false]);
+  assert.deepEqual(await costs('Tenant,Monthly Rent\nA,950\nB,975\n\nExpense,FY2024,FY2025\nTaxes,900,950\nInsurance,300,400').then((x) => x.every((v) => v < 1000)), true);
+  const years = 'Tenant,SF,Monthly Rent\nA,800,950\nB,900,975\nOperating Expenses\nTaxes,900,950\nInsurance,300,400';
+  assert.deepEqual([await costs(years), await told(years)], [[900, 300], true]);
+  assert.deepEqual((await read('Tenant;Monthly Rent;SF\nUnits 1,2;1.500;600\nSuite 1.100;1.800;700')).tenants.map((t) => [t.tenant.name, t.tenant.monthlyIncome]), [['Units 1,2', 1500], ['Suite 1.100', 1800]]);
+  for (const text of ['Unit,Tenant,SF,Monthly Rent,Notes\n101,Smith, John,900,$2,000\n102,Beta,850,1800,', 'Tenant,SF,Monthly Rent,Notes\nAlpha, Inc.,900,$2,000', 'Tenant,SF,Monthly Rent,Status\nAlpha,LLC,900,2000\nBeta,850,1800,NNN']) assert.ok(await told(text), text);
+  assert.deepEqual((await read('Tenant,SF,Rent\nAlpha,900,15000\nBeta,850,18000\nGamma,100,200')).notes.filter((n) => /under \$20/.test(n.text)).map((n) => n.as), ['yr']);
+  assert.equal(await told('Tenant,SF,Monthly Rent,Lease End\nAlpha,850,900,6/30/2028\nBeta,700,875,6/30/2029'), false);
+  assert.ok(await told('Tenant,CAM,Monthly Rent\nAlpha,1,200,\nBeta,100,950'));
+  assert.deepEqual(await costs('Expense;Amount\nAdministration;1.200\nInsurance;900'), [1200, 900]);
+  for (const text of ['Tenant,SF,Monthly Rent,Notes\nA,9000,$25,000 NNN\nB,800,$975,ok', 'Expense,Amount,Notes\nTaxes,$25,500 est\nInsurance,$3500,ok', 'Taxes,12,000,13,000\nInsurance,3,500,3,700']) assert.ok(await told(text), text);
+  assert.deepEqual((await read('Tenant,SF,Rent,Annual Rent/SF\nAcme,1000,24000,\nBeta,100,,1.20')).notes.filter((n) => /under \$20/.test(n.text)).map((n) => n.as), ['mo', 'yr']);
+  assert.equal(await told('Tenant, SF, Monthly Rent\nAlpha, 900, 2000\nBeta, 850, Vacant'), false);
+  assert.equal(parseDelimited(`Tenant,Rent\nA${',000'.repeat(20000)}`).length, 2);
+  const words = `Name;Note\n${'abc;def\n'.repeat(20000)}`, start = Date.now();
+  parseDelimited(words); parseDelimited(words.replace(/;/g, ','));
+  assert.ok(Date.now() - start < 2000, 'a long list of words does not hold the page');
+  assert.deepEqual(await costs('Taxes,12,000\nInsurance,3,500\nUtilities,950'), [12000, 3500, 950]);
+  assert.ok(await told('Taxes,12,000\nInsurance,3,500\nUtilities,950'));
+  assert.deepEqual((await read('Unit;Tenant;SF;Monthly Rent\n1;J.C. Penney No. 12;600;1.500\n2;Bldg 2.1 Cafe;700;1.800')).tenants.map((t) => [t.tenant.name, t.tenant.monthlyIncome]), [['J.C. Penney No. 12', 1500], ['Bldg 2.1 Cafe', 1800]]);
+  // Headings with a year in them still say how many cells a row has, and a unit "001" is no part of the rent before it.
+  assert.deepEqual(await rents('Tenant,2026 Monthly Rent,SF\nAlpha,$950,500\nBeta,$975,900'), [[500, 950], [900, 975]]);
+  assert.deepEqual(await rents('Tenant,Monthly Rent,Unit,SF\nAlpha,$950,001,500\nBeta,$2,975,002,900'), [[500, 950], [900, 2975]]);
+  assert.ok((await read('Tenant,Monthly Rent,Unit,SF\nAlpha,$950,001,1,500\nBeta,$975,002,900')).notes.some((n) => /two ways/.test(n.text)));
+  assert.deepEqual(await rents('Tenant;SF;Monthly Rent Rate\nAlpha;1.000;2.000,00\nBeta;900;1.500,00'), [[1000, 2000], [900, 1500]]);
+  // A percentage or a price per SF keeps its own decimals.
+  const rises = async (text) => (await read(text)).tenants.map((t) => [t.tenant.monthlyIncome, t.tenant.increase]);
+  assert.deepEqual(await rises('Tenant;SF;Monthly Rent;Annual Increase\nAlpha;1000;2000;2.500%\nBeta;900;1500;3.000%'), [[2000, 0.025], [1500, 0.03]]);
+  assert.deepEqual(await rises('Tenant;SF;Monthly Rent;Annual Increase\nAlpha;1.000;2.000;2,5%\nBeta;900;1.500;3%'), [[2000, 0.025], [1500, 0.03]]);
+  assert.deepEqual(await rents('Tenant;SF;Monthly Rent;2026 Rent/SF\nAlpha;1000;2000;2.000\nBeta;1200;1500;1.250'), [[1000, 2000], [1200, 1500]]);
+  for (const head of ['Tenant;SF;Annual Rent/S.F.', 'Tenant;SF;Annual Rent\n;;Per SF', 'Rent Roll\nTenant;SF;Annual Rent\n;;Per SF']) assert.deepEqual((await rents(`${head}\nAlpha;1000;24.500\nBeta;900;25.500`)).map(([sf, r]) => [sf, Math.round(r)]), [[1000, 2042], [900, 1913]], head);
+  for (const area of ['Area / SF', 'Shop SF', 'Rentable Area/SF']) assert.deepEqual(await rents(`Tenant;${area};Monthly Rent\nAlpha;1.500;2.000,00\nBeta;2.250;3.100,00`), [[1500, 2000], [2250, 3100]], area);
+  const guessed = async (text) => (await read(text)).notes.some((n) => /1\.500/.test(n.text));
+  assert.deepEqual([await guessed('Unit;SF;Monthly Rent\n1;600;1.500\n2;700;1.800'), await guessed('Unit;SF;Monthly Rent\n1;600;1.500,00\n2;700;1.800,00'), await guessed('Tenant;SF;Monthly Rent;Term (Yrs)\nAlpha;1.000;20.000;2.5\nBeta;900;25.500;5')], [true, false, true]);
+  assert.deepEqual(await rents('Tenant;SF;Monthly Rent\nAlpha;1000;$1.500k\nBeta;900;$1.250k'), [[1000, 1500], [900, 1250]]);
+  assert.deepEqual((await read('Tenant;SF;Annual Rent/SF\nAlpha;1.000,00;24,00\nBeta;900;24,00\n\nOperating Expenses;;Annual\nTaxes;;12.000\nInsurance;;3.000')).expenses.map((e) => e.amount), [12000, 3000]);
+  assert.deepEqual(await rents('Tenant,SF,Monthly Rent\nA Co,1000,$2,000\nB Co,900,$1,500.50'), [[1000, 2000], [900, 1500.5]]);
+  assert.deepEqual(await rents('Tenant,SF,Monthly Rent\nA Co,1,000,2,000\nB Co,900,950'), [[1000, 2000], [900, 950]]);
+  assert.deepEqual(await rents('Tenant,Monthly Rent,SF\nA Co,$950,500\nB Co,$975,900'), [[500, 950], [900, 975]]);
+  assert.deepEqual((await read('Operating Expenses,Annual\nTaxes,$12,000\nInsurance,$3,000\nTotal Expenses,$15,000')).expenses.map((e) => e.amount), [12000, 3000]);
+  assert.ok((await read('Tenant,SF,Monthly Rent\nA Co,5,600,950\nB Co,900,1500')).notes.some((n) => /two ways/.test(n.text)));
+  // A row that leaves its last cells empty keeps the cells it has, and one that can be read two ways says so.
+  const ends = async (rows) => { const d = await read(`Tenant,Monthly Rent,SF,Lease End\n${rows}`); return [...d.tenants.map((t) => [t.tenant.sf, t.tenant.monthlyIncome]), d.notes.some((n) => /two ways/.test(n.text))]; };
+  assert.deepEqual(await ends('A Co,$950,500,\nB Co,$1200,700,6/30/2028'), [[500, 950], [700, 1200], false]);
+  assert.deepEqual(await ends('A Co,"$950",500\nB Co,"$1,200",700,6/30/2028'), [[500, 950], [700, 1200], false]);
+  assert.deepEqual(await ends('A Co,$2,000,500,\nB Co,$1,200,700,6/30/2028'), [[500, 2000], [700, 1200], true]);
+  assert.deepEqual(await ends('A Co,$2,500,500,\nB Co,$1,200,700,6/30/2028'), [[500, 2500], [700, 1200], true]);
+  assert.deepEqual(await ends('A Co,$950,500\nB Co,$1200,700,6/30/2028'), [[500, 950], [700, 1200], true]);
+  assert.deepEqual(await ends('Beta,Vacant,MTM\nA Co,$950,500,6/30/2028\nB Co,$1200,700,6/30/2028').then((x) => x.slice(-3)), [[500, 950], [700, 1200], false]);
+  assert.deepEqual(await ends('A Co,$950,500,,\nB Co,$975,900,6/30/2028,'), [[500, 950], [900, 975], true]);
+  assert.ok((await read('Tenant,SF,Monthly Rent\nA Co,1000,2\nB Co,900,1500')).notes.some((n) => /under \$20/.test(n.text)));
+});

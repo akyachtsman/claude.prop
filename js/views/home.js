@@ -10,6 +10,7 @@ import { marketData, screenMarket } from '../markets.js';
 import { nextSteps, isLate } from '../property.js';
 import { portfolio } from '../owned.js';
 import { calendarEvents, calendarFile } from '../calendar.js';
+import { atYourPrice } from '../prospects.js';
 import { firstRun } from './list.js';
 
 const STEPS_SHOWN = 5;
@@ -59,13 +60,18 @@ function criteriaNow() {
   return set.length ? `At least ${set.join(', ')}` : 'No minimums set';
 }
 
-// The one number that comes from the account: the card is there at once and the
-// count fills in.
+// The one card filled from the account: it is there at once, and the count and
+// the kept listings at your price fill in.
 function targetsNow(ctx) {
-  const now = el('span', { class: 'home-card__now', role: 'status', text: ctx.signedIn ? 'Counting…' : 'Sign in to see your targets' });
+  const found = el('span', { text: ctx.signedIn ? 'Counting…' : 'Sign in to see your targets' });
+  const now = el('span', { class: 'home-card__now', role: 'status' }, [found]);
   if (ctx.signedIn) {
-    ctx.newTargets().then((n) => { now.textContent = n ? count(n, 'new listing', 'new listings') : 'No new listings'; })
-      .catch(() => { now.textContent = "Couldn't count your listings"; });
+    ctx.newTargets().then((n) => { found.textContent = n ? count(n, 'new listing', 'new listings') : 'No new listings'; })
+      .catch(() => { found.textContent = "Couldn't count your listings"; });
+    ctx.keptTargets().then((kept) => {
+      const reached = kept.filter(atYourPrice).length;
+      if (reached) now.append(' ', el('span', { class: 'home-card__good', text: `${count(reached, 'kept listing', 'kept listings')} at your price` }));
+    }).catch(() => now.append(' ', el('span', { class: 'card-sub', text: "Couldn't check your kept listings" })));
   }
   return now;
 }
