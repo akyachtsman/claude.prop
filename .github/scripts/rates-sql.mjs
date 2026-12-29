@@ -9,7 +9,8 @@
 // official commercial or apartment loan rate, so those two move by as much as the Treasury
 // did, which keeps the distance from it last typed in. Nothing else in the settings changes.
 //
-// Safe to run twice. A figure typed in later than the published one stands, a rate left
+// Safe to run twice: each Treasury day writes once, and a mortgage rate published later that
+// day comes with the next run. A figure typed in later than the published one stands, a rate left
 // blank stays blank (a blank Treasury leaves nothing to move the loan rates by, so nothing is
 // written), and settings saved while it runs are not written over (it then writes
 // nothing). Either way it answers one row: written, the date, and each rate before and after.

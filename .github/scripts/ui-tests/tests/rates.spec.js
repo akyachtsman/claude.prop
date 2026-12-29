@@ -36,3 +36,13 @@ test('S85 Refreshed rates — the deal checks use and date them, the typed natio
   await page.locator('.checks-btn').click();
   await expect(group).toHaveText(/^Today's rates, entered /);
 });
+
+test('S85 Refreshed rates gone old — once the weekly run stops, both screens say so', async ({ page, renderWitness }) => {
+  renderWitness();
+  await installSignedIn(page, { seed: [{ ...sampleProperty(), id: 'a', name: 'Alpha' }, settings({ asOf: daysAgo(60), ratesAsOf: daysAgo(45) })] });
+  await page.goto('./#/markets', { waitUntil: 'load' });
+  await expect(page.locator('.banner')).toHaveText(/^These conditions were entered /);
+  await page.goto('./#/analysis', { waitUntil: 'load' });
+  await page.locator('.checks-btn').click();
+  await expect(page.locator('dialog.checks-modal[open]')).toContainText('These rates are over 30 days old');
+});
