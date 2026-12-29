@@ -172,6 +172,7 @@ function showHome() {
     openCriteria: (opener) => openCriteria({ opener, save: saveCriteria }),
     signedIn: signedIn(),
     newTargets: () => account.prospects.countNew(),
+    keptTargets: () => account.prospects.fetchAll('kept'),
   });
 }
 

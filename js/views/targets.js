@@ -10,7 +10,7 @@ import { commitNumericInput } from '../mathinput.js';
 import { criteria } from '../criteria.js';
 import { againstAsking } from '../most.js';
 import { cashFit } from '../cash.js';
-import { STATUSES, coverage, mostForListing, cashForListing, pricePerSf, otherPrices, prospectText, sourceName, dealType, filterListing, weeksListed, priceChange, cameBack } from '../prospects.js';
+import { STATUSES, coverage, mostForListing, cashForListing, pricePerSf, otherPrices, prospectText, sourceName, dealType, filterListing, weeksListed, priceChange, cameBack, atYourPrice } from '../prospects.js';
 import { safeImageUrl as safeUrl } from '../media.js';
 import { sortHeader, bindSort } from './compare.js';
 
@@ -138,7 +138,7 @@ export function renderTargets(container, ctx) {
       // Folded, so a phone shows the listings on its first screen.
       el('details', { class: 'view-note targets-how' }, [
         el('summary', { text: "The sellers' own numbers, not checked. How they are scored" }),
-        el('p', { text: `Loan coverage is the advertised cap rate against a loan of ${fmt.percent(ltv)} at ${fmt.percent2(rate)} ${termYears > 0 ? `over ${termYears} years` : 'with no years set, so there is none to show'}${minDscr > 0 ? `; ${fmt.ratio(minDscr)} or more is green` : ''}. Most to pay is the highest price at which the seller's income still meets your minimum CAP and DSCR on that loan. ${cashToInvest > 0 ? 'The cash down is on that loan too, before fees. ' : ''}Change them in Buying criteria.` }),
+        el('p', { text: `Loan coverage is the advertised cap rate against a loan of ${fmt.percent(ltv)} at ${fmt.percent2(rate)} ${termYears > 0 ? `over ${termYears} years` : 'with no years set, so there is none to show'}${minDscr > 0 ? `; ${fmt.ratio(minDscr)} or more is green` : ''}. Most to pay is the highest price at which the seller's income still meets your minimum CAP and DSCR on that loan; a kept listing asking that or less is marked. ${cashToInvest > 0 ? 'The cash down is on that loan too, before fees. ' : ''}Change them in Buying criteria.` }),
       ]),
       ...Object.values(panel),
     ]);
@@ -247,6 +247,7 @@ function listing(p) {
     el('strong', { text: p.name }),
     p.address && p.address !== p.name ? el('span', { class: 'targets-sub', text: p.address }) : null,
     p.note ? el('span', { class: 'targets-sub', text: p.note }) : null,
+    p.status === 'kept' && atYourPrice(p) ? el('span', { class: 'targets-back' }, [el('span', { class: 'pill pill-success', text: atYourPrice(p) })]) : null,
     cameBack(p) ? el('span', { class: 'targets-back' }, [el('span', { class: 'pill pill-info', text: cameBack(p) })]) : null,
     el('span', { class: 'targets-links' }, (p.links || []).map((l) => {
       const url = safeUrl(l.url), site = sourceName(l.source);
