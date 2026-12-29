@@ -4,6 +4,8 @@
 // js/cloud.js. Degrades to in-memory if storage is unavailable/corrupt so the app
 // always runs.
 
+import { keepPlan } from './plan.js';
+
 const LOCAL_KEY = 'propanalytics.v1';
 const SEED_KEY = 'propanalytics.seed.v1';   // marks the one-time demo seed as done
 const SCHEMA = 1;
@@ -125,7 +127,8 @@ function makeLocalBackend() {
     kind: 'local',
     ...cacheReads(cache),
     save(property) {
-      const { list, rec } = upsertInto(cache.read(), property);
+      const before = cache.read();
+      const { list, rec } = upsertInto(before, keepPlan(property, before.find((p) => p.id === property.id)));
       cache.write(list);
       return rec;
     },
@@ -259,7 +262,7 @@ function makeCloudBackend(uid, ops, hooks) {
         hooks.notify(STALE, { error: true });
         return null;
       }
-      const { list, rec } = upsertInto(before, property);
+      const { list, rec } = upsertInto(before, keepPlan(property, held));
       cache.write(list);
       writeThrough(rec, held && (held.updatedAt || null));
       return rec;
