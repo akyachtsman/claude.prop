@@ -40,6 +40,7 @@ export function docDrop({ onStart, onRead }) {
     chooseBtn.disabled = false; chooseBtn.textContent = 'Choose file';
     onRead(reading, file.name);
   };
+  picker.addEventListener('input', (e) => e.stopPropagation());   // to the dialog it would be typing, which Escape keeps
   picker.addEventListener('change', () => { take(picker.files[0]); picker.value = ''; });
   const over = (on) => (e) => { if (on !== null) e.preventDefault(); box.classList.toggle('is-over', !!on); };
   box.addEventListener('dragover', over(true));
@@ -55,11 +56,7 @@ export function askForPapers(deal) {
   const url = safeUrl(deal.info.source);
   const drop = docDrop({
     onStart: () => d.setBusy(true),
-    onRead: (reading, fileName) => {
-      d.setBusy(false);
-      if (reading) d.close({ reading, fileName });
-      else d.setDirty(false);   // choosing a file counted as typing, which Escape would keep
-    },
+    onRead: (reading, fileName) => { d.setBusy(false); if (reading) d.close({ reading, fileName }); },
   });
   const d = houseDialog({
     title: 'Add its rent roll', className: 'papers-modal', initialFocus: drop.chooseBtn,

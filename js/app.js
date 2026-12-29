@@ -310,7 +310,7 @@ function showTargets() {
       return update(p, { status: 'added', property_id: deal.id });
     },
     hasDeal: (id) => !!id && !!store.get(id),
-    offerPapers,
+    offerPapers: askInTurn,
     goMap: () => navigate('#/map'),
     open: openProperty,
     say: (text) => toast(text),
@@ -623,19 +623,40 @@ function openImport() {
 
 // A deal just made from a listing has no rent yet: ask for the document that has it, and
 // read that onto the same deal (FR-59), which then opens. `after(id)` when there is
-// nothing to add; Cancel in What was read asks again. Resolves to whether a document was taken.
+// nothing to add; Cancel in What was read asks again.
 async function offerPapers(id, after = () => {}) {
   const deal = store.get(id);
-  if (!deal || isArchived(deal) || !deal.tenants.every(isBlankTenant)) { after(id); return false; }
+  if (!deal || isArchived(deal) || !deal.tenants.every(isBlankTenant)) { after(id); return; }
   const got = await askForPapers(deal);
-  if (!got) { after(id); return false; }
-  return (await takeReading(got.reading, got.fileName, id)) || offerPapers(id, after);
+  if (!got) after(id);
+  else if (!(await takeReading(got.reading, got.fileName, id))) await offerPapers(id, after);
+}
+
+// Listings added on Targets are asked about one at a time, while Targets is what is open:
+// a deal one of them opened, or another page, ends the questions.
+let asking = Promise.resolve();
+const onTargets = () => location.hash === '#/targets';
+function askInTurn(id) {
+  asking = asking.catch(() => {}).then(async () => {
+    if (!onTargets()) return;
+    await offerPapers(id);
+    if (onTargets() && document.activeElement === document.body) view.querySelector('[role="tab"][aria-selected="true"]')?.focus();   // its row is gone
+  });
+}
+
+// Whether a deal a document was meant for cannot take it any more, after saying so.
+function goneFrom(id) {
+  const held = store.get(id);
+  if (held && !isArchived(held)) return false;
+  toast(held ? 'That property is in Archived now. Choose again where to put this.' : 'That property no longer exists. Choose again where to put this.', { error: true });
+  return true;
 }
 
 // What a document says, ticked by the person, onto a new deal or one already here.
 // `was` is an earlier answer that could not be saved, to start from. Resolves to
 // whether it was taken (false: Cancel).
 async function takeReading(reading, fileName, into, was) {
+  if (into && goneFrom(into)) into = '';
   const blank = () => { const p = applyDefaults(newProperty({ id: store.newId() })); return p; };
   const choice = await reviewReading({ reading, fileName, deals: activeDeals(), blank, into, was });
   if (!choice) return false;
@@ -647,10 +668,7 @@ async function takeReading(reading, fileName, into, was) {
     return true;
   }
   const id = choice.deal.id, held = store.get(id);
-  if (!held || isArchived(held)) {
-    toast(held ? 'That property is in Archived now. Choose again where to put this.' : 'That property no longer exists. Choose again where to put this.', { error: true });
-    return takeReading(reading, fileName, '', { ...choice, ticks: { ...choice.ticks, info: null } });   // the details were ticked for that deal
-  }
+  if (goneFrom(id)) return takeReading(reading, fileName, '', { ...choice, ticks: { ...choice.ticks, info: null } });   // the details were ticked for that deal
   // Changed in another tab while the review was open: what it was held against is gone.
   if (held.updatedAt !== choice.deal.updatedAt) {
     toast('That property was changed meanwhile. Look over the figures again.', { error: true });
@@ -685,19 +703,22 @@ async function importAgain(held, fresh) {
     ],
     footer: [cancelButton(), copyBtn, updateBtn],
   });
-  copyBtn.addEventListener('click', () => d.close('copy'));
-  updateBtn.addEventListener('click', () => d.close('update'));
-  const choice = await d.done;
-  if (choice === 'copy') {
-    const p = saveNew(applyDefaults({ ...fresh, id: store.newId() }));
-    if (p && await store.landed(p.id)) { toast('Listing imported as a separate deal.'); offerPapers(p.id, openProperty); }
-  } else if (choice === 'update') {
+  // It stays until the account has the deal: a save that is refused (the store says why) can be pressed again.
+  const act = (save, said) => async () => {
+    const hold = (on) => { d.setBusy(on); copyBtn.disabled = on; updateBtn.disabled = on; };
+    hold(true);
+    const p = save(), kept = p && await store.landed(p.id);
+    hold(false);
+    if (kept) { toast(said); d.close(p.id); }
+  };
+  copyBtn.addEventListener('click', act(() => saveNew(applyDefaults({ ...fresh, id: store.newId() })), 'Listing imported as a separate deal.'));
+  updateBtn.addEventListener('click', act(() => {
     const now = store.get(held.id);
-    if (!now) { toast('That property no longer exists.', { error: true }); return; }
-    if (!store.save(updateFromListing(now, fresh)) || !(await store.landed(held.id))) return;
-    toast('Listing details updated.');
-    offerPapers(held.id, openProperty);
-  }
+    if (!now) toast('That property no longer exists.', { error: true });
+    return now && store.save(updateFromListing(now, fresh));
+  }, 'Listing details updated.'));
+  const id = await d.done;
+  if (id && store.get(id)) offerPapers(id, openProperty);
 }
 
 // ── export / import ──────────────────────────────────────────────────────

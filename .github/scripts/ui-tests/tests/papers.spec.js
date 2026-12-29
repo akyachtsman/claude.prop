@@ -180,4 +180,56 @@ test('S87 slow and refused saves \u2014 two listings added at once are asked abo
   refuse = false;
   await page.click('.import-modal .dialog-footer .btn-primary');
   await expect(papers).toContainText('3091 Marysville Boulevard is in your properties.');
+
+  // the deal goes to Archived elsewhere while its rent roll is asked for: that is said, not a second deal offered in silence
+  await page.evaluate(() => {
+    const key = Object.keys(localStorage).find((k) => k.startsWith('propanalytics.cloud.'));
+    localStorage.setItem(key, JSON.stringify(JSON.parse(localStorage.getItem(key)).map((d) => (/^3091/.test(d.name) ? { ...d, archived: true } : d))));
+    window.dispatchEvent(new StorageEvent('storage', { key, newValue: localStorage.getItem(key) }));
+  });
+  await papers.locator('input[type=file]').setInputFiles(fixture('rent-roll.xlsx'));
+  await expect(page.locator('.toast', { hasText: 'in Archived now' })).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('dialog.review-modal').getByLabel('Put it in').locator('option:checked')).toHaveText('A new property');
+});
+
+test('S87 while it is saving \u2014 a redrawn Targets still asks, a refused update can be pressed again, and Import closes after a file it could not read', async ({ page, baseURL }) => {
+  test.setTimeout(60_000);
+  await boot(page, baseURL, { prospects: sampleProspects() });
+  const papers = page.locator('dialog.papers-modal'), again = page.locator('dialog.reimport-modal'), box = page.locator('dialog.import-modal');
+  let letGo, refuse = false;
+  const held = new Promise((r) => { letGo = r; });
+  await page.route('**/rest/v1/properties**', async (route) => {
+    if (!['POST', 'PATCH'].includes(route.request().method())) return route.fallback();
+    await held;
+    return refuse ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"boom"}' }) : route.fallback();
+  });
+  await page.click('#nav-targets');
+  const old = await page.waitForSelector('.targets-table');
+  await page.click('button[aria-label="Add to my properties: 200 Low St"]');
+  await page.click('#nav-properties');
+  await page.click('#nav-targets');
+  await page.waitForSelector('.targets-table');
+  await expect.poll(() => old.evaluate((n) => n.isConnected)).toBe(false);   // the list was drawn again
+  letGo();
+  await expect(papers).toContainText('200 Low St is in your properties.');
+  await papers.getByRole('button', { name: 'Not now' }).click();
+
+  const open = async () => { await page.click('#nav-properties'); await page.waitForSelector('.lcard'); await page.click('.toolbar button:has-text("Import")'); await expect(box).toBeVisible(); };
+  const listing = async () => { await open(); await page.fill('.import-ta', CREXI); await box.locator('.dialog-footer .btn-primary').click(); };
+  await listing();
+  await papers.getByRole('button', { name: 'Not now' }).click();
+  await page.waitForSelector('.kpi-strip');
+  await listing();
+  refuse = true;
+  await again.getByRole('button', { name: 'Update listing details' }).click();
+  await expect(page.locator('.toast', { hasText: "Couldn't save" })).toBeVisible();
+  await expect(again.getByRole('button', { name: 'Update listing details' })).toBeEnabled();
+  await expect(papers).toHaveCount(0);
+  await again.getByRole('button', { name: 'Cancel' }).click();
+
+  await open();
+  await box.locator('input[type=file]').setInputFiles({ name: 'photo.jpg', mimeType: 'image/jpeg', buffer: Buffer.from([0xff, 0xd8, 0xff, 0, 0, 0]) });
+  await expect(box.locator('.inline-msg.err')).toContainText('photo.jpg');
+  await page.keyboard.press('Escape');
+  await expect(box).toHaveCount(0);
 });
