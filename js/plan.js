@@ -2,7 +2,7 @@
 // the deal as `plan` so that later edits to its page don't move it. Pure. Inputs
 // only: compute() works the figures out, as it does for the page itself.
 
-import { stageOf } from './property.js';
+import { stageOf, wholeDeal } from './property.js';
 
 const isClosed = (p) => stageOf(p) === 'Closed';
 // Everything compute() reads.
@@ -20,7 +20,7 @@ export function keepPlan(next, held) {
     return rest;
   }
   if (next.plan) return next;
-  return { ...next, plan: held && isClosed(held) ? held.plan || copyOf(held) : copyOf(next) };
+  return { ...next, plan: held && isClosed(held) ? held.plan || copyOf(wholeDeal(held)) : copyOf(next) };
 }
 
 /** The deal with its plan's numbers in place of the page's: for compute(). */

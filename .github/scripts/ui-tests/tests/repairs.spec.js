@@ -114,11 +114,11 @@ test('S78 Big repairs — with a set-aside and re-leasing against the cash flow,
   await open.click();
   await box.getByLabel('Set aside each year $').fill('ten');
   await box.locator('.btn-primary').click();
-  await expect(box).toContainText('Enter an amount, like 60,000.');
+  await expect(box).toContainText('“ten” is not a number');
   await box.getByLabel('Set aside each year $').fill('10,000');
   await line(0).getByLabel('Cost $').fill('sixty');
   await box.locator('.btn-primary').click();
-  await expect(box).toContainText('Enter an amount, like 60,000.');
+  await expect(box).toContainText('“sixty” is not a number');
   await line(0).getByLabel('Cost $').fill('-60000');
   await expect(box).not.toContainText('Enter an amount');
   await box.locator('.btn-primary').click();
@@ -138,6 +138,9 @@ test('S78 Big repairs — with a set-aside and re-leasing against the cash flow,
   await open.click();
   await expect(box).toContainText('No tenant pays rent yet.');
   await expect(box.locator('button:has-text("Use my usual numbers")')).toHaveCount(0);
+  await line(0).getByLabel('Cost $').fill('1000');
+  await line(0).getByLabel('Cost $').fill('1.2M');
+  await expect(said).toContainText('Big repairs take $1,200,000 ');
   await line(0).getByLabel('Cost $').fill('1000');
   await expect(said).toHaveText("Big repairs take $1,000 over 5 years. The deal's cash flow does not cover the cash needed in year 1.");
   await box.locator('.btn-primary').click();

@@ -24,7 +24,7 @@ function figure(label, kind, start) {
   const input = el('input', { class: 'input', type: 'text', inputmode: 'decimal', autocomplete: 'off' });
   input.value = !Number.isFinite(start) ? '' : kind === 'pct' ? fmt.percentInput(start) : String(start);
   return { input, node: field(kind === 'pct' ? `${label} %` : kind === 'money' ? `${label} $` : label, input), value: () => {
-    const r = evalMath(input.value);
+    const r = evalMath(input.value, kind === 'money');
     if (r.empty) return null;
     return r.ok ? (kind === 'pct' ? r.value / 100 : r.value) : undefined;
   } };
