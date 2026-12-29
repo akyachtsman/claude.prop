@@ -75,6 +75,12 @@ test('a number with only words or signs after it is that number', () => {
   }
 });
 
+test('a price range is no amount, and a credit still is', () => {
+  for (const typed of ['$1.2M - $1.4M', '950k - 1M']) assert.equal(commitNumericInput(typed, { money: true }).unread, true, typed);
+  assert.equal(commitNumericInput('-5000', { money: true }).value, -5000);
+  assert.equal(commitNumericInput('1.3M - 50k', { money: true }).value, 1250000);
+});
+
 test('a lone m is a million only where the box holds money', () => {
   assert.equal(commitNumericInput('6m', { money: true }).value, 6000000);
   assert.equal(commitNumericInput('6m').value, 6);

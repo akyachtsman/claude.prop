@@ -76,7 +76,9 @@ const LEAD = /^([-+]?(?:\d+\.?\d*|\.\d+))(?!\s*[-*/]\s*$)(?:\s*(?:ft|m)2(?!\d))?
 export function commitNumericInput(raw, { money = false } = {}) {
   const r = evalMath(raw, money);
   if (r.empty) return { value: 0, display: '' };
-  if (r.ok) return { value: r.value, display: String(r.value) };
+  // "$1.2M - $1.4M" is a range, not an amount below zero.
+  const range = money && r.value < 0 && !/^[-(]/.test(plain(raw, money));
+  if (r.ok && !range) return { value: r.value, display: String(r.value) };
   const lead = LEAD.exec(plain(raw, money));
   if (lead) return { value: Number(lead[1]), display: String(Number(lead[1])) };
   return { value: 0, display: '', unread: true };

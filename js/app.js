@@ -427,6 +427,7 @@ function showDashboard(id, opts = {}) {
     working.updatedAt = rec.updatedAt;   // the version the next edit builds on
     if (rec.plan) working.plan = rec.plan; else delete working.plan;   // taken or dropped by the save (js/plan.js)
     held = JSON.stringify(working);
+    store.landed(id).then((ok) => { if (!ok) held = undefined; });   // never reached the account: the same value again is a retry
     undoStack.push(committedState);
     committedState = deepCopy(working);
     redoStack = [];
