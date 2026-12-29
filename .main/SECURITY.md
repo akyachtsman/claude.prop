@@ -4,6 +4,8 @@
 - Destructive commands, data resets, migrations and deploys need the user's explicit approval.
 - Local-first: property data lives in the browser (`localStorage`, key `propanalytics.v1`) or,
   signed in, in per-user cloud rows under RLS.
+- Signing out takes the account's deals off the device (`forgetAccounts()` in `js/store.js`); a fetch or save still on
+  its way cannot put them back. Deals saved without an account (`propanalytics.v1`) stay.
 - No service-role or secret key ever ships in client code: only the public URL + publishable key
   (`js/config.js`).
 - On public Pages the sign-in wall is a UI curtain, not file security; the real protection is
@@ -54,7 +56,8 @@
   `authenticated` on purpose (advisor lints 0028 and 0029 name it: accepted). A visitor's guesses are not rate-limited;
   122 random bits are the protection.
 - The browser may set only `deal_id` and `report`: the token and the 30 days are the database's. Switching off, or
-  deleting the deal, deletes the row. Someone who saved or printed the page keeps their copy.
+  deleting the deal, deletes the row. After the 30 days the link opens nothing, but its row stays until the person
+  removes it in the Share a link dialog, which lists ended links too. Someone who saved or printed the page keeps their copy.
 - What comes back is rebuilt by `readReport()` (text only, a photo only at a web address) before it is drawn, since
   any account can write any row of its own.
 
@@ -84,5 +87,7 @@
   the table, `authenticated` `SELECT`, `DELETE` and `INSERT` of `deal_id` and `report` only, default grants as before;
   the advisor names only the two accepted lints. Its behavior (another user, a visitor, a wrong, expired or
   switched-off token, a deleted deal) was proven on a scratch Postgres 16, not on the live database.
+- S77 asks the real database, signed out, after every deploy (`qa-live`): the three tables refuse, an unknown link gets
+  nothing. It only reads. What one signed-in account sees of another's is not covered by it.
 - The password-reset email round-trip: manual. The user sets Auth Site URL + Redirect URLs to the
   Pages URL and `http://localhost:8099`.

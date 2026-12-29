@@ -341,7 +341,7 @@ function showShared(token) {
   view.className = 'page';
   clear(center);
   renderShared(view, {
-    load: () => (/^[0-9a-f-]{36}$/i.test(token) ? account ? account.shares.read(token) : Promise.reject(new Error('offline')) : Promise.resolve(null)),
+    load: () => (/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(token) ? account ? account.shares.read(token) : Promise.reject(new Error('offline')) : Promise.resolve(null)),
     isCurrent: () => sharedToken === token,
   });
 }
