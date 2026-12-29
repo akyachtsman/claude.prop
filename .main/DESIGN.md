@@ -39,6 +39,8 @@ lives: `design.md` → *Which part to read* names the file.
 - The house upload box (§13, `js/views/upload-box.js`) in the Photos and Deal log dialogs, beside their boxes for links
   (user, 2026-12-28; before that photos were links only). Limit 50 MB, not §13's 10: an offering memorandum is often larger.
 - Otherwise the house dialog (§10): Cancel and Save, × (Remove) on each photo before Save, and a read-only photo viewer above it.
+- The × on an uploaded file or photo asks "Are you sure you want to delete it?" at once, though nothing goes before Save, and Save does
+  not ask again (user, 2026-12-28). The × on a link or a note does not ask: it can be added again.
 
 ## Archive
 - Its own `#/archive` page (an exception to §7). Restore, Delete permanently, the shared

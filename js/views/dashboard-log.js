@@ -61,9 +61,11 @@ export function logButton({ prop, onEdit }) {
     function paintFiles() {
       files.forEach((f) => opens.set(f.path, fileLink(f)));
       render(fileList, files.map((f) => row(f.name, [el('div', { class: 'log-file' }, [opens.get(f.path), el('span', { class: 'view-note', text: `${sizeText(f.size)}${f.on ? `, added ${fmt.shortDate(f.on)}` : ''}` })])],
-        async (e) => { if (await sureToDelete(f.name, e.currentTarget)) take(() => { files = files.filter((x) => x !== f); }, name); })));
+        async (e) => { if (await sureToDelete(f.name, e.currentTarget)) take(() => { files = files.filter((x) => x !== f); }, afterFile); })));
       fileList.hidden = !files.length;
     }
+    // Once a file is off: to the next one, or to Choose file. Not into a text box, which opens a phone's keyboard.
+    const afterFile = { focus: () => (fileList.querySelector('.log-remove') || (canKeep() ? upload.node.querySelector('.btn:not(.btn-icon)') : name)).focus() };
     // A file opens at an address made for it when the log is opened.
     function fileLink(f) {
       if (!at) return el('span', { text: f.name });

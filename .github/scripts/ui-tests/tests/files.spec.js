@@ -103,6 +103,7 @@ test('S82 Deal log files — chosen files are sent on Save, open from the log, a
   await off.click();
   await ask.locator('.btn-delete').click();
   await expect(box.locator('.log-file')).toHaveCount(1);
+  await expect(box.locator(`button[aria-label="Remove ${SHEET.name}"]`)).toBeFocused();
   expect(files.stored.size).toBe(2);   // not before Save
   await save.click();
   await expect(box).toHaveCount(0);
