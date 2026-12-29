@@ -70,7 +70,7 @@ test('what cannot be read says so, and is never a part of what was typed', () =>
 });
 
 test('a number with only words or signs after it is that number', () => {
-  for (const [typed, value] of [['$1.25/SF', 1.25], ['$1,200/mo', 1200], ['450,000+', 450000], ['6.5% (pro forma)', 6.5], ['5,000 SF (approx. 2019)', 5000], ['1.25x', 1.25], ['+5000 SF', 5000], ['450 m\u00b2', 450]]) {
+  for (const [typed, value] of [['$1.25/SF', 1.25], ['$1,200/mo', 1200], ['450,000+', 450000], ['6.5% (pro forma)', 6.5], ['5,000 SF (approx. 2019)', 5000], ['1.25x', 1.25], ['+5000 SF', 5000], ['450 m\u00b2', 450], ['450 m2', 450], ['5,000 ft2', 5000]]) {
     assert.deepEqual(commitNumericInput(typed), { value, display: String(value) }, typed);
   }
 });

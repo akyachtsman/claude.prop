@@ -1050,6 +1050,19 @@ test('S47 two devices — an edit made elsewhere is picked up, and an older scre
     window.dispatchEvent(new StorageEvent('storage', { key, newValue: localStorage.getItem(key) }));
   });
   await expect(page.locator('input[aria-label="Improvements"]')).toHaveValue('$777');
+  // nor is the next box, only stepped into
+  const row = rows.get('land');                      // that save reached the account too
+  rows.set('land', { ...row, data: { ...row.data, updatedAt: 'v6', offer: { ...row.data.offer, improvements: 777 } } });
+  await offer.fill('556000');
+  await page.locator('input[aria-label="Fees"]').focus();
+  await expect.poll(() => rows.get('land').data.offer.offerPrice).toBe(556000);
+  await page.evaluate(() => {
+    const key = Object.keys(localStorage).find((k) => k.startsWith('propanalytics.cloud.'));
+    const deals = JSON.parse(localStorage.getItem(key)).map((d) => (d.id === 'land' ? { ...d, updatedAt: 'v7', offer: { ...d.offer, improvements: 888 } } : d));
+    localStorage.setItem(key, JSON.stringify(deals));
+    window.dispatchEvent(new StorageEvent('storage', { key, newValue: localStorage.getItem(key) }));
+  });
+  await expect(page.locator('input[aria-label="Improvements"]')).toHaveValue('$888');
 });
 
 test('S47b a connection lost and found under an open dialog loses nothing, and leaving mid-save asks first', async ({ page, context }) => {
@@ -1548,12 +1561,13 @@ test('S49 Buying criteria — saved for the account, judging every deal, and sta
     const held = JSON.parse(localStorage.getItem(key)).map((d) => (d.id === 'app-settings' ? { ...d, values: { ...d.values, minCap: 0.06 } } : d));
     localStorage.setItem(key, JSON.stringify(held));
   });
+  await dlg.getByLabel('Cash to invest $').fill('1.3M+50k');
   await dlg.getByLabel('Months empty').fill('6m');              // months, not millions
   await dlg.getByLabel('Loan to value %').fill('abc');          // straight to Save: the old number stays
   await dlg.getByLabel('Minimum IRR %').fill('9');
   await dlg.getByLabel('Interest rate %').fill('7,2,5');
   await dlg.locator('button', { hasText: 'Save' }).click();
-  await expect.poll(() => rows.get('app-settings').data.values).toMatchObject({ minCap: 0.06, minIrr: 0.09, loan: { rate: 0.0725 }, releasing: { monthsEmpty: 6 } });
+  await expect.poll(() => rows.get('app-settings').data.values).toMatchObject({ minCap: 0.06, minIrr: 0.09, loan: { rate: 0.0725 }, releasing: { monthsEmpty: 6 }, cashToInvest: 1350000 });
 });
 
 test('S58 The most you can pay — on the deal, its card, Compare and Targets, following the buying criteria', async ({ page }) => {

@@ -72,7 +72,7 @@ export function evalMath(raw, money) {
 // result). A blank field is 0. A number with only words or signs after it ("11,562 SF",
 // "$1.25/SF", "450,000+", "5,000 SF (approx. 2019)") is that number. Anything else ("2*") is 0
 // and `unread`: never NaN, and never a part of a number that was typed.
-const LEAD = /^([-+]?(?:\d+\.?\d*|\.\d+))(?!\s*[-*/]\s*$)[^\d]*(?:\([^)]*[a-z][^)]*\)[^\d]*)?$/i;
+const LEAD = /^([-+]?(?:\d+\.?\d*|\.\d+))(?!\s*[-*/]\s*$)(?:\s*(?:ft|m)2(?!\d))?[^\d]*(?:\([^)]*[a-z][^)]*\)[^\d]*)?$/i;
 export function commitNumericInput(raw, { money = false } = {}) {
   const r = evalMath(raw, money);
   if (r.empty) return { value: 0, display: '' };

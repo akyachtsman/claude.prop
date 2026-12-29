@@ -27,7 +27,7 @@ const numCell = (text, { bad = false, sub = '' } = {}) => el('td', { class: 'num
 /** The four numbers only the owner knows. Nothing is stored until Save. */
 function openUpdate(p, opener, ctx) {
   const o = p.owned || {};
-  const money = (v) => keepNumber(el('input', { class: 'input', type: 'text', inputmode: 'decimal', autocomplete: 'off', value: Number.isFinite(v) ? fmt.numberField(v) : '' }));
+  const money = (v) => keepNumber(el('input', { class: 'input', type: 'text', inputmode: 'decimal', autocomplete: 'off', value: Number.isFinite(v) ? fmt.numberField(v) : '' }), true);
   const day = el('input', { class: 'input', type: 'date', value: boughtOn(p) });
   const value = money(o.valueToday), rent = money(o.rent), expenses = money(o.expenses);
   value.placeholder = `e.g. ${fmt.numberField(p.offer.offerPrice)}`;

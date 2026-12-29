@@ -32,7 +32,7 @@ export function numberInput(kind, start, blankZero = false) {
   const input = el('input', { class: 'input', type: 'text', inputmode: 'decimal', autocomplete: 'off' });
   const show = (v) => { input.value = blankZero && !v ? '' : kind === 'pct' ? fmt.percentInput(v) : kind === 'money' || kind === 'count' ? fmt.numberField(v) : String(v); };
   show(start);
-  keepNumber(input);
+  keepNumber(input, kind === 'money');
   return { input, show, value: () => { const { value } = commitNumericInput(input.value, { money: kind === 'money' }); return Math.max(0, kind === 'pct' ? value / 100 : value); } };
 }
 

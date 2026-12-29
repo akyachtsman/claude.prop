@@ -39,7 +39,7 @@ export function escrowButton({ prop, onEdit }) {
 
   function open(opener) {
     const now = escrowOf(prop);
-    const deposit = keepNumber(el('input', { class: 'input', type: 'text', inputmode: 'decimal', autocomplete: 'off', placeholder: 'e.g. 25,000', value: now.deposit ? fmt.numberField(now.deposit) : '' }));
+    const deposit = keepNumber(el('input', { class: 'input', type: 'text', inputmode: 'decimal', autocomplete: 'off', placeholder: 'e.g. 25,000', value: now.deposit ? fmt.numberField(now.deposit) : '' }), true);
     const dates = DEADLINES.map(([key, label]) => {
       const input = el('input', { class: 'input', type: 'date', value: now.dates[key] || '' });
       // Closing is done when the stage says Closed.

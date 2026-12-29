@@ -14,14 +14,14 @@ function sayUnread(typed) {
 }
 
 /** A number's box in a window: what cannot be read is put back, and said so, as in a
- *  dashboard field, so Save never stores it as 0. Returns the box. */
-export function keepNumber(input) {
+ *  dashboard field, so Save never stores it as 0. `money` as in js/mathinput.js. Returns the box. */
+export function keepNumber(input, money = false) {
   let before = input.value;
   input.addEventListener('focus', () => { before = input.value; });
   // Cleared by typing, not on leaving: Save must not move under the press that leaves.
   input.addEventListener('input', () => window.House.message(input, ''));
   input.addEventListener('change', () => {
-    if (!commitNumericInput(input.value).unread) { before = input.value; return; }
+    if (!commitNumericInput(input.value, { money }).unread) { before = input.value; return; }
     const why = sayUnread(input.value);   // seen once Save has closed the window
     input.value = before;
     input.dispatchEvent(new Event('input', { bubbles: true }));   // a total worked out while typing
@@ -57,7 +57,7 @@ function numericInput(value, label, onChange, { toValue = (v) => v, show = Strin
   const editing = () => document.activeElement === input && !input.readOnly;
   input.setNumber = (v) => { bare = String(v ?? ''); input.value = editing() ? bare : show(bare); };
   // Selected, as tabbing into a field does, so typing replaces the number.
-  input.addEventListener('focus', () => { if (!input.readOnly) { input.value = bare; input.select(); } });
+  input.addEventListener('focus', () => { if (!input.readOnly) { input.value = input.defaultValue = bare; input.select(); } });
   input.addEventListener('blur', () => { input.value = show(bare); });
   return input;
 }
