@@ -5,6 +5,7 @@ import { el, houseDialog, field, cancelButton, primaryButton } from '../dom.js';
 import * as fmt from '../format.js';
 import { commitNumericInput } from '../mathinput.js';
 import { keepNumber } from './fields.js';
+import { TARGETS_ON } from '../config.js';
 import { criteria, DEFAULTS } from '../criteria.js';
 
 // [label, path in the criteria, 'pct' stored as a ratio | 'num' | 'money' and 'count', shown with commas]
@@ -62,7 +63,7 @@ export function openCriteria({ opener, save }) {
       build(MINIMUMS, true),
       el('h3', { text: 'Your cash' }),
       build(CASH, true),
-      el('p', { class: 'view-note', text: 'Every deal and listing then says whether it fits. It does not change the verdict.' }),
+      el('p', { class: 'view-note', text: `Every deal${TARGETS_ON ? ' and listing' : ''} then says whether it fits. It does not change the verdict.` }),
       el('h3', { text: 'New deals start with' }),
       build(NEW_DEAL, false),
       el('p', { class: 'view-note', text: 'Deals you already have keep their own loan and assumptions.' }),
