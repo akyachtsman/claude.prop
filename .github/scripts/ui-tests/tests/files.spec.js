@@ -5,6 +5,9 @@ import { test, expect } from './lib/fixtures.js';
 import { TEST_UID, installSignedIn } from './_supabase-mock.js';
 import { sampleProperty } from '../../../../js/sample.js';
 
+// Long scenarios: a slow WebKit runner takes ten times what Chromium does.
+test.describe.configure({ timeout: 90_000 });
+
 const PDF = { name: 'Offering memorandum.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 invented') };
 const SHEET = { name: 'Rent roll.xlsx', mimeType: 'application/zip', buffer: Buffer.from([0x50, 0x4b, 3, 4, 0, 0]) };
 const PNG = { name: 'front.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAACgAAAAeCAYAAABe3VzdAAAAW0lEQVR4AezSwQkAIAwEQUlt9mRPNqkVBAL7CWQFX3oQJhf7ntf5xmp+HJAuSEEFqQDN20EFqQDN20EFqQDN20EFqQDN20EFqQDNT+kgdcrzCuY2tRcFa075rw8AAP//3G72ygAAAAZJREFUAwC26F/d7MsUwgAAAABJRU5ErkJggg==', 'base64') };
