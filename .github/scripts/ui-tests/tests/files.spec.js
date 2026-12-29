@@ -501,3 +501,19 @@ test('S82 A file sent for a page that was drawn again, or for a save whose fate 
   expect(files.stored.size).toBe(1);
   expect(deal().log.files).toHaveLength(1);
 });
+
+test('S82 A rent roll added right after its listing stays with that listing', async ({ page }) => {
+  const { files, rows } = await openDeal(page);
+  await page.goto('./#/properties');
+  await page.locator('.toolbar button', { hasText: 'Import' }).first().click();
+  await page.locator('.import-ta').fill('https://www.crexi.com/properties/2606773/california-3091-marysville-boulevard');
+  await page.locator('.import-modal .dialog-footer .btn-primary').click();
+  await page.locator('.papers-modal input[type=file]').setInputFiles({ name: 'roll.csv', mimeType: 'text/csv', buffer: Buffer.from('Tenant,SF,Monthly Rent\nInvented Cafe,1200,2400\nTotal,1200,2400\n') });
+  const review = page.locator('.review-modal');
+  await expect(review.getByLabel('Keep roll.csv with this property, private to your account')).toBeChecked();
+  await review.locator('.dialog-footer .btn-primary').click();
+  const made = () => [...rows.values()].find((r) => r.id !== 'a')?.data;
+  await expect.poll(() => made()?.log?.files.map((f) => f.name)).toEqual(['roll.csv']);
+  expect([...files.stored.keys()]).toEqual([made().log.files[0].path]);
+  expect(made().log.files[0].path.startsWith(`${TEST_UID}/${made().id}/`)).toBe(true);
+});

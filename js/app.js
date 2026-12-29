@@ -21,15 +21,16 @@ import { renderMap } from './views/map.js';
 import { verdictPill } from './views/verdict-pill.js';
 import { openCriteria } from './views/criteria-form.js';
 import { classifyImportInput, parseLoopNetHtml } from './importparse.js';
-import { readFile, textPages, Unreadable, ACCEPT, MOST_MB } from './docfile.js';
-import { readDocument, readSomething, applyReading } from './docread.js';
+import { textPages } from './docfile.js';
+import { applyReading } from './docread.js';
 import { reviewReading } from './views/import-review.js';
+import { askForPapers, docDrop, readPages } from './views/papers.js';
 import { prospectDeal, dealFor } from './prospects.js';
 import { isOwned } from './owned.js';
 import { withFile } from './log.js';
 import { canKeep, deleteFilesOf, keepFile, settleFiles, sinceDeleted, takeBack, useFiles } from './filestore.js';
 import { DOCUMENTS, judge, pathsOf } from './dealfiles.js';
-import { newProperty, normalizeLoans, applyEstimates, sameListing, updateFromListing, isActive, isArchived } from './property.js';
+import { newProperty, normalizeLoans, applyEstimates, sameListing, updateFromListing, isActive, isArchived, isBlankTenant } from './property.js';
 
 const view = document.getElementById('view');
 const center = document.getElementById('topbar-center');
@@ -333,6 +334,7 @@ function showTargets() {
       return update(p, { status: 'added', property_id: deal.id });
     },
     hasDeal: (id) => !!id && !!store.get(id),
+    offerPapers: askInTurn,
     goMap: () => navigate('#/map'),
     open: openProperty,
     say: (text) => toast(text),
@@ -582,47 +584,36 @@ function loadSample() {
 function openImport() {
   const input = el('textarea', { class: 'input import-ta', rows: '3', 'aria-label': 'Listing URL, page source or table',
     placeholder: 'e.g. https://www.crexi.com/properties/…' });
-  const picker = el('input', { type: 'file', accept: ACCEPT, hidden: true });
-  const chooseBtn = el('button', { class: 'btn', type: 'button', text: 'Choose file', onclick: () => picker.click() });
-  const upload = el('div', { class: 'upload import-upload' }, [
-    window.House.icon('upload'), el('span', { text: 'Drag a rent roll or offering memorandum here, or' }), chooseBtn, picker,
-    el('span', { class: 'upload-limits', text: `PDF, Excel or CSV, up to ${MOST_MB} MB. It is read on this device.` }),
-  ]);
+  const drop = docDrop({
+    onStart: () => { say(''); busy(true); importBtn.textContent = 'Import'; },
+    onRead: (reading, name, file) => (reading ? review(reading, name, file) : busy(false)),
+  });
   const importBtn = primaryButton('Import');
   const blankBtn = el('button', { class: 'btn', type: 'button', text: 'Start blank instead' });
   // design.md §10: one dialog shell; the error or the success line sits right
   // under the box (§18, House.message), never only in a toast.
   const d = houseDialog({
-    title: 'Import listing or rent roll', className: 'import-modal', initialFocus: chooseBtn,
+    title: 'Import listing or rent roll', className: 'import-modal', initialFocus: drop.chooseBtn,
     body: [
-      upload,
+      drop.box,
       field('Or paste a listing URL, page source or table', input),
       el('p', { class: 'view-note', text: 'A Crexi listing\u2019s URL. For LoopNet, the page source: open the listing, press Ctrl+U, select all and copy. Or cells copied from a spreadsheet.' }),
     ],
     footer: [cancelButton(), blankBtn, importBtn],
   });
-  const say = (text, kind) => window.House.message(input, text, kind ? { kind } : undefined);
-  const busy = (on) => { d.setBusy(on); importBtn.disabled = on; blankBtn.disabled = on; chooseBtn.disabled = on; importBtn.textContent = on ? 'Importing…' : 'Import'; };
-  const finish = async (property) => {
+  const say = (text) => window.House.message(input, text);
+  const busy = (on) => { d.setBusy(on); importBtn.disabled = on; blankBtn.disabled = on; drop.chooseBtn.disabled = on; importBtn.textContent = on ? 'Importing…' : 'Import'; };
+  const review = (reading, name, file) => { d.setBusy(false); d.close(); takeReading(reading, name, undefined, undefined, file); };
+  const finish = (property) => {
     const fresh = applyEstimates(property);   // the listing function prices insurance at one flat rate
     const held = sameListing(store.list(), fresh);
-    if (held) {
-      d.setBusy(false);
-      d.close();
-      return importAgain(held, fresh);
-    }
-    const saved = saveNew(applyDefaults(fresh));
-    if (!saved) { busy(false); return; }             // offline reject (store toasts)
-    // Confirm success in the still-open dialog, then open the property after a
-    // brief beat so the "import successful" line registers before the switch.
-    importBtn.textContent = 'Imported';
-    say('✓ Import successful. Opening the property…', 'ok');
+    const saved = held ? null : saveNew(applyDefaults(fresh));
+    if (!held && !saved) { busy(false); return; }    // offline reject (store toasts)
+    d.setBusy(false);
+    d.close();
+    if (held) { importAgain(held, fresh); return; }
     toast('Listing imported.');
-    setTimeout(() => {
-      d.setBusy(false);
-      d.close();
-      openProperty(saved.id);
-    }, 1000);
+    offerPapers(saved.id, openProperty);
   };
   // A Crexi URL goes to the Edge Function; LoopNet page source is parsed here.
   // Either way the answer is { ok, property } or { ok: false, error }.
@@ -635,42 +626,18 @@ function openImport() {
     catch { return { ok: false, error: 'Import needs a connection. Try again in a moment.' }; }
     return mod.importListing(raw);
   }
-  // A document: its pages are read, then shown to take from. `box` is where a refusal goes.
-  async function fromPages(box, name, getPages, file) {
-    let reading;
-    try {
-      const pages = await getPages();
-      reading = readDocument(pages);
-      if (pages.of > pages.length) reading.notes.push({ ok: false, text: `Only the first ${pages.length} of its ${pages.of} pages were read.` });
-      if (!readSomething(reading)) throw new Unreadable('No tenants, expenses or property details were found in it. A rent roll needs a row of headings such as Tenant, SF and Rent.');
-    } catch (e) {
-      if (!(e instanceof Unreadable)) console.warn(e);
-      busy(false); chooseBtn.textContent = 'Choose file';
-      window.House.message(box, `${name && `${name}: `}${e instanceof Unreadable ? e.message : 'This could not be read. Try saving it again, or as Excel.'}`);
-      return;
-    }
-    d.setBusy(false); d.close();
-    takeReading(reading, name, undefined, undefined, file);
-  }
-  const fromFile = (file) => {
-    if (!file || chooseBtn.disabled) return;
-    window.House.message(upload, ''); say(''); busy(true); importBtn.textContent = 'Import';
-    chooseBtn.textContent = 'Reading\u2026';
-    fromPages(upload, file.name, () => readFile(file, (n, of) => { chooseBtn.textContent = `Reading page ${n} of ${of}\u2026`; }), file);
-  };
-  picker.addEventListener('change', () => { fromFile(picker.files[0]); picker.value = ''; });
-  const over = (on) => (e) => { if (on !== null) e.preventDefault(); upload.classList.toggle('is-over', !!on); };
-  upload.addEventListener('dragover', over(true));
-  upload.addEventListener('dragleave', over(null));
-  upload.addEventListener('drop', (e) => { over(false)(e); fromFile(e.dataTransfer.files[0]); });
   noFileDrop(d.box);
 
   async function doImport() {
     const raw = input.value.trim();
     const kind = classifyImportInput(raw);
     if (kind === 'empty') { say('Choose a file, or paste a listing URL, page source or table first.'); return; }
-    window.House.message(upload, ''); say(''); busy(true);
-    if (kind === 'table') { fromPages(input, '', () => textPages(input.value)); return; }
+    window.House.message(drop.box, ''); say(''); busy(true);
+    if (kind === 'table') {
+      const reading = await readPages(input, '', () => textPages(input.value));
+      if (reading) review(reading, ''); else busy(false);
+      return;
+    }
     const res = kind === 'url' ? await fromUrl(raw)
       : kind === 'html' ? parseLoopNetHtml(raw)
       : { ok: false, error: "That doesn't look like a listing URL, page source or table. Paste a Crexi URL, the LoopNet page source, or cells copied from a spreadsheet." };
@@ -681,11 +648,46 @@ function openImport() {
   blankBtn.addEventListener('click', () => { d.close(); createNew(); });
 }
 
+// A deal just made from a listing has no rent yet: ask for the document that has it, and
+// read that onto the same deal (FR-59), which then opens. `after(id)` when there is
+// nothing to add; Cancel in What was read asks again. Called right after the save, it does not
+// wait for the account: the question goes away by itself if the save is refused (the store says why).
+async function offerPapers(id, after = () => {}) {
+  const landed = store.landed(id), deal = store.get(id);
+  if (!deal) return;
+  if (isArchived(deal) || !deal.tenants.every(isBlankTenant)) { after(id); return; }
+  const got = await askForPapers(deal, landed);
+  if (!got) { if (store.get(id)) after(id); }
+  else if (!(await takeReading(got.reading, got.fileName, id, undefined, got.file))) await offerPapers(id, after);
+}
+
+// Listings added on Targets are asked about one at a time, while Targets is what is open:
+// a deal one of them opened, or another page, ends the questions.
+let asking = Promise.resolve();
+const onTargets = () => location.hash === '#/targets';
+function askInTurn(id) {
+  asking = asking.catch(() => {}).then(async () => {
+    if (!onTargets()) return;
+    await offerPapers(id);
+    if (onTargets() && document.activeElement === document.body) view.querySelector('[role="tab"][aria-selected="true"]')?.focus();   // its row is gone
+  });
+}
+
+// Whether a deal a document was meant for cannot take it any more, after saying so.
+function goneFrom(id) {
+  const held = store.get(id);
+  if (held && !isArchived(held)) return false;
+  toast(held ? 'That property is in Archived now. Choose again where to put this.' : 'That property no longer exists. Choose again where to put this.', { error: true });
+  return true;
+}
+
 // What a document says, ticked by the person, onto a new deal or one already here.
 // `was` is an earlier answer that could not be saved, to start from. `file` is the
-// document itself, kept with the deal when that is ticked (FR-65); each answer that
-// is not saved takes its copy back, and the next one sends it again.
+// document itself, kept with the deal when that is ticked (FR-65); each answer that is not
+// saved takes its copy back, and the next one sends it again. Resolves to whether it was
+// taken (false: Cancel).
 async function takeReading(reading, fileName, into, was, file, newId = store.newId()) {
+  if (into && goneFrom(into)) into = '';
   const blank = () => applyDefaults(newProperty({ id: newId }));
   // One that can be read but not kept (text with no .csv on its name) is not offered.
   // Nor is one that was moved or changed on the device since it was read.
@@ -693,31 +695,29 @@ async function takeReading(reading, fileName, into, was, file, newId = store.new
   const { kind } = start ? judge(new Uint8Array(start), file, DOCUMENTS) : {};
   const keep = kind ? (id, onPart) => keepFile(id || newId, { blob: file, kind, name: file.name }, onPart) : null;
   const choice = await reviewReading({ reading, fileName, deals: activeDeals(), blank, into, was, keep });
-  if (!choice) return;
+  if (!choice) return false;
   const { kept } = choice, withKept = (p) => (kept ? withFile(p, kept) : p);
   const settle = (dealId) => { if (kept) settleFiles(dealId, { kept: [kept.path] }); };   // a save the account refuses takes its file back
-  const again = (target, answer) => { if (kept) takeBack(choice.deal ? choice.deal.id : newId, [kept.path]); takeReading(reading, fileName, target, answer, file, newId); };
+  const again = (target, answer) => { if (kept) takeBack(choice.deal ? choice.deal.id : newId, [kept.path]); return takeReading(reading, fileName, target, answer, file, newId); };
   if (!choice.deal) {
-    const p = saveNew({ ...withKept(applyReading(blank(), choice.taken, { offerToo: true })), name: choice.name || 'New property' });
-    if (p) { settle(p.id); if (store.isStorageOK()) toast('Property added.'); else warnStorage(); openProperty(p.id); } else again('', choice);   // not saved: what was read is not lost
-    return;
+    const p = saveNew({ ...withKept(applyReading(blank(), choice.taken)), name: choice.name || 'New property' });
+    if (!p) return again('', choice);   // not saved: what was read is not lost
+    settle(p.id);
+    if (store.isStorageOK()) toast('Property added.'); else warnStorage();
+    openProperty(p.id);
+    return true;
   }
   const id = choice.deal.id, held = store.get(id);
-  if (!held || isArchived(held)) {
-    toast(held ? 'That property is in Archived now. Choose again where to put this.' : 'That property no longer exists. Choose again where to put this.', { error: true });
-    again('', { ...choice, ticks: { ...choice.ticks, info: null } });   // the details were ticked for that deal
-    return;
-  }
+  if (goneFrom(id)) return again('', { ...choice, ticks: { ...choice.ticks, info: null } });   // the details were ticked for that deal
   // Changed in another tab while the review was open: what it was held against is gone.
   if (held.updatedAt !== choice.deal.updatedAt) {
     toast('That property was changed meanwhile. Look over the figures again.', { error: true });
-    again(id, { ...choice, ticks: { ...choice.ticks, info: null } });   // its details may be filled in now
-    return;
+    return again(id, { ...choice, ticks: { ...choice.ticks, info: null } });   // its details may be filled in now
   }
   const before = deepCopy(held);
   normalizeLoans(before);
   const saved = store.save(withKept(applyReading(before, choice.taken)));
-  if (!saved) { again(id, choice); return; }   // offline reject (store toasts): what was read is not lost
+  if (!saved) return again(id, choice);   // offline reject (store toasts): what was read is not lost
   settle(id);
   // One change, so Undo on the deal's page takes the whole reading back.
   const sameHistory = historyId === id && committedState && committedState.updatedAt === held.updatedAt;
@@ -727,6 +727,7 @@ async function takeReading(reading, fileName, into, was, file, newId = store.new
   committedState = deepCopy(saved);
   if (store.isStorageOK()) toast('Property updated.'); else warnStorage();
   if (location.hash === '#/p/' + encodeURIComponent(id)) showDashboard(id, { refresh: true }); else openProperty(id);
+  return true;
 }
 
 // The listing is already here as a deal someone may have worked on, so nothing is
@@ -748,13 +749,13 @@ async function importAgain(held, fresh) {
   const choice = await d.done;
   if (choice === 'copy') {
     const p = saveNew(applyDefaults({ ...fresh, id: store.newId() }));
-    if (p) { toast('Listing imported as a separate deal.'); openProperty(p.id); }
+    if (p) { toast('Listing imported as a separate deal.'); offerPapers(p.id, openProperty); }
   } else if (choice === 'update') {
     const now = store.get(held.id);
     if (!now) { toast('That property no longer exists.', { error: true }); return; }
     if (!store.save(updateFromListing(now, fresh))) return;
     toast('Listing details updated.');
-    openProperty(held.id);
+    offerPapers(held.id, openProperty);
   }
 }
 
