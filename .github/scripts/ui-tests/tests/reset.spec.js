@@ -254,6 +254,9 @@ test('S91 reset link — a refused password or a lost connection says so, keeps 
   await atGate(cleared);
   expect(service.saved).toHaveLength(1);
   // The sign-in found to be over while saving: the sign-in page is what shows, and says why.
+  // The other tabs are closed: one of them could find out first, which ends the form before Save.
+  await tab.close();
+  await cleared.close();
   const over = await openLink(context, 'three');
   await onForm(over);
   service.renewDead = true;
