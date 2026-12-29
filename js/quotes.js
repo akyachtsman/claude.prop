@@ -2,11 +2,10 @@
 // (absent until one is saved), and the deal's figures on each. Pure (no DOM, no
 // storage). A quote is a full set of Loan 1 terms with its points and lender fees.
 
-import { compute, irr, loanPayment, remainingBalance } from './model.js';
+import { HOLD_YEARS, compute, irr, loanPayment, remainingBalance } from './model.js';
 import { feeLinesOf } from './cash.js';
 
 export const MAX_QUOTES = 4;
-const COST_YEARS = 5;   // the hold
 
 const NUMBERS = ['ltv', 'rate', 'termYears', 'maturityYears', 'points', 'fees'];
 const num = (v) => Number(v) || 0;
@@ -39,7 +38,7 @@ export function onQuote(p, q) {
 /** What the loan costs a year with its points and fees counted, as a rate, over 5
  *  years or until it comes due or is paid off, if sooner; null when it cannot be told. */
 function rateWithFees(loan, upfront) {
-  const years = Math.min(COST_YEARS, loan.maturityYears || COST_YEARS, loan.type === 'CONV' ? loan.termYears : COST_YEARS);
+  const years = Math.min(HOLD_YEARS, loan.maturityYears || HOLD_YEARS, loan.type === 'CONV' ? loan.termYears : HOLD_YEARS);
   const months = Math.round(years * 12), pay = loanPayment(loan);
   if (months < 1 || pay === null || !(loan.amount > upfront)) return null;
   const flows = [upfront - loan.amount, ...Array(months).fill(pay)];
