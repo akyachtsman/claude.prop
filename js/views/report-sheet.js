@@ -1,7 +1,7 @@
 // views/report-sheet.js — a deal's report drawn as a sheet of paper, and printing it:
 // the same for the person who made it (report.js) and one who opened its link (share.js).
 
-import { el, scrollWrap } from '../dom.js';
+import { el, scrollWrap, busy } from '../dom.js';
 import { showPhoto } from '../filestore.js';
 
 const cellClass = (i, words, text) => [i >= words ? 'num' : '', i >= words && text.startsWith('-') ? 'neg' : ''].filter(Boolean).join(' ') || null;
@@ -34,15 +34,17 @@ export function reportSheet(r) {
 
 // The browser names the PDF after the page's title.
 let waiting = false;
-export async function printReport(r) {
+export async function printReport(r, button) {
   if (waiting) return;
   // An uploaded photo's address is asked for first: wait for it to show, but not for long.
   const photo = document.querySelector('.report-photo');
   if (photo && !photo.naturalWidth) {
     waiting = true;
+    const done = busy(button, 'Preparing…');
     const at = location.hash;
     await new Promise((done) => { ['load', 'error'].forEach((type) => photo.addEventListener(type, done, { once: true })); setTimeout(done, 5000); });
     waiting = false;
+    done();
     if (location.hash !== at || !document.querySelector('.report')) return;   // another page is up
   }
   const was = document.title;

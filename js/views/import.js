@@ -6,7 +6,7 @@
 // opens one just changed, with that change as one Undo step; `signedOut` says whether the
 // sign-in page is up.
 
-import { el, toast, houseDialog, field, cancelButton, primaryButton, noFileDrop } from '../dom.js';
+import { el, toast, houseDialog, field, cancelButton, primaryButton, noFileDrop, busy, painted } from '../dom.js';
 import * as store from '../store.js';
 import { LISTING_IMPORT_ON } from '../config.js';
 import { applyDefaults } from '../criteria.js';
@@ -35,8 +35,8 @@ export function importer({ view, activeDeals, openProperty, openChanged, createN
     const input = el('textarea', { class: 'input import-ta', rows: '3', 'aria-label': takes[0].toUpperCase() + takes.slice(1),
       placeholder: LISTING_IMPORT_ON ? 'e.g. https://www.crexi.com/properties/…' : null });
     const drop = docDrop({
-      onStart: () => { say(''); busy(true); importBtn.textContent = 'Import'; },
-      onRead: (reading, name, file) => (reading ? review(reading, name, file) : busy(false)),
+      onStart: () => { say(''); hold(true); },   // the file box says it is reading
+      onRead: (reading, name, file) => (reading ? review(reading, name, file) : working(false)),
     });
     const importBtn = primaryButton('Import');
     const blankBtn = el('button', { class: 'btn', type: 'button', text: 'Start blank instead' });
@@ -52,7 +52,9 @@ export function importer({ view, activeDeals, openProperty, openChanged, createN
       footer: [cancelButton(), blankBtn, importBtn],
     });
     const say = (text) => window.House.message(input, text);
-    const busy = (on) => { d.setBusy(on); importBtn.disabled = on; blankBtn.disabled = on; drop.chooseBtn.disabled = on; importBtn.textContent = on ? 'Importing…' : 'Import'; };
+    const hold = (on) => { d.setBusy(on); importBtn.disabled = on; blankBtn.disabled = on; drop.chooseBtn.disabled = on; };
+    let idle = null;   // gives Import its own words back
+    const working = (on) => { if (idle) idle(); idle = null; hold(on); if (on) idle = busy(importBtn, 'Importing…'); };
     // Busy, it closes by itself only when the session ends: what was on its way is then nobody's.
     const over = () => !d.box.isConnected;
     const review = (reading, name, file) => { if (over()) return; d.setBusy(false); d.close(); takeReading(reading, name, undefined, undefined, file); };
@@ -61,7 +63,7 @@ export function importer({ view, activeDeals, openProperty, openChanged, createN
       const fresh = applyEstimates(property);   // the listing function prices insurance at one flat rate
       const held = sameListing(store.list(), fresh);
       const saved = held ? null : saveNew(applyDefaults(fresh));
-      if (!held && !saved) { busy(false); return; }    // offline reject (store toasts)
+      if (!held && !saved) { working(false); return; }    // offline reject (store toasts)
       d.setBusy(false);
       d.close();
       if (held) { importAgain(held, fresh); return; }
@@ -85,18 +87,19 @@ export function importer({ view, activeDeals, openProperty, openChanged, createN
       const raw = input.value.trim();
       const kind = classifyImportInput(raw);
       if (kind === 'empty') { say(`Choose a file, or paste a ${takes} first.`); return; }
-      window.House.message(drop.box, ''); say(''); busy(true);
+      window.House.message(drop.box, ''); say(''); working(true);
+      if (kind !== 'url') await painted();   // pasted text is read on the spot, which holds the page still
       if (kind === 'table') {
         const reading = await readPages(input, '', () => textPages(input.value));
-        if (reading) review(reading, ''); else busy(false);
+        if (reading) review(reading, ''); else working(false);
         return;
       }
-      if (!LISTING_IMPORT_ON) { say("That doesn't look like a table. Paste cells copied from a spreadsheet."); busy(false); return; }
+      if (!LISTING_IMPORT_ON) { say("That doesn't look like a table. Paste cells copied from a spreadsheet."); working(false); return; }
       const res = kind === 'url' ? await fromUrl(raw)
         : kind === 'html' ? parseLoopNetHtml(raw)
         : { ok: false, error: "That doesn't look like a listing URL, page source or table. Paste a Crexi URL, the LoopNet page source, or cells copied from a spreadsheet." };
       if (res.ok) finish(res.property);
-      else { say(res.error); busy(false); }
+      else { say(res.error); working(false); }
     }
     importBtn.addEventListener('click', doImport);
     blankBtn.addEventListener('click', () => { d.close(); createNew(); });

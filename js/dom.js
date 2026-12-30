@@ -34,6 +34,23 @@ export function render(node, children) {
   for (const c of kids) if (c) node.appendChild(c);
 }
 
+/** design.md §4 *While working*: the button is off and says what it is doing until the
+ *  function returned is called. Call it before anything that is waited for. An icon-only
+ *  button shows "…" and carries the words in its names. */
+export function busy(button, label) {
+  if (button.textContent.trim()) return window.House.busy(button, label);
+  const names = ['aria-label', 'title'].map((n) => [n, button.getAttribute(n)]);
+  const done = window.House.busy(button, '…');
+  names.forEach(([n]) => button.setAttribute(n, label));
+  return () => { done(); names.forEach(([n, was]) => (was === null ? button.removeAttribute(n) : button.setAttribute(n, was))); };
+}
+
+/** Resolves once what was just changed is on the screen: for work that holds the page still. */
+export const painted = () => new Promise((done) => {
+  const late = setTimeout(done, 200);   // a tab in the background draws no frames
+  requestAnimationFrame(() => setTimeout(() => { clearTimeout(late); done(); }));
+});
+
 /** A toast (design.md §18), the house one: shown at the bottom, one at a time;
  *  success fades by itself, an error is red, announced, and stays longer. */
 export function toast(message, { error = false } = {}) {

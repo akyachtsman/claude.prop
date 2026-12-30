@@ -6,7 +6,7 @@
 // deleting it; this is where it lives until restored (an owner exception to
 // design.md §7's Archived (N) pop-over, recorded in CLAUDE.md).
 
-import { el, render, dragScroll } from '../dom.js';
+import { el, render, dragScroll, busy } from '../dom.js';
 import { METRICS, bestWorst, metricCells, metricsCache, prospect, verdictHeader, verdictCell, sortHeader, bindSort, sortRows, backLink } from './compare.js';
 
 export function renderArchive(container, ctx) {
@@ -32,10 +32,10 @@ export function renderArchive(container, ctx) {
   function actions(p) {
     const name = p.name || 'property';
     const del = `Delete ${name} permanently`;
-    return el('div', { class: 'row-actions' }, [
-      el('button', { class: 'btn archive-restore', type: 'button', 'data-writes': '', 'aria-label': `Restore ${name}`, title: 'Restore to Properties', onclick: () => ctx.restore(p), text: 'Restore' }),
-      el('button', { class: 'btn btn-icon archive-del', type: 'button', 'data-writes': '', 'aria-label': del, title: del, onclick: (e) => ctx.remove(p, e.currentTarget) }, [window.House.icon('trash')]),
-    ]);
+    const restore = el('button', { class: 'btn archive-restore', type: 'button', 'data-writes': '', 'aria-label': `Restore ${name}`, title: 'Restore to Properties', onclick: () => ctx.restore(p), text: 'Restore' });
+    const remove = el('button', { class: 'btn btn-icon archive-del', type: 'button', 'data-writes': '', 'data-id': p.id, 'aria-label': del, title: del, onclick: (e) => ctx.remove(p, e.currentTarget) }, [window.House.icon('trash')]);
+    if (ctx.removing(p.id)) { busy(remove, 'Deleting…'); restore.disabled = true; }   // the table drawn again meanwhile
+    return el('div', { class: 'row-actions' }, [restore, remove]);
   }
 
   const metricsOf = metricsCache();

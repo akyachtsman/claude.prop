@@ -27,7 +27,7 @@ export function renderReport(container, { property, picks, back, shares }) {
         group('What goes in', parts.filter((x) => !x.own)),
         group('Your own view, left out unless you tick it', parts.filter((x) => x.own)),
         el('div', { class: 'report-acts' }, [
-          el('button', { class: 'btn btn-primary', type: 'button', text: 'Print or save as PDF', onclick: () => printReport(shown) }),
+          el('button', { class: 'btn btn-primary', type: 'button', text: 'Print or save as PDF', onclick: (e) => printReport(shown, e.currentTarget) }),
           shares ? el('button', { class: 'btn', type: 'button', ...OPENS, text: 'Share a link', onclick: (e) => openShare(e.currentTarget, {
             shares, dealId: property.id, report: forLink(shown, property), otherPhoto: forLink(shown, property).photo !== shown.photo, own: parts.filter((x) => x.own && picks[x.key]).map((x) => x.label) }) }) : null,
         ]),

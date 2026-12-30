@@ -3,7 +3,7 @@
 // A file is read here, on the device; what it says is shown by views/import-review.js
 // before anything is saved.
 
-import { el, houseDialog, cancelButton, noFileDrop } from '../dom.js';
+import { el, houseDialog, cancelButton, noFileDrop, busy } from '../dom.js';
 import { readFile, Unreadable, ACCEPT, MOST_MB } from '../docfile.js';
 import { readDocument, readSomething } from '../docread.js';
 import { safeImageUrl as safeUrl } from '../media.js';
@@ -35,9 +35,9 @@ export function docDrop({ onStart = () => {}, onRead }) {
     if (!file || chooseBtn.disabled) return;
     window.House.message(box, '');
     onStart();
-    chooseBtn.disabled = true; chooseBtn.textContent = 'Reading\u2026';
+    const done = busy(chooseBtn, 'Reading\u2026');
     const reading = await readPages(box, file.name, () => readFile(file, (n, of) => { chooseBtn.textContent = `Reading page ${n} of ${of}\u2026`; }));
-    chooseBtn.disabled = false; chooseBtn.textContent = 'Choose file';
+    done(); chooseBtn.disabled = false;
     onRead(reading, file.name, file);
   };
   picker.addEventListener('input', (e) => e.stopPropagation());   // to the dialog it would be typing, which Escape keeps

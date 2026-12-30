@@ -7,7 +7,7 @@ import { signIn, signUp, resetPassword, updatePassword, signOut, getSession, hel
 import { SIGN_UPS_OPEN } from './config.js';
 import { cloudOps, fileOps, prospectOps, shareOps } from './cloud.js';
 import * as store from './store.js';
-import { el, clear, toast, houseDialog, field, cancelButton, primaryButton } from './dom.js';
+import { el, clear, toast, busy, houseDialog, field, cancelButton, primaryButton } from './dom.js';
 import { sampleProperty, demoProperties } from './sample.js';
 import { missingFixtures } from './reconcile.js';
 
@@ -156,10 +156,13 @@ function renderControl(session) {
   if (session && session.user) {
     slot.appendChild(el('span', { class: 'account__email', text: session.user.email }));
     slot.appendChild(el('button', { class: 'menu-item', type: 'button', text: 'Sign out',
-      onclick: async () => {
-        const slow = setTimeout(toast, 1000, 'Signing out…');
-        await signOut();
-        clearTimeout(slow);
+      onclick: async (e) => {
+        // The menu closes on the press, so the words go in a toast as well.
+        const done = busy(e.currentTarget, 'Signing out…'), said = toast('Signing out…');
+        const r = await signOut();
+        done();
+        if (!r.ok && store.backendKind() === 'cloud') toast("Couldn't sign out. Check your connection and try again.", { error: true });
+        else said.remove();
       } }));
   }
   // Logged out: nothing here — the full-page auth gate owns sign-in.

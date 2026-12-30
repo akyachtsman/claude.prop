@@ -212,7 +212,7 @@ test('S82 Deleting a deal permanently deletes its files, and a file that is gone
   await page.locator('.archive-del').click();
   await expect(page.locator('dialog.dialog[open]')).toContainText('Its files and photos are deleted too.');
   await page.locator('dialog.dialog[open] .btn-delete').click();
-  await expect(page.locator('.toast.err')).toContainText('so it is still here');
+  await expect(page.locator('.compare-actions-col .inline-msg.err')).toContainText('so it is still here');
   expect(rows.size).toBe(1);
   files.fail = null;
   await page.locator('.archive-del').click();
@@ -408,7 +408,7 @@ test('S82 A deal restored on another device since the Archive was drawn keeps it
   await page.route('**/rest/v1/properties**', cut);
   await page.locator('.archive-del').click();
   await page.locator('dialog.dialog[open] .btn-delete').click();
-  await expect(page.locator('.toast.err')).toHaveText("Couldn't delete Alpha, so it is still here. Try again.");
+  await expect(page.locator('.compare-actions-col .inline-msg.err')).toHaveText("Couldn't delete Alpha, so it is still here. Try again.");
   expect([rows.size, files.stored.size]).toEqual([1, 1]);
   await page.unroute('**/rest/v1/properties**', cut);
 
@@ -462,7 +462,7 @@ test('S82 Deleting a deal permanently holds what changed while its files went: t
   await page.route('**/rest/v1/properties**', (route) => (down && route.request().method() === 'DELETE' ? route.abort() : route.fallback()));
   await ask();
   letGo();
-  await expect(page.locator('.toast.err', { hasText: 'The files of Alpha are deleted, but it is still here' })).toBeVisible();
+  await expect(page.locator('.compare-actions-col .inline-msg.err', { hasText: 'The files of Alpha are deleted, but it is still here' })).toBeVisible();
   await expect(page.locator('.archive-del')).toBeEnabled();
   down = false;
   await archive(true);

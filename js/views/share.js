@@ -3,7 +3,7 @@
 // a link opens (#/shared/<token>), with no sign-in. A link holds the report as it was
 // when it was made (js/report.js), never the deal, and ends after 30 days.
 
-import { el, render, houseDialog, primaryButton, cancelButton, toast, viewOnlyOffline } from '../dom.js';
+import { el, render, houseDialog, primaryButton, cancelButton, toast, viewOnlyOffline, busy } from '../dom.js';
 import * as fmt from '../format.js';
 import { readReport } from '../report.js';
 import { printReport, reportSheet } from './report-sheet.js';
@@ -44,20 +44,28 @@ export function openShare(opener, { shares, dealId, report, own, otherPhoto }) {
       el('div', { class: 'share-row' }, ended ? [off] : [input, el('button', { class: 'btn', type: 'button', text: 'Copy', onclick: () => copy(address, input) }), off]),
     ]);
     off.addEventListener('click', async () => {
-      off.disabled = true;
+      window.House.message(off, '');
+      const done = busy(off, ended ? 'Removing…' : 'Switching off…');
       try { await shares.remove(link.token); item.remove(); count(); toast(ended ? 'Link removed.' : 'Link switched off.'); make.focus(); }
-      catch (e) { off.disabled = false; toast(ended ? "Couldn't remove it. Try again." : "Couldn't switch it off, so the link still works. Try again.", { error: true }); }
+      catch (e) {
+        done();
+        window.House.message(off, ended ? "Couldn't remove it. Try again." : "Couldn't switch it off, so the link still works. Try again.", { after: off.closest('.share-row') });
+        off.focus();
+      }
     });
     if (first) links.prepend(item); else links.append(item);
     return input;
   };
   make.addEventListener('click', async () => {
-    make.disabled = true;
+    window.House.message(make, '');
+    const done = busy(make, 'Making…');
     d.setBusy(true);
-    try { const input = add(await shares.create(dealId, report), true); count(); input.focus(); input.select(); toast('Link made.'); }
-    catch (e) { toast("Couldn't make the link. Check your connection and try again.", { error: true }); }
+    let input = null;
+    try { input = add(await shares.create(dealId, report), true); }
+    catch (e) { window.House.message(make, "Couldn't make the link. Check your connection and try again.", { after: status }); }
     d.setBusy(false);
-    make.disabled = false;
+    done();
+    if (input) { count(); input.focus(); input.select(); toast('Link made.'); } else make.focus();
   });
   shares.list(dealId).then((all) => { all.forEach((link) => add(link)); count(); })
     .catch(() => say("Couldn't load the links you have made. Close this and try again."));
@@ -85,7 +93,7 @@ export async function renderShared(container, { load, isCurrent }) {
   render(container, [
     el('div', { class: 'report-controls report-controls--shared' }, [
       el('p', { class: 'view-note', text: `Shared with you. This link works until ${fmt.shortDate(found.until)}.` }),
-      el('button', { class: 'btn', type: 'button', text: 'Print or save as PDF', onclick: () => printReport(report) }),
+      el('button', { class: 'btn', type: 'button', text: 'Print or save as PDF', onclick: (e) => printReport(report, e.currentTarget) }),
     ]),
     reportSheet(report),
   ]);

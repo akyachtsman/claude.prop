@@ -4,7 +4,7 @@
 // time the page opens; nothing is kept on the device. js/prospects.js holds the
 // scoring and the deal a prospect becomes; app.js does the writes.
 
-import { el, render, scrollWrap, field } from '../dom.js';
+import { el, render, scrollWrap, field, busy } from '../dom.js';
 import * as fmt from '../format.js';
 import { commitNumericInput } from '../mathinput.js';
 import { criteria } from '../criteria.js';
@@ -46,6 +46,17 @@ let filters = { ...NO_FILTERS };
 try { filters = { ...filters, ...JSON.parse(localStorage.getItem(FILTERS_KEY) || '{}') }; } catch (e) { /* none */ }
 const filtering = () => !!(filters.minCap || filters.maxPrice || filters.type || filters.city);
 
+// A row waiting for the account, and why its last write failed, by listing. Both outlast a
+// redraw of the page: a refused save draws it again before the answer comes back.
+const saving = new Map();   // id -> { label, word, done }: the button pressed, and its way back
+const failed = new Map();   // id -> { label, why }
+window.addEventListener('hashchange', () => { if (!location.hash.startsWith('#/targets')) failed.clear(); });
+let redraw = null;          // (id, patch): draws the page that is up again
+
+const rowButtons = (id) => [...document.querySelectorAll(`.targets-table tr[data-id="${CSS.escape(id)}"] .row-actions button`)];
+const pressed = (id, label) => rowButtons(id).find((b) => b.getAttribute('aria-label') === label);
+const beside = (button, why) => window.House.message(button, why, { after: button.closest('.row-actions') });
+
 export function renderTargets(container, ctx) {
   const host = el('div');
   const mapButton = ctx.signedIn ? el('button', { class: 'btn', type: 'button', id: 'targets-map', onclick: () => ctx.goMap(), text: 'Map' }) : null;
@@ -80,7 +91,6 @@ export function renderTargets(container, ctx) {
     const exchanges = ctx.exchanges();   // 1031 exchanges that can still name a replacement
     const inTab = (status) => rows.filter((r) => r.p.status === status);
 
-    const saving = new Set();   // ids of rows waiting for the account
     const tabBtn = {}, panel = {};
     for (const [status] of STATUSES) {
       tabBtn[status] = el('button', { type: 'button', role: 'tab', id: `targets-tab-${status}`, 'aria-controls': `targets-panel-${status}`, 'aria-selected': String(status === tab) });
@@ -145,6 +155,12 @@ export function renderTargets(container, ctx) {
     ]);
     window.House.segmented(tabs);
     draw();
+    redraw = (id, patch) => {
+      if (!host.isConnected) return;
+      const row = rows.find((r) => r.p.id === id);
+      if (row && patch) Object.assign(row.p, patch);
+      draw();
+    };
 
     function draw() {
       for (const [status, word] of STATUSES) {
@@ -187,55 +203,67 @@ export function renderTargets(container, ctx) {
       ]);
       render(panel[tab], [scrollWrap('table-wrap compare-wrap', table)]);
       bindSort(table, (k, d) => { sortKey = k; sortDir = d; return draw(); });
+      for (const [id, { label, why }] of failed) { const b = pressed(id, label); if (b) beside(b, why); }
       return table;
     }
 
-    // One act on one row: the button waits for the account, then the row leaves
-    // for its new tab and focus goes to the row that took its place, unless the
-    // table was redrawn meanwhile (the user is elsewhere). A failed write leaves
-    // the row where it was (app.js says why).
-    async function act(r, btn, run, said, then) {
-      const tr = btn.closest('tr'), at = [...tr.parentNode.children].indexOf(tr);
-      const hold = (on) => {
-        saving[on ? 'add' : 'delete'](r.p.id);
-        host.querySelectorAll(`tr[data-id="${CSS.escape(r.p.id)}"] .row-actions button`).forEach((b) => { b.disabled = on; });
-      };
-      hold(true);
-      const next = await run(r.p);
-      hold(false);
-      if (!next) return;
-      Object.assign(r.p, next);
+    // One act on one row: the button says what it is doing while the account is
+    // written, then the row leaves for its new tab and focus goes to the row that
+    // took its place, unless the table was redrawn meanwhile (the user is
+    // elsewhere). A failed write leaves the row where it was and says why beside it.
+    async function act(r, btn, word, run, said, then) {
+      const tr = btn.closest('tr'), at = [...tr.parentNode.children].indexOf(tr), { id } = r.p;
+      const job = { label: btn.getAttribute('aria-label'), word };
+      failed.delete(id);
+      tr.querySelectorAll('.compare-actions-col .inline-msg').forEach((n) => n.remove());
+      saving.set(id, job);
+      job.done = busy(btn, word);
+      rowButtons(id).forEach((b) => { b.disabled = true; });
+      const { failed: why, patch } = await run(r.p);
+      saving.delete(id);
+      if (why) {
+        failed.set(id, { label: job.label, why });
+        job.done();
+        rowButtons(id).forEach((b) => { b.disabled = false; });
+        const again = pressed(id, job.label);
+        if (!again) { ctx.say(why, { error: true }); return; }   // that row is not on screen now
+        beside(again, why);
+        if (document.activeElement === document.body) again.focus();
+        return;
+      }
+      Object.assign(r.p, patch);
       ctx.say(said);
       if (host.isConnected) {
         const stayed = tr.isConnected, table = draw();
         if (stayed) {
-          const row = table && table.tBodies[0].rows[Math.min(at, table.tBodies[0].rows.length - 1)];
-          (row ? row.querySelector('.row-actions button') : tabBtn[tab]).focus();
+          const next = table && table.tBodies[0].rows[Math.min(at, table.tBodies[0].rows.length - 1)];
+          (next ? next.querySelector('.row-actions button') : tabBtn[tab]).focus();
         }
-      }
-      if (then) then(next);
+      } else if (redraw) redraw(id, patch);
+      if (then) then(patch);
     }
 
     function actions(r) {
       const { p } = r, name = p.name;
-      const to = (status, word, said, primary) => el('button', {
+      const to = (status, word, doing, said, primary) => el('button', {
         class: 'btn' + (primary ? ' btn-primary' : ''), type: 'button', 'aria-label': `${word} ${name}`, text: word,
-        onclick: (e) => act(r, e.currentTarget, (x) => ctx.update(x, { status }), `${name} ${said}.`),
+        onclick: (e) => act(r, e.currentTarget, doing, (x) => ctx.update(x, { status }), `${name} ${said}.`),
       });
       const add = (word) => el('button', {
         class: 'btn btn-primary targets-add', type: 'button', 'aria-label': `${word}: ${name}`, text: word,
-        onclick: (e) => act(r, e.currentTarget, ctx.add, `${name} added to your properties.`, (now) => ctx.offerPapers(now.property_id)),
+        onclick: (e) => act(r, e.currentTarget, 'Adding…', ctx.add, `${name} added to your properties.`, (now) => ctx.offerPapers(now.property_id)),
       });
       const set = {
-        new: () => [add('Add to my properties'), to('kept', 'Keep', 'kept'), to('dismissed', 'Dismiss', 'dismissed')],
-        kept: () => [add('Add to my properties'), to('dismissed', 'Dismiss', 'dismissed')],
-        dismissed: () => [to('new', 'Restore', 'restored to New')],
+        new: () => [add('Add to my properties'), to('kept', 'Keep', 'Keeping…', 'kept'), to('dismissed', 'Dismiss', 'Dismissing…', 'dismissed')],
+        kept: () => [add('Add to my properties'), to('dismissed', 'Dismiss', 'Dismissing…', 'dismissed')],
+        dismissed: () => [to('new', 'Restore', 'Restoring…', 'restored to New')],
         added: () => [ctx.hasDeal(p.property_id)
           ? el('button', { class: 'btn', type: 'button', 'aria-label': `Open ${name}`, text: 'Open', onclick: () => ctx.open(p.property_id) })
           : add('Add again')],
       };
       const buttons = set[p.status]();
-      buttons.forEach((b) => { b.disabled = saving.has(p.id); });
+      const job = saving.get(p.id);   // the table drawn again while the row waits
+      if (job) buttons.forEach((b) => { if (b.getAttribute('aria-label') === job.label) job.done = busy(b, job.word); else b.disabled = true; });
       return el('div', { class: 'row-actions' }, buttons);
     }
   }
