@@ -143,8 +143,7 @@ missing. All in `.github/scripts/ui-tests/tests/`; the generic `app.spec.js` cov
   reconcile, so a signed-in empty account behaves like a local first run ("Load sample deal" /
   "+ Add property").
 - `auth.spec.js` (S23–S28) holds the logged-out gate states and the fresh-account seed, with the
-  auth client stubbed: register the `**/auth/v1/**` catch-all route FIRST and the `token` /
-  `recover` specifics LAST (Playwright's last-registered route wins).
+  auth client stubbed.
 
 ## Generic scenarios that skip here
 - Desktop skips `S2`, `NAV` and `ENTRY` (3 skipped / 52 passed). `S2` by design: S23–S28 cover the
