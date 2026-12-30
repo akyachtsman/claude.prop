@@ -244,6 +244,7 @@ test('S72 A long tenant list scrolls inside its card — one screen, totals and 
 
 test('S37 KPI values fit their tiles — a huge deal shrinks or wraps a value, never overlaps the next tile', async ({ page }) => {
   const errors = watchErrors(page);
+  await page.addInitScript(() => { window.resizeErrors = []; addEventListener('error', (e) => window.resizeErrors.push(e.message)); });
   await loadSample(page);
   await setField(page, 'input[aria-label="Offer price"]', '9999999999');   // multi-billion NPV / All-In
   await expect.poll(async () => (await kpis(page))['5-yr NPV']).toMatch(/\$\d{1,3}(,\d{3}){3}/);
@@ -262,6 +263,13 @@ test('S37 KPI values fit their tiles — a huge deal shrinks or wraps a value, n
   // Nothing cut: every value is still shown in full.
   const values = await page.locator('.kpi__value').allTextContents();
   for (const v of values) expect(v).not.toMatch(/…|NaN|Infinity|undefined/);
+  // Re-fitting on a resize raises no ResizeObserver error (Chromium reports it only on window).
+  test.info().annotations.push({ type: 'viewport-override', description: 'widths 1024 and 1440' });
+  for (const width of [1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.evaluate(() => new Promise((done) => { requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 50))); }));
+  }
+  expect(await page.evaluate(() => window.resizeErrors)).toEqual([]);
   expect(errors).toEqual([]);
 });
 

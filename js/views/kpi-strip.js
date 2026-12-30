@@ -59,10 +59,12 @@ export function kpiStrip(onChanged) {
     });
   }
   // Re-fit when the strip is mounted or its width changes (window resize, a
-  // breakpoint); stop observing once the dashboard is gone.
+  // breakpoint); stop observing once the dashboard is gone. In the next frame:
+  // fitting can change the strip's height, and doing that inside the observer
+  // raises "ResizeObserver loop completed with undelivered notifications".
   const resized = new ResizeObserver(() => {
     if (!strip.isConnected) { resized.disconnect(); return; }
-    fit();
+    requestAnimationFrame(fit);
   });
   resized.observe(strip);
 
