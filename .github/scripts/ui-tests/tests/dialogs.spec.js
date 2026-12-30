@@ -985,6 +985,19 @@ test('S93 A button that opens a window says whether it is open', async ({ page }
   await page.click('#nav-markets');
   await page.waitForSelector('#view h1:text-is("Markets")');
   await eachOpens(3);              // Market conditions, + Add market, and the empty page's own
+  // A window that gives way to another (a market, then its Edit form) leaves the button open.
+  await page.click('.toolbar-add');
+  await page.locator('.market-modal').getByLabel('Market', { exact: true }).fill('Reno, NV');
+  await page.click('.market-modal .btn-primary');
+  await expect(page.locator('dialog.dialog')).toHaveCount(0);
+  const market = page.locator('.markets-table .row-open');
+  await market.click();
+  await page.locator('dialog.dialog[open]').getByRole('button', { name: 'Edit', exact: true }).click();
+  await expect(page.locator('dialog.dialog')).toHaveCount(1);     // the first one is gone, the form is up
+  await expect(page.locator('.market-modal[open] .dialog-title')).toHaveText('Edit market');
+  await expect(market).toHaveAttribute('aria-expanded', 'true');
+  await page.keyboard.press('Escape');
+  await expect(market).toHaveAttribute('aria-expanded', 'false');
   await page.click('#nav-home');
   await page.waitForSelector('#home-criteria');
   await eachOpens(1);
