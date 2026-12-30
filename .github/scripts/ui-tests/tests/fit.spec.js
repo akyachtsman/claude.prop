@@ -259,15 +259,15 @@ for (const short of [false, true]) {
   });
 }
 
-// The dashboard's top bar: every control is on screen and is what a tap at its
-// centre lands on. A sideways-scroll check cannot see this case: between 961 and
-// about 1290px the switcher, pills and undo/redo used to paint over the nav
-// without widening the page, so a tap on Restore hit Redo. Checked at the
+// The dashboard's top bar, and Undo and Redo in the deal strip: every control is on
+// screen and is what a tap at its centre lands on. A sideways-scroll check cannot see this case: between 961 and
+// about 1290px the switcher and pills used to paint over the nav without
+// widening the page, so a tap on one control hit another. Checked at the
 // project's own width, then at 1024 (iPad landscape) and 1280 (a small laptop).
-async function topbarProblems(page) {
-  return page.evaluate(() => {
+async function topbarProblems(page, selector = '.topbar button, .topbar a, .topbar .pill, .topbar .account > *') {
+  return page.evaluate((sel) => {
     const problems = [];
-    const controls = document.querySelectorAll('.topbar button, .topbar a, .topbar .pill, .topbar .account > *');
+    const controls = document.querySelectorAll(sel);
     for (const c of controls) {
       const b = c.getBoundingClientRect();
       if (!b.width || !b.height) continue;
@@ -277,7 +277,14 @@ async function topbarProblems(page) {
       if (!hit || !(c === hit || c.contains(hit))) problems.push(`COVERED: ${name} (a tap lands on ${hit ? hit.className || hit.tagName : 'nothing'})`);
     }
     return problems;
-  });
+  }, selector);
+}
+async function historyProblems(page) {
+  await expect(page.locator('.deal-strip .history-btn')).toHaveCount(2);
+  await page.locator('.deal-strip .history-btn').first().scrollIntoViewIfNeeded();
+  const problems = await topbarProblems(page, '.deal-strip .history-btn');
+  await page.evaluate(() => window.scrollTo(0, 0));
+  return problems;
 }
 
 test('S41 top bar fits — every dashboard top-bar control is on screen and tappable', async ({ page, renderWitness }) => {
@@ -295,11 +302,13 @@ test('S41 top bar fits — every dashboard top-bar control is on screen and tapp
   await page.waitForSelector('.kpi-strip');
   await page.mouse.move(1, page.viewportSize().height - 1);
   expect(await topbarProblems(page), `at ${page.viewportSize().width}px`).toEqual([]);
+  expect(await historyProblems(page), `Undo and Redo at ${page.viewportSize().width}px`).toEqual([]);
 
   test.info().annotations.push({ type: 'viewport-override', description: 'widths 1024 and 1280' });
   for (const width of [1024, 1280]) {
     await page.setViewportSize({ width, height: page.viewportSize().height });
     expect(await topbarProblems(page), `at ${width}px`).toEqual([]);
+    expect(await historyProblems(page), `Undo and Redo at ${width}px`).toEqual([]);
   }
   expect(errors).toEqual([]);
 });

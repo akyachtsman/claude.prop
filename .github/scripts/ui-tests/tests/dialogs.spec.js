@@ -955,3 +955,51 @@ test('S71 Loan quotes — lenders beside Loan 1 from Lender view, kept with the 
   expect(await kpis(page)).toEqual(before);
   expect(errors).toEqual([]);
 });
+
+test('S93 A button that opens a window says whether it is open', async ({ page }) => {
+  test.setTimeout(90_000);
+  const errors = watchErrors(page);
+  await loadSample(page);
+  // Each one on the page: closed, open while its window is up, closed again.
+  async function eachOpens(atLeast) {
+    const openers = page.locator('#view [aria-haspopup="dialog"], .topbar [aria-haspopup="dialog"]').filter({ visible: true });
+    const n = await openers.count();
+    expect(n).toBeGreaterThanOrEqual(atLeast);
+    for (let i = 0; i < n; i += 1) {
+      const btn = openers.nth(i), name = await btn.evaluate((b) => b.getAttribute('aria-label') || b.textContent);
+      await expect(btn, name).toHaveAttribute('aria-expanded', 'false');
+      await btn.click();
+      await expect(page.locator('dialog.dialog[open]'), name).toHaveCount(1);
+      await expect(btn, name).toHaveAttribute('aria-expanded', 'true');
+      await page.keyboard.press('Escape');
+      await expect(page.locator('dialog.dialog[open]'), name).toHaveCount(0);
+      await expect(btn, name).toHaveAttribute('aria-expanded', 'false');
+    }
+  }
+  // Rename, Details, Photos, Leases, Once full, Rollover, Letter, Log, Cash to close,
+  // Lender view, Sell or refinance, After tax, Deal checks
+  await eachOpens(13);
+  await openList(page);
+  await page.waitForSelector('#btn-criteria');
+  await eachOpens(2);              // Buying criteria, Import
+  await page.click('#nav-markets');
+  await page.waitForSelector('#view h1:text-is("Markets")');
+  await eachOpens(3);              // Market conditions, + Add market, and the empty page's own
+  // A window that gives way to another (a market, then its Edit form) leaves the button open.
+  await page.click('.toolbar-add');
+  await page.locator('.market-modal').getByLabel('Market', { exact: true }).fill('Reno, NV');
+  await page.click('.market-modal .btn-primary');
+  await expect(page.locator('dialog.dialog')).toHaveCount(0);
+  const market = page.locator('.markets-table .row-open');
+  await market.click();
+  await page.locator('dialog.dialog[open]').getByRole('button', { name: 'Edit', exact: true }).click();
+  await expect(page.locator('dialog.dialog')).toHaveCount(1);     // the first one is gone, the form is up
+  await expect(page.locator('.market-modal[open] .dialog-title')).toHaveText('Edit market');
+  await expect(market).toHaveAttribute('aria-expanded', 'true');
+  await page.keyboard.press('Escape');
+  await expect(market).toHaveAttribute('aria-expanded', 'false');
+  await page.click('#nav-home');
+  await page.waitForSelector('#home-criteria');
+  await eachOpens(1);
+  expect(errors).toEqual([]);
+});

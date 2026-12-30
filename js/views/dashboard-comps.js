@@ -3,7 +3,7 @@
 // not on the dashboard, so the deal's page has nothing more on it. It works on a
 // copy: Save stores it as one undo step, Cancel leaves the deal as it was.
 
-import { el, render, houseDialog, scrollWrap, field, cancelButton, primaryButton, toast, viewOnlyOffline, tableHead } from '../dom.js';
+import { OPENS, el, render, houseDialog, scrollWrap, field, cancelButton, primaryButton, toast, viewOnlyOffline, tableHead } from '../dom.js';
 import * as fmt from '../format.js';
 import { compute } from '../model.js';
 import { rentPer } from '../stabilized.js';
@@ -32,7 +32,7 @@ export function compsLines(prop, open) {
   const said = verdictLine(prop, s) || (rows.length ? `${plural(rows.length, 'comp')} kept with this deal.` : 'What similar buildings sold for, ask and rent for.');
   return el('div', { class: 'comps-lines' }, [
     el('div', {}, [el('h3', { text: 'Comparable buildings' }), el('p', { class: 'view-note', text: said })]),
-    el('button', { class: 'btn', type: 'button', 'aria-haspopup': 'dialog', text: rows.length ? `Comps (${rows.length})` : 'Comps', onclick: open }),
+    el('button', { class: 'btn', type: 'button', ...OPENS, text: rows.length ? `Comps (${rows.length})` : 'Comps', onclick: open }),
   ]);
 }
 

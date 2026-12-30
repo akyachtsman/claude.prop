@@ -3,7 +3,7 @@
 // then the user's own markets, best first, each with its verdict from
 // js/markets.js. Every figure is typed in; nothing is fetched.
 
-import { el, render, scrollWrap, houseDialog, field, cancelButton, primaryButton } from '../dom.js';
+import { OPENS, el, render, scrollWrap, houseDialog, field, cancelButton, primaryButton } from '../dom.js';
 import * as fmt from '../format.js';
 import { evalMath } from '../mathinput.js';
 import { MARKET_TYPES, RATE_FIELDS, NATIONAL_FIELDS, conditionsAge, fieldsFor, marketData, neededCap, newMarket, rankMarkets, ratesDate, sameRecord, screenMarket } from '../markets.js';
@@ -176,7 +176,7 @@ export function renderMarkets(container, ctx) {
   const ranked = rankMarkets(markets.map((market) => ({ market, screen: screenMarket(market, c) })));
   const rows = ranked.map(({ market: k, screen: s }, i) => {
     const need = neededCap(k.type, c);
-    const open = el('button', { class: 'row-open', type: 'button', text: k.name, onclick: (e) => openMarket(k, s, e.currentTarget) });
+    const open = el('button', { class: 'row-open', type: 'button', ...OPENS, text: k.name, onclick: (e) => openMarket(k, s, e.currentTarget) });
     const pill = verdictPill(s);
     return [open, k.type, pill, [`${s.passed} of ${s.judged}`, s.judged ? s.passed / s.judged : null], pct(k.capRate),
       gap(k.capRate, need),
@@ -188,8 +188,8 @@ export function renderMarkets(container, ctx) {
   render(container, [
     el('h1', { text: 'Markets' }),
     el('div', { class: 'toolbar' }, [
-      el('button', { class: 'btn', type: 'button', 'data-writes': '', onclick: (e) => openConditions(e.currentTarget), text: 'Market conditions' }),
-      el('button', { class: 'btn btn-primary toolbar-add', type: 'button', 'data-writes': '', onclick: add, text: '+ Add market' }),
+      el('button', { class: 'btn', type: 'button', 'data-writes': '', ...OPENS, onclick: (e) => openConditions(e.currentTarget), text: 'Market conditions' }),
+      el('button', { class: 'btn btn-primary toolbar-add', type: 'button', 'data-writes': '', ...OPENS, onclick: add, text: '+ Add market' }),
     ]),
     age.stale ? el('p', { class: 'banner', role: 'status', text: `${conditionsAge({ asOf: ratesDate(c) }).stale ? 'These conditions' : 'The national figures'} were entered ${fmt.shortDate(c.asOf)}, over 30 days ago. Update them in Market conditions before trusting a verdict.` }) : null,
     el('h2', { class: 'markets-head', text: 'By property type today' }),
@@ -203,10 +203,11 @@ export function renderMarkets(container, ctx) {
     render(mine, [table([['Market'], ['Type'], ['Verdict'], ['Rules passed', 1], ['Cap rate', 1], ['Gap', 1], ['Rent growth', 1], ['Vacancy', 1],
       ['Under construction', 1], ['Population', 1], ['Jobs', 1], ['Deals', 1]], rows, true)]);
   } else {
-    window.House.empty(mine, {
+    const none = window.House.empty(mine, {
       title: 'No markets yet.',
       text: 'Add a place and property type you are considering, with figures from a market report, to see whether it is worth a look.',
       action: { label: '+ Add market', onClick: (e) => openForm(e && e.currentTarget), primary: true },
     });
+    for (const [name, value] of Object.entries(OPENS)) none.querySelector('.empty-act').setAttribute(name, value);
   }
 }

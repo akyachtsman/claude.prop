@@ -100,6 +100,13 @@ export function placeAbove(node, anchor, { gap, margin, align }) {
   node.style.top = top + 'px';
 }
 
+/** On a button that opens a dialog (design.md, Accessibility). houseDialog keeps
+ *  aria-expanded true while the dialog is open. */
+export const OPENS = { 'aria-haspopup': 'dialog', 'aria-expanded': 'false' };
+/** The dialog each opener last opened: one replaced by another (a market, then its
+ *  Edit form) must not mark the opener closed. */
+const openedBy = new WeakMap();
+
 /** The house dialog (design.md §10): a native <dialog class="dialog"> with its
  *  title and × in the header, a body and a right-aligned footer, opened through
  *  House.dialog, which owns focus, Esc, the backdrop press, the busy and
@@ -119,7 +126,14 @@ export function houseDialog({ title, className = '', body = [], footer = [], act
     ...(footer.length ? [el('div', { class: 'dialog-footer' }, footer)] : []),
   ]);
   document.body.appendChild(box);
-  const done = window.House.dialog.open(box, { opener, initialFocus }).then((value) => { box.remove(); return value; });
+  const from = opener || document.activeElement;
+  const tracked = from && from.getAttribute('aria-haspopup') === 'dialog';
+  if (tracked) { openedBy.set(from, box); from.setAttribute('aria-expanded', 'true'); }
+  const done = window.House.dialog.open(box, { opener, initialFocus }).then((value) => {
+    box.remove();
+    if (tracked && openedBy.get(from) === box) from.setAttribute('aria-expanded', 'false');
+    return value;
+  });
   return {
     box, done,
     close: (value) => window.House.dialog.close(box, value),

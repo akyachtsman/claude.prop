@@ -2,8 +2,8 @@
 
 Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
 
-- `index.html` — app shell: top bar (brand + property switcher, verdict with its reason, Undo, Redo
-  and Edit on the dashboard + static nav: Home, Analysis, Properties, Targets, Markets, then a ⋮ menu: Backup · Load backup · account) and
+- `index.html` — app shell: top bar (brand + property switcher, verdict with its reason, and Edit
+  on the dashboard + static nav: Home, Analysis, Properties, Targets, Markets, then a ⋮ menu: Backup · Load backup · account) and
   `<main id="view">`; loads `styles/components.js` (`defer`) then `js/app.js`. JSON export/import is
   labelled **Backup** / **Load backup**, so "Restore" means only bringing an archived deal back
   (`design.md` §2) and only "Import listing or rent roll" reads as an import (it takes an offering memorandum too).

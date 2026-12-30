@@ -289,6 +289,7 @@ export function renderDashboard(container, ctx) {
     dealCell('Fees', [feesInput, out.feesCell]),
     dealCell('Improvements', offerField('improvements', 'Improvements')),
     el('div', { class: 'deal-cell deal-cell--target-combo' }, [capRow.row, dscrRow.row]),
+    el('div', { class: 'deal-cell deal-cell--history' }, [ctx.undoButton, ctx.redoButton]),
   ]);
   // The Photos and Listing-details buttons, and the three overlays they open,
   // live in dashboard-media.js — its header says why that cut narrows this file's
@@ -555,9 +556,9 @@ export function renderDashboard(container, ctx) {
   const rightStack = el('div', { class: 'col-3 stack' }, [assumeCard, checks.card, methodCard]);
 
   // Actions — rendered into the top bar (keeps the dashboard one-screen) ----
-  // Undo, Redo and Edit. Edits save as they are committed (no Save), and Archive
-  // lives on each Properties card.
-  render(ctx.actionsHost, [ctx.undoButton, ctx.redoButton, editBtn]);
+  // Edit alone: Undo and Redo sit in the deal strip. Edits save as they are
+  // committed (no Save), and Archive lives on each Properties card.
+  render(ctx.actionsHost, [editBtn]);
 
   render(container, [
     kpis.strip,

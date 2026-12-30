@@ -2,7 +2,7 @@
 // property opens the sale, and the Sold table holds each 1031 exchange to its
 // dates (js/exchange.js). Nothing is stored until Save.
 
-import { el, render, houseDialog, field, cancelButton, primaryButton, viewOnlyOffline } from '../dom.js';
+import { OPENS, el, render, houseDialog, field, cancelButton, primaryButton, viewOnlyOffline } from '../dom.js';
 import * as fmt from '../format.js';
 import { commitNumericInput } from '../mathinput.js';
 import { ESTIMATE, soldOf, exchangeOf } from '../exchange.js';
@@ -118,7 +118,7 @@ export function soldSection(sold, ctx) {
         numCell(x ? fmt.money(x.atLeast) : '—'),
         numCell(fmt.shortDate(s.on), { sub: s.price ? `for ${fmt.money(s.price)}` : '' }),
         el('td', { class: 'owned-actions' }, [el('div', { class: 'row-actions' }, [
-          el('button', { class: 'btn', type: 'button', 'data-writes': '', 'aria-label': `Edit the sale of ${nameOf(p)}`, onclick: (e) => openSale(p, e.currentTarget, ctx), text: 'Edit' }),
+          el('button', { class: 'btn', type: 'button', 'data-writes': '', 'aria-label': `Edit the sale of ${nameOf(p)}`, ...OPENS, onclick: (e) => openSale(p, e.currentTarget, ctx), text: 'Edit' }),
         ])]),
       ]);
     })),

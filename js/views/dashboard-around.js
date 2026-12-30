@@ -3,7 +3,7 @@
 // lives there, so the deal's page has nothing more on it. Nothing is sent before the
 // button that says what goes where; what comes back is saved as one undo step.
 
-import { el, render, field, houseDialog, scrollWrap, cancelButton, primaryButton, toast, viewOnlyOffline, tableHead } from '../dom.js';
+import { OPENS, el, render, field, houseDialog, scrollWrap, cancelButton, primaryButton, toast, viewOnlyOffline, tableHead } from '../dom.js';
 import * as fmt from '../format.js';
 import { CHECK_RING, FLOOD_WORDS, RINGS, aroundAddress, aroundOf, peopleWords } from '../around.js';
 import { sameRecord } from '../markets.js';
@@ -19,7 +19,7 @@ export function aroundLines(prop, open) {
   const said = a && `${a.flood ? floodName(a.flood) : 'Flood zone not known yet'}. ${a.people ? `${peopleWords(a.people[CHECK_RING])} people within ${miles(CHECK_RING)}` : 'People nearby not known yet'}.${a.income && a.income[CHECK_RING] ? ` Average household income there ${incomeWords(a.income[CHECK_RING]).toLowerCase()}.` : ''}`;
   return el('div', { class: 'around-lines' }, [
     el('div', {}, [el('h3', { text: 'Around this address' }), el('p', { class: 'view-note', text: said || 'The flood zone, and how many people live nearby.' })]),
-    el('button', { class: 'btn', type: 'button', 'aria-haspopup': 'dialog', text: 'Nearby', onclick: open }),
+    el('button', { class: 'btn', type: 'button', ...OPENS, text: 'Nearby', onclick: open }),
   ]);
 }
 

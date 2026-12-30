@@ -4,7 +4,7 @@
 // on it; its one action, Archive, sits in the top-right corner and is confirmed
 // by app.js.
 
-import { el, render } from '../dom.js';
+import { OPENS, el, render } from '../dom.js';
 import * as fmt from '../format.js';
 import { compute } from '../model.js';
 import { criteria, verdict } from '../criteria.js';
@@ -156,7 +156,7 @@ export function firstRun(ctx) {
     action: { label: '+ Add property', onClick: () => ctx.newProperty(), primary: true },
   });
   box.querySelector('.empty-act').after(
-    el('button', { class: 'btn empty-act', type: 'button', onclick: () => ctx.importUrl(), text: IMPORT_LABEL }),
+    el('button', { class: 'btn empty-act', type: 'button', ...OPENS, onclick: () => ctx.importUrl(), text: IMPORT_LABEL }),
     el('button', { class: 'btn empty-act', type: 'button', onclick: () => ctx.loadSample(), text: 'Load sample deal' }),
   );
   return host;
@@ -212,10 +212,10 @@ export function renderList(container, ctx) {
       showSel, sortSel,
       el('button', { class: 'btn', type: 'button', id: 'nav-compare', onclick: () => ctx.goCompare(), text: 'Compare' }),
       el('button', { class: 'btn', type: 'button', id: 'nav-map', onclick: () => ctx.goMap(), text: 'Map' }),
-      el('button', { class: 'btn', type: 'button', id: 'btn-criteria', 'data-writes': '', onclick: (e) => ctx.openCriteria(e.currentTarget), text: 'Buying criteria' }),
+      el('button', { class: 'btn', type: 'button', id: 'btn-criteria', 'data-writes': '', ...OPENS, onclick: (e) => ctx.openCriteria(e.currentTarget), text: 'Buying criteria' }),
       ctx.ownedCount() || ctx.sold().length ? el('button', { class: 'btn', type: 'button', id: 'nav-owned', onclick: () => ctx.goOwned(), text: `Owned (${ctx.ownedCount()})` }) : null,
       archivedButton(ctx),
-      el('button', { class: 'btn', type: 'button', 'data-writes': '', onclick: () => ctx.importUrl(), text: IMPORT_LABEL }),
+      el('button', { class: 'btn', type: 'button', 'data-writes': '', ...OPENS, onclick: () => ctx.importUrl(), text: IMPORT_LABEL }),
       el('button', { class: 'btn btn-primary toolbar-add', type: 'button', 'data-writes': '', onclick: () => ctx.newProperty(), text: '+ Add property' }),
     ]),
     committed && el('p', { class: 'view-note list-committed', text: committed }),

@@ -2,7 +2,7 @@
 // what is in it now, then the deals' next steps, soonest first. With no deals
 // yet, the same ways to start as the Properties page come first.
 
-import { el, render, download } from '../dom.js';
+import { OPENS, el, render, download } from '../dom.js';
 import * as fmt from '../format.js';
 import { compute } from '../model.js';
 import { criteria, verdict } from '../criteria.js';
@@ -26,7 +26,7 @@ function place({ id, title, now, about, href, onclick }) {
     el('span', { class: 'card-sub', text: about }),
   ];
   return href ? el('a', { class: 'card home-card', id, href }, inside)
-    : el('button', { class: 'card home-card', id, type: 'button', onclick, 'data-writes': '' }, inside);
+    : el('button', { class: 'card home-card', id, type: 'button', ...OPENS, onclick, 'data-writes': '' }, inside);
 }
 
 function dealsNow(deals) {
