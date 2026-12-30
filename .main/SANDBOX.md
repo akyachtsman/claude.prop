@@ -19,6 +19,3 @@ APP_URL=http://127.0.0.1:8099/ npx playwright test --project=desktop --project=m
 - Only when the ladder fails: add `-c playwright.local.config.js`, the wrapper config of
   `SANDBOX_RUNS.md`, created in that folder and git-excluded. Its browser is `/opt/pw-browsers/chromium`
   itself, a symlink with no subpath. Never run the webkit projects with it: they would get a Chromium binary.
-- Do not pass `--reporter=line` when the JSON report is needed: a CLI reporter replaces the
-  config's list, so the json reporter never writes.
-- A local failure is not evidence about the suite until CI has ruled on the same commit.

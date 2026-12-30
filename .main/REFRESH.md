@@ -20,9 +20,6 @@ records and its verdicts: `plugins/directives-toolkit/commands/refresh-repo.md` 
 | `.github/scripts/ui-tests/playwright.config.js` | The `baseURL` fill-in at the template's own `REPLACE_WITH_YOUR_APP_URL` placeholder; no marker |
 | `.github/scripts/ui-tests/tests/app.spec.js` | The `installSignedIn` boot, marked `PROJECT-SPECIFIC`, and `test` from `./_site.js` |
 
-- An upstream edit re-lists a file left unapplied, showing only the newer change while the local file
-  is behind by both, so disposition it against the whole template.
-
 ## `.github/scripts/`
 - This project's own, kept: `prospects-sql.mjs`, `rates-sql.mjs`, and `deep-review/` with its own `package-lock.json`.
 - `package-lock.json` beside them stays out.
