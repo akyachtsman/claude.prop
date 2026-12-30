@@ -28,8 +28,8 @@ Each is marked `// PROJECT-SPECIFIC` in the file; grep the marker, the file is a
 
 - Never re-add: the alpha-channel rejection (upstream's version exempts opaque `FF`/`F`), or a
   pair naming the `#FFFFFF` literal (the delete glyph uses `var(--color-on-danger)`, 6.01 by name).
-- Derive the pairs again (claude.directives `docs/standards/contrast-guardrail.md`, step 3), from
-  `styles/project.css` too, whenever that file gains a new fg/bg pairing. All of (1) is invisible to it.
+- When `styles/project.css` gains a new fg/bg pairing, derive its pairs the way claude.directives
+  `docs/standards/contrast-guardrail.md` step 3 does for `components.css`. All of (1) is invisible to it.
 - The house `styles/components.css` is not derived here: its text pairs are the hand-check list in
   `design.md` → *Accessibility*, all AA with Banker Navy values (status pairs 5.03–7.39,
   `on-danger` on `danger-hover` 7.74, `text-primary` on `accent-light` 12.82; control edge

@@ -9,9 +9,11 @@ section 2; how to run there: `.main/testing/SANDBOX_RUNS.md`.
   remote script, in its own sandboxed frame: [SECURITY.md](SECURITY.md)). Keep the client vendored.
 
 ## Running the suite
-- The shared wrapper config is `.github/scripts/ui-tests/playwright.local.config.js`; its browser is
-  `/opt/pw-browsers/chromium` itself, a symlink with no subpath. With
-  `python3 -m http.server 8099` serving the repo root, from that folder:
+- Create `.github/scripts/ui-tests/playwright.local.config.js` in each fresh container; it is not in the
+  repo. Content and git exclusion: `SANDBOX_RUNS.md`. Its browser is `/opt/pw-browsers/chromium`
+  itself, a symlink with no subpath.
+- Run only the two chromium projects with it: it would hand the webkit ones a Chromium binary.
+- With `python3 -m http.server 8099` serving the repo root, from that folder:
 ```
 PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci
 APP_URL=http://127.0.0.1:8099/ npx playwright test -c playwright.local.config.js --project=desktop --project=mobile-chrome
