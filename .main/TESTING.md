@@ -3,7 +3,7 @@
 <!-- Routed by the project index for test and QA work. Local sandbox runs: SANDBOX.md. -->
 
 ## UI Test Configuration
-Read by `ui-tester` and the Playwright kit at runtime.
+Read by `ui-tester` at runtime.
 | Key | Value |
 |---|---|
 | App URL | `https://akyachtsman.github.io/claude.prop/`. ⚠️ It must ALSO be the repository *variable* `APP_URL` (claude.directives `docs/standards/cicd-setup.md` Step 4): `qa-live.yml` fails in about 2 s without it, before checkout or the suite. Do not add a local fallback (upstream keeps the guard strict). The web-session proxy blocks the Actions variables API, so the user sets it. Re-check it first if `qa-live` goes red in seconds. |
