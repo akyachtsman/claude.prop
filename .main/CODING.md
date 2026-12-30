@@ -1,21 +1,14 @@
 # Coding standards — Property Analytics
 
 ## App code
-- Only inputs are persisted; every metric is recomputed on render (never stored), so numbers
-  can't go stale.
-- All dynamic text goes through `textContent` or the `el()` helper.
-- Every displayed value reads from `js/format.js`; no ad-hoc number formatting.
 - Rates: headline rates use `percent2()` (two decimals); every other percentage uses `percent()`
   (whole). A CAP of 5.13% and one of 5% are different deals, and the S5 fixture is stated to the cent.
 - Any change to the financial model keeps `js/sample.js` `EXPECTED` in sync and passes the S5
   fidelity test.
 
 ## No root-absolute paths
-- Pages serves this project under `/claude.prop/`, so a leading slash points at the domain root.
-  Use an app-relative URL (`new URL('js/store.js', document.baseURI).href`) in app source and test
-  specs.
-- Enforced by the "No root-absolute paths" step in `qa.yml`'s `project-checks` job, a local
-  addition `/refresh-repo` keeps.
+- claude.directives `.main/HOSTING.md`, for app source and test specs. Enforced by the
+  "No root-absolute paths" step in `qa.yml`'s `project-checks` job, a local addition a refresh keeps.
 - Known limit: a path built from a bare slash (`fetch('/' + p)`) is not detected; matching a
   standalone `'/'` would flag every `split('/')`. Reviewers catch that form by eye.
 
@@ -35,8 +28,8 @@ Each is marked `// PROJECT-SPECIFIC` in the file; grep the marker, the file is a
 
 - Never re-add: the alpha-channel rejection (upstream's version exempts opaque `FF`/`F`), or a
   pair naming the `#FFFFFF` literal (the delete glyph uses `var(--color-on-danger)`, 6.01 by name).
-- Derive the pairs again (claude.directives `docs/standards/contrast-guardrail.md`, its second pass)
-  whenever `styles/project.css` gains a new fg/bg pairing. All of (1) is invisible to it.
+- Derive the pairs again (claude.directives `docs/standards/contrast-guardrail.md`, step 3), from
+  `styles/project.css` too, whenever that file gains a new fg/bg pairing. All of (1) is invisible to it.
 - The house `styles/components.css` is not derived here: its text pairs are the hand-check list in
   `design.md` → *Accessibility*, all AA with Banker Navy values (status pairs 5.03–7.39,
   `on-danger` on `danger-hover` 7.74, `text-primary` on `accent-light` 12.82; control edge

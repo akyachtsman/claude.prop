@@ -23,8 +23,7 @@
 ## The one outbound integration
 - The `import-listing` Edge Function (server side, so no secret in the browser) fetches only known
   provider hosts from an id parsed out of a recognized listing URL, never an arbitrary URL. It asks the sign-in service
-  who the caller is (`signed-in.mjs`) and answers a signed-in person only; `verify_jwt` alone also lets the public key
-  through. Everything else is computed client-side.
+  who the caller is (`signed-in.mjs`) and answers a signed-in person only. Everything else is computed client-side.
 - Listing text and links in `public.prospects` were written by other people: shown through
   `textContent`, linked only when `safeImageUrl()` finds a web address, and loaded as one quoted JSON
   value (`.github/scripts/prospects-sql.mjs`).
@@ -100,15 +99,9 @@
   any account can write any row of its own.
 
 ## Supabase Defaults (claude.directives `.main/SUPABASE_AUDIT.md`; project `yucnxlimmrgzbqtdizle`, Postgres 17.6)
-1. **Default grants.** Migration `0004_revoke_default_table_privileges` revokes `TRUNCATE`,
-   `REFERENCES`, `TRIGGER` and `MAINTAIN` from `anon` / `authenticated` on every `public` table
-   and in `postgres`'s default privileges (version `20261029231356`). `authenticated` keeps
-   `SELECT` / `INSERT` / `UPDATE` / `DELETE`. Accepted residual: `supabase_admin`'s defaults
-   ([PROJECT.md](PROJECT.md)). Re-run both check queries after any new table.
-2. **pg_net:** N/A, not installed (nor `pg_cron` or `pg_graphql`).
-3. **Leaked-password protection:** applies (email + password). The organization is on the Pro
-   plan, so it is not an accepted risk. It is on (*Prevent use of leaked passwords*, Email
-   provider's Auth settings); the security advisor shows no `auth_leaked_password_protection`.
+- **Default grants:** revoked by migration `0004_revoke_default_table_privileges` (version `20261029231356`).
+- `pg_cron` and `pg_graphql` are not installed.
+- **Leaked-password protection:** on (Pro plan; *Prevent use of leaked passwords*, Email provider's Auth settings).
 
 ## Verified outside CI
 - RLS isolation and authenticated-role upsert: proven at the DB via the Supabase MCP
