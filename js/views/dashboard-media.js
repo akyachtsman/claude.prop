@@ -14,7 +14,7 @@
 // must stay one-screen (S11) and touch inputs are 44px tall; the gallery/viewer
 // layering and every dismissal path are S30/S40's subject.
 
-import { el, clear, toast, houseDialog, field, cancelButton, primaryButton, viewOnlyOffline, noFileDrop } from '../dom.js';
+import { OPENS, el, clear, toast, houseDialog, field, cancelButton, primaryButton, viewOnlyOffline, noFileDrop } from '../dom.js';
 import { marketData, typeFits } from '../markets.js';
 import { safeImageUrl, parsePhotoUrls } from '../media.js';
 import { PICTURES, photoPath, photoRef } from '../dealfiles.js';
@@ -29,7 +29,7 @@ export function mediaButtons({ prop, onEdit }) {
 // the mobile top bar can't overflow; and in an existing header row, so it adds
 // no dashboard height). Opens the gallery modal (hoisted below).
 // design.md §3: a photo act is the camera with the word.
-const photosBtn = el('button', { class: 'photos-btn', type: 'button', title: 'Photos' });
+const photosBtn = el('button', { class: 'photos-btn', type: 'button', ...OPENS, title: 'Photos' });
 function refreshPhotosBtn() {
   const n = prop.media.photos.length;
   photosBtn.replaceChildren(window.House.icon('camera'), el('span', { text: `Photos (${n})` }));
@@ -45,7 +45,7 @@ const LISTING_FIELDS = [['Address', 'address'], ['City', 'city'], ['State', 'sta
   ['Subtype', 'subtype'], ['Broker', 'broker'], ['Source', 'source']];
 // A word, not an emoji (§3: emoji are never an action's icon); the ✓ says the
 // deal already carries some details.
-const listingBtn = el('button', { class: 'photos-btn', type: 'button', title: 'Listing details', 'aria-label': 'Listing details' });
+const listingBtn = el('button', { class: 'photos-btn', type: 'button', ...OPENS, title: 'Listing details', 'aria-label': 'Listing details' });
 function refreshListingBtn() {
   const filled = LISTING_FIELDS.some(([, k]) => (prop.info[k] || '').trim())
     || (prop.info.photosLink || '').trim() || (prop.info.description || '').trim();
@@ -70,7 +70,7 @@ function openGallery() {
       return;
     }
     photos.forEach((url, i) => {
-      const view = el('button', { class: 'gallery__open', type: 'button', 'aria-label': `View photo ${i + 1}`, title: `View photo ${i + 1}` },
+      const view = el('button', { class: 'gallery__open', type: 'button', ...OPENS, 'aria-label': `View photo ${i + 1}`, title: `View photo ${i + 1}` },
         [picture(url)]);
       view.addEventListener('click', () => openLightbox(photos, i, view));
       // × takes a photo off before Save (design.md §2, §3: Remove, ×). A link can be added again; an uploaded one is asked about.

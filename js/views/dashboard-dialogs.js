@@ -3,7 +3,7 @@
 // so the dashboard itself stays on one screen (S11). Each works out its own numbers
 // when opened: the press may be what commits an edit, before the page repaints.
 
-import { el, houseDialog, primaryButton } from '../dom.js';
+import { OPENS, el, houseDialog, primaryButton } from '../dom.js';
 import * as fmt from '../format.js';
 import { compute } from '../model.js';
 import { lenderView } from '../lender.js';
@@ -28,7 +28,7 @@ export function keepOwn(prop, key, next, usual) {
 }
 
 export function cardButton(text, label, open) {
-  const btn = el('button', { class: 'photos-btn', type: 'button', 'aria-haspopup': 'dialog', 'aria-label': label, text });
+  const btn = el('button', { class: 'photos-btn', type: 'button', ...OPENS, 'aria-label': label, text });
   btn.addEventListener('click', () => open(btn));
   return btn;
 }

@@ -2,7 +2,7 @@
 // what is coming (loans due, leases ending) and how each is doing against the
 // numbers it was bought on (js/owned.js). Reached from Home and Properties.
 
-import { el, render, scrollWrap, houseDialog, field, cancelButton, primaryButton } from '../dom.js';
+import { OPENS, el, render, scrollWrap, houseDialog, field, cancelButton, primaryButton } from '../dom.js';
 import { choices } from '../choices.js';
 import { lenderNeeds, usualExit } from '../exit.js';
 import { conditionsAge, marketData, ratesDate } from '../markets.js';
@@ -74,8 +74,8 @@ function propertiesTable(rows, ctx) {
       numCell(fmt.money(r.afterDebt), { bad: r.afterDebt < 0, sub: r.actual ? 'actual' : 'as planned' }),
       numCell(fmt.ratio(r.dscr)),
       el('td', { class: 'owned-actions' }, [el('div', { class: 'row-actions' }, [
-        el('button', { class: 'btn', type: 'button', 'data-writes': '', 'aria-label': label, onclick: (e) => openUpdate(r.p, e.currentTarget, ctx), text: 'Update' }),
-        el('button', { class: 'btn', type: 'button', 'data-writes': '', 'aria-label': `Mark ${nameOf(r.p)} sold`, onclick: (e) => openSale(r.p, e.currentTarget, ctx), text: 'Mark sold' }),
+        el('button', { class: 'btn', type: 'button', 'data-writes': '', 'aria-label': label, ...OPENS, onclick: (e) => openUpdate(r.p, e.currentTarget, ctx), text: 'Update' }),
+        el('button', { class: 'btn', type: 'button', 'data-writes': '', 'aria-label': `Mark ${nameOf(r.p)} sold`, ...OPENS, onclick: (e) => openSale(r.p, e.currentTarget, ctx), text: 'Mark sold' }),
       ])]),
     ]);
   }));

@@ -3,7 +3,7 @@
 // by line and what is due at closing (js/cash.js), and the way to the split with
 // partners. A dialog, so the dashboard stays on one screen (S11). Nothing is stored until Save, one undo step.
 
-import { el, houseDialog, field, cancelButton, primaryButton, toast, viewOnlyOffline, render } from '../dom.js';
+import { OPENS, el, houseDialog, field, cancelButton, primaryButton, toast, viewOnlyOffline, render } from '../dom.js';
 import * as fmt from '../format.js';
 import { compute } from '../model.js';
 import { commitNumericInput } from '../mathinput.js';
@@ -36,7 +36,7 @@ export function cashButton({ prop, onEdit }) {
     };
     const answer = el('div', { role: 'status' }), share = el('p');
     // Above this window, on the deal as typed here, so nothing typed is lost.
-    const shareButton = el('button', { class: 'btn', type: 'button', 'aria-haspopup': 'dialog', 'aria-label': 'Your share with partners', text: 'Your share', onclick: () => openSplit({
+    const shareButton = el('button', { class: 'btn', type: 'button', ...OPENS, 'aria-label': 'Your share with partners', text: 'Your share', onclick: () => openSplit({
       prop, offer: typed(), opener: shareButton,
       saved: () => {
         if (onEdit()) toast('Your share with partners saved.');   // a refused save says so itself

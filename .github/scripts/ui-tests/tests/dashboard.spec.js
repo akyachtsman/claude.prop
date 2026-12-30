@@ -789,6 +789,9 @@ test('S21 undo/redo — a committed edit can be reverted and replayed; typing al
   await expect(redoBtn.locator('svg')).toHaveAttribute('data-icon-name', 'redo');
   await expect(undoBtn).toHaveAttribute('title', 'Undo last change');
   await expect(redoBtn).toHaveAttribute('title', 'Redo change');
+  // inside the deal's page, never in the app's top bar (design.md §19)
+  await expect(page.locator('.deal-strip .history-btn')).toHaveCount(2);
+  await expect(page.locator('.topbar').getByRole('button', { name: /^(Undo|Redo)/ })).toHaveCount(0);
   await expect(undoBtn).toHaveText('');
   await expect(redoBtn).toHaveText('');
   await expect(undoBtn).toBeDisabled();                 // nothing to undo/redo on initial load

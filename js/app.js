@@ -2,7 +2,7 @@
 // topbar center slot (the dashboard's switcher and verdict) and first-run. Import and
 // Backup are views/import.js and views/backup.js.
 
-import { el, clear, render, toast, houseDialog, field, cancelButton, primaryButton } from './dom.js';
+import { OPENS, el, clear, render, toast, houseDialog, field, cancelButton, primaryButton } from './dom.js';
 import * as store from './store.js';
 import { setMarketData, marketOf } from './markets.js';
 import { setCriteria, criteria, applyDefaults, verdict } from './criteria.js';
@@ -458,10 +458,10 @@ function showDashboard(id, opts = {}) {
   if (historyId !== id || !committedState || committedState.updatedAt !== saved.updatedAt) { undoStack = []; redoStack = []; historyId = id; }
   committedState = deepCopy(saved);
   normalizeLoans(committedState);
-  // The house undo/redo icons (design.md §3 → Undo / Redo, a product-wide
-  // undo per §19); icon-only, so each carries aria-label AND title.
-  const undoBtn = el('button', { class: 'topbar__link topbar__action', type: 'button', 'aria-label': 'Undo last change', title: 'Undo last change', onclick: () => undo(id) });
-  const redoBtn = el('button', { class: 'topbar__link topbar__action', type: 'button', 'aria-label': 'Redo change', title: 'Redo change', onclick: () => redo(id) });
+  // The house undo/redo icons (design.md §3 → Undo / Redo), inside the deal's page
+  // (§19); icon-only, so each carries aria-label AND title.
+  const undoBtn = el('button', { class: 'photos-btn history-btn', type: 'button', 'aria-label': 'Undo last change', title: 'Undo last change', onclick: () => undo(id) });
+  const redoBtn = el('button', { class: 'photos-btn history-btn', type: 'button', 'aria-label': 'Redo change', title: 'Redo change', onclick: () => redo(id) });
   undoBtn.append(window.House.icon('undo'));
   redoBtn.append(window.House.icon('redo'));
   undoBtn.disabled = undoStack.length === 0;
@@ -502,7 +502,7 @@ function showDashboard(id, opts = {}) {
   // pressing it, or its pencil, opens Rename (§3 pencil, §10 a small dialog:
   // one labelled field, Cancel and Save). Save is one undo step, like any
   // committed dashboard edit.
-  const nameBtn = el('button', { class: 'switcher__name', type: 'button', title: 'Rename property' });
+  const nameBtn = el('button', { class: 'switcher__name', type: 'button', ...OPENS, title: 'Rename property' });
   const paintName = () => {
     const n = working.name || '';
     nameBtn.replaceChildren(el('span', { text: n || 'Add a name' }), window.House.icon('pencil'));

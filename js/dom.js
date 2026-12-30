@@ -100,6 +100,10 @@ export function placeAbove(node, anchor, { gap, margin, align }) {
   node.style.top = top + 'px';
 }
 
+/** On a button that opens a dialog (design.md, Accessibility). houseDialog keeps
+ *  aria-expanded true while the dialog is open. */
+export const OPENS = { 'aria-haspopup': 'dialog', 'aria-expanded': 'false' };
+
 /** The house dialog (design.md §10): a native <dialog class="dialog"> with its
  *  title and × in the header, a body and a right-aligned footer, opened through
  *  House.dialog, which owns focus, Esc, the backdrop press, the busy and
@@ -119,7 +123,10 @@ export function houseDialog({ title, className = '', body = [], footer = [], act
     ...(footer.length ? [el('div', { class: 'dialog-footer' }, footer)] : []),
   ]);
   document.body.appendChild(box);
-  const done = window.House.dialog.open(box, { opener, initialFocus }).then((value) => { box.remove(); return value; });
+  const from = opener || document.activeElement;
+  const expanded = (on) => { if (from && from.getAttribute('aria-haspopup') === 'dialog') from.setAttribute('aria-expanded', String(on)); };
+  expanded(true);
+  const done = window.House.dialog.open(box, { opener, initialFocus }).then((value) => { box.remove(); expanded(false); return value; });
   return {
     box, done,
     close: (value) => window.House.dialog.close(box, value),

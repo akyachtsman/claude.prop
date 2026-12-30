@@ -2,7 +2,7 @@
 // says how many of the deal's checks (js/checks.js) pass, opening the full list.
 // A dialog rather than more tiles keeps the dashboard on one screen (S11).
 
-import { el, houseDialog } from '../dom.js';
+import { OPENS, el, houseDialog } from '../dom.js';
 import * as fmt from '../format.js';
 import { compute } from '../model.js';
 import { dealChecks, checkTally } from '../checks.js';
@@ -29,7 +29,7 @@ function groups(prop, checks) {
  *  new compute() result. The dialog also leads to the deal's comps, and to what is around
  *  its address; either takes its place. */
 export function checksCard({ prop, onEdit, loadListings, censusKey }) {
-  const btn = el('button', { class: 'photos-btn checks-btn', type: 'button', 'aria-haspopup': 'dialog' });
+  const btn = el('button', { class: 'photos-btn checks-btn', type: 'button', ...OPENS });
   btn.addEventListener('click', () => {
     const toComps = async () => { d.close(); await d.done; openComps({ prop, onEdit, loadListings }, btn); };
     const toAround = async () => { d.close(); await d.done; openAround({ prop, onEdit, censusKey }, btn); };
