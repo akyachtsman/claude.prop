@@ -854,3 +854,21 @@ test('S96 Lost answer — the old password typed as new, with nothing lost, is s
     await expect(link.locator('.authgate .inline-msg.err')).toHaveText(service.refuse);
   }
 });
+
+test('S96 Lost answer — another password typed after a lost save is not taken as saved', async ({ context }) => {
+  await standIn(context);
+  let saves = 0;
+  await context.route('**/auth/v1/user**', (route) => {
+    if (route.request().method() !== 'PUT') return route.fallback();
+    return (saves += 1) === 1 ? route.abort()   // this one never arrived
+      : route.fulfill(json(422, { error_code: 'same_password', msg: 'New password should be different from the old password.' }));
+  });
+  const link = await openLink(context);
+  await onForm(link);
+  await box(link).fill('a brand new one');
+  await save(link).click();
+  await expect(link.locator('.authgate .inline-msg.err')).toContainText('Network error');
+  await box(link).fill('the one I have');
+  await save(link).click();
+  await expect(link.locator('.authgate .inline-msg.err')).toHaveText('New password should be different from the old password.');
+});

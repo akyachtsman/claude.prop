@@ -9,7 +9,14 @@
 import { createClient } from './vendor/supabase-js.js';
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from './config.js';
 
+let asking = null;   // the secret of the reset link being asked for (resetPassword)
 export const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+  global: {
+    fetch: (url, init) => {
+      if (String(url).includes('/auth/v1/recover')) asking = kept.getItem(VERIFIER_KEY);
+      return fetch(url, init);
+    },
+  },
   auth: {
     flowType: 'pkce',
     detectSessionInUrl: false,   // openLink() does it: the library's own way tells every open tab alike
@@ -51,7 +58,15 @@ export async function signUp(email, password) {
 
 /** Email a password-reset link (returns to the app in recovery mode). */
 export async function resetPassword(email) {
-  return outcome(await supabase.auth.resetPasswordForEmail(email, { redirectTo: redirectTo() }));
+  const before = kept.getItem(VERIFIER_KEY);
+  asking = null;
+  const r = outcome(await supabase.auth.resetPasswordForEmail(email, { redirectTo: redirectTo() }));
+  // The library drops the link's secret on any error. With no answer the email may be on its
+  // way, so its secret stays; a refusal sends none, so an earlier link keeps its own.
+  const good = r.lost ? asking : !r.ok && before;
+  if (good) kept.setItem(VERIFIER_KEY, good);
+  // Asked again within a minute, the service says to wait: the one from here went out.
+  return before && /only request this after/i.test(r.error || '') ? { ok: true } : r;
 }
 
 // Where the library keeps the sign-in, and under what name: this browser's storage, or the page's

@@ -6,7 +6,7 @@
 // (S91) and Look up this address (S79).
 
 import { test, expect } from './_site.js';
-import { installSignedIn, installMapServices, sampleProspects, TEST_UID } from './_supabase-mock.js';
+import { installSignedIn, installMapServices, sampleProspects, TEST_UID, PROJECT_REF } from './_supabase-mock.js';
 import { sampleProperty } from '../../../../js/sample.js';
 
 test.describe.configure({ timeout: 90_000 });
@@ -590,11 +590,15 @@ test('S96 Lost answer — a reset link, and a new account', async ({ page, rende
   await page.getByLabel('Email').fill('me@example.com');
 
   await page.locator('.authgate__link', { hasText: 'Forgot password?' }).click();
+  const secret = () => page.evaluate((ref) => localStorage.getItem(`sb-${ref}-auth-token-code-verifier`), PROJECT_REF);
   await send.click();
   await expect(why).toHaveText('Network error — check your connection and try again.');
+  const first = await secret();   // what the emailed link needs to open
+  expect(first).toContain('/recovery');
   await send.click();
   await expect(done).toHaveText('Check your email for a link to set a new password.');
   await expect(why).toHaveCount(0);
+  expect(await secret()).toBe(first);
 
   await page.locator('.authgate__link', { hasText: 'Back to sign in' }).click();
   await page.locator('.authgate__link', { hasText: 'Create an account' }).click();
