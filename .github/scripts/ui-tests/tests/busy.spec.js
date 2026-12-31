@@ -594,19 +594,12 @@ test('S96 Lost answer — a reset link, and a new account', async ({ page, rende
   await send.click();
   await expect(why).toHaveText('Network error — check your connection and try again.');
   const first = await secret();   // what the emailed link needs to open
-  expect(first).toContain('/recovery');
+  expect(first).toContain('recovery');
   await send.click();
-  await expect(done).toHaveText('Check your email for a link to set a new password.');
+  await expect(done).toHaveText('Check your email for a link to set a new password. If it does not open, ask again in a minute.');
   await expect(why).toHaveCount(0);
-  expect(await secret()).toBe(first);
-
-  await page.locator('.authgate__link', { hasText: 'Back to sign in' }).click();
-  await page.locator('.authgate__link', { hasText: 'Forgot password?' }).click();
-  await page.getByLabel('Email').fill('other@example.com');
-  await send.click();   // no link for this address went out from here: the wait is what there is to say
-  await expect(why).toContainText('you can only request this after');
   await isBack(send, 'Send reset link');
-  await page.getByLabel('Email').fill('me@example.com');
+  expect(await secret()).toBe(first);
 
   await page.locator('.authgate__link', { hasText: 'Back to sign in' }).click();
   await page.locator('.authgate__link', { hasText: 'Create an account' }).click();

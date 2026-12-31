@@ -328,6 +328,7 @@ function renderGate(host) {
       const r = await resetPassword(addr);
       done();
       if (r.ok) { submitBtn.disabled = true; say(submitBtn, 'Check your email for a link to set a new password.', 'ok'); }
+      else if (r.went) say(submitBtn, 'Check your email for a link to set a new password. If it does not open, ask again in a minute.', 'ok');
       else say(submitBtn, r.error || 'Could not send the reset link.');
     }
   }
