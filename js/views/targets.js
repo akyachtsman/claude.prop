@@ -4,7 +4,7 @@
 // time the page opens; nothing is kept on the device. js/prospects.js holds the
 // scoring and the deal a prospect becomes; app.js does the writes.
 
-import { el, render, scrollWrap, field, busy, within, LIMIT, NO_ANSWER } from '../dom.js';
+import { el, render, scrollWrap, field, busy, within, NO_ANSWER } from '../dom.js';
 import * as fmt from '../format.js';
 import { commitNumericInput } from '../mathinput.js';
 import { criteria } from '../criteria.js';
@@ -51,7 +51,6 @@ const filtering = () => !!(filters.minCap || filters.maxPrice || filters.type ||
 const saving = new Map();   // id -> { label, word, done }: the button pressed, and its way back
 const failed = new Map();   // id -> { label, why }
 window.addEventListener('hashchange', () => { if (!location.hash.startsWith('#/targets')) failed.clear(); });
-const ADD_LIMIT = 30 * 1000;   // the deal and then the mark: two writes
 let redraw = null;          // (id, patch): draws the page that is up again
 
 const rowButtons = (id) => [...document.querySelectorAll(`.targets-table tr[data-id="${CSS.escape(id)}"] .row-actions button`)];
@@ -211,13 +210,13 @@ export function renderTargets(container, ctx) {
     // written, then the row leaves for its new tab and focus goes to the row that
     // took its place, unless the table was redrawn meanwhile (the user is
     // elsewhere). A failed write leaves the row where it was and says why beside it.
-    async function act(r, btn, word, run, said, then, limit = LIMIT) {
+    async function act(r, btn, word, run, said, then) {
       const tr = btn.closest('tr'), at = [...tr.parentNode.children].indexOf(tr), { id } = r.p;
       const job = { label: btn.getAttribute('aria-label'), word };
       failed.delete(id);
       tr.querySelectorAll('.compare-actions-col .inline-msg').forEach((n) => n.remove());
       saving.set(id, job);
-      job.done = busy(btn, word, { limit: 0 });   // timed below: a redraw makes the button anew
+      job.done = busy(btn, word, { timed: false });   // timed below: a redraw makes the button anew
       rowButtons(id).forEach((b) => { b.disabled = true; });
       // The row works again, and why shows beside the button that was pressed.
       const stays = (reason) => {
@@ -229,7 +228,7 @@ export function renderTargets(container, ctx) {
         beside(again, reason);
         if (document.activeElement === document.body) again.focus();
       };
-      const { failed: why, patch } = await within(run(r.p), () => { saving.delete(id); stays(NO_ANSWER); }, limit);
+      const { failed: why, patch } = await within(run(r.p), () => { saving.delete(id); stays(NO_ANSWER); });
       const late = saving.get(id) !== job;   // no answer in time: the row was given back, and may be waiting again
       if (!late) saving.delete(id);
       if (why) {
@@ -257,7 +256,7 @@ export function renderTargets(container, ctx) {
       });
       const add = (word) => el('button', {
         class: 'btn btn-primary targets-add', type: 'button', 'aria-label': `${word}: ${name}`, text: word,
-        onclick: (e) => act(r, e.currentTarget, 'Adding…', ctx.add, `${name} added to your properties.`, (now) => ctx.offerPapers(now.property_id), ADD_LIMIT),
+        onclick: (e) => act(r, e.currentTarget, 'Adding…', ctx.add, `${name} added to your properties.`, (now) => ctx.offerPapers(now.property_id)),
       });
       const set = {
         new: () => [add('Add to my properties'), to('kept', 'Keep', 'Keeping…', 'kept'), to('dismissed', 'Dismiss', 'Dismissing…', 'dismissed')],
@@ -269,7 +268,7 @@ export function renderTargets(container, ctx) {
       };
       const buttons = set[p.status]();
       const job = saving.get(p.id);   // the table drawn again while the row waits
-      if (job) buttons.forEach((b) => { if (b.getAttribute('aria-label') === job.label) job.done = busy(b, job.word, { limit: 0 }); else b.disabled = true; });
+      if (job) buttons.forEach((b) => { if (b.getAttribute('aria-label') === job.label) job.done = busy(b, job.word, { timed: false }); else b.disabled = true; });
       return el('div', { class: 'row-actions' }, buttons);
     }
   }

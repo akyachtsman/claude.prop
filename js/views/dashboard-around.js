@@ -98,7 +98,6 @@ function keyBox({ get, save }, changed) {
   } };
 }
 
-const LOOKUP_LIMIT = 60 * 1000;
 /** ctx: { prop, onEdit, censusKey: { get, save } } */
 export function openAround({ prop, onEdit, censusKey }, opener) {
   const address = aroundAddress(prop);
@@ -123,8 +122,7 @@ export function openAround({ prop, onEdit, censusKey }, opener) {
     render(pick, []);
     say(text);
     d.box.querySelector('.dialog-body').scrollTop = 0;   // the answer comes at the top
-    // Two services, each asked again when it drops the question.
-    const ready = busy(button, 'Looking up…', { limit: LOOKUP_LIMIT, onLimit: () => { say(NO_ANSWER, true); return false; } });
+    const ready = busy(button, 'Looking up…', { onLimit: () => { say(NO_ANSWER, true); return false; } });
     return () => {
       if (!d.box.isConnected) return false;      // closed meanwhile: nothing is changed behind it
       if (!opener.isConnected) {                 // the deal's page was left (Back) or drawn again behind this window

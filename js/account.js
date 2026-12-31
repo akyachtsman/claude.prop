@@ -160,9 +160,7 @@ function renderControl(session) {
     slot.appendChild(el('button', { class: 'menu-item', type: 'button', text: 'Sign out',
       onclick: async (e) => {
         // The menu closes on the press, so the words go in a toast as well.
-        // The library may spend half a minute renewing the sign-in before it can end it.
         const said = toast('Signing out…'), done = busy(e.currentTarget, 'Signing out…', {
-          limit: SIGN_OUT_LIMIT,
           onLimit: () => { toast('No answer came, so you may still be signed in. Try again.', { error: true }); return false; },
         });
         const r = await signOut();
@@ -240,7 +238,6 @@ function authCard(host, children) {
   ]));
 }
 
-const AUTH_LIMIT = 30 * 1000, SIGN_OUT_LIMIT = 45 * 1000;   // how long each waits for an answer
 const MIN_PASSWORD = 12;   // as in Supabase's Email provider settings
 
 // The gate's three modes: the words, the password field's autocomplete (none:
@@ -306,14 +303,14 @@ function renderGate(host) {
     if (!addr) { say(email, 'Enter your email.'); email.focus(); return; }
     if (mode !== 'forgot' && !password.value) { say(password, 'Enter your password.'); password.focus(); return; }
     if (mode === 'signin') {
-      const done = busy(submitBtn, 'Signing in…', { limit: AUTH_LIMIT });
+      const done = busy(submitBtn, 'Signing in…');
       const r = await signIn(addr, password.value);
       if (!r.ok) { done(); say(submitBtn, r.error || 'Could not sign in.'); }
       // success → onAuthChange(SIGNED_IN) renders the app
     } else if (mode === 'signup') {
       if (password.value.length < MIN_PASSWORD) { say(password, `Use at least ${MIN_PASSWORD} characters.`); password.focus(); return; }
       const done = busy(submitBtn, 'Creating account…', {
-        limit: AUTH_LIMIT, why: 'No answer came. Before you try again, check your email and try signing in: the account may be made already.',
+        why: 'No answer came. Before you try again, check your email and try signing in: the account may be made already.',
       });
       const r = await signUp(addr, password.value);
       if (!r.ok) { done(); say(submitBtn, r.error || 'Could not create the account.'); }
@@ -321,7 +318,7 @@ function renderGate(host) {
       // else success → onAuthChange(SIGNED_IN) renders the app
     } else {
       const done = busy(submitBtn, 'Sending…', {
-        limit: AUTH_LIMIT, why: 'No answer came. Check your email before you ask again: the link may be on its way.',
+        why: 'No answer came. Check your email before you ask again: the link may be on its way.',
       });
       const r = await resetPassword(addr);
       done();
@@ -353,7 +350,7 @@ function renderReset(host) {
     if (!password.value || password.value.length < MIN_PASSWORD) { H.message(password, `Use at least ${MIN_PASSWORD} characters.`); password.focus(); return; }
     H.message(password, '');
     const done = busy(btn, 'Saving…', {
-      limit: AUTH_LIMIT, why: 'No answer came. Your password may be changed already: try signing in with it before you save again.',
+      why: 'No answer came. Your password may be changed already: try signing in with it before you save again.',
     });
     updated = false;
     const { session, trouble } = await getSession();

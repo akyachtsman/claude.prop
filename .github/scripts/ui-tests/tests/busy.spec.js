@@ -265,10 +265,10 @@ test('S94 Busy — Sign in and Send reset link', async ({ page, renderWitness })
 // lands. An upload's limit is S82's (files.spec.js).
 const SECONDS = 1000;
 const gone = 'No answer came. Try again.';
-/** The request is in the server's hands, the limit is `seconds`: not before, then at it. */
-async function outwait(page, held, seconds, stillBusy) {
+/** The request is in the server's hands: not before the app's one limit, then at it. */
+async function outwait(page, held, stillBusy) {
   await expect.poll(() => held.waiting.length).toBeGreaterThan(0);
-  await page.clock.runFor((seconds - 5) * SECONDS);
+  await page.clock.runFor(25 * SECONDS);
   if (stillBusy) await expect(stillBusy).toHaveAttribute('aria-busy', 'true');
   await page.clock.runFor(6 * SECONDS);
 }
@@ -282,7 +282,7 @@ test('S95 No answer — Targets: the page, Keep, and Add, which pressed again ma
   const writes = await hold(page, '**/rest/v1/prospects**', (r) => r.method() === 'PATCH');
   const deals = await hold(page, '**/rest/v1/properties**', (r) => r.method() === 'POST');
   await page.goto('./#/targets', { waitUntil: 'load' });
-  await outwait(page, reads, 20);
+  await outwait(page, reads);
   await expect(page.locator('.empty-state')).toContainText('No answer came.');
   await reads.releaseAll();   // late: the list is drawn all the same
 
@@ -290,7 +290,7 @@ test('S95 No answer — Targets: the page, Keep, and Add, which pressed again ma
   const tab = (name) => page.locator('.segmented [role="tab"]', { hasText: name });
   const keep = page.locator('button[aria-label="Keep Corner Shops"]');
   await keep.click();
-  await outwait(page, writes, 20, keep);
+  await outwait(page, writes, keep);
   await isBack(keep, 'Keep');
   await expect(why).toHaveText(gone);
   await writes.release();   // late: it moves to Kept, and the message goes
@@ -300,7 +300,7 @@ test('S95 No answer — Targets: the page, Keep, and Add, which pressed again ma
   await tab('Kept').click();
   const add = page.locator('button[aria-label="Add to my properties: Corner Shops"]');
   await add.click();
-  await outwait(page, deals, 30, add);
+  await outwait(page, deals, add);
   await isBack(add, 'Add to my properties');
   await expect(why).toHaveText(gone);
   await add.click();
@@ -324,7 +324,7 @@ test('S95 No answer — Delete permanently on the Archive', async ({ page, rende
   const del = page.locator('.archive-del');
   await del.click();
   await page.locator('dialog.dialog[open] .btn-delete').click();
-  await outwait(page, listing, 30, del);
+  await outwait(page, listing, del);
   await isBack(del);
   await expect(page.locator('.compare-actions-col .inline-msg.err')).toHaveText('No answer came. Press Delete permanently again to finish it.');
   await listing.releaseAll();   // late: it is deleted
@@ -343,13 +343,13 @@ test('S95 No answer — a report\'s links: the list, Make a link and Switch off'
   await page.goto('./#/report/a', { waitUntil: 'load' });
   await page.locator('button:has-text("Share a link")').click();
   const box = page.locator('dialog.share-modal'), make = box.locator('.dialog-footer .btn-primary');
-  await outwait(page, reads, 20);
+  await outwait(page, reads);
   await expect(box).toContainText('No answer came yet.');
   await reads.releaseAll();
   await expect(box).toContainText('No links yet.');
 
   await make.click();
-  await outwait(page, links, 20, make);
+  await outwait(page, links, make);
   await isBack(make, 'Make a link');
   await expect(box.locator('.inline-msg.err')).toContainText('No answer came. Before you make another');
   await links.release();
@@ -358,7 +358,7 @@ test('S95 No answer — a report\'s links: the list, Make a link and Switch off'
 
   const off = box.locator('.share-row .btn').last();
   await off.click();
-  await outwait(page, links, 20, off);
+  await outwait(page, links, off);
   await isBack(off, 'Switch off');
   await expect(box.locator('.share-links .inline-msg.err')).toContainText('the link may still work');
   await links.release();
@@ -376,7 +376,7 @@ test('S95 No answer — Sign in, then Sign out', async ({ page, renderWitness })
   const item = page.locator('#topbar-account .menu-item');
   await page.click('#topbar-menu');
   await item.click();
-  await outwait(page, out, 45);
+  await outwait(page, out);
   await expect(page.locator('.toast')).toHaveText('No answer came, so you may still be signed in. Try again.');
   await page.click('#topbar-menu');
   await isBack(item, 'Sign out');
@@ -388,7 +388,7 @@ test('S95 No answer — Sign in, then Sign out', async ({ page, renderWitness })
   await page.getByLabel('Email').fill('tester@example.com');
   await page.getByLabel('Password').fill('a long password');
   await send.click();
-  await outwait(page, signIn, 30, send);
+  await outwait(page, signIn, send);
   await isBack(send, 'Sign in');
   await expect(page.locator('.authgate .inline-msg.err')).toHaveText(gone);
   await signIn.release(false);   // late: what it says replaces "no answer"
@@ -407,7 +407,7 @@ test('S95 No answer — Import from a link', async ({ page, renderWitness }) => 
   const box = page.locator('dialog.import-modal'), go = box.locator('.dialog-footer .btn-primary');
   await box.locator('.import-ta').fill('https://www.crexi.com/properties/123456');
   await go.click();
-  await outwait(page, listing, 45, go);
+  await outwait(page, listing, go);
   await isBack(go, 'Import');
   await expect(box.locator('.inline-msg.err')).toHaveText(gone);
   await expect(box.locator('button:has-text("Choose file")')).toBeEnabled();
@@ -424,13 +424,13 @@ test('S95 No answer — a shared report, and the count on Home', async ({ page, 
   const counts = await hold(page, '**/rest/v1/prospects**');
   const read = await hold(page, '**/rest/v1/rpc/read_shared_report');
   await page.goto('./', { waitUntil: 'load' });
-  await outwait(page, counts, 20);
+  await outwait(page, counts);
   await expect(page.locator('#home-targets')).toContainText('No answer about your listings yet');
   await counts.releaseAll();
   await expect(page.locator('#home-targets')).toContainText('new listing');
 
   await page.goto('./#/shared/11111111-1111-4111-8111-111111111111', { waitUntil: 'load' });
-  await outwait(page, read, 20);
+  await outwait(page, read);
   await expect(page.locator('.empty-state')).toContainText('No answer came.');
   await expect(page.locator('.empty-state button')).toHaveText('Try again');
   await read.releaseAll();   // late: this link turns out to be over
@@ -453,7 +453,7 @@ test('S95 No answer — what was read from a pasted table, and the Census key', 
   await page.clock.runFor(1 * SECONDS);
   const add = review.locator('.dialog-footer .btn-primary');
   await add.click();
-  await outwait(page, writes, 20);
+  await outwait(page, writes);
   await expect(review).toHaveCount(0);   // on its way: the deal opens, and no success is claimed
   await expect(page.locator('.toast')).toHaveText('No answer from your account yet. Reload in a while to check this was saved.');
   await writes.releaseAll();
@@ -466,7 +466,7 @@ test('S95 No answer — what was read from a pasted table, and the Census key', 
   await around.getByLabel('Census key').fill('0123456789abcdef0123456789abcdef01234567');
   const key = around.locator('.around-key .btn').last();
   await save.click();
-  await outwait(page, writes, 20, key);
+  await outwait(page, writes, key);
   await expect(around.locator('.around-key div.inline-msg')).toHaveText(gone);
   await writes.releaseAll();   // late: it is kept
   await expect(around.getByRole('button', { name: 'Remove key' })).toBeVisible();

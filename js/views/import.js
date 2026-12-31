@@ -20,8 +20,6 @@ import { canKeep, keepFile, settleFiles, takeBack } from '../filestore.js';
 import { DOCUMENTS, judge, pathsOf } from '../dealfiles.js';
 import { newProperty, normalizeLoans, applyEstimates, sameListing, updateFromListing, isArchived, isBlankTenant } from '../property.js';
 
-const IMPORT_LIMIT = 45 * 1000;   // the server waits up to 15 seconds for the listing site
-
 /** The words on every button that opens Import. */
 export const IMPORT_LABEL = LISTING_IMPORT_ON ? 'Import listing or rent roll' : 'Import rent roll';
 
@@ -59,7 +57,7 @@ export function importer({ view, activeDeals, openProperty, openChanged, createN
     // Only a URL waits for an answer: pasted text is read here.
     const working = (on, asks) => {
       if (idle) idle(); idle = null; hold(on);
-      if (on) idle = busy(importBtn, 'Importing…', { limit: asks ? IMPORT_LIMIT : 0, onLimit: () => { hold(false); say(NO_ANSWER); return false; } });
+      if (on) idle = busy(importBtn, 'Importing…', { timed: asks, onLimit: () => { hold(false); say(NO_ANSWER); return false; } });
     };
     // Busy, it closes by itself only when the session ends: what was on its way is then nobody's.
     const over = () => !d.box.isConnected;

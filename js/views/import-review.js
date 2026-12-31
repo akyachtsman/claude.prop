@@ -146,7 +146,7 @@ export function reviewReading({ reading, fileName, deals, blank, into: chosen, w
     const inside = d.box.querySelector('.dialog-body'), sending = !!keepRow && keepBox.checked;
     // Each wait inside ends by itself: an upload that stops moving is given up (js/cloud.js),
     // and a save with no answer is counted as on its way (js/views/import.js).
-    const idle = busy(save, sending ? 'Uploading\u2026' : 'Saving\u2026', { limit: 0 });
+    const idle = busy(save, sending ? 'Uploading\u2026' : 'Saving\u2026', { timed: false });
     d.setBusy(true); inside.inert = true;
     if (sending) {
       window.House.message(keepRow, '');

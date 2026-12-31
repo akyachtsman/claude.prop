@@ -280,7 +280,6 @@ function showOwned() {
 }
 
 const removing = new Set();   // ids of the deals being deleted for good
-const DELETE_LIMIT = 30 * 1000;   // its files are listed and deleted first
 function showArchive() {
   renderArchive(view, {
     archived: archivedDeals,
@@ -323,7 +322,7 @@ function showArchive() {
       let emptied = false;
       if (store.isOnline() && canKeep()) {
         removing.add(p.id);
-        busy(opener, 'Deleting…', { limit: 0 });   // timed below: the row is drawn again when this is over
+        busy(opener, 'Deleting…', { timed: false });   // timed below: the row is drawn again when this is over
         opener.closest('.row-actions').querySelectorAll('.btn').forEach((b) => { b.disabled = true; });
         // Resolves to false when there is nothing more to do, the reason said.
         const empty = async () => {
@@ -337,7 +336,7 @@ function showArchive() {
           return true;
         };
         try {
-          if (!await within(empty(), () => { if (canKeep()) stays('No answer came. Press Delete permanently again to finish it.'); }, DELETE_LIMIT)) return;
+          if (!await within(empty(), () => { if (canKeep()) stays('No answer came. Press Delete permanently again to finish it.'); })) return;
         }
         catch (e) { if (canKeep()) stays(`Couldn't delete ${name}, so it is still here. Try again.`); return; }   // even if it names none: one may be left there
         finally { removing.delete(p.id); }

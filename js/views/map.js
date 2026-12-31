@@ -23,7 +23,6 @@ function loadLeaflet() {
   return leaflet;
 }
 
-const FIND_LIMIT = 45 * 1000;   // one address is asked twice, 15 seconds each (js/geocode.js)
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const pinClass = (x) => `map-pin map-pin--${x.tone} map-pin--${x.kind}`;
 
@@ -74,7 +73,7 @@ export function renderMap(container, ctx) {
       // Timed from the last address answered: a long list takes a while and is not lost.
       searching = true;
       const done = busy(button, 'Finding…', {
-        limit: FIND_LIMIT, why: 'No answer came from the address finder. Try again.',
+        why: 'No answer came from the address finder. Try again.',
         onLimit: () => { searching = false; said.textContent = ''; },
       });
       said.textContent = `Looking up 0 of ${toAsk.length}…`;
