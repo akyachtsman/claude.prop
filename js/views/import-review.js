@@ -3,7 +3,7 @@
 // read, each with a tick, beside what the deal holds now, for a new property or one
 // already here. Nothing is stored until the button; the caller saves.
 
-import { el, render, houseDialog, scrollWrap, field, cancelButton, primaryButton, toast, noFileDrop, tableHead } from '../dom.js';
+import { el, render, houseDialog, scrollWrap, field, cancelButton, primaryButton, toast, noFileDrop, tableHead, busy } from '../dom.js';
 import * as fmt from '../format.js';
 import { compute } from '../model.js';
 import { applyReading, costRow, coveredBy, dealAt, infoLabel, keepTerms, rentsBy } from '../docread.js';
@@ -143,21 +143,20 @@ export function reviewReading({ reading, fileName, deals, blank, into: chosen, w
     // Offline nothing can be saved: the review stays as it is until the connection is back.
     if (document.body.classList.contains('is-readonly')) { toast('You\u2019re offline. Reconnect, then press it again.', { error: true }); return; }
     const choice = { deal: target(), name: name.value.trim(), taken: taken(), ticks: ticked(), by: by.value, keeping: keepBox.checked };
-    const words = save.textContent, inside = d.box.querySelector('.dialog-body');
+    const inside = d.box.querySelector('.dialog-body'), sending = !!keepRow && keepBox.checked;
+    const idle = busy(save, sending ? 'Uploading\u2026' : 'Saving\u2026');
     d.setBusy(true); inside.inert = true;
-    save.disabled = true;
-    if (keepRow && keepBox.checked) {
+    if (sending) {
       window.House.message(keepRow, '');
-      save.textContent = 'Uploading\u2026';
       try { choice.kept = await keep(choice.deal ? choice.deal.id : null, (part) => { save.textContent = `Uploading\u2026 ${Math.round(part * 100)}%`; }); }
       catch (e) {
         if (e.isAuth || !canKeep()) { d.setBusy(false); d.close(); return; }   // signed out meanwhile: the sign-in page is what shows
         window.House.message(keepRow, `${fileName} could not be kept${e.isFull ? ": your account's 5 GB for files is full" : ''}. Try again, or untick this to go on without it.`);
-        d.setBusy(false); inside.inert = false; save.disabled = false; save.textContent = words;
+        d.setBusy(false); inside.inert = false; idle();
         return;
       }
+      save.textContent = 'Saving\u2026';
     }
-    save.textContent = 'Saving\u2026';
     let result = { again: [choice.deal ? choice.deal.id : '', choice] };
     try { result = await take(choice); } finally { d.setBusy(false); d.close(result); }
   });

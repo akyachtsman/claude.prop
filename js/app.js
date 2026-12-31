@@ -2,7 +2,7 @@
 // topbar center slot (the dashboard's switcher and verdict) and first-run. Import and
 // Backup are views/import.js and views/backup.js.
 
-import { OPENS, el, clear, render, toast, houseDialog, field, cancelButton, primaryButton } from './dom.js';
+import { OPENS, el, clear, render, toast, busy, houseDialog, field, cancelButton, primaryButton } from './dom.js';
 import * as store from './store.js';
 import { setMarketData, marketOf } from './markets.js';
 import { setCriteria, criteria, applyDefaults, verdict } from './criteria.js';
@@ -283,6 +283,7 @@ const removing = new Set();   // ids of the deals being deleted for good
 function showArchive() {
   renderArchive(view, {
     archived: archivedDeals,
+    removing: (id) => removing.has(id),
     open: openProperty,
     goList,
     // Restore: clear the flag and drop back to the list. Re-render in place.
@@ -308,10 +309,20 @@ function showArchive() {
       if (removing.has(p.id)) return;
       // Its files can take a while: until they are gone, nothing else is done with it.
       const redraw = () => { if (parseHash().route === 'archive') showArchive(); };
+      // Why it is still here, beside its Delete; a toast when that row is not on screen.
+      const stays = (why) => {
+        removing.delete(p.id);
+        redraw();
+        const again = parseHash().route === 'archive' && view.querySelector(`.archive-del[data-id="${CSS.escape(p.id)}"]`);
+        if (!again) { toast(why, { error: true }); return; }
+        window.House.message(again, why, { after: again.closest('.row-actions') });
+        if (document.activeElement === document.body) again.focus();
+      };
       // Its files first, and any its record no longer names: once the deal is gone, no page can reach them.
       let emptied = false;
       if (store.isOnline() && canKeep()) {
         removing.add(p.id);
+        busy(opener, 'Deleting…');   // the row is drawn again when this is over
         opener.closest('.row-actions').querySelectorAll('.btn').forEach((b) => { b.disabled = true; });
         try {
           await store.refresh();   // restored on another device since this page was drawn? Not known: nothing goes
@@ -322,7 +333,7 @@ function showArchive() {
           if (!canKeep()) return;   // signed out meanwhile: the sign-in page is what shows
           emptied = pathsOf(latest || now).length > 0;
         }
-        catch (e) { if (!canKeep()) return; toast(`Couldn't delete ${name}, so it is still here. Try again.`, { error: true }); redraw(); return; }   // even if it names none: one may be left there
+        catch (e) { if (canKeep()) stays(`Couldn't delete ${name}, so it is still here. Try again.`); return; }   // even if it names none: one may be left there
         finally { removing.delete(p.id); }
       }
       // Both can have changed while its files went: the page that is up, and the deal.
@@ -336,7 +347,7 @@ function showArchive() {
       if (!emptied || landed) return;
       // Refused here (offline) or there; the store said so, but not that its files went.
       // It may be gone all the same, and only the answer lost.
-      if (!await store.refresh().then(() => store.isOnline() && !store.get(p.id), () => false)) toast(`The files of ${name} are deleted, but it is still here. Delete it again once you're back online.`, { error: true });
+      if (!await store.refresh().then(() => store.isOnline() && !store.get(p.id), () => false)) stays(`The files of ${name} are deleted, but it is still here. Delete it again once you're back online.`);
     },
   });
 }
@@ -346,9 +357,9 @@ function showArchive() {
 // after saying why it did not.
 function showTargets() {
   const update = async (p, patch) => {
-    if (!store.isOnline()) { toast("You're offline. Reconnect to edit.", { error: true }); return null; }
-    try { await account.prospects.update(p.id, patch); return patch; }
-    catch (e) { toast(`Couldn't save that change to ${p.name}. Try again.`, { error: true }); return null; }
+    if (!store.isOnline()) return { failed: "You're offline. Reconnect to edit." };
+    try { await account.prospects.update(p.id, patch); return { patch }; }
+    catch (e) { return { failed: `Couldn't save that change to ${p.name}. Try again.` }; }
   };
   renderTargets(view, {
     signedIn: signedIn(),
@@ -360,7 +371,7 @@ function showTargets() {
     // listing is linked instead of made again.
     add: async (p) => {
       const deal = dealFor(p, store.list()) || store.save(prospectDeal(p));
-      if (!deal || !(await store.landed(deal.id))) return null;   // the store said why
+      if (!deal || !(await store.landed(deal.id))) return { failed: `Couldn't add ${p.name}. Try again.` };
       return update(p, { status: 'added', property_id: deal.id });
     },
     hasDeal: (id) => !!id && !!store.get(id),
@@ -368,7 +379,7 @@ function showTargets() {
     offerPapers: askInTurn,
     goMap: () => navigate('#/map'),
     open: openProperty,
-    say: (text) => toast(text),
+    say: toast,
   });
 }
 

@@ -4,7 +4,7 @@
 // looked up once (js/geocode.js) and kept. The map itself is Leaflet, loaded with
 // the page, over OpenStreetMap's pictures.
 
-import { el, render } from '../dom.js';
+import { el, render, busy } from '../dom.js';
 import { TARGETS_ON } from '../config.js';
 import { listingLink } from '../prospects.js';
 import { byPlace, mapItems, placeItems, toneWord } from '../places.js';
@@ -63,14 +63,20 @@ export function renderMap(container, ctx) {
     const words = `Find ${plural(toAsk.length, 'address', 'addresses')} on the map`;
     const button = el('button', { class: 'btn btn-primary', type: 'button', 'data-writes': '', text: words, onclick: async () => {
       if (!ctx.online()) { said.textContent = "You're offline. Reconnect to look them up."; return; }
-      button.disabled = true;
+      window.House.message(button, '');
+      const done = busy(button, 'Finding…');
       said.textContent = `Looking up 0 of ${toAsk.length}…`;
       const found = await findPlaces(toAsk, { onStep: (n) => { said.textContent = `Looking up ${n} of ${toAsk.length}…`; }, stopped: () => !host.isConnected });
       const n = Object.keys(found).length;
       if (n) ctx.savePlaces(found);        // kept even if the page was left meanwhile
       if (!host.isConnected) return;
       if (n) draw();
-      else { button.disabled = false; said.textContent = "Couldn't reach the address finder. Try again."; }
+      else {
+        done();
+        said.textContent = '';
+        window.House.message(button, "Couldn't reach the address finder. Try again.");
+        button.focus();
+      }
     } });
     return el('div', { class: 'card map-ask' }, [
       el('p', { text: placed.length ? `${plural(toAsk.length, 'address is', 'addresses are')} not on the map yet.` : 'Your addresses are not on a map yet.' }),

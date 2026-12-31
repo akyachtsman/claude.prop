@@ -2,7 +2,7 @@
 // deal, and what a dialog's Save does with them. Chosen files wait in the box, each
 // with a ×, and are sent only on Save, so Cancel leaves nothing behind.
 
-import { el, render, toast } from '../dom.js';
+import { el, render, toast, busy } from '../dom.js';
 import { PICTURES, acceptOf, judge, sizeText } from '../dealfiles.js';
 import { canKeep, keepFile, readyPhoto, settleFiles, takeBack } from '../filestore.js';
 
@@ -44,7 +44,7 @@ export function uploadBox({ takes, words, onChange }) {
   }
   async function read(files) {
     const before = waiting.length;
-    choose.disabled = true; choose.textContent = 'Reading…';
+    const done = busy(choose, 'Reading…');
     for (const file of files) {
       try {
         // Only the start is read here: enough to tell what it is.
@@ -54,7 +54,7 @@ export function uploadBox({ takes, words, onChange }) {
         waiting.push({ name: file.name, kind: isPhoto ? 'jpg' : kind, blob, picture: isPhoto ? URL.createObjectURL(blob) : null });
       } catch (e) { refused.push(`${file.name} could not be read. Try saving it again.`); }
     }
-    choose.disabled = false; choose.textContent = 'Choose file';
+    done(); choose.disabled = false;
     paint();
     if (refused.length) say(refused.join(' '));
     if (waiting.length > before) onChange();
@@ -77,7 +77,8 @@ export function uploadBox({ takes, words, onChange }) {
       const bar = el('progress', { class: 'upload-bar', max: '1', value: '0', 'aria-label': 'Uploading' });
       const kept = [], all = waiting.reduce((a, f) => a + f.blob.size, 0);
       let before = 0;
-      say(''); choose.disabled = true; choose.textContent = 'Uploading…';
+      say('');
+      const done = busy(choose, 'Uploading…');
       list.querySelectorAll('button').forEach((b) => { b.disabled = true; });
       box.append(bar);
       try {
@@ -93,7 +94,7 @@ export function uploadBox({ takes, words, onChange }) {
         }
         return kept;
       } finally {
-        bar.remove(); choose.disabled = false; choose.textContent = 'Choose file';
+        bar.remove(); done(); choose.disabled = false;
         list.querySelectorAll('button').forEach((b) => { b.disabled = false; });
       }
     },
@@ -115,19 +116,23 @@ export const focusNext = (removes, i, upload, other) => (removes[Math.min(i, rem
 /** A dialog's Save, for what it keeps in files: send what waits. Resolves to what was
  *  sent, or null with the dialog as it was. Nothing is deleted yet: settle() does that. */
 export async function saveFiles({ dialog, save, upload, dealId }) {
-  const was = save.textContent;
   // Nothing in the dialog can be changed meanwhile: what is saved is what was there when Save was pressed.
-  const busy = (text) => { dialog.setBusy(!!text); dialog.box.querySelector('.dialog-body').inert = !!text; save.disabled = !!text; save.textContent = text || was; };
+  let idle = null;   // gives Save its own words back
+  const hold = (doing) => {
+    if (idle) idle(); idle = null;
+    dialog.setBusy(!!doing); dialog.box.querySelector('.dialog-body').inert = !!doing;
+    if (doing) idle = busy(save, doing);
+  };
   if (upload.reading()) {   // what was chosen is meant to be kept
-    busy('Reading…');
+    hold('Reading…');
     const all = await upload.reading();
-    busy('');
+    hold('');
     if (!all) { save.focus(); return null; }
   }
   if (!upload.count()) return [];
-  busy('Uploading…');
+  hold('Uploading…');
   let sent = null;
-  try { sent = await upload.send(dealId); } finally { busy(''); }
+  try { sent = await upload.send(dealId); } finally { hold(''); }
   if (!sent && !canKeep()) dialog.close();   // signed out meanwhile: the sign-in page is what shows
   return sent;
 }

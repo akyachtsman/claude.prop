@@ -390,7 +390,7 @@ test('S55 Targets — a refused change leaves the listing where it was, a failed
   let fail = true;
   await page.route('**/rest/v1/prospects**', (route) => (fail ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"boom"}' }) : route.fallback()));
   await page.click('button[aria-label="Keep Corner Shops"]');
-  await expect(page.locator('.toast', { hasText: "Couldn't save that change to Corner Shops." })).toBeVisible();
+  await expect(page.locator('.compare-actions-col .inline-msg.err', { hasText: "Couldn't save that change to Corner Shops." })).toBeVisible();
   await expect(page.locator('button[aria-label="Keep Corner Shops"]')).toBeEnabled();
   await expect(page.locator('.segmented [role="tab"]').first()).toHaveText('New (4)');
   expect(prospectRows.get('100-high-sacramento').status).toBe('new');
@@ -412,7 +412,7 @@ test('S55 Targets — a refused change leaves the listing where it was, a failed
   await page.locator('[role="tab"]', { hasText: 'Kept' }).click();
   await expect(page.locator('button[aria-label="Add to my properties: Corner Shops"]')).toBeDisabled();
   letGo();
-  await expect(page.locator('.toast', { hasText: "Couldn't save that change" })).toBeVisible();
+  await expect(page.locator('.compare-actions-col .inline-msg.err', { hasText: "Couldn't add Corner Shops." })).toBeVisible();
   await expect(page.locator('button[aria-label="Add to my properties: Corner Shops"]')).toBeEnabled();
   expect(prospectRows.get('100-high-sacramento').status).toBe('kept');
   expect(rows.size).toBe(0);
