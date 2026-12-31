@@ -559,10 +559,24 @@ test('S95 No answer — Targets: an answer that comes after a newer one does not
   await isBack(keep, 'Keep');
   await page.locator('button[aria-label="Dismiss Corner Shops"]').click();
   await expect(tab('Dismissed')).toHaveText('Dismissed (2)');
-  const read = page.waitForResponse((r) => /rest\/v1\/prospects/.test(r.url()) && r.request().method() === 'GET');
+  // The row is read again. That read is slow too, and brings the list from before a Keep made meanwhile.
+  const before = JSON.stringify([...prospectRows.values()]);
+  let send, asked = 0;
+  const held = new Promise((done) => { send = done; });
+  await page.route('**/rest/v1/prospects**', async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    asked += 1;
+    await held;
+    return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: before });
+  });
   answer();
+  await expect.poll(() => asked).toBe(1);
+  await page.locator('button[aria-label="Keep 200 Low St"]').click();
+  await expect(tab('Kept')).toHaveText('Kept (1)');
+  const read = page.waitForResponse((r) => /rest\/v1\/prospects/.test(r.url()) && r.request().method() === 'GET');
+  send();
   await (await read).finished();
-  await expect(tab('Kept')).toHaveText('Kept (0)');
+  await expect(tab('Kept')).toHaveText('Kept (1)');
   await expect(tab('Dismissed')).toHaveText('Dismissed (2)');
   expect(prospectRows.get('100-high-sacramento').status).toBe('dismissed');
   expect(errors).toEqual([]);

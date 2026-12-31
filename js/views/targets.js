@@ -52,7 +52,7 @@ const saving = new Map();   // id -> { label, word, done }: the button pressed, 
 const failed = new Map();   // id -> { label, why }
 window.addEventListener('hashchange', () => { if (!location.hash.startsWith('#/targets')) failed.clear(); });
 let redraw = null;          // (id, patch): draws the page that is up again
-let reload = null;          // reads the listings again, on the page that is up
+let recheck = null;         // (id): reads one listing again, on the page that is up
 let presses = 0;
 const answered = new Map(); // id -> the number of the latest press the account has answered
 
@@ -86,7 +86,15 @@ export function renderTargets(container, ctx) {
     got = true;
     if (host.isConnected) show(list);
   }
-  reload = () => ctx.load().then((list) => { if (host.isConnected) show(list); }, () => {});   // failing, the list stays as it is
+  // Only that row takes what is read, and not if it is pressed again meanwhile: the other
+  // rows may have been changed since the read began. Failing, the row stays as it is.
+  recheck = (id) => {
+    const since = presses;
+    ctx.load().then((list) => {
+      const now = list.find((p) => p.id === id);
+      if (now && host.isConnected && !saving.has(id) && !((answered.get(id) || 0) > since)) redraw(id, { status: now.status, property_id: now.property_id });
+    }, () => {});
+  };
 
   function show(list) {
     if (!list.length) {
@@ -239,7 +247,7 @@ export function renderTargets(container, ctx) {
       const late = saving.get(id) !== job;   // no answer in time: the row was given back, and may be waiting again
       if (!late) saving.delete(id);
       // A later press was answered first, so this answer may be out of date: ask what the account holds.
-      if ((answered.get(id) || 0) > job.n) { reload(); return; }
+      if ((answered.get(id) || 0) > job.n) { recheck(id); return; }
       if (why) {
         if (!saving.has(id)) stays(why);
         return;
