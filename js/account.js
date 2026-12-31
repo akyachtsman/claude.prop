@@ -295,6 +295,7 @@ function renderGate(host) {
     links.replaceChildren(...m.links.map(([label, to]) => linkTo(label, to)));
   }
 
+  let unsure = '';   // the address of a Create account that nothing has answered for
   async function submit() {
     if (submitBtn.disabled) return;
     linkFailed = null;
@@ -312,8 +313,12 @@ function renderGate(host) {
       const done = busy(submitBtn, 'Creating account…', {
         why: 'No answer came. Before you try again, check your email and try signing in: the account may be made already.',
       });
+      const again = unsure === addr;
+      unsure = addr;
       const r = await signUp(addr, password.value);
-      if (!r.ok) { done(); say(submitBtn, r.error || 'Could not create the account.'); }
+      if (!again && !r.lost) unsure = '';
+      if (again && r.code === 'user_already_exists') { done(); say(submitBtn, 'Your account is made. Sign in with your password.', 'ok'); }
+      else if (!r.ok) { done(); say(submitBtn, r.error || 'Could not create the account.'); }
       else if (r.needsConfirm) { done(); say(submitBtn, `Almost there: confirm your email (${addr}), then sign in.`, 'ok'); }
       // else success → onAuthChange(SIGNED_IN) renders the app
     } else {
@@ -322,7 +327,8 @@ function renderGate(host) {
       });
       const r = await resetPassword(addr);
       done();
-      if (r.ok) { submitBtn.disabled = true; say(submitBtn, 'Check your email for a link to set a new password.', 'ok'); }
+      // Asked again within a minute, the service says to wait: the first one went out.
+      if (r.ok || /only request this after/i.test(r.error || '')) { submitBtn.disabled = true; say(submitBtn, 'Check your email for a link to set a new password.', 'ok'); }
       else say(submitBtn, r.error || 'Could not send the reset link.');
     }
   }
@@ -344,6 +350,7 @@ function renderReset(host) {
   const uid = resetting;
   const password = el('input', { class: 'input', type: 'password', autocomplete: 'new-password' });
   const btn = el('button', { class: 'btn btn-primary authgate__send', type: 'button', text: 'Set new password' });
+  let unsure = false;   // a save went out and nothing has said what became of it
   const submit = async () => {
     if (btn.disabled) return;
     H.message(btn, '');
@@ -354,9 +361,13 @@ function renderReset(host) {
     });
     updated = false;
     const { session, trouble } = await getSession();
-    const r = session && session.user.id === uid ? await updatePassword(password.value)
+    const again = unsure, mine = !!session && session.user.id === uid;
+    if (mine) unsure = true;
+    const r = mine ? await updatePassword(password.value)
       : { error: trouble || 'Your sign-in has ended. To get a new link, choose Forgot password? on the sign-in page.' };
-    if (!r.ok) {
+    if (mine && !r.lost) unsure = again;
+    // "Different from the old password", after a save with no answer: that save was made.
+    if (!r.ok && !(again && r.code === 'same_password')) {
       const why = r.error || 'Could not set the password.';
       if (resetting !== uid) { if (!updated) toast(`Your password was not changed. ${why}`, { error: true }); return; }   // left by Not now meanwhile
       done(); H.message(btn, why); return;

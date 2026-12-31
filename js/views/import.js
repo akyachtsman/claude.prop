@@ -24,6 +24,10 @@ import { newProperty, normalizeLoans, applyEstimates, sameListing, updateFromLis
 export const IMPORT_LABEL = LISTING_IMPORT_ON ? 'Import listing or rent roll' : 'Import rent roll';
 
 export function importer({ view, activeDeals, openProperty, openChanged, createNew, saveNew, warnStorage, signedOut }) {
+  // Saves made here that the account has not confirmed: when its answer is lost, the deal
+  // may be there all the same, and pressing again is told it was done, not that it is in the way.
+  const unconfirmed = new Set();   // deals Import added
+  const lost = new Map();          // id -> the version What was read saved, when that came back unsaved
   // Import: a rent roll or offering memorandum as a file (read on this device,
   // js/docfile.js, then shown before anything is saved), or one box that takes a Crexi
   // URL (fetched + normalized server-side by the import-listing Edge Function), LoopNet
@@ -68,8 +72,10 @@ export function importer({ view, activeDeals, openProperty, openChanged, createN
       const held = sameListing(store.list(), fresh);
       const saved = held ? null : saveNew(applyDefaults(fresh));
       if (!held && !saved) { working(false); return; }    // offline reject (store toasts)
+      if (saved) { unconfirmed.add(saved.id); store.landed(saved.id).then((ok) => { if (ok) unconfirmed.delete(saved.id); }); }
       d.setBusy(false);
       d.close();
+      if (held && unconfirmed.delete(held.id)) { toast('Listing imported.'); offerPapers(held.id, openProperty); return; }
       if (held) { importAgain(held, fresh); return; }
       toast('Listing imported.');
       offerPapers(saved.id, openProperty);
@@ -201,7 +207,7 @@ export function importer({ view, activeDeals, openProperty, openChanged, createN
     const id = choice.deal.id, held = store.get(id);
     if (goneFrom(id)) return unsaved(id, ['', anew]);
     // Changed in another tab while the review was open: what it was held against is gone.
-    if (held.updatedAt !== choice.deal.updatedAt) {
+    if (held.updatedAt !== choice.deal.updatedAt && held.updatedAt !== lost.get(id)) {
       toast('That property was changed meanwhile. Look over the figures again.', { error: true });
       return unsaved(id, [id, anew]);
     }
@@ -212,9 +218,11 @@ export function importer({ view, activeDeals, openProperty, openChanged, createN
     settle(id);
     const landed = await arrived(id);
     if (!landed) {
+      lost.set(id, saved.updatedAt);
       const now = store.get(id);
       return { again: [id, now && now.updatedAt === held.updatedAt ? choice : anew] };
     }
+    lost.delete(id);
     return { open: () => { openChanged(id, before, saved); if (landed === 'unanswered') toast(UNANSWERED, { error: true }); } };
   }
 

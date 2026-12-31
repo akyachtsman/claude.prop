@@ -25,7 +25,8 @@ export const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
 const OFFLINE = 'Network error — check your connection and try again.';
 const retryable = (error) => !!error && error.name === 'AuthRetryableFetchError';   // no answer, or a server fault (it has a status)
 const FAULT = 'The account service did not answer properly. Try again in a few minutes.';   // the library's own words for it are "{}"
-const outcome = ({ error }) => (error ? { ok: false, error: !retryable(error) ? error.message : error.status ? FAULT : OFFLINE } : { ok: true });
+// `lost`: nothing says whether it was done. `code`: the service's own name for a refusal.
+const outcome = ({ error }) => (error ? { ok: false, code: error.code, lost: retryable(error), error: !retryable(error) ? error.message : error.status ? FAULT : OFFLINE } : { ok: true });
 
 function redirectTo() {
   const { origin, pathname } = window.location;
@@ -44,7 +45,7 @@ export async function signUp(email, password) {
   const { data, error } = await supabase.auth.signUp({
     email, password, options: { emailRedirectTo: redirectTo() },
   });
-  if (error) return { ok: false, error: error.message };
+  if (error) return outcome({ error });
   return { ok: true, needsConfirm: !data.session };
 }
 
