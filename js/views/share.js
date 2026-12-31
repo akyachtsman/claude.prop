@@ -23,7 +23,7 @@ export function openShare(opener, ctx) {
   const links = el('ul', { class: 'share-links' }), told = el('div');
   const status = el('p', { class: 'view-note', role: 'status', text: 'Looking for links…' });
   const make = primaryButton('Make a link');
-  let own, unsure = 0;   // unsure: when a link was asked for and no answer came, so it may be there
+  let own, attempt = null;   // attempt: the mark of a link sent for with no answer yet, so it may be there
   function tell() {
     const { report, own: parts, otherPhoto } = ctx.now();
     own = parts.join(', ');
@@ -85,14 +85,14 @@ export function openShare(opener, ctx) {
   make.addEventListener('click', async () => {
     window.House.message(make, '');
     d.setBusy(true);   // and not for longer than the button is
-    const said = (text) => window.House.message(make, text, { after: status }), asked = Date.now();
+    const said = (text) => window.House.message(make, text, { after: status });
     const done = busy(make, 'Making…', {
       why: 'No answer came. Press Make a link again: if it was made after all, it shows here and no other is made.',
-      after: status, onLimit: () => { unsure = asked; d.setBusy(false); },
+      after: status, onLimit: () => d.setBusy(false),
     });
     let link = null, words = 'Link made.', trouble = '';
     try {
-      const all = unsure ? await load() : [], extra = all.find((l) => Date.parse(l.created_at) > unsure - 60 * 1000 && !(shown || []).some((had) => had.token === l.token));
+      const all = attempt ? await load() : [], extra = all.find((l) => l.attempt === attempt);
       const changed = !extra && await ctx.renew(), were = own;
       if (extra) { link = extra; words = 'That link was made already. Here it is.'; draw(all); }
       else {
@@ -100,13 +100,14 @@ export function openShare(opener, ctx) {
         // More of the person's own view than they were told of: they say yes to that first.
         if (own !== were) trouble = 'The deal has changed, and so has what the link would show. Read it above, then make the link again.';
         else {
-          link = await ctx.shares.create(ctx.dealId, ctx.now().report);
+          attempt = attempt || crypto.randomUUID();
+          link = await ctx.shares.create(ctx.dealId, { ...ctx.now().report, attempt });
           draw([link, ...(shown || []).filter((l) => l.token !== link.token)]);
           if (changed) words = 'Link made, with the newest figures: the deal had changed since you opened this.';
         }
       }
-      unsure = 0;
-    } catch (e) { unsure = unsure || asked; trouble = "Couldn't make the link. Check your connection and try again."; }
+      if (link) attempt = null;
+    } catch (e) { trouble = "Couldn't make the link. Check your connection and try again."; }
     d.setBusy(false);
     done();
     if (trouble) said(trouble);

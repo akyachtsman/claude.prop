@@ -191,7 +191,7 @@ export async function installShares(page, shares = new Map()) {
     const answer = (status, body) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
     if (req.method() === 'POST') {
       const now = Date.now(), token = `00000000-0000-4000-8000-${String(shares.size + 1).padStart(12, '0')}`;
-      const row = { ...JSON.parse(req.postData()), token, created_at: new Date(now + shares.size).toISOString(), expires_at: new Date(now + 30 * 864e5).toISOString() };
+      const sent = JSON.parse(req.postData()), row = { ...sent, attempt: sent.report.attempt, token, created_at: new Date(now + shares.size).toISOString(), expires_at: new Date(now + 30 * 864e5).toISOString() };
       shares.set(token, row);
       return answer(201, [row]);
     }

@@ -225,6 +225,7 @@ function makeCloudBackend(uid, ops, hooks) {
       for (const row of rows) if (lost.has(row.id) && !lost.get(row.id).has(row.updatedAt) && !isBefore(row)) lost.delete(row.id);
       const changed = first || !sameVersions(cache.read(), rows);
       if (changed) cache.write(rows);
+      if (changed && !first && !closed) hooks.onPulled();   // whoever asked, the screen shows it
       return changed;
     }
     return false;
@@ -465,7 +466,7 @@ export function setSession(session, cloudOps, hooks) {
     active = makeLocalBackend();
     return;
   }
-  const h = { notify: () => {}, onAuthLost: () => {}, onResync: () => {}, ...(hooks || {}) };
+  const h = { notify: () => {}, onAuthLost: () => {}, onResync: () => {}, onPulled: () => {}, ...(hooks || {}) };
   active = makeCloudBackend(session.user.id, cloudOps, h);
 }
 

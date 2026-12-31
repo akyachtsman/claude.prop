@@ -111,7 +111,8 @@ export function showWindow(name, opener, make, d = null, put = null) {
   w.d.box.dataset.live = '';
   windows.set(name, w);
   w.d.done.then(() => {
-    if (windows.get(name) === w) windows.delete(name);
+    if (windows.get(name) !== w) return;   // another took its place
+    windows.delete(name);
     if (w.opener === opener) return;
     w.opener.setAttribute('aria-expanded', 'false');
     if (document.activeElement === document.body) w.opener.focus();

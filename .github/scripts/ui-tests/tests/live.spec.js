@@ -95,6 +95,14 @@ test('S97 Live — windows left open on a deal: Deal checks, Around this address
   await expect(around).toBeVisible();
   await seeOnly(page, () => d.save('a', (p) => ({ ...p, around: { address: '715 Plumas St, Yuba City, CA 95991', place: 'PLUMAS ST', flood: { zone: 'AE', kind: 'high', on: '2026-12-31' }, people: null } })),
     () => expect(around).toContainText('zone AE'));
+
+  // The places offered for one address are gone once the deal has another.
+  await installMapServices(page, { '715 Plumas St, Yuba City, CA 95991': [[39.1, -121.6, '715 N PLUMAS ST'], [39.2, -121.6, '715 S PLUMAS ST']] });
+  await around.locator('.btn-primary').click();
+  await expect(around.locator('.around-pick button')).toHaveCount(2);
+  await seeOnly(page, () => d.save('a', (p) => ({ ...p, info: { ...p.info, address: '9 Oak Ave' } })), () => expect(around).toContainText('9 Oak Ave'));
+  await expect(around.locator('.around-pick button')).toHaveCount(0);
+  await expect(page.locator('.checks-btn')).toHaveAttribute('aria-expanded', 'true');
   await around.locator('.dialog-footer button', { hasText: 'Close' }).click();
   await expect(page.locator('.checks-btn')).toBeFocused();
 
@@ -327,7 +335,7 @@ test('S100 Older screen — addresses just looked up join settings changed meanw
 
 test('S100 Older screen — printing and a link take the figures as they are at the press', async ({ page, browser, renderWitness }) => {
   renderWitness();
-  const d = await devices(page, browser, [deal('a', 'Alpha')]);
+  const d = await devices(page, browser, [deal('a', 'Alpha'), settings({ minCap: 0.05 })]);
   await page.goto('./#/report/a', { waitUntil: 'load' });
   await expect(page.locator('.report h1')).toHaveText('Alpha');
   await page.evaluate(() => { window.print = () => { window.printed = document.querySelector('.report h1').textContent; }; });
@@ -336,6 +344,19 @@ test('S100 Older screen — printing and a link take the figures as they are at 
   await print.click();
   await expect(page.locator('.toast')).toContainText('the newest figures are printed');
   await expect.poll(() => page.evaluate(() => window.printed)).toBe('Alpha today');
+
+  // The numbers it is judged by count too.
+  await page.getByLabel('My verdict and the most to pay').check();
+  const sheet = page.locator('.report'), judged = await sheet.innerText();
+  await page.evaluate(() => { window.print = () => { window.printed = document.querySelector('.report').innerText; }; });
+  const { data } = d.rows.get('app-settings');
+  d.rows.set('app-settings', { ...d.rows.get('app-settings'), data: { ...data, updatedAt: 'v2', values: { minCap: 0.2 } } });
+  await print.click();
+  await expect.poll(() => page.evaluate(() => window.printed)).toContain('20.00%');
+  expect(judged).not.toContain('20.00%');
+  await expect(sheet).toContainText('20.00%');
+  await page.getByLabel('My verdict and the most to pay').uncheck();
+  await page.evaluate(() => { window.print = () => { window.printed = document.querySelector('.report h1').textContent; }; });
 
   // It cannot be read: said, and pressing again prints what is on screen.
   let down = true;
@@ -353,10 +374,27 @@ test('S100 Older screen — printing and a link take the figures as they are at 
   await make.click();
   await expect(box.locator('.inline-msg.err')).toContainText("Couldn't make the link", { timeout: 15_000 });
   expect(d.shares.size).toBe(0);
+  // Nothing was sent, so a link made elsewhere meanwhile is not taken for this one.
+  d.shares.set('elsewhere', { token: 'elsewhere', deal_id: 'a', report: { title: 'Not this' }, created_at: new Date().toISOString(), expires_at: new Date(Date.now() + 864e5).toISOString() });
   down = false;
   await make.click();
-  await expect(box.locator('.share-links li')).toHaveCount(1);
-  expect([...d.shares.values()][0].report.title).toBe('Alpha tonight');
+  await expect(page.locator('.toast').last()).toContainText('Link made');
+  expect([...d.shares.values()].map((r) => r.report.title)).toEqual(['Not this', 'Alpha tonight']);
+
+  // Made, but the answer was lost: pressing again finds that very one.
+  let lose = true;
+  await page.route('**/rest/v1/shared_reports**', async (r) => {
+    if (r.request().method() !== 'POST' || !lose) return r.fallback();
+    lose = false;
+    const { report } = JSON.parse(r.request().postData());
+    d.shares.set('lost', { token: 'lost', deal_id: 'a', report, attempt: report.attempt, created_at: new Date().toISOString(), expires_at: new Date(Date.now() + 864e5).toISOString() });
+    return r.abort();
+  });
+  await make.click();
+  await expect(box.locator('.inline-msg.err')).toContainText("Couldn't make the link");
+  await make.click();
+  await expect(page.locator('.toast').last()).toContainText('That link was made already');
+  expect(d.shares.size).toBe(3);
   expect(d.errors).toEqual([]);
   await d.close();
 });

@@ -132,6 +132,13 @@ function reads() {
   return TARGETS_ON && LISTED.has(route) ? [account.readDeals, readListings] : [account.readDeals];
 }
 
+// The saved numbers everything is judged by; another device may have changed them.
+function useSettings() {
+  const settings = store.settings();
+  setCriteria(settings);
+  setMarketData(settings && settings.market);
+}
+
 // `opts.refresh`: the same page again with fresh data, not a new entry.
 function router(opts = {}) {
   // A report someone was sent: the one page that opens without signing in. It shows
@@ -153,9 +160,7 @@ function router(opts = {}) {
     return account.renderAuthScreen(view);
   }
   document.body.classList.remove('is-gated');
-  const settings = store.settings();   // another device may have changed them
-  setCriteria(settings);
-  setMarketData(settings && settings.market);
+  useSettings();
   const r = parseHash();
   markPlace(r.route);
   // Home, Properties, Compare, Archive, Markets and Targets take the house page box; the
@@ -448,7 +453,7 @@ function showTargets({ refresh } = {}) {
       const failed = `Couldn't add ${p.name}. Try again.`;
       if (!store.isOnline()) return { failed: "You're offline. Reconnect to edit." };
       let now;
-      try { [now] = await Promise.all([account.prospects.read(p.id), account.refresh()]); } catch (e) { return { failed }; }
+      try { [now] = await Promise.all([account.prospects.read(p.id), store.refresh()]); } catch (e) { return { failed }; }
       if (now.status === 'added' && store.get(now.property_id)) return { patch: now };   // pressed again, or added elsewhere: it is done
       if (!mine(p, now)) return changedElsewhere(p, now);
       const deal = dealFor(p, store.list()) || store.save(prospectDeal(p));
@@ -509,7 +514,7 @@ function showReport(id) {
   renderReport(view, {
     property: current(), picks: reportPicks.picks, back: () => openProperty(id), shares: signedIn() ? account.shares : null,
     // The deal as the account holds it at the moment it is printed or shared; null once it is gone.
-    latest: async () => { if (signedIn()) { if (!store.isOnline()) throw new Error('offline'); await store.refresh(); } return current(); },
+    latest: async () => { if (signedIn()) { if (!store.isOnline()) throw new Error('offline'); await store.refresh(); useSettings(); } return current(); },
   });
 }
 
@@ -769,7 +774,7 @@ if (!store.probe() && parseHash().route !== 'shared') toast("Saving is off: the 
 // showing a dead gate.
 try {
   account = await import('./account.js');
-  useFiles(account.files, store.sessionUid, { ...store, refresh: account.refresh });
+  useFiles(account.files, store.sessionUid, store);
   await account.initAccount({ rerender: router });
 } catch (e) {
   account = null;

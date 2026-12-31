@@ -217,7 +217,7 @@ export function openAround({ prop, onEdit, censusKey }, opener) {
     ({ prop, onEdit, censusKey, opener } = next);
     const was = address;
     address = aroundAddress(prop);
-    if (!address !== !was) { d.close(); openAround({ prop, onEdit, censusKey }, opener); return; }
+    if (address !== was) { d.close(); openAround({ prop, onEdit, censusKey }, opener); return; }   // what is offered here is of the old one
     paint(); if (address) tellSends();
   });
   paint();

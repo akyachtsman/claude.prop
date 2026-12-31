@@ -99,7 +99,7 @@ async function readable(uid) {
 }
 async function applySession(session, gone) {
   if (!session || !session.user) { store.setSession(null); return; }
-  store.setSession(session, cloudOps, { notify: toast, onAuthLost, onResync });
+  store.setSession(session, cloudOps, { notify: toast, onAuthLost, onResync, onPulled: () => setTimeout(redraw) });
   try {
     await readable(session.user.id);
     if (gone()) return;
@@ -396,9 +396,10 @@ window.addEventListener('offline', refreshOnline);
 window.addEventListener('online', refreshOnline);
 
 // ── what was saved elsewhere (js/live.js) ───────────────────────────────────
-/** The account's deals and settings, read again: whether they changed. */
+/** The account's deals and settings, read again. The store says when they changed (onPulled), whoever asked,
+ *  and the screen follows once that one has gone on with them. */
 export async function readDeals() {
-  try { return store.backendKind() === 'cloud' && await store.refresh(); }
+  try { await store.refresh(); }
   catch (e) {
     if (['PGRST301', 'PGRST303'].includes(e.code)) await onAuthLost();   // the sign-in has ended: nothing of the account stays up
     throw e;
@@ -408,8 +409,6 @@ const redraw = () => changed(readDeals);
 // A save that failed: the screen still shows what was refused, so it is drawn again even under
 // typing. Waiting would only get the next edit refused too.
 const onResync = () => changed(readDeals, { now: true });
-/** Read the account again and draw what changed, once nobody is typing. */
-export async function refresh() { if (await store.refresh()) redraw(); }
 // Another tab of this browser saved: it wrote the cache both share, so there is
 // nothing left to fetch, only this screen to draw again.
 window.addEventListener('storage', (e) => { if (e.key && e.key === store.cacheKey() && e.newValue !== null) redraw(); });
