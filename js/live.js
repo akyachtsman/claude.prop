@@ -64,8 +64,8 @@ document.addEventListener('visibilitychange', check);
 window.addEventListener('online', () => { last = 0; check(); });
 
 // ── the person's place ──────────────────────────────────────────────────
-// A drawing makes every element anew, so each is found again by what it is and says.
-const says = (n) => [n.tagName, n.id || [n.getAttribute('aria-label') || n.getAttribute('placeholder') || (n.matches('button, a, summary, th') ? n.textContent : ''), n.className].join('|')].join('|');
+// A drawing makes every element anew, so each is found again by what it is and says, less the mark of a sorted column.
+const says = (n) => [n.tagName, n.id || [n.getAttribute('aria-label') || n.getAttribute('placeholder') || (n.matches('button, a, summary, th') ? n.textContent.replace(/\s[▲▼]$/, '') : ''), n.className].join('|')].join('|');
 function finder(node) {
   const key = says(node), all = () => [...document.querySelectorAll(node.tagName)].filter((n) => says(n) === key), at = all().indexOf(node);
   return () => all()[at];

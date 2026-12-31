@@ -18,8 +18,8 @@ export function renderReport(container, { property, picks, back, shares, latest 
   async function renew() {
     const now = await latest();
     if (!now) throw new Error('The deal is gone');
+    property = now;   // even when it reads the same: a link's photo can differ from the one shown
     if (JSON.stringify(buildReport(now, picks)) === JSON.stringify(shown)) return false;
-    property = now;
     pick(); draw();
     return true;
   }
@@ -28,13 +28,15 @@ export function renderReport(container, { property, picks, back, shares, latest 
   async function print(button) {
     window.House.message(button, '');
     if (!asIs) {
-      const stop = () => { asIs = true; };
+      let late = false;   // given up: whatever this check answers after that prints nothing and says nothing
       const why = "Couldn't check for newer figures. Press again to print these.";
-      const done = busy(button, 'Checking the figures…', { why, after: button.closest('.report-acts'), onLimit: stop });
-      try { if (await renew()) toast('The deal has changed since you opened this, so the newest figures are printed.'); }
-      catch (e) { done(); stop(); window.House.message(button, why, { after: button.closest('.report-acts') }); return; }
+      const done = busy(button, 'Checking the figures…', { why, after: button.closest('.report-acts'), onLimit: () => { late = asIs = true; } });
+      let newer, failed = false;
+      try { newer = await renew(); } catch (e) { failed = true; }
+      if (late || !button.isConnected) return;
       done();
-      if (asIs || !button.isConnected) return;   // the answer came after it was given up
+      if (failed) { asIs = true; window.House.message(button, why, { after: button.closest('.report-acts') }); return; }
+      if (newer) toast('The deal has changed since you opened this, so the newest figures are printed.');
     }
     asIs = false;
     printReport(shown, button);

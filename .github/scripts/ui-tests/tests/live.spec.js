@@ -64,6 +64,9 @@ test('S97 Live — every page of the account shows a change saved elsewhere with
   await seeOnly(page, () => rename('a', 'On the map'), () => expect(page.locator('.map-canvas .map-pin')).toHaveAttribute('aria-label', /On the map/));
 
   await page.goto('./#/markets', { waitUntil: 'load' });
+  const byName = page.locator('.markets-table').nth(1).locator('th', { hasText: 'Market' });
+  await byName.locator('.th-sort').click();
+  await byName.locator('.th-sort').click();
   await page.locator('.row-open', { hasText: 'Reno' }).click();       // its rules, left open
   const rules = page.locator('dialog.checks-modal');
   await expect(rules).toContainText('8.00%');
@@ -77,6 +80,8 @@ test('S97 Live — every page of the account shows a change saved elsewhere with
   await page.keyboard.press('Escape');
   await expect(rules).toHaveCount(0);
   await expect(page.locator('.row-open', { hasText: 'Reno' })).toBeFocused();
+  await expect(byName).toHaveAttribute('aria-sort', 'descending');     // sorted as it was
+  await expect(page.locator('.row-open')).toHaveText(['Reno, NV', 'Boise, ID']);
   expect(d.errors).toEqual([]);
   await d.close();
 });
@@ -358,6 +363,21 @@ test('S100 Older screen — printing and a link take the figures as they are at 
   await page.getByLabel('My verdict and the most to pay').uncheck();
   await page.evaluate(() => { window.print = () => { window.printed = document.querySelector('.report h1').textContent; }; });
 
+  // No answer in time: pressing again prints, and the answer that comes after prints nothing more.
+  let answer = null;
+  await page.route('**/rest/v1/properties**', async (r) => { if (!answer) await new Promise((go) => { answer = go; }); return r.fallback(); }, { times: 1 });
+  await page.evaluate(() => { window.times = 0; window.print = () => { window.times += 1; }; });
+  await print.click();
+  await expect.poll(() => !!answer).toBe(true);
+  await page.clock.runFor(31_000);
+  await expect(page.locator('.inline-msg.err')).toContainText('Press again to print these.');
+  await print.click();
+  await expect.poll(() => page.evaluate(() => window.times)).toBe(1);
+  answer();
+  await page.waitForTimeout(700);
+  expect(await page.evaluate(() => window.times)).toBe(1);
+  await page.evaluate(() => { window.print = () => { window.printed = document.querySelector('.report h1').textContent; }; });
+
   // It cannot be read: said, and pressing again prints what is on screen.
   let down = true;
   await page.route('**/rest/v1/properties**', (r) => (down ? r.abort() : r.fallback()));
@@ -395,6 +415,15 @@ test('S100 Older screen — printing and a link take the figures as they are at 
   await make.click();
   await expect(page.locator('.toast').last()).toContainText('That link was made already');
   expect(d.shares.size).toBe(3);
+
+  // The photo a link shows instead of a file is read again too, though the page here looks the same.
+  const photos = (web) => (p) => ({ ...p, media: { ...p.media, photos: ['file:00000000-0000-0000-0000-000000000001/a/22222222-1111-4111-8111-111111111111.jpg', web] } });
+  await d.save('a', photos('https://example.com/old.jpg'));
+  await minute(page);
+  await d.save('a', photos('https://example.com/new.jpg'));
+  await make.click();
+  await expect.poll(() => d.shares.size).toBe(4);
+  expect([...d.shares.values()].at(-1).report.photo).toBe('https://example.com/new.jpg');
   expect(d.errors).toEqual([]);
   await d.close();
 });
