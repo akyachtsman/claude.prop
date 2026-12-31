@@ -40,7 +40,7 @@ export async function printReport(r, button) {
   const photo = document.querySelector('.report-photo');
   if (photo && !photo.naturalWidth) {
     waiting = true;
-    const done = busy(button, 'Preparing…');
+    const done = busy(button, 'Preparing…', { timed: false });   // 5 seconds at most, then it prints without the photo
     const at = location.hash;
     await new Promise((done) => { ['load', 'error'].forEach((type) => photo.addEventListener(type, done, { once: true })); setTimeout(done, 5000); });
     waiting = false;

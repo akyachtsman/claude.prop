@@ -144,14 +144,16 @@ export function reviewReading({ reading, fileName, deals, blank, into: chosen, w
     if (document.body.classList.contains('is-readonly')) { toast('You\u2019re offline. Reconnect, then press it again.', { error: true }); return; }
     const choice = { deal: target(), name: name.value.trim(), taken: taken(), ticks: ticked(), by: by.value, keeping: keepBox.checked };
     const inside = d.box.querySelector('.dialog-body'), sending = !!keepRow && keepBox.checked;
-    const idle = busy(save, sending ? 'Uploading\u2026' : 'Saving\u2026');
+    // Each wait inside ends by itself: an upload that stops moving is given up (js/cloud.js),
+    // and a save with no answer is counted as on its way (js/views/import.js).
+    const idle = busy(save, sending ? 'Uploading\u2026' : 'Saving\u2026', { timed: false });
     d.setBusy(true); inside.inert = true;
     if (sending) {
       window.House.message(keepRow, '');
       try { choice.kept = await keep(choice.deal ? choice.deal.id : null, (part) => { save.textContent = `Uploading\u2026 ${Math.round(part * 100)}%`; }); }
       catch (e) {
         if (e.isAuth || !canKeep()) { d.setBusy(false); d.close(); return; }   // signed out meanwhile: the sign-in page is what shows
-        window.House.message(keepRow, `${fileName} could not be kept${e.isFull ? ": your account's 5 GB for files is full" : ''}. Try again, or untick this to go on without it.`);
+        window.House.message(keepRow, `${e.noAnswer ? `No answer came while uploading ${fileName}` : `${fileName} could not be kept${e.isFull ? ": your account's 5 GB for files is full" : ''}`}. Try again, or untick this to go on without it.`);
         d.setBusy(false); inside.inert = false; idle();
         return;
       }

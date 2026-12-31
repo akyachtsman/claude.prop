@@ -4,7 +4,7 @@
 // time the page opens; nothing is kept on the device. js/prospects.js holds the
 // scoring and the deal a prospect becomes; app.js does the writes.
 
-import { el, render, scrollWrap, field, busy } from '../dom.js';
+import { el, render, scrollWrap, field, busy, within, NO_ANSWER } from '../dom.js';
 import * as fmt from '../format.js';
 import { commitNumericInput } from '../mathinput.js';
 import { criteria } from '../criteria.js';
@@ -52,6 +52,8 @@ const saving = new Map();   // id -> { label, word, done }: the button pressed, 
 const failed = new Map();   // id -> { label, why }
 window.addEventListener('hashchange', () => { if (!location.hash.startsWith('#/targets')) failed.clear(); });
 let redraw = null;          // (id, patch): draws the page that is up again
+let presses = 0;
+const answered = new Map(); // id -> the number of the latest press the account has answered
 
 const rowButtons = (id) => [...document.querySelectorAll(`.targets-table tr[data-id="${CSS.escape(id)}"] .row-actions button`)];
 const pressed = (id, label) => rowButtons(id).find((b) => b.getAttribute('aria-label') === label);
@@ -65,20 +67,22 @@ export function renderTargets(container, ctx) {
     window.House.empty(host, { title: 'Sign in to see your targets.', text: 'They are kept in your account, not on this device.' });
     return;
   }
+  let asked = 0, got = false;   // the latest try; once one is answered, what the others bring is dropped
   load();
 
   async function load() {
     render(host, [el('p', { class: 'view-note', role: 'status', text: 'Loading…' })]);
+    const mine = asked += 1;
+    const empty = (title) => window.House.empty(host, { title, text: 'Check your connection and try again.', action: { label: 'Try again', onClick: load } });
     let list;
-    try { list = await ctx.load(); }
+    const mute = () => got || mine !== asked || !host.isConnected;
+    try { list = await within(ctx.load(), () => { if (!mute()) empty('No answer came.'); }); }
     catch (e) {
-      if (!host.isConnected) return;
-      window.House.empty(host, {
-        title: "Couldn't load your targets.", text: 'Check your connection and try again.',
-        action: { label: 'Try again', onClick: load },
-      });
+      if (!mute()) empty("Couldn't load your targets.");
       return;
     }
+    if (got) return;   // a later answer may be older than a change made to the list on screen
+    got = true;
     if (host.isConnected) show(list);
   }
 
@@ -213,29 +217,38 @@ export function renderTargets(container, ctx) {
     // elsewhere). A failed write leaves the row where it was and says why beside it.
     async function act(r, btn, word, run, said, then) {
       const tr = btn.closest('tr'), at = [...tr.parentNode.children].indexOf(tr), { id } = r.p;
-      const job = { label: btn.getAttribute('aria-label'), word };
+      const job = { label: btn.getAttribute('aria-label'), word, n: presses += 1 };
       failed.delete(id);
       tr.querySelectorAll('.compare-actions-col .inline-msg').forEach((n) => n.remove());
       saving.set(id, job);
-      job.done = busy(btn, word);
+      job.done = busy(btn, word, { timed: false });   // timed below: a redraw makes the button anew
       rowButtons(id).forEach((b) => { b.disabled = true; });
-      const { failed: why, patch } = await run(r.p);
-      saving.delete(id);
-      if (why) {
-        failed.set(id, { label: job.label, why });
+      // The row works again, and why shows beside the button that was pressed.
+      const stays = (reason) => {
+        failed.set(id, { label: job.label, why: reason });
         job.done();
         rowButtons(id).forEach((b) => { b.disabled = false; });
         const again = pressed(id, job.label);
-        if (!again) { ctx.say(why, { error: true }); return; }   // that row is not on screen now
-        beside(again, why);
+        if (!again) { ctx.say(reason === NO_ANSWER ? `No answer came about ${r.p.name}. Try again.` : reason, { error: true }); return; }   // that row is not on screen now
+        beside(again, reason);
         if (document.activeElement === document.body) again.focus();
+      };
+      const { failed: why, patch } = await within(run(r.p), () => { saving.delete(id); stays(NO_ANSWER); });
+      const late = saving.get(id) !== job;   // no answer in time: the row was given back, and may be waiting again
+      if (!late) saving.delete(id);
+      // A later press was answered first, so this answer is out of date: the next load shows what is held.
+      if ((answered.get(id) || 0) > job.n) return;
+      if (why) {
+        if (!saving.has(id)) stays(why);
         return;
       }
+      answered.set(id, job.n);
+      failed.delete(id);
       Object.assign(r.p, patch);
       ctx.say(said);
       if (host.isConnected) {
         const stayed = tr.isConnected, table = draw();
-        if (stayed) {
+        if (stayed && !late) {
           const next = table && table.tBodies[0].rows[Math.min(at, table.tBodies[0].rows.length - 1)];
           (next ? next.querySelector('.row-actions button') : tabBtn[tab]).focus();
         }
@@ -263,7 +276,7 @@ export function renderTargets(container, ctx) {
       };
       const buttons = set[p.status]();
       const job = saving.get(p.id);   // the table drawn again while the row waits
-      if (job) buttons.forEach((b) => { if (b.getAttribute('aria-label') === job.label) job.done = busy(b, job.word); else b.disabled = true; });
+      if (job) buttons.forEach((b) => { if (b.getAttribute('aria-label') === job.label) job.done = busy(b, job.word, { timed: false }); else b.disabled = true; });
       return el('div', { class: 'row-actions' }, buttons);
     }
   }

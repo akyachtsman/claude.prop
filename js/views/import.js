@@ -6,7 +6,7 @@
 // opens one just changed, with that change as one Undo step; `signedOut` says whether the
 // sign-in page is up.
 
-import { el, toast, houseDialog, field, cancelButton, primaryButton, noFileDrop, busy, painted } from '../dom.js';
+import { el, toast, houseDialog, field, cancelButton, primaryButton, noFileDrop, busy, painted, within, NO_ANSWER } from '../dom.js';
 import * as store from '../store.js';
 import { LISTING_IMPORT_ON } from '../config.js';
 import { applyDefaults } from '../criteria.js';
@@ -54,7 +54,11 @@ export function importer({ view, activeDeals, openProperty, openChanged, createN
     const say = (text) => window.House.message(input, text);
     const hold = (on) => { d.setBusy(on); importBtn.disabled = on; blankBtn.disabled = on; drop.chooseBtn.disabled = on; };
     let idle = null;   // gives Import its own words back
-    const working = (on) => { if (idle) idle(); idle = null; hold(on); if (on) idle = busy(importBtn, 'Importing…'); };
+    // Only a URL waits for an answer: pasted text is read here.
+    const working = (on, asks) => {
+      if (idle) idle(); idle = null; hold(on);
+      if (on) idle = busy(importBtn, 'Importing…', { timed: asks, onLimit: () => { hold(false); say(NO_ANSWER); return false; } });
+    };
     // Busy, it closes by itself only when the session ends: what was on its way is then nobody's.
     const over = () => !d.box.isConnected;
     const review = (reading, name, file) => { if (over()) return; d.setBusy(false); d.close(); takeReading(reading, name, undefined, undefined, file); };
@@ -83,11 +87,13 @@ export function importer({ view, activeDeals, openProperty, openChanged, createN
     }
     noFileDrop(d.box);
 
+    let attempt = 0;
     async function doImport() {
       const raw = input.value.trim();
       const kind = classifyImportInput(raw);
       if (kind === 'empty') { say(`Choose a file, or paste a ${takes} first.`); return; }
-      window.House.message(drop.box, ''); say(''); working(true);
+      window.House.message(drop.box, ''); say(''); working(true, kind === 'url');
+      const mine = attempt += 1;
       if (kind !== 'url') await painted();   // pasted text is read on the spot, which holds the page still
       if (kind === 'table') {
         const reading = await readPages(input, '', () => textPages(input.value));
@@ -98,8 +104,9 @@ export function importer({ view, activeDeals, openProperty, openChanged, createN
       const res = kind === 'url' ? await fromUrl(raw)
         : kind === 'html' ? parseLoopNetHtml(raw)
         : { ok: false, error: "That doesn't look like a listing URL, page source or table. Paste a Crexi URL, the LoopNet page source, or cells copied from a spreadsheet." };
+      // A late listing is taken whenever it comes; a late refusal of an earlier try says nothing.
       if (res.ok) finish(res.property);
-      else { say(res.error); working(false); }
+      else if (mine === attempt) { say(res.error); working(false); }
     }
     importBtn.addEventListener('click', doImport);
     blankBtn.addEventListener('click', () => { d.close(); createNew(); });
@@ -138,9 +145,10 @@ export function importer({ view, activeDeals, openProperty, openChanged, createN
     return true;
   }
 
-  // Whether a save just made reached the account. One that takes very long counts as on its
-  // way: the store still says so, and takes it back, if it fails after all.
-  const arrived = (id) => Promise.race([store.landed(id), new Promise((r) => { setTimeout(r, 20000, true); })]);
+  // Whether a save just made reached the account. One with no answer resolves 'unanswered' and
+  // counts as on its way: the store still says so, and takes it back, if it fails after all.
+  const arrived = (id) => new Promise((done) => { within(store.landed(id), () => done('unanswered')).then(done); });
+  const UNANSWERED = 'No answer from your account yet. Reload in a while to check this was saved.';
 
   // What a document says, ticked by the person, onto a new deal or one already here.
   // `was` is an earlier answer that could not be saved, to start from. `file` is the
@@ -179,8 +187,16 @@ export function importer({ view, activeDeals, openProperty, openChanged, createN
       const fresh = blank(), p = saveNew({ ...withKept(applyReading(fresh, choice.taken)), name: choice.name || 'New property' });
       if (!p) return unsaved(fresh.id, ['', choice]);
       settle(p.id);
-      if (!(await arrived(p.id))) return { again: ['', choice] };
-      return { open: () => { if (store.isStorageOK()) toast('Property added.'); else warnStorage(); openProperty(p.id); } };
+      const landed = await arrived(p.id);
+      if (!landed) return { again: ['', choice] };
+      return {
+        open: () => {
+          if (!store.isStorageOK()) warnStorage();
+          else if (landed === 'unanswered') toast(UNANSWERED, { error: true });
+          else toast('Property added.');
+          openProperty(p.id);
+        },
+      };
     }
     const id = choice.deal.id, held = store.get(id);
     if (goneFrom(id)) return unsaved(id, ['', anew]);
@@ -194,11 +210,12 @@ export function importer({ view, activeDeals, openProperty, openChanged, createN
     const saved = store.save(withKept(applyReading(before, choice.taken)));
     if (!saved) return unsaved(id, [id, choice]);
     settle(id);
-    if (!(await arrived(id))) {
+    const landed = await arrived(id);
+    if (!landed) {
       const now = store.get(id);
       return { again: [id, now && now.updatedAt === held.updatedAt ? choice : anew] };
     }
-    return { open: () => openChanged(id, before, saved) };
+    return { open: () => { openChanged(id, before, saved); if (landed === 'unanswered') toast(UNANSWERED, { error: true }); } };
   }
 
   // The listing is already here as a deal someone may have worked on, so nothing is

@@ -3,7 +3,7 @@
 // lives there, so the deal's page has nothing more on it. Nothing is sent before the
 // button that says what goes where; what comes back is saved as one undo step.
 
-import { OPENS, el, render, field, houseDialog, scrollWrap, cancelButton, primaryButton, toast, viewOnlyOffline, tableHead } from '../dom.js';
+import { OPENS, el, render, field, houseDialog, scrollWrap, cancelButton, primaryButton, toast, viewOnlyOffline, tableHead, busy, within, NO_ANSWER } from '../dom.js';
 import * as fmt from '../format.js';
 import { CHECK_RING, FLOOD_WORDS, RINGS, aroundAddress, aroundOf, peopleWords } from '../around.js';
 import { sameRecord } from '../markets.js';
@@ -77,7 +77,7 @@ function keyBox({ get, save }, changed) {
     if (focus) (get() ? said : input).focus();   // never Remove key, which a second Enter would press
   }
   async function store(button, key, text, focus) {
-    const ready = window.House.busy(button, key ? 'Saving…' : 'Removing…'), kept = await save(key);
+    const ready = busy(button, key ? 'Saving…' : 'Removing…'), kept = await save(key);
     ready();
     if (!kept) return false;                     // a refused save says so itself
     paint(focus); say(kept === 'memory' && key ? 'This browser would not store the key, so it is kept only until the page is closed.' : text);
@@ -122,7 +122,7 @@ export function openAround({ prop, onEdit, censusKey }, opener) {
     render(pick, []);
     say(text);
     d.box.querySelector('.dialog-body').scrollTop = 0;   // the answer comes at the top
-    const ready = window.House.busy(button, 'Looking up…');
+    const ready = busy(button, 'Looking up…', { onLimit: () => { say(NO_ANSWER, true); return false; } });
     return () => {
       if (!d.box.isConnected) return false;      // closed meanwhile: nothing is changed behind it
       if (!opener.isConnected) {                 // the deal's page was left (Back) or drawn again behind this window
@@ -136,14 +136,15 @@ export function openAround({ prop, onEdit, censusKey }, opener) {
     };
   }
   // A key typed and not saved is kept first; false when it cannot be, or the window was closed meanwhile.
-  let keeping = false;                           // one press at a time
+  let keeping = 0, presses = 0;                  // one press at a time: the one waiting, or 0
   async function keepKey(pressed) {
     if (keeping) return false;
     if (!navigator.onLine) return true;          // start() says so
-    keeping = true;
-    const kept = await keys.keepTyped(pressed);
-    keeping = false;
-    return !!kept && d.box.isConnected;
+    const mine = keeping = presses += 1;
+    const free = () => { if (keeping === mine) keeping = 0; };
+    const kept = await within(keys.keepTyped(pressed), free);   // no answer: it can be pressed again
+    free();
+    return !keeping && !!kept && d.box.isConnected;   // not when a later press has taken over
   }
   button.addEventListener('click', async () => {
     if (!(await keepKey(button))) return;

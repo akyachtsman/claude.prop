@@ -44,7 +44,7 @@ export function uploadBox({ takes, words, onChange }) {
   }
   async function read(files) {
     const before = waiting.length;
-    const done = busy(choose, 'Reading…');
+    const done = busy(choose, 'Reading…', { timed: false });   // read on this device: slow is not lost
     for (const file of files) {
       try {
         // Only the start is read here: enough to tell what it is.
@@ -78,7 +78,7 @@ export function uploadBox({ takes, words, onChange }) {
       const kept = [], all = waiting.reduce((a, f) => a + f.blob.size, 0);
       let before = 0;
       say('');
-      const done = busy(choose, 'Uploading…');
+      const done = busy(choose, 'Uploading…', { timed: false });   // each upload is given up when it stops moving (js/cloud.js)
       list.querySelectorAll('button').forEach((b) => { b.disabled = true; });
       box.append(bar);
       try {
@@ -86,6 +86,7 @@ export function uploadBox({ takes, words, onChange }) {
           try { kept.push(await keepFile(dealId, f, (part) => { bar.value = (before + part * f.blob.size) / all; })); }
           catch (e) {
             say(e.isFull ? `${f.name} was not kept: your account's 5 GB for files is full. Delete some first.`
+              : e.noAnswer ? `No answer came while uploading ${f.name}. Check your connection and press Save again.`
               : `${f.name} could not be uploaded. Check your connection and press Save again.`);
             takeBack(dealId, kept.map((k) => k.path));   // not waited for: the connection may be what failed
             return null;
@@ -121,7 +122,7 @@ export async function saveFiles({ dialog, save, upload, dealId }) {
   const hold = (doing) => {
     if (idle) idle(); idle = null;
     dialog.setBusy(!!doing); dialog.box.querySelector('.dialog-body').inert = !!doing;
-    if (doing) idle = busy(save, doing);
+    if (doing) idle = busy(save, doing, { timed: false });   // reading ends here, uploads by their own limit
   };
   if (upload.reading()) {   // what was chosen is meant to be kept
     hold('Reading…');

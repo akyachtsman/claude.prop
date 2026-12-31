@@ -34,15 +34,48 @@ export function render(node, children) {
   for (const c of kids) if (c) node.appendChild(c);
 }
 
-/** design.md §4 *While working*: the button is off and says what it is doing until the
- *  function returned is called. Call it before anything that is waited for. An icon-only
- *  button shows "…" and carries the words in its names. */
-export function busy(button, label) {
+/** design.md §4 *No answer comes*: the app's one time limit on a wait. At it the button
+ *  works again. Slow work such as an upload times itself (js/cloud.js). */
+export const LIMIT = 30 * 1000;
+export const NO_ANSWER = 'No answer came. Try again.';
+
+/** `wait`, as it is: but `none()` is called once LIMIT passes without an answer. The wait
+ *  goes on, so an answer that comes later still reaches the caller. */
+export async function within(wait, none) {
+  const late = setTimeout(none, LIMIT);
+  try { return await wait; } finally { clearTimeout(late); }
+}
+
+// The house's busy look. An icon-only button shows "…" and carries the words in its names.
+function look(button, label) {
   if (button.textContent.trim()) return window.House.busy(button, label);
   const names = ['aria-label', 'title'].map((n) => [n, button.getAttribute(n)]);
   const done = window.House.busy(button, '…');
   names.forEach(([n]) => button.setAttribute(n, label));
   return () => { done(); names.forEach(([n, was]) => (was === null ? button.removeAttribute(n) : button.setAttribute(n, was))); };
+}
+
+/** design.md §4 *While working*: the button is off and says what it is doing until the
+ *  function returned is called. Call it before anything that is waited for. At LIMIT with
+ *  no answer the button works again and `why` shows beside it (after `after`); `onLimit()`
+ *  undoes what else was locked, and returns false when it says why itself. `timed: false`
+ *  is for a wait that ends by itself. `.moved()` on what is returned starts the time
+ *  again: something came. */
+export function busy(button, label, { timed = true, why = NO_ANSWER, after, onLimit } = {}) {
+  let back = look(button, label), timer = 0, said = null;
+  const off = () => { clearTimeout(timer); if (back) back(); back = null; };
+  const gaveUp = () => {
+    off();
+    if (!onLimit || onLimit() !== false) said = window.House.message(button, why, { after });
+  };
+  const done = () => {
+    off();
+    if (said && said.isConnected && said.textContent === why) window.House.message(button, '');   // the answer came after all
+    said = null;
+  };
+  done.moved = () => { clearTimeout(timer); if (back && timed) timer = setTimeout(gaveUp, LIMIT); };
+  done.moved();
+  return done;
 }
 
 /** Resolves once what was just changed is on the screen: for work that holds the page still. */

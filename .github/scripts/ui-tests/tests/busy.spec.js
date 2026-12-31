@@ -259,3 +259,312 @@ test('S94 Busy — Sign in and Send reset link', async ({ page, renderWitness })
   expect([signIn.sent, reset.sent]).toEqual([1, 1]);
   expect(errors).toEqual([]);
 });
+
+// S95 — no answer comes (design.md §4): hold the request past its limit on the page's own
+// clock. The button works again and says so beside it; the answer that comes later still
+// lands. An upload's limit is S82's (files.spec.js).
+const SECONDS = 1000;
+const gone = 'No answer came. Try again.';
+/** The request is in the server's hands: not before the app's one limit, then at it. */
+async function outwait(page, held, stillBusy) {
+  await expect.poll(() => held.waiting.length).toBeGreaterThan(0);
+  await page.clock.runFor(25 * SECONDS);
+  if (stillBusy) await expect(stillBusy).toHaveAttribute('aria-busy', 'true');
+  await page.clock.runFor(6 * SECONDS);
+}
+
+test('S95 No answer — Targets: the page, Keep, and Add, which pressed again makes one deal', async ({ page, renderWitness }) => {
+  renderWitness();
+  const errors = watchCrashes(page);
+  await page.clock.install();
+  const { prospectRows } = await installSignedIn(page, { prospects: sampleProspects() });
+  const reads = await hold(page, '**/rest/v1/prospects**', (r) => r.method() === 'GET');
+  const writes = await hold(page, '**/rest/v1/prospects**', (r) => r.method() === 'PATCH');
+  const deals = await hold(page, '**/rest/v1/properties**', (r) => r.method() === 'POST');
+  await page.goto('./#/targets', { waitUntil: 'load' });
+  await outwait(page, reads);
+  await expect(page.locator('.empty-state')).toContainText('No answer came.');
+  const before = reads.waiting.length;   // WebKit draws the page twice as it opens, and so reads twice
+  await page.locator('.empty-state button').click();
+  await expect.poll(() => reads.waiting.length).toBe(before + 1);
+  while (reads.waiting.length > 1) await reads.release();   // late: an earlier try's list is drawn all the same
+  await expect(page.locator('.targets-table').first()).toBeVisible();
+  await page.clock.runFor(31 * SECONDS);   // and the second try's limit leaves it there
+  await expect(page.locator('.targets-table').first()).toBeVisible();
+  await expect(page.locator('.empty-state')).toHaveCount(0);
+
+  const why = page.locator('.compare-actions-col .inline-msg.err');
+  const tab = (name) => page.locator('.segmented [role="tab"]', { hasText: name });
+  const keep = page.locator('button[aria-label="Keep Corner Shops"]');
+  await keep.click();
+  await outwait(page, writes, keep);
+  await isBack(keep, 'Keep');
+  await expect(why).toHaveText(gone);
+  await writes.release();   // late: it moves to Kept, and the message goes
+  await expect(tab('Kept')).toHaveText('Kept (1)');
+  await expect(why).toHaveCount(0);
+  const came = page.waitForResponse(/rest\/v1\/prospects/);
+  await reads.releaseAll();   // the second try answers last, with the list from before Keep: dropped
+  await (await came).finished();
+  await expect(tab('Kept')).toHaveText('Kept (1)');
+
+  await tab('Kept').click();
+  const add = page.locator('button[aria-label="Add to my properties: Corner Shops"]');
+  await add.click();
+  await outwait(page, deals, add);
+  await isBack(add, 'Add to my properties');
+  await expect(why).toHaveText(gone);
+  await add.click();
+  await isBusy(add, 'Adding…');
+  await deals.releaseAll();
+  await writes.releaseAll();
+  await expect.poll(() => prospectRows.get('100-high-sacramento').status).toBe('added');
+  await expect(tab('Added')).toHaveText('Added (1)');
+  await expect(why).toHaveCount(0);
+  expect(deals.sent).toBe(1);
+  expect(errors).toEqual([]);
+});
+
+test('S95 No answer — Delete permanently on the Archive', async ({ page, renderWitness }) => {
+  renderWitness();
+  const errors = watchCrashes(page);
+  await page.clock.install();
+  const { rows } = await installSignedIn(page, { seed: [{ ...sampleProperty(), id: 'a', name: 'Alpha', archived: true }] });
+  const listing = await hold(page, '**/storage/v1/object/list/**');
+  await page.goto('./#/archive', { waitUntil: 'load' });
+  const del = page.locator('.archive-del');
+  await del.click();
+  await page.locator('dialog.dialog[open] .btn-delete').click();
+  await outwait(page, listing, del);
+  await isBack(del);
+  await expect(page.locator('.compare-actions-col .inline-msg.err')).toHaveText('No answer came. Press Delete permanently again to finish it.');
+  await page.locator('.archive-restore').click();   // its files may still be going
+  await expect(page.locator('.toast')).toHaveText('Alpha is still being deleted.');
+  expect(rows.get('a').data.archived).toBe(true);
+  await listing.releaseAll();   // late: it is deleted
+  await expect(del).toHaveCount(0);
+  await expect.poll(() => rows.size).toBe(0);
+  expect(errors).toEqual([]);
+});
+
+test('S95 No answer — a report\'s links: the list, Make a link and Switch off', async ({ page, renderWitness }) => {
+  renderWitness();
+  const errors = watchCrashes(page);
+  await page.clock.install();
+  await installSignedIn(page, { seed: [{ ...sampleProperty(), id: 'a', name: 'Alpha' }] });
+  const reads = await hold(page, '**/rest/v1/shared_reports**', (r) => r.method() === 'GET');
+  const links = await hold(page, '**/rest/v1/shared_reports**', (r) => r.method() !== 'GET');
+  await page.goto('./#/report/a', { waitUntil: 'load' });
+  await page.locator('button:has-text("Share a link")').click();
+  const box = page.locator('dialog.share-modal'), make = box.locator('.dialog-footer .btn-primary');
+  await outwait(page, reads);
+  await expect(box).toContainText('No answer came yet.');
+  await reads.releaseAll();
+  await expect(box).toContainText('No links yet.');
+
+  await make.click();
+  await outwait(page, links, make);
+  await isBack(make, 'Make a link');
+  await expect(box.locator('.inline-msg.err')).toContainText('No answer came. Before you make another');
+  await links.release();
+  await expect(box.locator('.share-links li')).toHaveCount(1);
+  await expect(box.locator('.inline-msg.err')).toHaveCount(0);
+
+  const off = box.locator('.share-row .btn').last();
+  await off.click();
+  await outwait(page, links, off);
+  await isBack(off, 'Switch off');
+  await expect(box.locator('.share-links .inline-msg.err')).toContainText('the link may still work');
+  await links.release();
+  await expect(box.locator('.share-links li')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('S95 No answer — Sign in, then Sign out', async ({ page, renderWitness }) => {
+  renderWitness();
+  const errors = watchCrashes(page);
+  await page.clock.install();
+  await installSignedIn(page);
+  const out = await hold(page, '**/auth/v1/logout**');
+  await page.goto('./', { waitUntil: 'load' });
+  const item = page.locator('#topbar-account .menu-item');
+  await page.click('#topbar-menu');
+  await item.click();
+  await outwait(page, out);
+  await expect(page.locator('.toast')).toHaveText('No answer came, so you may still be signed in. Try again.');
+  await page.click('#topbar-menu');
+  await isBack(item, 'Sign out');
+  await out.releaseAll();   // late: signed out after all
+  await expect(page.locator('.authgate__title')).toBeVisible();
+
+  const signIn = await hold(page, '**/auth/v1/token**');
+  const send = page.locator('.authgate__send');
+  await page.getByLabel('Email').fill('tester@example.com');
+  await page.getByLabel('Password').fill('a long password');
+  await send.click();
+  await outwait(page, signIn, send);
+  await isBack(send, 'Sign in');
+  await expect(page.locator('.authgate .inline-msg.err')).toHaveText(gone);
+  await signIn.release(false);   // late: what it says replaces "no answer"
+  await expect(page.locator('.authgate .inline-msg.err')).toHaveText('The account service did not answer properly. Try again in a few minutes.');
+  expect(errors).toEqual([]);
+});
+
+test('S95 No answer — Import from a link', async ({ page, renderWitness }) => {
+  renderWitness();
+  const errors = watchCrashes(page);
+  await page.clock.install();
+  await installSignedIn(page);
+  const listing = await hold(page, '**/functions/v1/import-listing');
+  await page.goto('./#/properties', { waitUntil: 'load' });
+  await page.locator('button:has-text("Import listing or rent roll")').first().click();
+  const box = page.locator('dialog.import-modal'), go = box.locator('.dialog-footer .btn-primary');
+  await box.locator('.import-ta').fill('https://www.crexi.com/properties/123456');
+  await go.click();
+  await outwait(page, listing, go);
+  await isBack(go, 'Import');
+  await expect(box.locator('.inline-msg.err')).toHaveText(gone);
+  await expect(box.locator('button:has-text("Choose file")')).toBeEnabled();
+  await listing.release();   // late: the listing is still taken
+  await expect(box).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('S95 No answer — a shared report, and the count on Home', async ({ page, renderWitness }) => {
+  renderWitness();
+  const errors = watchCrashes(page);
+  await page.clock.install();
+  await installSignedIn(page, { prospects: sampleProspects() });
+  const counts = await hold(page, '**/rest/v1/prospects**');
+  const read = await hold(page, '**/rest/v1/rpc/read_shared_report');
+  await page.goto('./', { waitUntil: 'load' });
+  await outwait(page, counts);
+  await expect(page.locator('#home-targets')).toContainText('No answer about your listings yet');
+  await counts.releaseAll();
+  await expect(page.locator('#home-targets')).toContainText('new listing');
+
+  await page.goto('./#/shared/11111111-1111-4111-8111-111111111111', { waitUntil: 'load' });
+  await outwait(page, read);
+  await expect(page.locator('.empty-state')).toContainText('No answer came.');
+  await expect(page.locator('.empty-state button')).toHaveText('Try again');
+  await read.releaseAll();   // late: this link turns out to be over
+  await expect(page.locator('.empty-state')).toContainText('This link no longer works.');
+  expect(errors).toEqual([]);
+});
+
+test('S95 No answer — what was read from a pasted table, and the Census key', async ({ page, renderWitness }) => {
+  renderWitness();
+  const errors = watchCrashes(page);
+  await page.clock.install();
+  const alpha = sampleProperty();
+  await installSignedIn(page, { seed: [{ ...alpha, id: 'a', name: 'Alpha', info: { ...alpha.info, address: '715 Plumas St', city: 'Yuba City', state: 'CA', zip: '95991' } }] });
+  const writes = await hold(page, '**/rest/v1/properties**', (r) => r.method() !== 'GET');
+  await page.goto('./#/properties', { waitUntil: 'load' });
+  await page.locator('button:has-text("Import listing or rent roll")').first().click();
+  const box = page.locator('dialog.import-modal'), review = page.locator('dialog.review-modal');
+  await box.locator('.import-ta').fill('Tenant\tSF\tRent\nBaker\t1,000\t2,000');
+  await box.locator('.dialog-footer .btn-primary').click();
+  await page.clock.runFor(1 * SECONDS);
+  const add = review.locator('.dialog-footer .btn-primary');
+  await add.click();
+  await outwait(page, writes);
+  await expect(review).toHaveCount(0);   // on its way: the deal opens, and no success is claimed
+  await expect(page.locator('.toast')).toHaveText('No answer from your account yet. Reload in a while to check this was saved.');
+  await writes.releaseAll();
+  writes.open = false;
+
+  await page.goto('./#/p/a', { waitUntil: 'load' });
+  await page.locator('.checks-btn').click();
+  await page.locator('.checks-modal .around-lines button').click();
+  const around = page.locator('.around-modal'), save = around.getByRole('button', { name: 'Save key' });
+  await around.getByLabel('Census key').fill('0123456789abcdef0123456789abcdef01234567');
+  const key = around.locator('.around-key .btn').last();
+  await save.click();
+  await outwait(page, writes, key);
+  await expect(around.locator('.around-key div.inline-msg')).toHaveText(gone);
+  await writes.releaseAll();   // late: it is kept
+  await expect(around.getByRole('button', { name: 'Remove key' })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('S95 No answer — a key typed and not saved: Look up works again', async ({ page, renderWitness }) => {
+  renderWitness();
+  const errors = watchCrashes(page);
+  await page.clock.install();
+  const alpha = sampleProperty();
+  await installSignedIn(page, { seed: [{ ...alpha, id: 'a', name: 'Alpha', info: { ...alpha.info, address: '715 Plumas St', city: 'Yuba City', state: 'CA', zip: '95991' } }] });
+  const writes = await hold(page, '**/rest/v1/properties**', (r) => r.method() !== 'GET');
+  await page.goto('./#/p/a', { waitUntil: 'load' });
+  await page.locator('.checks-btn').click();
+  await page.locator('.checks-modal .around-lines button').click();
+  const around = page.locator('.around-modal'), look = around.locator('.dialog-footer .btn-primary');
+  await around.getByLabel('Census key').fill('0123456789abcdef0123456789abcdef01234567');
+  await look.click();
+  await outwait(page, writes, look);
+  await isBack(look, 'Look up this address');
+  await look.click();   // saves it again, rather than doing nothing
+  await expect(look).toHaveAttribute('aria-busy', 'true');
+  expect(errors).toEqual([]);
+});
+
+test('S95 No answer — Map: listings that come during a search are drawn when it fails', async ({ page, renderWitness }) => {
+  renderWitness();
+  const errors = watchCrashes(page);
+  await page.clock.install();
+  await installMapServices(page);
+  const alpha = sampleProperty();
+  await installSignedIn(page, { seed: [{ ...alpha, id: 'a', name: 'Alpha', info: { ...alpha.info, address: '715 Plumas St', city: 'Yuba City', state: 'CA', zip: '95991' } }], prospects: sampleProspects() });
+  const reads = await hold(page, '**/rest/v1/prospects**', (r) => r.method() === 'GET');
+  let fail;
+  const failing = new Promise((done) => { fail = done; });
+  await page.route('https://geocoding.geo.census.gov/**', async (route) => { await failing; return route.abort(); });
+  await page.goto('./#/map', { waitUntil: 'load' });
+  await outwait(page, reads);
+  const note = page.locator('main .view-note', { hasText: 'No answer about your listings yet' });
+  await expect(note).toBeVisible();
+  const find = page.locator('.map-ask .btn-primary');
+  const before = await find.textContent();
+  await find.click();
+  await expect(find).toHaveAttribute('aria-busy', 'true');
+  const came = page.waitForResponse(/rest\/v1\/prospects/);
+  await reads.releaseAll();   // late, while the search runs: the card is left alone
+  await (await came).finished();
+  await expect(find).toHaveAttribute('aria-busy', 'true');
+  fail();
+  await expect(page.locator('.map-ask .inline-msg.err')).toHaveText("Couldn't reach the address finder. Try again.");
+  await expect(note).toHaveCount(0);
+  await expect(find).not.toHaveText(before);   // the listings' addresses are asked for too
+  expect(errors).toEqual([]);
+});
+
+test('S95 No answer — Targets: an answer that comes after a newer one does not undo it', async ({ page, renderWitness }) => {
+  renderWitness();
+  const errors = watchCrashes(page);
+  await page.clock.install();
+  const { prospectRows } = await installSignedIn(page, { prospects: sampleProspects() });
+  // The account took Keep long ago; only its answer is slow.
+  let answer;
+  const slow = new Promise((done) => { answer = done; });
+  let patches = 0;
+  await page.route('**/rest/v1/prospects**', async (route) => {
+    if (route.request().method() !== 'PATCH' || (patches += 1) > 1) return route.fallback();
+    await slow;
+    return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '[{"id":"100-high-sacramento"}]' });
+  });
+  await page.goto('./#/targets', { waitUntil: 'load' });
+  const tab = (name) => page.locator('.segmented [role="tab"]', { hasText: name });
+  const keep = page.locator('button[aria-label="Keep Corner Shops"]');
+  await keep.click();
+  await expect.poll(() => patches).toBe(1);
+  await page.clock.runFor(31 * SECONDS);
+  await isBack(keep, 'Keep');
+  await page.locator('button[aria-label="Dismiss Corner Shops"]').click();
+  await expect(tab('Dismissed')).toHaveText('Dismissed (2)');
+  const late = page.waitForResponse((r) => r.request().method() === 'PATCH' && /rest\/v1\/prospects/.test(r.url()));
+  answer();
+  await (await late).finished();
+  await expect(tab('Kept')).toHaveText('Kept (0)');
+  await expect(tab('Dismissed')).toHaveText('Dismissed (2)');
+  expect(prospectRows.get('100-high-sacramento').status).toBe('dismissed');
+  expect(errors).toEqual([]);
+});

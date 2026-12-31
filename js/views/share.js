@@ -3,7 +3,7 @@
 // a link opens (#/shared/<token>), with no sign-in. A link holds the report as it was
 // when it was made (js/report.js), never the deal, and ends after 30 days.
 
-import { el, render, houseDialog, primaryButton, cancelButton, toast, viewOnlyOffline, busy } from '../dom.js';
+import { el, render, houseDialog, primaryButton, cancelButton, toast, viewOnlyOffline, busy, within, NO_ANSWER } from '../dom.js';
 import * as fmt from '../format.js';
 import { readReport } from '../report.js';
 import { printReport, reportSheet } from './report-sheet.js';
@@ -45,7 +45,9 @@ export function openShare(opener, { shares, dealId, report, own, otherPhoto }) {
     ]);
     off.addEventListener('click', async () => {
       window.House.message(off, '');
-      const done = busy(off, ended ? 'Removing…' : 'Switching off…');
+      const done = busy(off, ended ? 'Removing…' : 'Switching off…', {
+        why: ended ? NO_ANSWER : 'No answer came, so the link may still work. Try again.', after: off.closest('.share-row'),
+      });
       try { await shares.remove(link.token); item.remove(); count(); toast(ended ? 'Link removed.' : 'Link switched off.'); make.focus(); }
       catch (e) {
         done();
@@ -58,8 +60,11 @@ export function openShare(opener, { shares, dealId, report, own, otherPhoto }) {
   };
   make.addEventListener('click', async () => {
     window.House.message(make, '');
-    const done = busy(make, 'Making…');
-    d.setBusy(true);
+    d.setBusy(true);   // and not for longer than the button is
+    const done = busy(make, 'Making…', {
+      why: 'No answer came. Before you make another, close this and open it again to see whether it was made.',
+      after: status, onLimit: () => d.setBusy(false),
+    });
     let input = null;
     try { input = add(await shares.create(dealId, report), true); }
     catch (e) { window.House.message(make, "Couldn't make the link. Check your connection and try again.", { after: status }); }
@@ -67,27 +72,33 @@ export function openShare(opener, { shares, dealId, report, own, otherPhoto }) {
     done();
     if (input) { count(); input.focus(); input.select(); toast('Link made.'); } else make.focus();
   });
-  shares.list(dealId).then((all) => { all.forEach((link) => add(link)); count(); })
+  within(shares.list(dealId), () => say('No answer came yet. Close this and try again.'))
+    .then((all) => { all.forEach((link) => add(link)); count(); })
     .catch(() => say("Couldn't load the links you have made. Close this and try again."));
   viewOnlyOffline(d);
 }
 
 /** The page a link opens. ctx: { load, isCurrent } — load() resolves { report, until }
  *  or null; isCurrent() is false once the visitor has gone elsewhere. */
-export async function renderShared(container, { load, isCurrent }) {
+export async function renderShared(container, ctx) {
+  const { load, isCurrent } = ctx;
   const say = (title, words, action) => {
     const host = el('div', {});
     render(container, [host]);
     window.House.empty(host, { title, text: words, action });
   };
   render(container, [el('p', { class: 'view-note', role: 'status', text: 'Opening the report…' })]);
-  let found;
-  try { found = await load(); }
+  let found, gaveUp = false;
+  const retry = { label: 'Try again', onClick: () => renderShared(container, ctx), primary: true };
+  const mute = () => ctx.answered || !isCurrent();   // once any try is answered, the others say nothing
+  try { found = await within(load(), () => { gaveUp = true; if (!mute()) say('No answer came.', 'Check your connection and try again.', retry); }); }
   catch (e) {
-    if (isCurrent()) say("Couldn't open the report.", 'Check your connection and try again.', { label: 'Try again', onClick: () => renderShared(container, { load, isCurrent }), primary: true });
+    // After Try again was offered, a late failure has nothing to add.
+    if (!mute() && !gaveUp) say("Couldn't open the report.", 'Check your connection and try again.', retry);
     return;
   }
-  if (!isCurrent()) return;
+  if (ctx.answered || !isCurrent()) return;
+  ctx.answered = true;
   const report = found && readReport(found.report);
   if (!report) { say('This link no longer works.', 'It has ended or was switched off. Ask the person who sent it for a new one.'); return; }
   render(container, [

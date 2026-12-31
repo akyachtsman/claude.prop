@@ -509,7 +509,7 @@ test('S82 An upload that stops moving is given up, and what arrived of it is tak
   expect(await asksFirst()).toBe(true);   // closing the page now would end it
   expect([...files.stored.keys()][1]).toMatch(/\.jpg$/);   // redrawn, so it says nothing of where it was taken
   await page.clock.fastForward(61000);
-  await expect(box.getByRole('alert')).toContainText('Rent roll.png could not be uploaded');
+  await expect(box.getByRole('alert')).toContainText('No answer came while uploading Rent roll.png.');
   await expect(save).toBeEnabled();
   expect(files.stored.size).toBe(2);
   expect(await asksFirst()).toBe(false);

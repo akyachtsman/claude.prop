@@ -2,7 +2,7 @@
 // topbar center slot (the dashboard's switcher and verdict) and first-run. Import and
 // Backup are views/import.js and views/backup.js.
 
-import { OPENS, el, clear, render, toast, busy, houseDialog, field, cancelButton, primaryButton } from './dom.js';
+import { OPENS, el, clear, render, toast, busy, within, houseDialog, field, cancelButton, primaryButton } from './dom.js';
 import * as store from './store.js';
 import { setMarketData, marketOf } from './markets.js';
 import { setCriteria, criteria, applyDefaults, verdict } from './criteria.js';
@@ -279,7 +279,8 @@ function showOwned() {
   });
 }
 
-const removing = new Set();   // ids of the deals being deleted for good
+const removing = new Map();   // id -> the press whose Delete is waiting
+const emptying = new Map();   // id -> how many presses may still be deleting its files, answered or not
 function showArchive() {
   renderArchive(view, {
     archived: archivedDeals,
@@ -288,7 +289,8 @@ function showArchive() {
     goList,
     // Restore: clear the flag and drop back to the list. Re-render in place.
     restore: (p) => {
-      if (removing.has(p.id)) { toast(`${p.name || 'This property'} is being deleted.`, { error: true }); return; }
+      // Given up waiting is not stopped: a deal restored now would lose its files.
+      if (removing.has(p.id) || emptying.has(p.id)) { toast(`${p.name || 'This property'} is still being deleted.`, { error: true }); return; }
       if (!store.save({ ...p, archived: false })) return;
       toast(`${p.name || 'Property'} restored.`);
       showArchive();
@@ -321,24 +323,36 @@ function showArchive() {
       // Its files first, and any its record no longer names: once the deal is gone, no page can reach them.
       let emptied = false;
       if (store.isOnline() && canKeep()) {
-        removing.add(p.id);
-        busy(opener, 'Deleting…');   // the row is drawn again when this is over
+        const mine = Symbol('press');
+        removing.set(p.id, mine);
+        emptying.set(p.id, (emptying.get(p.id) || 0) + 1);
+        const newer = () => removing.has(p.id) && removing.get(p.id) !== mine;   // pressed again after no answer
+        busy(opener, 'Deleting…', { timed: false });   // timed below: the row is drawn again when this is over
         opener.closest('.row-actions').querySelectorAll('.btn').forEach((b) => { b.disabled = true; });
-        try {
+        // Resolves to false when there is nothing more to do, the reason said.
+        const empty = async () => {
           await store.refresh();   // restored on another device since this page was drawn? Not known: nothing goes
-          if (!canKeep()) return;
+          if (!canKeep()) return false;
           const latest = store.get(p.id);
-          if (latest && !isArchived(latest)) { toast(`${name} was restored meanwhile, so it is still here.`, { error: true }); redraw(); return; }
+          if (latest && !isArchived(latest)) { toast(`${name} was restored meanwhile, so it is still here.`, { error: true }); redraw(); return false; }
           await deleteFilesOf(p.id);
-          if (!canKeep()) return;   // signed out meanwhile: the sign-in page is what shows
+          if (!canKeep()) return false;   // signed out meanwhile: the sign-in page is what shows
           emptied = pathsOf(latest || now).length > 0;
+          return true;
+        };
+        try {
+          if (!await within(empty(), () => { if (canKeep()) stays('No answer came. Press Delete permanently again to finish it.'); })) return;
         }
-        catch (e) { if (canKeep()) stays(`Couldn't delete ${name}, so it is still here. Try again.`); return; }   // even if it names none: one may be left there
-        finally { removing.delete(p.id); }
+        catch (e) { if (canKeep() && !newer()) stays(`Couldn't delete ${name}, so it is still here. Try again.`); return; }   // even if it names none: one may be left there
+        finally {
+          if (removing.get(p.id) === mine) removing.delete(p.id);
+          if (emptying.get(p.id) > 1) emptying.set(p.id, emptying.get(p.id) - 1); else emptying.delete(p.id);
+        }
       }
       // Both can have changed while its files went: the page that is up, and the deal.
       const still = store.get(p.id);
-      if (still && !isArchived(still)) { toast(`${name} was restored meanwhile, so it is still here, without its files.`, { error: true }); redraw(); return; }
+      if (!still) { redraw(); return; }   // another press got there first
+      if (!isArchived(still)) { toast(`${name} was restored meanwhile, so it is still here, without its files.`, { error: true }); redraw(); return; }
       const sent = store.remove(p.id), landing = store.landed(p.id);
       if (sent) toast(`${p.name || 'Property'} deleted.`);
       redraw();

@@ -35,7 +35,7 @@ export function docDrop({ onStart = () => {}, onRead }) {
     if (!file || chooseBtn.disabled) return;
     window.House.message(box, '');
     onStart();
-    const done = busy(chooseBtn, 'Reading\u2026');
+    const done = busy(chooseBtn, 'Reading\u2026', { timed: false });   // read on this device: slow is not lost
     const reading = await readPages(box, file.name, () => readFile(file, (n, of) => { chooseBtn.textContent = `Reading page ${n} of ${of}\u2026`; }));
     done(); chooseBtn.disabled = false;
     onRead(reading, file.name, file);
