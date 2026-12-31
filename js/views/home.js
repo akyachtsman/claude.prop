@@ -15,6 +15,7 @@ import { TARGETS_ON } from '../config.js';
 import { firstRun } from './list.js';
 
 const STEPS_SHOWN = 5;
+let allSteps = false;   // Show all was pressed: kept while the page is drawn again
 const count = (n, one, many) => `${fmt.integer(n)} ${n === 1 ? one : many}`;
 
 // A place: its name, what is in it now, what it is for. A link, or a button for
@@ -66,14 +67,19 @@ function criteriaNow() {
 function targetsNow(ctx) {
   const found = el('span', { text: ctx.signedIn ? 'Counting…' : 'Sign in to see your targets' });
   const now = el('span', { class: 'home-card__now', role: 'status' }, [found]);
-  if (ctx.signedIn) {
+  const atPrice = (kept) => {
+    const reached = kept.filter(atYourPrice).length;
+    if (reached) now.append(' ', el('span', { class: 'home-card__good', text: `${count(reached, 'kept listing', 'kept listings')} at your price` }));
+  };
+  const isNew = (n) => { found.textContent = n ? count(n, 'new listing', 'new listings') : 'No new listings'; };
+  if (ctx.signedIn && ctx.listings) {
+    isNew(ctx.listings.filter((p) => p.status === 'new').length);
+    atPrice(ctx.listings.filter((p) => p.status === 'kept'));
+  } else if (ctx.signedIn) {
     within(ctx.newTargets(), () => { found.textContent = 'No answer about your listings yet'; })
-      .then((n) => { found.textContent = n ? count(n, 'new listing', 'new listings') : 'No new listings'; })
+      .then(isNew)
       .catch(() => { found.textContent = "Couldn't count your listings"; });
-    ctx.keptTargets().then((kept) => {
-      const reached = kept.filter(atYourPrice).length;
-      if (reached) now.append(' ', el('span', { class: 'home-card__good', text: `${count(reached, 'kept listing', 'kept listings')} at your price` }));
-    }).catch(() => now.append(' ', el('span', { class: 'card-sub', text: "Couldn't check your kept listings" })));
+    ctx.keptTargets().then(atPrice).catch(() => now.append(' ', el('span', { class: 'card-sub', text: "Couldn't check your kept listings" })));
   }
   return now;
 }
@@ -102,10 +108,11 @@ function stepsTable(deals, ctx) {
     el('td', { text: text || 'Follow up' }),
     el('td', { class: isLate(date) ? 'neg' : null, text: date ? `${fmt.shortDate(date)}${isLate(date) ? ' (late)' : ''}` : '—' }),
   ]);
-  const body = el('tbody', {}, rows.slice(0, STEPS_SHOWN).map(row));
-  const more = rows.length > STEPS_SHOWN ? el('button', { class: 'btn home-more', type: 'button', text: `Show all ${rows.length} steps` }) : null;
+  const body = el('tbody', {}, rows.slice(0, allSteps ? rows.length : STEPS_SHOWN).map(row));
+  const more = !allSteps && rows.length > STEPS_SHOWN ? el('button', { class: 'btn home-more', type: 'button', text: `Show all ${rows.length} steps` }) : null;
   if (more) {
     more.addEventListener('click', () => {
+      allSteps = true;
       body.append(...rows.slice(STEPS_SHOWN).map(row));
       more.remove();
       body.rows[STEPS_SHOWN].querySelector('.row-open').focus();   // the button that had it is gone
@@ -123,6 +130,7 @@ function stepsTable(deals, ctx) {
 
 export function renderHome(container, ctx) {
   const deals = ctx.list();
+  if (!ctx.refresh) allSteps = false;
   render(container, [
     el('h1', { text: 'Home' }),
     deals.length ? null : firstRun(ctx),

@@ -1,7 +1,7 @@
 // views/targets.js — Targets: listings found on LoopNet and Crexi, before they
 // are deals. A search box, four tabs (New, Kept, Dismissed, Added) and one table
 // each, best loan coverage first. The rows come fresh from the account every
-// time the page opens; nothing is kept on the device. js/prospects.js holds the
+// time the page opens; nothing is kept on the device. ctx.known is the list to draw again (js/live.js). js/prospects.js holds the
 // scoring and the deal a prospect becomes; app.js does the writes.
 
 import { el, render, scrollWrap, field, busy, within, NO_ANSWER } from '../dom.js';
@@ -38,7 +38,7 @@ const EMPTY = {
 };
 
 // These outlast the page, so Back returns to the same tab, search and order (§11).
-let query = '', tab = 'new', sortKey = 0, sortDir = 'desc';
+let query = '', tab = 'new', sortKey = 0, sortDir = 'desc', unfolded = false;
 // The filters outlast the visit too: kept on this device.
 const FILTERS_KEY = 'propanalytics.targetFilters';
 const NO_FILTERS = { minCap: 0, maxPrice: 0, type: '', city: '' };
@@ -68,7 +68,7 @@ export function renderTargets(container, ctx) {
     return;
   }
   let asked = 0, got = false;   // the latest try; once one is answered, what the others bring is dropped
-  load();
+  if (ctx.known) { got = true; show(ctx.known); } else { unfolded = filtering(); load(); }
 
   async function load() {
     render(host, [el('p', { class: 'view-note', role: 'status', text: 'Loading…' })]);
@@ -91,7 +91,9 @@ export function renderTargets(container, ctx) {
       window.House.empty(host, { title: 'No targets yet.', text: 'Listings found on LoopNet and Crexi appear here, scored and ready to keep or dismiss.' });
       return;
     }
-    const rows = list.map((p) => ({ p, coverage: coverage(num(p.cap_rate)), most: mostForListing(p), perSf: pricePerSf({ price: num(p.price), size_sf: num(p.size_sf) }), text: prospectText(p) }));
+    const scored = (p) => ({ p, coverage: coverage(num(p.cap_rate)), most: mostForListing(p), perSf: pricePerSf({ price: num(p.price), size_sf: num(p.size_sf) }), text: prospectText(p) });
+    const rows = list.map(scored);
+    const put = (r, now) => { if (now) Object.assign(r, scored(now)); };   // the listing as it is now
     const exchanges = ctx.exchanges();   // 1031 exchanges that can still name a replacement
     const inTab = (status) => rows.filter((r) => r.p.status === status);
 
@@ -113,7 +115,7 @@ export function renderTargets(container, ctx) {
       draw();
     };
     const numberFilter = (key, placeholder, toValue, shown) => {
-      const input = el('input', { class: 'input', type: 'text', inputmode: 'decimal', autocomplete: 'off', placeholder, value: filters[key] ? shown(filters[key]) : '' });
+      const input = el('input', { class: 'input', type: 'text', inputmode: 'decimal', autocomplete: 'off', placeholder, 'data-look': '', value: filters[key] ? shown(filters[key]) : '' });
       input.addEventListener('input', () => setFilter({ [key]: Math.max(0, toValue(commitNumericInput(input.value, { money: key === 'maxPrice' }).value)) || 0 }));
       input.addEventListener('blur', () => { input.value = filters[key] ? shown(filters[key]) : ''; });
       return input;
@@ -141,8 +143,8 @@ export function renderTargets(container, ctx) {
     const count = el('p', { class: 'view-note targets-count', role: 'status' });
     // On a phone the filters wait behind this button (project.css), so the listings
     // start on its first screen. Open already when one is set.
-    const fold = el('button', { class: 'btn targets-fold', type: 'button', 'aria-expanded': String(filtering()), 'aria-controls': 'targets-filters', text: 'Filters' });
-    fold.addEventListener('click', () => fold.setAttribute('aria-expanded', String(fold.getAttribute('aria-expanded') !== 'true')));
+    const fold = el('button', { class: 'btn targets-fold', type: 'button', 'aria-expanded': String(unfolded), 'aria-controls': 'targets-filters', text: 'Filters' });
+    fold.addEventListener('click', () => { unfolded = !unfolded; fold.setAttribute('aria-expanded', String(unfolded)); });
 
     const { loan: { ltv, rate, termYears }, minDscr, cashToInvest } = criteria();
     render(host, [
@@ -162,7 +164,7 @@ export function renderTargets(container, ctx) {
     redraw = (id, patch) => {
       if (!host.isConnected) return;
       const row = rows.find((r) => r.p.id === id);
-      if (row && patch) Object.assign(row.p, patch);
+      if (row) put(row, patch);
       draw();
     };
 
@@ -238,14 +240,14 @@ export function renderTargets(container, ctx) {
       if (!late) saving.delete(id);
       // A later press was answered first, so this answer is out of date: the next load shows what is held.
       if ((answered.get(id) || 0) > job.n) return;
-      if (why) {
+      if (why && !patch) {
         if (!saving.has(id)) stays(why);
         return;
       }
       answered.set(id, job.n);
       failed.delete(id);
-      Object.assign(r.p, patch);
-      ctx.say(said);
+      put(r, patch);
+      if (!why) ctx.say(said);
       if (host.isConnected) {
         const stayed = tr.isConnected, table = draw();
         if (stayed && !late) {
@@ -253,7 +255,8 @@ export function renderTargets(container, ctx) {
           (next ? next.querySelector('.row-actions button') : tabBtn[tab]).focus();
         }
       } else if (redraw) redraw(id, patch);
-      if (then) then(patch);
+      if (why) stays(why);   // changed elsewhere: the newer one is what shows, and why beside it
+      else if (then) then(patch);
     }
 
     function actions(r) {

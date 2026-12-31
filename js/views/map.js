@@ -17,6 +17,7 @@ const KINDS = { deal: 'Your deal', listing: 'Listing' };
 
 let leaflet = null;
 let shown = null;   // the map on screen, let go of when another is drawn
+let place = null;   // where it was looking, and the spot whose facts were open, for the page drawn again
 function loadLeaflet() {
   if (!document.getElementById('leaflet-css')) document.head.append(el('link', { id: 'leaflet-css', rel: 'stylesheet', href: 'js/vendor/leaflet.css' }));
   leaflet = leaflet || import('../vendor/leaflet.js').then(() => window.L).catch((e) => { leaflet = null; throw e; });
@@ -27,12 +28,14 @@ const SILENT = 'No answer came from the address finder. Try again.';
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const pinClass = (x) => `map-pin map-pin--${x.tone} map-pin--${x.kind}`;
 
-/** ctx: { signedIn, online(), deals(), loadListings(), places(), savePlaces(found), open(id) } */
+/** ctx: { signedIn, online(), deals(), loadListings(), known, refresh, places(), savePlaces(found), open(id) }; with
+ *  `refresh` the page is drawn again (js/live.js), with the listings `known`. */
 export function renderMap(container, ctx) {
   const host = el('div');
   render(container, [el('h1', { text: 'Map' }), host]);
   let listings = [], listingsFailed = '', searching = false, owed = false;   // owed: listings came during a search
-  load();
+  let again = ctx.refresh;   // the first drawing then looks where the last one did; later ones fit what they found
+  if (ctx.known) { listings = ctx.known; draw(); } else load();
 
   async function load() {
     render(host, [el('p', { class: 'view-note', role: 'status', text: 'Loading…' })]);
@@ -139,22 +142,30 @@ export function renderMap(container, ctx) {
     catch (e) { canvas.replaceChildren(el('p', { class: 'view-note', text: "Couldn't load the map. Check your connection and open this page again." })); return; }
     if (!canvas.isConnected) return;
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const before = again && place;
+    again = false;
     if (shown) shown.remove();
     const map = shown = L.map(canvas, { zoomControl: false, zoomAnimation: !still, fadeAnimation: !still, markerZoomAnimation: !still });
     map.attributionControl.setPrefix('');
     L.control.zoom({ position: 'bottomleft' }).addTo(map);   // popups open upwards, so it stays clear of them
     L.tileLayer(TILES, { maxZoom: 19, attribution: CREDIT }).addTo(map);
     // In place first: a pin has no element to label until the map has a view.
-    map.fitBounds(L.latLngBounds(placed.map((x) => x.at)), { padding: [32, 32], maxZoom: 14 });
+    if (before) map.setView(before.center, before.zoom, { animate: false });
+    else map.fitBounds(L.latLngBounds(placed.map((x) => x.at)), { padding: [32, 32], maxZoom: 14 });
+    const look = (more) => { place = { ...place, center: map.getCenter(), zoom: map.getZoom(), ...more }; };
+    look();
+    map.on('moveend', () => look());
     const says = (x) => `${x.name}. ${KINDS[x.kind]}. ${toneWord(x.tone)}.`;
     const pins = L.featureGroup(byPlace(placed).map((s) => {
       const one = s.items.length === 1;
-      return L.marker(s.at, {
+      const marker = L.marker(s.at, {
         icon: L.divIcon({ className: pinClass(s), html: one ? MARKS[s.tone] : String(s.items.length), iconSize: [28, 28] }),
         title: s.items.map((x) => x.name).join(', '), alt: (one ? '' : `${s.items.length} at one address. `) + s.items.map(says).join(' '),
         zIndexOffset: s.kind === 'deal' ? 1000 : 0,
-      }).bindPopup(() => popup(s), { maxHeight: 260 });
+      }).bindPopup(() => popup(s), { maxHeight: 260, autoPan: !before });
+      return marker.on('popupopen', () => look({ open: String(s.at) })).on('popupclose', () => { if (map === shown) look({ open: null }); });
     })).addTo(map);
+    if (before && before.open) pins.eachLayer((m) => { const { lat, lng } = m.getLatLng(); if (before.open === String([lat, lng])) m.openPopup(); });
     pins.eachLayer((m) => { const n = m.getElement(); n.setAttribute('aria-label', m.options.alt); });
   }
 }

@@ -3,7 +3,8 @@
 // so the dashboard itself stays on one screen (S11). Each works out its own numbers
 // when opened: the press may be what commits an edit, before the page repaints.
 
-import { OPENS, el, houseDialog, primaryButton } from '../dom.js';
+import { OPENS, el, primaryButton } from '../dom.js';
+import { fillWindow, showWindow } from '../live.js';
 import * as fmt from '../format.js';
 import { compute } from '../model.js';
 import { lenderView } from '../lender.js';
@@ -35,13 +36,15 @@ export function cardButton(text, label, open) {
 
 /** The Offer & Debt Service card's button; its dialog leads on to the loan quotes. */
 export function lenderButton({ prop, onEdit, redraw }) {
-  return cardButton('Lender view', 'Lender view', (opener) => {
+  const button = cardButton('Lender view', 'Lender view', () => showWindow(`lender ${prop.id}`, button, view));
+  const view = (close) => {
     const m = compute(prop), v = lenderView(prop, m, criteria().minDscr);
     const paid = (text) => (m.debtKnown ? text : UNKNOWN_DEBT);
     const room = v.room === null ? '' : v.room >= 0 ? `${fmt.money(v.room)} more than Loan 1 today.` : `${fmt.money(-v.room)} less than Loan 1 today.`;
     const quotes = primaryButton(quotesLabel(prop));
-    const d = houseDialog({
-      title: 'Lender view', className: 'lender-modal', opener,
+    quotes.addEventListener('click', async () => { await close(); openQuotes({ prop, onEdit, redraw, opener: button }); });
+    return {
+      title: 'Lender view', className: 'lender-modal',
       body: [facts([
         ['Debt yield', fmt.percent2(v.debtYield), 'NOI ÷ total loans. Many commercial lenders look for 8% to 10%.'],
         ['Loan to value', fmt.percent2(v.ltv), 'Total loans ÷ offer price.'],
@@ -52,7 +55,8 @@ export function lenderButton({ prop, onEdit, redraw }) {
           : [['Balance when due', '—', 'No loan comes due before it is paid off. Enter a maturity to see it.']]),
       ])],
       footer: [quotes],
-    });
-    quotes.addEventListener('click', async () => { d.close(); await d.done; openQuotes({ prop, onEdit, redraw, opener }); });
-  });
+    };
+  };
+  fillWindow(`lender ${prop.id}`, button, view);
+  return button;
 }

@@ -702,9 +702,10 @@ for (const where of ['Import', 'the Deal log', 'Import, and it arrives all the s
 
 test('S82 Import \u2014 a save that landed though its answer was lost keeps one copy of the document', async ({ page }) => {
   const { files, rows } = await openDeal(page);
-  let lose = false;
+  let lose = false, blind = false;   // blind: what the account holds cannot be read either
   await page.route('**/rest/v1/properties**', (route) => {
     const req = route.request();
+    if (blind && !lose && req.method() === 'GET') return route.abort();
     if (!lose || !['POST', 'PATCH'].includes(req.method())) return route.fallback();
     lose = false;
     const sent = [JSON.parse(req.postData())].flat()[0], id = sent.id || new URL(req.url()).searchParams.get('id').slice(3);
@@ -716,17 +717,24 @@ test('S82 Import \u2014 a save that landed though its answer was lost keeps one 
     await readRoll(page);
     await review.locator('select').first().selectOption(into);
     lose = true;
+    blind = !!into;
     await save.click();
-    await expect(page.locator('.toast.err', { hasText: "Couldn't save that change" }).last()).toBeVisible();
-    await expect(save).toBeEnabled();
+    if (blind) {
+      await expect(page.locator('.toast.err', { hasText: "Couldn't save that change" }).last()).toBeVisible();
+      await expect(save).toBeEnabled();
+      blind = false;
+      await save.click();                                  // the account can be read again: the first one is there
+      await expect(page.locator('.toast.err', { hasText: 'Your change before this one was saved after all' })).toBeVisible();
+      await expect(save).toBeEnabled();
+      await review.locator('button[aria-label="Close"]').click();
+    }
+    await expect(review).toHaveCount(0);                   // the account shows it landed, so nothing failed
     expect(lose).toBe(false);
-    await save.click();
-    await expect(review).toHaveCount(0);
     const deal = into ? rows.get('a') : [...rows.values()].find((r) => r.id !== 'a');
     await expect.poll(() => deal.data.log.files.length).toBe(1);
   }
   expect(rows.size).toBe(2);
-  expect([...files.stored.keys()].sort()).toEqual([...rows.values()].map((r) => r.data.log.files[0].path).sort());
+  await expect.poll(() => [...files.stored.keys()].sort()).toEqual([...rows.values()].map((r) => r.data.log.files[0].path).sort());
 });
 
 for (const how of ['the sign-in ended', 'Sign out was pressed']) {

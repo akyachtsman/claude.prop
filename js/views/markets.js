@@ -3,7 +3,8 @@
 // then the user's own markets, best first, each with its verdict from
 // js/markets.js. Every figure is typed in; nothing is fetched.
 
-import { OPENS, el, render, scrollWrap, houseDialog, field, cancelButton, primaryButton } from '../dom.js';
+import { OPENS, el, render, scrollWrap, houseDialog, field, cancelButton, primaryButton, saving, toast } from '../dom.js';
+import { fillWindow, showWindow } from '../live.js';
 import * as fmt from '../format.js';
 import { evalMath } from '../mathinput.js';
 import { MARKET_TYPES, RATE_FIELDS, NATIONAL_FIELDS, conditionsAge, fieldsFor, marketData, neededCap, newMarket, rankMarkets, ratesDate, sameRecord, screenMarket } from '../markets.js';
@@ -42,7 +43,9 @@ function readAll(figures) {
 // meanwhile, nothing is saved and this says so at `box`; closing the form shows
 // the newer one. Returns whether it is safe to save.
 export function unchanged(before, now, box) {
-  if (sameRecord(before, now)) return true;
+  return sameRecord(before, now) || newer(box);
+}
+function newer(box) {
   window.House.message(box, 'This was changed on another device while it was open here. Close it and open it again to see the latest.');
   box.focus();
   return false;
@@ -68,11 +71,10 @@ const pct = (v) => [fmt.percent2(v), v];
 
 export function renderMarkets(container, ctx) {
   const { conditions: c, markets } = marketData();
-  const age = conditionsAge(c);
+  const age = conditionsAge(c), before = ctx.saved().conditions;
 
   // ── today's conditions ──
   function openConditions(opener) {
-    const before = ctx.saved().conditions;
     const rates = RATE_FIELDS.map(([key, label]) => ({ key, ...figure(label, 'pct', c[key]) }));
     const national = MARKET_TYPES.map((type) => ({ type, figures: NATIONAL_FIELDS.map(([key, label]) => ({ key, ...figure(label, 'pct', c.national[type][key]) })) }));
     const save = primaryButton('Save');
@@ -85,14 +87,15 @@ export function renderMarkets(container, ctx) {
       ],
       footer: [cancelButton(), save],
     });
-    save.addEventListener('click', () => {
+    save.addEventListener('click', async () => {
       const all = [...rates, ...national.flatMap((n) => n.figures)];
       const values = readAll(all);
-      if (!values || !unchanged(before, ctx.saved().conditions, rates[0].input)) return;
+      if (!values) return;
       const at = new Map(all.map((f, i) => [f, values[i]]));
       const pick = (figures) => Object.fromEntries(figures.map((f) => [f.key, at.get(f)]));
       const next = { asOf: new Date().toLocaleDateString('en-CA'), ...pick(rates), national: Object.fromEntries(national.map((n) => [n.type, pick(n.figures)])) };
-      if (ctx.saveConditions(next)) d.close();
+      const saved = await saving(d, save, () => ctx.saveConditions(next, before));
+      if (saved) d.close(); else if (saved === null) newer(rates[0].input);
     });
   }
 
@@ -128,14 +131,13 @@ export function renderMarkets(container, ctx) {
       ],
       footer: [cancelButton(), save],
     });
-    save.addEventListener('click', () => {
+    save.addEventListener('click', async () => {
       if (!name.value.trim()) { window.House.message(name, 'Name the market.'); name.focus(); return; }
       const values = readAll(figures);
       if (!values) return;
-      if (held && !unchanged(held, (ctx.saved().markets || []).find((k) => k.id === held.id), name)) return;
       const next = { ...start, name: name.value.trim(), type: type.value, vacancyRising: rising.checked, ...Object.fromEntries(figures.map((f, i) => [f.key, values[i]])) };
-      const put = (list) => (list.some((k) => k.id === next.id) ? list.map((k) => (k.id === next.id ? next : k)) : [...list, next]);
-      if (ctx.saveMarkets(put, `${next.name} saved.`)) d.close();
+      const saved = await saving(d, save, () => ctx.saveMarket(next.id, next, held, `${next.name} saved.`));
+      if (saved) d.close(); else if (saved === null) newer(name);
     });
   }
 
@@ -146,15 +148,17 @@ export function renderMarkets(container, ctx) {
       body: `Its figures are deleted.${deals ? ` ${deals === 1 ? '1 deal is' : `${deals} deals are`} compared with it now and will have no market.` : ''} This cannot be undone.`,
       confirm: 'Delete', kind: 'delete', opener,
     });
-    if (yes) ctx.saveMarkets((list) => list.filter((x) => x.id !== k.id), `${k.name} deleted.`);
+    if (yes && await ctx.saveMarket(k.id, null, k, `${k.name} deleted.`) === null) toast(`${k.name} was changed on another device, so it is still here. Look at it again.`, { error: true });
   }
 
-  function openMarket(k, s, opener) {
+  const marketWindow = (k, s, opener, close) => {
     const rules = (g) => s.rules.filter((r) => r.group === g);
     const edit = el('button', { class: 'btn', type: 'button', text: 'Edit' });
     const del = el('button', { class: 'btn', type: 'button', text: 'Delete' });
-    const d = houseDialog({
-      title: `${k.name}, ${k.type.toLowerCase()}`, className: 'checks-modal', opener,
+    edit.addEventListener('click', () => { close(); openForm(opener, k); });
+    del.addEventListener('click', () => { close(); remove(k, opener); });
+    return {
+      title: `${k.name}, ${k.type.toLowerCase()}`, className: 'checks-modal',
       body: [
         el('p', {}, [verdictPill(s), ` ${s.passed} of ${s.judged} rules pass${s.missing ? `, ${s.missing} without data` : ''}.`]),
         ...ruleList('Pays enough today: both must pass', rules('yield')),
@@ -162,10 +166,8 @@ export function renderMarkets(container, ctx) {
         ...ruleList('Cautions: at most 1 may fail', rules('caution')),
       ],
       footer: [del, edit],
-    });
-    edit.addEventListener('click', () => { d.close(); openForm(opener, k); });
-    del.addEventListener('click', () => { d.close(); remove(k, opener); });
-  }
+    };
+  };
 
   // ── the page ──
   const byType = MARKET_TYPES.map((type) => {
@@ -176,7 +178,8 @@ export function renderMarkets(container, ctx) {
   const ranked = rankMarkets(markets.map((market) => ({ market, screen: screenMarket(market, c) })));
   const rows = ranked.map(({ market: k, screen: s }, i) => {
     const need = neededCap(k.type, c);
-    const open = el('button', { class: 'row-open', type: 'button', ...OPENS, text: k.name, onclick: (e) => openMarket(k, s, e.currentTarget) });
+    const open = el('button', { class: 'row-open', type: 'button', ...OPENS, text: k.name, onclick: () => showWindow(`market ${k.id}`, open, (close) => marketWindow(k, s, open, close)) });
+    fillWindow(`market ${k.id}`, open, (close) => marketWindow(k, s, open, close));
     const pill = verdictPill(s);
     return [open, k.type, pill, [`${s.passed} of ${s.judged}`, s.judged ? s.passed / s.judged : null], pct(k.capRate),
       gap(k.capRate, need),

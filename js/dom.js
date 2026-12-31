@@ -200,6 +200,14 @@ export function primaryButton(text) {
   return el('button', { class: 'btn btn-primary', type: 'button', text });
 }
 
+/** A form's Save: the button says so and the form stays until `save()` answers. Resolves to that answer. */
+export async function saving(d, button, save) {
+  window.House.message(button, '');
+  d.setBusy(true);   // and not for longer than the button is
+  const done = busy(button, 'Saving…', { onLimit: () => d.setBusy(false) });
+  try { return await save(); } finally { d.setBusy(false); done(); }
+}
+
 /** Signed in and offline nothing can be saved, so a dialog opens to look at only. */
 export function viewOnlyOffline(d) {
   if (!document.body.classList.contains('is-readonly')) return;

@@ -7,20 +7,23 @@ import { UNKNOWN_DEBT } from '../criteria.js';
 import { card, tableWrap } from './fields.js';
 import { exitButton } from './dashboard-exit.js';
 
+let years = { id: '', horizon: 5 };   // the horizon picked on this deal, kept while its page is drawn again
+
 /** { card, paint(m) }. */
 export function proformaCard({ prop, onEdit }) {
   // Horizon is user-selectable (5 default, 10). drawProforma() rebuilds the
   // chart/table/stats into pfBody on each recompute and on slider change; the
   // slider itself stays mounted so it keeps focus/position across edits.
-  let horizon = 5;
+  let horizon = years.id === prop.id ? years.horizon : 5;
   let lastM = null;
   const pfBody = el('div', {});
   const horizonSlider = el('input', {
-    type: 'range', min: '5', max: '10', step: '5', value: '5',
+    type: 'range', min: '5', max: '10', step: '5', value: String(horizon),
     class: 'pf-slider', 'aria-label': 'Pro-forma horizon (years)',
   });
   horizonSlider.addEventListener('input', () => {
     horizon = parseInt(horizonSlider.value, 10) || 5;
+    years = { id: prop.id, horizon };
     if (lastM) drawProforma(lastM);
   });
   const box = card('Pro-Forma', 'col-6', [pfBody], { actions: [

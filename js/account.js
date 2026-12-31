@@ -10,6 +10,7 @@ import * as store from './store.js';
 import { el, clear, toast, busy, within, houseDialog, field, cancelButton, primaryButton } from './dom.js';
 import { sampleProperty, demoProperties } from './sample.js';
 import { missingFixtures } from './reconcile.js';
+import { changed, check } from './live.js';
 
 const slot = document.getElementById('topbar-account');
 const banner = document.getElementById('offline-banner');
@@ -140,7 +141,7 @@ const signedInOnly = (run) => async (...args) => {
   try { return await run(...args); }
   catch (e) { if (e && e.isAuth) await onAuthLost(); throw e; }
 };
-export const prospects = { fetchAll: signedInOnly(prospectOps.fetchAll), countNew: signedInOnly(prospectOps.countNew), update: signedInOnly(prospectOps.update) };
+export const prospects = { versions: prospectOps.versions, fetchAll: signedInOnly(prospectOps.fetchAll), countNew: signedInOnly(prospectOps.countNew), read: signedInOnly(prospectOps.read), update: signedInOnly(prospectOps.update) };
 // Making and ending a report's link needs the account; reading one does not.
 export const shares = { list: signedInOnly(shareOps.list), create: signedInOnly(shareOps.create), remove: signedInOnly(shareOps.remove), read: shareOps.read };
 // The files kept with the deals, for js/filestore.js.
@@ -392,67 +393,28 @@ function refreshOnline() {
   setReadonly(store.backendKind() === 'cloud' && !store.isOnline());
 }
 window.addEventListener('offline', refreshOnline);
-window.addEventListener('online', async () => {
-  refreshOnline();
-  if (store.backendKind() === 'cloud') {
-    try { await store.refresh(); redraw(); } catch (e) { /* stay on cache */ }
-  }
-});
+window.addEventListener('online', refreshOnline);
 
-// Coming back to this tab, or online, picks up edits made on another device. It never
-// repaints under an open dialog or a field being typed in: that screen keeps its
-// older version, and the store refuses its next save instead of overwriting.
-const REFRESH_EVERY_MS = 5000;
-let refreshedAt = 0;
-let later = null;   // a return too soon after the last fetch looks again when it may
-const inDialog = () => !!document.querySelector('dialog[open]');
-const isTyping = () => {
-  const a = document.activeElement;
-  return inDialog() || (!!a && a.matches('input, textarea') && a.value !== a.defaultValue);
-};
-// `due`: newer data was fetched but not drawn yet, because someone was typing.
-let due = false;
-function repaintIfDue() {
-  if (!due || isTyping()) return;
-  due = false;
-  rerender({ refresh: true });
+// ── what was saved elsewhere (js/live.js) ───────────────────────────────────
+/** The account's deals and settings, read again: whether they changed. */
+export async function readDeals() {
+  try { return store.backendKind() === 'cloud' && await store.refresh(); }
+  catch (e) {
+    if (['PGRST301', 'PGRST303'].includes(e.code)) await onAuthLost();   // the sign-in has ended: nothing of the account stays up
+    throw e;
+  }
 }
-function redraw() { due = true; repaintIfDue(); }
-// A save that failed: the screen still shows what was refused, so it is drawn again
-// even under typing. Waiting would only get the next edit refused too.
-function onResync() {
-  due = true;
-  if (inDialog()) return;
-  due = false;
-  rerender({ refresh: true });
-}
-async function pickUpChanges() {
-  if (document.visibilityState !== 'visible' || store.backendKind() !== 'cloud') return;
-  clearTimeout(later);
-  const wait = refreshedAt + REFRESH_EVERY_MS - Date.now();
-  if (wait > 0) { later = setTimeout(pickUpChanges, wait); return; }
-  refreshedAt = Date.now();
-  try { await refresh(); } catch (e) { /* stay on cache */ }
-  repaintIfDue();
-}
+const redraw = () => changed(readDeals);
+// A save that failed: the screen still shows what was refused, so it is drawn again even under
+// typing. Waiting would only get the next edit refused too.
+const onResync = () => changed(readDeals, { now: true });
 /** Read the account again and draw what changed, once nobody is typing. */
-export async function refresh() {
-  if (await store.refresh()) due = true;
-  repaintIfDue();
-}
-document.addEventListener('visibilitychange', pickUpChanges);
-window.addEventListener('focus', pickUpChanges);
+export async function refresh() { if (await store.refresh()) redraw(); }
 // Another tab of this browser saved: it wrote the cache both share, so there is
 // nothing left to fetch, only this screen to draw again.
-window.addEventListener('storage', (e) => {
-  if (!e.key || e.key !== store.cacheKey() || e.newValue === null) return;
-  redraw();
-});
+window.addEventListener('storage', (e) => { if (e.key && e.key === store.cacheKey() && e.newValue !== null) redraw(); });
 // Closing the page would lose an edit still on its way to the account.
 window.addEventListener('beforeunload', (e) => { if (store.isSaving()) e.preventDefault(); });
-// Typing ended, or a dialog closed. Next turn, so its own save goes first.
-document.addEventListener('focusout', () => { if (due) setTimeout(repaintIfDue); });
-document.addEventListener('close', () => { if (due) setTimeout(repaintIfDue); }, true);
 
 // ── boot ─────────────────────────────────────────────────────────────────────
 /** Resolve the session (finishing an emailed link first), apply it, and render the
@@ -498,7 +460,7 @@ export async function initAccount({ rerender: rr }) {
       const signedIn = event === 'SIGNED_IN' || event === 'PASSWORD_RECOVERY';
       // Supabase repeats SIGNED_IN every time the tab is looked at again, and its first word can come
       // after Not now. The account is already applied then: only look for edits made elsewhere.
-      if (!formEnds && (signedIn || event === 'INITIAL_SESSION') && booted && uid && uid === store.sessionUid()) { pickUpChanges(); return; }
+      if (!formEnds && (signedIn || event === 'INITIAL_SESSION') && booted && uid && uid === store.sessionUid()) { check(); return; }
       if (formEnds || signedIn || event === 'INITIAL_SESSION' || event === 'SIGNED_OUT') {
         if (uid && openedWith !== undefined && openedWith !== uid) linkFailed = null;   // a sign-in made since then needs no other link
         const atStart = !booted, ready = useSession(sess);

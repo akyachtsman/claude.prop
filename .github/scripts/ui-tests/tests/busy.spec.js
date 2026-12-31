@@ -365,7 +365,7 @@ test('S95 No answer — a report\'s links: the list, Make a link and Switch off'
   await make.click();
   await outwait(page, links, make);
   await isBack(make, 'Make a link');
-  await expect(box.locator('.inline-msg.err')).toContainText('No answer came. Before you make another');
+  await expect(box.locator('.inline-msg.err')).toContainText('No answer came. Press Make a link again');
   await links.release();
   await expect(box.locator('.share-links li')).toHaveCount(1);
   await expect(box.locator('.inline-msg.err')).toHaveCount(0);

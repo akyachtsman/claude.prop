@@ -1007,7 +1007,8 @@ body.is-readonly .topbar [data-writes] { opacity: 0.55; pointer-events: none; }
 }
 /* A deal's report: what goes in, then a sheet of paper. */
 .report-controls, .report { max-width: 860px; margin-left: auto; margin-right: auto; }
-.report-controls .card { display: grid; gap: var(--space-3); justify-items: start; margin-bottom: var(--space-4); }
+.report-controls .card, .report-picking { display: grid; gap: var(--space-3); justify-items: start; }
+.report-controls .card { margin-bottom: var(--space-4); }
 .report-picks { display: flex; flex-wrap: wrap; gap: 0 var(--space-5); min-width: 0; margin: 0; padding: 0; border: 0; }
 .report-picks legend { padding: 0; font-weight: 600; }
 .report-pick { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; cursor: pointer; }

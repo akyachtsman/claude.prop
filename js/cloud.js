@@ -42,6 +42,19 @@ export const cloudOps = {
     if (error) throw asCloudError(error);
     return (data || []).map(fromRow);
   },
+  // The library asks again by itself for some seconds; neither of these waits for that.
+  /** Every deal's id and version alone, to tell whether anything changed. */
+  async versions() {
+    const { data, error } = await supabase.from(TABLE).select(`id, updatedAt:${VERSION}`).retry(false);
+    if (error) throw asCloudError(error);
+    return data;
+  },
+  /** One deal as the account holds it now, or null when it is not there. */
+  async row(id) {
+    const { data, error } = await supabase.from(TABLE).select('id, name, data').eq('id', id).retry(false);
+    if (error) throw asCloudError(error);
+    return data.length ? fromRow(data[0]) : null;
+  },
   // Write one deal over the version it was edited from. `base` undefined = a new
   // deal (insert); otherwise the row must still be at `base` (null: a row saved
   // before versions). A row that moved on, or is gone, throws `isStale`.
@@ -67,14 +80,16 @@ export const cloudOps = {
 // only reads them and changes a row's status; the weekly load adds them. The API
 // answers at most 1,000 rows at a time, so the read goes page by page.
 const PAGE = 1000;
-const PROSPECT_COLUMNS = 'id, name, address, city, state, zip, property_type, price, size_sf, cap_rate, year_built, broker, note, links, status, property_id, first_seen, last_seen, history';
+const PROSPECT_COLUMNS = 'id, name, address, city, state, zip, property_type, price, size_sf, cap_rate, year_built, broker, note, links, status, property_id, first_seen, last_seen, history, updated_at';
 
 export const prospectOps = {
+  /** Every listing's id and version alone, to tell whether anything changed. */
+  versions: () => prospectOps.fetchAll('', 'id, updated_at'),
   /** Every listing, or those with one `status`. */
-  async fetchAll(status = '') {
+  async fetchAll(status = '', columns = PROSPECT_COLUMNS) {
     const all = [];
     for (;;) {
-      const rows = supabase.from('prospects').select(PROSPECT_COLUMNS);
+      const rows = supabase.from('prospects').select(columns);
       const { data, error } = await (status ? rows.eq('status', status) : rows).order('id').range(all.length, all.length + PAGE - 1);
       if (error) throw asCloudError(error);
       all.push(...data);
@@ -88,12 +103,24 @@ export const prospectOps = {
     if (error) throw asCloudError(error);
     return count;
   },
-  /** `patch` is { status, property_id? }. A row that is gone is an error, not a
-   *  silent success. */
-  async update(id, patch) {
-    const { data, error } = await supabase.from('prospects').update({ ...patch, updated_at: new Date().toISOString() }).eq('id', id).select('id');
+  /** One listing as the account holds it now. One that is gone is an error. */
+  async read(id) {
+    const { data, error } = await supabase.from('prospects').select(PROSPECT_COLUMNS).eq('id', id);
     if (error) throw asCloudError(error);
     if (!data.length) throw new Error('That listing is no longer in your account.');
+    return data[0];
+  },
+  /** Decide on a listing: `patch` is { status, property_id? }, `seen` the listing as the person saw
+   *  it. The account writes it only over that status and price. Resolves to the listing as it is now, also when it was
+   *  decided that way already. Otherwise throws `isStale`, with the newer listing as `row`. */
+  async update(id, patch, seen) {
+    const at = supabase.from('prospects').update({ ...patch, updated_at: new Date().toISOString() }).eq('id', id).eq('status', seen.status);
+    const { data, error } = await (seen.price == null ? at.is('price', null) : at.eq('price', seen.price)).select(PROSPECT_COLUMNS);
+    if (error) throw asCloudError(error);
+    if (data.length) return data[0];
+    const row = await prospectOps.read(id);
+    if (Object.entries(patch).every(([k, v]) => row[k] === v)) return row;
+    throw Object.assign(new Error('The listing was changed'), { isStale: true, row });
   },
 };
 

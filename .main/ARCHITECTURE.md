@@ -130,8 +130,14 @@ Single-page app, plain HTML/CSS/JS ES modules, no build (static tier).
   is better): the KPI strip shows all 15; Compare and Archive show those with a direction, all 15.
 - `js/store.js` — persistence repository behind a stable interface
   (list/get/save/remove/export/import); localStorage, or Supabase when signed in. A signed-in save
-  names the version it replaces (`updatedAt`) and is refused if the deal has moved on (S47);
-  `refresh()` picks up edits from other devices.
+  names the version it replaces (`updatedAt`) and is refused if the deal has moved on (S47); one whose answer was lost
+  counts as saved when the account holds it. `refresh()` picks up edits from other devices. `changeSettings()` makes a change to the
+  settings again on the newest ones, so nothing saved meanwhile is replaced (S100).
+- `js/live.js` — the one way a screen left open shows what was saved elsewhere (S97 to S99). A page or window gives `live()` what it
+  reads and how it is drawn; everything on screen is read again once a minute, and on coming back to the tab or online: ids and
+  versions first, the rows only when one differs. It waits while someone is in the middle of something, and `keepPlace()` puts
+  the focus, scrolling, sorting and messages back. A window that only shows saved facts opens with `showWindow()`; the page
+  behind it calls `fillWindow()` as it is drawn. No screen has its own timer.
 - `js/criteria.js` — the buying criteria and new-deal defaults, and `verdict()`, the only judge of a deal (no verdict while a minimum waits on a loan with no years).
   Saved through the store as the reserved record `app-settings`; `router()` loads it before each render.
 - `js/markets.js` — pure: today's conditions (`DEFAULT_CONDITIONS`, dated and sourced in the spec, FR-31), the

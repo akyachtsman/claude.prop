@@ -125,8 +125,11 @@ export function backLink(ctx) {
   return el('button', { class: 'link-action view-back', type: 'button', onclick: () => ctx.goList(), text: '← Properties' });
 }
 
+let kept = {};   // what was picked here, kept while the page is drawn again: { layout, sortKey, sortDir, left: ids unchecked }
+
 export function renderCompare(container, ctx) {
   const all = ctx.list();
+  if (!ctx.refresh) kept = {};
   if (all.length < 2) {
     const host = el('div');
     render(container, [backLink(ctx), el('h1', { text: 'Compare' }), host]);
@@ -138,12 +141,11 @@ export function renderCompare(container, ctx) {
     return;
   }
 
-  const selected = ctx.compareIds && ctx.compareIds.length
+  const selected = kept.left ? all.filter((p) => !kept.left.includes(p.id)) : ctx.compareIds && ctx.compareIds.length
     ? all.filter((p) => ctx.compareIds.includes(p.id))
     : all.slice();   // default: line up every saved property
-  let layout = 'table';   // 'table' (rows) | 'cols' (side by side)
-  // Row-table sorting: key is 'name' or a METRICS index; null = selection order.
-  let sortKey = null, sortDir = 'asc';
+  // layout: 'table' (rows) | 'cols' (side by side). sortKey: 'name' or a METRICS index; null = selection order.
+  let { layout = 'table', sortKey = null, sortDir = 'asc' } = kept;
 
   function toggleSelected(p, checked) {
     const idx = selected.findIndex((s) => s.id === p.id);
@@ -170,16 +172,18 @@ export function renderCompare(container, ctx) {
   // The layout switch is the house segmented control (§11): two tabs, each
   // showing its own panel. Only the selected panel is drawn.
   const tabs = el('div', { class: 'segmented', role: 'tablist', 'aria-label': 'Comparison layout' }, [
-    el('button', { type: 'button', role: 'tab', id: 'compare-tab-table', 'aria-controls': 'compare-panel-table', 'aria-selected': 'true', text: 'Table' }),
-    el('button', { type: 'button', role: 'tab', id: 'compare-tab-cols', 'aria-controls': 'compare-panel-cols', 'aria-selected': 'false', text: 'Side by side' }),
+    el('button', { type: 'button', role: 'tab', id: 'compare-tab-table', 'aria-controls': 'compare-panel-table', 'aria-selected': String(layout === 'table'), text: 'Table' }),
+    el('button', { type: 'button', role: 'tab', id: 'compare-tab-cols', 'aria-controls': 'compare-panel-cols', 'aria-selected': String(layout === 'cols'), text: 'Side by side' }),
   ]);
-  const tablePanel = el('div', { id: 'compare-panel-table', role: 'tabpanel', 'aria-labelledby': 'compare-tab-table' });
-  const colsPanel = el('div', { id: 'compare-panel-cols', role: 'tabpanel', 'aria-labelledby': 'compare-tab-cols', hidden: true });
+  const tablePanel = el('div', { id: 'compare-panel-table', role: 'tabpanel', 'aria-labelledby': 'compare-tab-table', hidden: layout !== 'table' });
+  const colsPanel = el('div', { id: 'compare-panel-cols', role: 'tabpanel', 'aria-labelledby': 'compare-tab-cols', hidden: layout !== 'cols' });
   tabs.addEventListener('house:select', (e) => { layout = e.detail.tab.id === 'compare-tab-cols' ? 'cols' : 'table'; draw(); });
 
   const tableWrap = (table) => scrollWrap('table-wrap compare-wrap', table);
 
+  const keep = () => { kept = { layout, sortKey, sortDir, left: excluded().map((p) => p.id) }; };
   function draw() {
+    keep();
     if (layout === 'table') { render(colsPanel, []); drawTable(); }
     else { render(tablePanel, []); drawSideBySide(); }
   }
@@ -225,7 +229,7 @@ export function renderCompare(container, ctx) {
       el('thead', {}, head), el('tbody', {}, [...includedRows, ...excludedRows]),
     ]);
     render(tablePanel, [tableWrap(table)]);
-    bindSort(table, (k, d) => { sortKey = k; sortDir = d; return drawTable(); });
+    bindSort(table, (k, d) => { sortKey = k; sortDir = d; keep(); return drawTable(); });
     return table;
   }
 

@@ -9,7 +9,10 @@
 import { el, render, dragScroll, busy } from '../dom.js';
 import { METRICS, bestWorst, metricCells, metricsCache, prospect, verdictHeader, verdictCell, sortHeader, bindSort, sortRows, backLink } from './compare.js';
 
+let sortKey = null, sortDir = 'asc';   // 'name' or a METRICS index; null = as-listed order. Kept while the page is drawn again
+
 export function renderArchive(container, ctx) {
+  if (!ctx.refresh) { sortKey = null; sortDir = 'asc'; }
   const all = ctx.archived();
 
   if (all.length === 0) {
@@ -22,8 +25,6 @@ export function renderArchive(container, ctx) {
     return;
   }
 
-  // Row-table sorting: 'name' or a METRICS index; null = as-listed order.
-  let sortKey = null, sortDir = 'asc';
   const tableHost = el('div', { class: 'table-wrap compare-wrap' });
   dragScroll(tableHost);
 
