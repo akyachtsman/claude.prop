@@ -601,6 +601,14 @@ test('S96 Lost answer — a reset link, and a new account', async ({ page, rende
   expect(await secret()).toBe(first);
 
   await page.locator('.authgate__link', { hasText: 'Back to sign in' }).click();
+  await page.locator('.authgate__link', { hasText: 'Forgot password?' }).click();
+  await page.getByLabel('Email').fill('other@example.com');
+  await send.click();   // no link for this address went out from here: the wait is what there is to say
+  await expect(why).toContainText('you can only request this after');
+  await isBack(send, 'Send reset link');
+  await page.getByLabel('Email').fill('me@example.com');
+
+  await page.locator('.authgate__link', { hasText: 'Back to sign in' }).click();
   await page.locator('.authgate__link', { hasText: 'Create an account' }).click();
   await page.getByLabel('Password').fill('a long password');
   await send.click();

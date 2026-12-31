@@ -9,11 +9,11 @@
 import { createClient } from './vendor/supabase-js.js';
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from './config.js';
 
-let asking = null;   // the secret of the reset link being asked for (resetPassword)
+let asked = null;   // { email, secret }: the latest reset link asked for here that may have gone out
 export const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
   global: {
     fetch: (url, init) => {
-      if (String(url).includes('/auth/v1/recover')) asking = kept.getItem(VERIFIER_KEY);
+      if (String(url).includes('/auth/v1/recover')) asked = { email: JSON.parse(init.body).email, secret: kept.getItem(VERIFIER_KEY) };
       return fetch(url, init);
     },
   },
@@ -58,15 +58,17 @@ export async function signUp(email, password) {
 
 /** Email a password-reset link (returns to the app in recovery mode). */
 export async function resetPassword(email) {
-  const before = kept.getItem(VERIFIER_KEY);
-  asking = null;
+  const earlier = asked, before = kept.getItem(VERIFIER_KEY);
   const r = outcome(await supabase.auth.resetPasswordForEmail(email, { redirectTo: redirectTo() }));
   // The library drops the link's secret on any error. With no answer the email may be on its
   // way, so its secret stays; a refusal sends none, so an earlier link keeps its own.
-  const good = r.lost ? asking : !r.ok && before;
+  const good = r.lost ? asked !== earlier && asked.secret : !r.ok && before;
   if (good) kept.setItem(VERIFIER_KEY, good);
-  // Asked again within a minute, the service says to wait: the one from here went out.
-  return before && /only request this after/i.test(r.error || '') ? { ok: true } : r;
+  if (r.ok || r.lost) return r;
+  asked = earlier;
+  // Asked again within a minute, the service says to wait: this address's link went out, from here.
+  const went = !!earlier && earlier.email === email && earlier.secret === before;
+  return went && /only request this after/i.test(r.error || '') ? { ok: true } : r;
 }
 
 // Where the library keeps the sign-in, and under what name: this browser's storage, or the page's
