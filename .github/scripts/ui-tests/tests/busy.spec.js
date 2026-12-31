@@ -284,9 +284,10 @@ test('S95 No answer — Targets: the page, Keep, and Add, which pressed again ma
   await page.goto('./#/targets', { waitUntil: 'load' });
   await outwait(page, reads);
   await expect(page.locator('.empty-state')).toContainText('No answer came.');
+  const before = reads.waiting.length;   // WebKit draws the page twice as it opens, and so reads twice
   await page.locator('.empty-state button').click();
-  await expect.poll(() => reads.waiting.length).toBe(2);
-  await reads.release();   // late: the first try's list is drawn all the same
+  await expect.poll(() => reads.waiting.length).toBe(before + 1);
+  while (reads.waiting.length > 1) await reads.release();   // late: an earlier try's list is drawn all the same
   await expect(page.locator('.targets-table').first()).toBeVisible();
   await page.clock.runFor(31 * SECONDS);   // and the second try's limit leaves it there
   await expect(page.locator('.targets-table').first()).toBeVisible();
