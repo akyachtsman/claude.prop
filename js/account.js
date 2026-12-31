@@ -7,7 +7,7 @@ import { signIn, signUp, resetPassword, updatePassword, signOut, getSession, hel
 import { SIGN_UPS_OPEN } from './config.js';
 import { cloudOps, fileOps, prospectOps, shareOps } from './cloud.js';
 import * as store from './store.js';
-import { el, clear, toast, busy, houseDialog, field, cancelButton, primaryButton } from './dom.js';
+import { el, clear, toast, busy, within, houseDialog, field, cancelButton, primaryButton } from './dom.js';
 import { sampleProperty, demoProperties } from './sample.js';
 import { missingFixtures } from './reconcile.js';
 
@@ -102,7 +102,9 @@ async function applySession(session, gone) {
   try {
     await readable(session.user.id);
     if (gone()) return;
-    await store.fetchAll();                 // initial cloud pull → cache
+    await within(store.fetchAll(), () => {  // initial cloud pull → cache
+      if (!gone()) toast('No answer from your account yet, so these are the deals saved on this device.', { error: true });
+    });
     if (gone()) return;
   } catch (e) {
     if (gone()) return;
@@ -158,7 +160,11 @@ function renderControl(session) {
     slot.appendChild(el('button', { class: 'menu-item', type: 'button', text: 'Sign out',
       onclick: async (e) => {
         // The menu closes on the press, so the words go in a toast as well.
-        const done = busy(e.currentTarget, 'Signing out…'), said = toast('Signing out…');
+        // The library may spend half a minute renewing the sign-in before it can end it.
+        const said = toast('Signing out…'), done = busy(e.currentTarget, 'Signing out…', {
+          limit: SIGN_OUT_LIMIT,
+          onLimit: () => { toast('No answer came, so you may still be signed in. Try again.', { error: true }); return false; },
+        });
         const r = await signOut();
         done();
         if (!r.ok && store.backendKind() === 'cloud') toast("Couldn't sign out. Check your connection and try again.", { error: true });
@@ -234,6 +240,7 @@ function authCard(host, children) {
   ]));
 }
 
+const AUTH_LIMIT = 30 * 1000, SIGN_OUT_LIMIT = 45 * 1000;   // how long each waits for an answer
 const MIN_PASSWORD = 12;   // as in Supabase's Email provider settings
 
 // The gate's three modes: the words, the password field's autocomplete (none:
@@ -299,19 +306,23 @@ function renderGate(host) {
     if (!addr) { say(email, 'Enter your email.'); email.focus(); return; }
     if (mode !== 'forgot' && !password.value) { say(password, 'Enter your password.'); password.focus(); return; }
     if (mode === 'signin') {
-      const done = H.busy(submitBtn, 'Signing in…');
+      const done = busy(submitBtn, 'Signing in…', { limit: AUTH_LIMIT });
       const r = await signIn(addr, password.value);
       if (!r.ok) { done(); say(submitBtn, r.error || 'Could not sign in.'); }
       // success → onAuthChange(SIGNED_IN) renders the app
     } else if (mode === 'signup') {
       if (password.value.length < MIN_PASSWORD) { say(password, `Use at least ${MIN_PASSWORD} characters.`); password.focus(); return; }
-      const done = H.busy(submitBtn, 'Creating account…');
+      const done = busy(submitBtn, 'Creating account…', {
+        limit: AUTH_LIMIT, why: 'No answer came. Before you try again, check your email and try signing in: the account may be made already.',
+      });
       const r = await signUp(addr, password.value);
       if (!r.ok) { done(); say(submitBtn, r.error || 'Could not create the account.'); }
       else if (r.needsConfirm) { done(); say(submitBtn, `Almost there: confirm your email (${addr}), then sign in.`, 'ok'); }
       // else success → onAuthChange(SIGNED_IN) renders the app
     } else {
-      const done = H.busy(submitBtn, 'Sending…');
+      const done = busy(submitBtn, 'Sending…', {
+        limit: AUTH_LIMIT, why: 'No answer came. Check your email before you ask again: the link may be on its way.',
+      });
       const r = await resetPassword(addr);
       done();
       if (r.ok) { submitBtn.disabled = true; say(submitBtn, 'Check your email for a link to set a new password.', 'ok'); }
@@ -341,7 +352,9 @@ function renderReset(host) {
     H.message(btn, '');
     if (!password.value || password.value.length < MIN_PASSWORD) { H.message(password, `Use at least ${MIN_PASSWORD} characters.`); password.focus(); return; }
     H.message(password, '');
-    const done = H.busy(btn, 'Saving…');
+    const done = busy(btn, 'Saving…', {
+      limit: AUTH_LIMIT, why: 'No answer came. Your password may be changed already: try signing in with it before you save again.',
+    });
     updated = false;
     const { session, trouble } = await getSession();
     const r = session && session.user.id === uid ? await updatePassword(password.value)
@@ -364,7 +377,7 @@ function renderReset(host) {
     btn,
     el('div', { class: 'authgate__links' }, [
       el('button', { class: 'link-action authgate__link', type: 'button', text: 'Not now, open my deals',
-        onclick: (e) => { H.busy(e.currentTarget, 'Opening…'); leaveReset(); } }),
+        onclick: (e) => { busy(e.currentTarget, 'Opening…'); leaveReset(); } }),
     ]),
   ]);
   resetCard = host.firstElementChild;

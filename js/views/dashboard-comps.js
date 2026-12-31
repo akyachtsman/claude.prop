@@ -3,7 +3,7 @@
 // not on the dashboard, so the deal's page has nothing more on it. It works on a
 // copy: Save stores it as one undo step, Cancel leaves the deal as it was.
 
-import { OPENS, el, render, houseDialog, scrollWrap, field, cancelButton, primaryButton, toast, viewOnlyOffline, tableHead } from '../dom.js';
+import { OPENS, el, render, houseDialog, scrollWrap, field, cancelButton, primaryButton, toast, viewOnlyOffline, tableHead, within } from '../dom.js';
 import * as fmt from '../format.js';
 import { compute } from '../model.js';
 import { rentPer } from '../stabilized.js';
@@ -92,7 +92,7 @@ export function openComps({ prop, onEdit, loadListings }, opener) {
     const note = (text) => render(listings, [el('p', { class: 'view-note', text })]);
     if (!loadListings) return note('Sign in to see asking prices from Targets.');
     note('Loading asking prices from Targets…');
-    try { similar = similarListings(prop, await loadListings()); }
+    try { similar = similarListings(prop, await within(loadListings(), () => d.box.isConnected && note('No answer about the listings in Targets yet.'))); }
     catch (e) { return d.box.isConnected && note("Couldn't load the listings in Targets."); }
     if (!d.box.isConnected) return;
     paint();

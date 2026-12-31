@@ -2,7 +2,7 @@
 // what is in it now, then the deals' next steps, soonest first. With no deals
 // yet, the same ways to start as the Properties page come first.
 
-import { OPENS, el, render, download } from '../dom.js';
+import { OPENS, el, render, download, within } from '../dom.js';
 import * as fmt from '../format.js';
 import { compute } from '../model.js';
 import { criteria, verdict } from '../criteria.js';
@@ -67,7 +67,8 @@ function targetsNow(ctx) {
   const found = el('span', { text: ctx.signedIn ? 'Counting…' : 'Sign in to see your targets' });
   const now = el('span', { class: 'home-card__now', role: 'status' }, [found]);
   if (ctx.signedIn) {
-    ctx.newTargets().then((n) => { found.textContent = n ? count(n, 'new listing', 'new listings') : 'No new listings'; })
+    within(ctx.newTargets(), () => { found.textContent = 'No answer about your listings yet'; })
+      .then((n) => { found.textContent = n ? count(n, 'new listing', 'new listings') : 'No new listings'; })
       .catch(() => { found.textContent = "Couldn't count your listings"; });
     ctx.keptTargets().then((kept) => {
       const reached = kept.filter(atYourPrice).length;

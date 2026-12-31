@@ -4,7 +4,7 @@
 // looked up once (js/geocode.js) and kept. The map itself is Leaflet, loaded with
 // the page, over OpenStreetMap's pictures.
 
-import { el, render, busy } from '../dom.js';
+import { el, render, busy, within } from '../dom.js';
 import { TARGETS_ON } from '../config.js';
 import { listingLink } from '../prospects.js';
 import { byPlace, mapItems, placeItems, toneWord } from '../places.js';
@@ -23,6 +23,7 @@ function loadLeaflet() {
   return leaflet;
 }
 
+const FIND_LIMIT = 45 * 1000;   // one address is asked twice, 15 seconds each (js/geocode.js)
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const pinClass = (x) => `map-pin map-pin--${x.tone} map-pin--${x.kind}`;
 
@@ -30,13 +31,19 @@ const pinClass = (x) => `map-pin map-pin--${x.tone} map-pin--${x.kind}`;
 export function renderMap(container, ctx) {
   const host = el('div');
   render(container, [el('h1', { text: 'Map' }), host]);
-  let listings = [], listingsFailed = false;
+  let listings = [], listingsFailed = '', searching = false;
   load();
 
   async function load() {
     render(host, [el('p', { class: 'view-note', role: 'status', text: 'Loading…' })]);
-    if (ctx.signedIn) { try { listings = await ctx.loadListings(); } catch (e) { listingsFailed = true; } }
-    if (host.isConnected) draw();
+    if (ctx.signedIn) {
+      // With no answer the deals are drawn alone; listings that come later join them.
+      try {
+        listings = await within(ctx.loadListings(), () => { listingsFailed = 'No answer about your listings yet'; if (host.isConnected) draw(); });
+        listingsFailed = '';
+      } catch (e) { listingsFailed = "Couldn't load your listings"; }
+    }
+    if (host.isConnected && !searching) draw();
   }
 
   function draw() {
@@ -47,7 +54,7 @@ export function renderMap(container, ctx) {
     }
     const canvas = el('div', { class: 'map-canvas', role: 'region', 'aria-label': TARGETS_ON ? 'Map of your deals and listings' : 'Map of your deals' });
     render(host, [
-      listingsFailed ? el('p', { class: 'view-note', role: 'status', text: "Couldn't load your listings, so only your deals are here." }) : null,
+      listingsFailed ? el('p', { class: 'view-note', role: 'status', text: `${listingsFailed}, so only your deals are here.` }) : null,
       sorted.toAsk.length ? askCard(sorted) : null,
       sorted.placed.length ? legend(sorted.placed) : null,
       sorted.placed.length ? canvas : null,
@@ -64,9 +71,15 @@ export function renderMap(container, ctx) {
     const button = el('button', { class: 'btn btn-primary', type: 'button', 'data-writes': '', text: words, onclick: async () => {
       if (!ctx.online()) { said.textContent = "You're offline. Reconnect to look them up."; return; }
       window.House.message(button, '');
-      const done = busy(button, 'Finding…');
+      // Timed from the last address answered: a long list takes a while and is not lost.
+      searching = true;
+      const done = busy(button, 'Finding…', {
+        limit: FIND_LIMIT, why: 'No answer came from the address finder. Try again.',
+        onLimit: () => { searching = false; said.textContent = ''; },
+      });
       said.textContent = `Looking up 0 of ${toAsk.length}…`;
-      const found = await findPlaces(toAsk, { onStep: (n) => { said.textContent = `Looking up ${n} of ${toAsk.length}…`; }, stopped: () => !host.isConnected });
+      const found = await findPlaces(toAsk, { onStep: (n) => { done.moved(); said.textContent = `Looking up ${n} of ${toAsk.length}…`; }, stopped: () => !host.isConnected });
+      searching = false;
       const n = Object.keys(found).length;
       if (n) ctx.savePlaces(found);        // kept even if the page was left meanwhile
       if (!host.isConnected) return;

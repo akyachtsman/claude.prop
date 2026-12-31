@@ -3,7 +3,7 @@
 // lives there, so the deal's page has nothing more on it. Nothing is sent before the
 // button that says what goes where; what comes back is saved as one undo step.
 
-import { OPENS, el, render, field, houseDialog, scrollWrap, cancelButton, primaryButton, toast, viewOnlyOffline, tableHead } from '../dom.js';
+import { OPENS, el, render, field, houseDialog, scrollWrap, cancelButton, primaryButton, toast, viewOnlyOffline, tableHead, busy, NO_ANSWER } from '../dom.js';
 import * as fmt from '../format.js';
 import { CHECK_RING, FLOOD_WORDS, RINGS, aroundAddress, aroundOf, peopleWords } from '../around.js';
 import { sameRecord } from '../markets.js';
@@ -77,7 +77,7 @@ function keyBox({ get, save }, changed) {
     if (focus) (get() ? said : input).focus();   // never Remove key, which a second Enter would press
   }
   async function store(button, key, text, focus) {
-    const ready = window.House.busy(button, key ? 'Saving…' : 'Removing…'), kept = await save(key);
+    const ready = busy(button, key ? 'Saving…' : 'Removing…'), kept = await save(key);
     ready();
     if (!kept) return false;                     // a refused save says so itself
     paint(focus); say(kept === 'memory' && key ? 'This browser would not store the key, so it is kept only until the page is closed.' : text);
@@ -98,6 +98,7 @@ function keyBox({ get, save }, changed) {
   } };
 }
 
+const LOOKUP_LIMIT = 60 * 1000;
 /** ctx: { prop, onEdit, censusKey: { get, save } } */
 export function openAround({ prop, onEdit, censusKey }, opener) {
   const address = aroundAddress(prop);
@@ -122,7 +123,8 @@ export function openAround({ prop, onEdit, censusKey }, opener) {
     render(pick, []);
     say(text);
     d.box.querySelector('.dialog-body').scrollTop = 0;   // the answer comes at the top
-    const ready = window.House.busy(button, 'Looking up…');
+    // Two services, each asked again when it drops the question.
+    const ready = busy(button, 'Looking up…', { limit: LOOKUP_LIMIT, onLimit: () => { say(NO_ANSWER, true); return false; } });
     return () => {
       if (!d.box.isConnected) return false;      // closed meanwhile: nothing is changed behind it
       if (!opener.isConnected) {                 // the deal's page was left (Back) or drawn again behind this window

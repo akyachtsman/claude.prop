@@ -2,7 +2,7 @@
 // topbar center slot (the dashboard's switcher and verdict) and first-run. Import and
 // Backup are views/import.js and views/backup.js.
 
-import { OPENS, el, clear, render, toast, busy, houseDialog, field, cancelButton, primaryButton } from './dom.js';
+import { OPENS, el, clear, render, toast, busy, within, houseDialog, field, cancelButton, primaryButton } from './dom.js';
 import * as store from './store.js';
 import { setMarketData, marketOf } from './markets.js';
 import { setCriteria, criteria, applyDefaults, verdict } from './criteria.js';
@@ -280,6 +280,7 @@ function showOwned() {
 }
 
 const removing = new Set();   // ids of the deals being deleted for good
+const DELETE_LIMIT = 30 * 1000;   // its files are listed and deleted first
 function showArchive() {
   renderArchive(view, {
     archived: archivedDeals,
@@ -322,16 +323,21 @@ function showArchive() {
       let emptied = false;
       if (store.isOnline() && canKeep()) {
         removing.add(p.id);
-        busy(opener, 'Deleting…');   // the row is drawn again when this is over
+        busy(opener, 'Deleting…', { limit: 0 });   // timed below: the row is drawn again when this is over
         opener.closest('.row-actions').querySelectorAll('.btn').forEach((b) => { b.disabled = true; });
-        try {
+        // Resolves to false when there is nothing more to do, the reason said.
+        const empty = async () => {
           await store.refresh();   // restored on another device since this page was drawn? Not known: nothing goes
-          if (!canKeep()) return;
+          if (!canKeep()) return false;
           const latest = store.get(p.id);
-          if (latest && !isArchived(latest)) { toast(`${name} was restored meanwhile, so it is still here.`, { error: true }); redraw(); return; }
+          if (latest && !isArchived(latest)) { toast(`${name} was restored meanwhile, so it is still here.`, { error: true }); redraw(); return false; }
           await deleteFilesOf(p.id);
-          if (!canKeep()) return;   // signed out meanwhile: the sign-in page is what shows
+          if (!canKeep()) return false;   // signed out meanwhile: the sign-in page is what shows
           emptied = pathsOf(latest || now).length > 0;
+          return true;
+        };
+        try {
+          if (!await within(empty(), () => { if (canKeep()) stays('No answer came. Press Delete permanently again to finish it.'); }, DELETE_LIMIT)) return;
         }
         catch (e) { if (canKeep()) stays(`Couldn't delete ${name}, so it is still here. Try again.`); return; }   // even if it names none: one may be left there
         finally { removing.delete(p.id); }

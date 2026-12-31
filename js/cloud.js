@@ -153,7 +153,7 @@ export const fileOps = {
       const moved = () => { clearTimeout(still); still = setTimeout(() => x.abort(), STALLED); };
       x.upload.addEventListener('progress', (e) => { moved(); if (e.lengthComputable) onPart(e.loaded / e.total); });
       x.addEventListener('loadend', () => clearTimeout(still));
-      x.addEventListener('abort', () => fail(new Error('The upload stopped moving')));
+      x.addEventListener('abort', () => fail(Object.assign(new Error('The upload stopped moving'), { noAnswer: true })));
       x.addEventListener('load', () => {
         if (x.status >= 200 && x.status < 300) { done(); return; }
         let said = {};
