@@ -65,7 +65,7 @@ export function renderTargets(container, ctx) {
     window.House.empty(host, { title: 'Sign in to see your targets.', text: 'They are kept in your account, not on this device.' });
     return;
   }
-  let asked = 0, got = false;   // the latest try; once any try is answered, the others say nothing
+  let asked = 0, got = false;   // the latest try; once one is answered, what the others bring is dropped
   load();
 
   async function load() {
@@ -79,6 +79,7 @@ export function renderTargets(container, ctx) {
       if (!mute()) empty("Couldn't load your targets.");
       return;
     }
+    if (got) return;   // a later answer may be older than a change made to the list on screen
     got = true;
     if (host.isConnected) show(list);
   }

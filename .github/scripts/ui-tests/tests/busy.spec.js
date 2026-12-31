@@ -291,7 +291,6 @@ test('S95 No answer — Targets: the page, Keep, and Add, which pressed again ma
   await page.clock.runFor(31 * SECONDS);   // and the second try's limit leaves it there
   await expect(page.locator('.targets-table').first()).toBeVisible();
   await expect(page.locator('.empty-state')).toHaveCount(0);
-  await reads.releaseAll();
 
   const why = page.locator('.compare-actions-col .inline-msg.err');
   const tab = (name) => page.locator('.segmented [role="tab"]', { hasText: name });
@@ -303,6 +302,10 @@ test('S95 No answer — Targets: the page, Keep, and Add, which pressed again ma
   await writes.release();   // late: it moves to Kept, and the message goes
   await expect(tab('Kept')).toHaveText('Kept (1)');
   await expect(why).toHaveCount(0);
+  const came = page.waitForResponse(/rest\/v1\/prospects/);
+  await reads.releaseAll();   // the second try answers last, with the list from before Keep: dropped
+  await (await came).finished();
+  await expect(tab('Kept')).toHaveText('Kept (1)');
 
   await tab('Kept').click();
   const add = page.locator('button[aria-label="Add to my properties: Corner Shops"]');
@@ -500,5 +503,35 @@ test('S95 No answer — a key typed and not saved: Look up works again', async (
   await isBack(look, 'Look up this address');
   await look.click();   // saves it again, rather than doing nothing
   await expect(look).toHaveAttribute('aria-busy', 'true');
+  expect(errors).toEqual([]);
+});
+
+test('S95 No answer — Map: listings that come during a search are drawn when it fails', async ({ page, renderWitness }) => {
+  renderWitness();
+  const errors = watchCrashes(page);
+  await page.clock.install();
+  await installMapServices(page);
+  const alpha = sampleProperty();
+  await installSignedIn(page, { seed: [{ ...alpha, id: 'a', name: 'Alpha', info: { ...alpha.info, address: '715 Plumas St', city: 'Yuba City', state: 'CA', zip: '95991' } }], prospects: sampleProspects() });
+  const reads = await hold(page, '**/rest/v1/prospects**', (r) => r.method() === 'GET');
+  let fail;
+  const failing = new Promise((done) => { fail = done; });
+  await page.route('https://geocoding.geo.census.gov/**', async (route) => { await failing; return route.abort(); });
+  await page.goto('./#/map', { waitUntil: 'load' });
+  await outwait(page, reads);
+  const note = page.locator('main .view-note', { hasText: 'No answer about your listings yet' });
+  await expect(note).toBeVisible();
+  const find = page.locator('.map-ask .btn-primary');
+  const before = await find.textContent();
+  await find.click();
+  await expect(find).toHaveAttribute('aria-busy', 'true');
+  const came = page.waitForResponse(/rest\/v1\/prospects/);
+  await reads.releaseAll();   // late, while the search runs: the card is left alone
+  await (await came).finished();
+  await expect(find).toHaveAttribute('aria-busy', 'true');
+  fail();
+  await expect(page.locator('.map-ask .inline-msg.err')).toHaveText("Couldn't reach the address finder. Try again.");
+  await expect(note).toHaveCount(0);
+  await expect(find).not.toHaveText(before);   // the listings' addresses are asked for too
   expect(errors).toEqual([]);
 });

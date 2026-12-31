@@ -97,8 +97,8 @@ export async function renderShared(container, ctx) {
     if (!mute() && !gaveUp) say("Couldn't open the report.", 'Check your connection and try again.', retry);
     return;
   }
+  if (ctx.answered || !isCurrent()) return;
   ctx.answered = true;
-  if (!isCurrent()) return;
   const report = found && readReport(found.report);
   if (!report) { say('This link no longer works.', 'It has ended or was switched off. Ask the person who sent it for a new one.'); return; }
   render(container, [
