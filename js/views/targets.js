@@ -52,6 +52,9 @@ const saving = new Map();   // id -> { label, word, done }: the button pressed, 
 const failed = new Map();   // id -> { label, why }
 window.addEventListener('hashchange', () => { if (!location.hash.startsWith('#/targets')) failed.clear(); });
 let redraw = null;          // (id, patch): draws the page that is up again
+let reload = null;          // reads the listings again, on the page that is up
+let presses = 0;
+const answered = new Map(); // id -> the number of the latest press the account has answered
 
 const rowButtons = (id) => [...document.querySelectorAll(`.targets-table tr[data-id="${CSS.escape(id)}"] .row-actions button`)];
 const pressed = (id, label) => rowButtons(id).find((b) => b.getAttribute('aria-label') === label);
@@ -83,6 +86,7 @@ export function renderTargets(container, ctx) {
     got = true;
     if (host.isConnected) show(list);
   }
+  reload = () => ctx.load().then((list) => { if (host.isConnected) show(list); }, () => {});   // failing, the list stays as it is
 
   function show(list) {
     if (!list.length) {
@@ -215,7 +219,7 @@ export function renderTargets(container, ctx) {
     // elsewhere). A failed write leaves the row where it was and says why beside it.
     async function act(r, btn, word, run, said, then) {
       const tr = btn.closest('tr'), at = [...tr.parentNode.children].indexOf(tr), { id } = r.p;
-      const job = { label: btn.getAttribute('aria-label'), word };
+      const job = { label: btn.getAttribute('aria-label'), word, n: presses += 1 };
       failed.delete(id);
       tr.querySelectorAll('.compare-actions-col .inline-msg').forEach((n) => n.remove());
       saving.set(id, job);
@@ -234,10 +238,13 @@ export function renderTargets(container, ctx) {
       const { failed: why, patch } = await within(run(r.p), () => { saving.delete(id); stays(NO_ANSWER); });
       const late = saving.get(id) !== job;   // no answer in time: the row was given back, and may be waiting again
       if (!late) saving.delete(id);
+      // A later press was answered first, so this answer may be out of date: ask what the account holds.
+      if ((answered.get(id) || 0) > job.n) { reload(); return; }
       if (why) {
         if (!saving.has(id)) stays(why);
         return;
       }
+      answered.set(id, job.n);
       failed.delete(id);
       Object.assign(r.p, patch);
       ctx.say(said);
