@@ -284,7 +284,14 @@ test('S95 No answer — Targets: the page, Keep, and Add, which pressed again ma
   await page.goto('./#/targets', { waitUntil: 'load' });
   await outwait(page, reads);
   await expect(page.locator('.empty-state')).toContainText('No answer came.');
-  await reads.releaseAll();   // late: the list is drawn all the same
+  await page.locator('.empty-state button').click();
+  await expect.poll(() => reads.waiting.length).toBe(2);
+  await reads.release();   // late: the first try's list is drawn all the same
+  await expect(page.locator('.targets-table').first()).toBeVisible();
+  await page.clock.runFor(31 * SECONDS);   // and the second try's limit leaves it there
+  await expect(page.locator('.targets-table').first()).toBeVisible();
+  await expect(page.locator('.empty-state')).toHaveCount(0);
+  await reads.releaseAll();
 
   const why = page.locator('.compare-actions-col .inline-msg.err');
   const tab = (name) => page.locator('.segmented [role="tab"]', { hasText: name });
@@ -327,6 +334,9 @@ test('S95 No answer — Delete permanently on the Archive', async ({ page, rende
   await outwait(page, listing, del);
   await isBack(del);
   await expect(page.locator('.compare-actions-col .inline-msg.err')).toHaveText('No answer came. Press Delete permanently again to finish it.');
+  await page.locator('.archive-restore').click();   // its files may still be going
+  await expect(page.locator('.toast')).toHaveText('Alpha is still being deleted.');
+  expect(rows.get('a').data.archived).toBe(true);
   await listing.releaseAll();   // late: it is deleted
   await expect(del).toHaveCount(0);
   await expect.poll(() => rows.size).toBe(0);
@@ -470,5 +480,25 @@ test('S95 No answer — what was read from a pasted table, and the Census key', 
   await expect(around.locator('.around-key div.inline-msg')).toHaveText(gone);
   await writes.releaseAll();   // late: it is kept
   await expect(around.getByRole('button', { name: 'Remove key' })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('S95 No answer — a key typed and not saved: Look up works again', async ({ page, renderWitness }) => {
+  renderWitness();
+  const errors = watchCrashes(page);
+  await page.clock.install();
+  const alpha = sampleProperty();
+  await installSignedIn(page, { seed: [{ ...alpha, id: 'a', name: 'Alpha', info: { ...alpha.info, address: '715 Plumas St', city: 'Yuba City', state: 'CA', zip: '95991' } }] });
+  const writes = await hold(page, '**/rest/v1/properties**', (r) => r.method() !== 'GET');
+  await page.goto('./#/p/a', { waitUntil: 'load' });
+  await page.locator('.checks-btn').click();
+  await page.locator('.checks-modal .around-lines button').click();
+  const around = page.locator('.around-modal'), look = around.locator('.dialog-footer .btn-primary');
+  await around.getByLabel('Census key').fill('0123456789abcdef0123456789abcdef01234567');
+  await look.click();
+  await outwait(page, writes, look);
+  await isBack(look, 'Look up this address');
+  await look.click();   // saves it again, rather than doing nothing
+  await expect(look).toHaveAttribute('aria-busy', 'true');
   expect(errors).toEqual([]);
 });

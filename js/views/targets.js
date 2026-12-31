@@ -65,7 +65,7 @@ export function renderTargets(container, ctx) {
     window.House.empty(host, { title: 'Sign in to see your targets.', text: 'They are kept in your account, not on this device.' });
     return;
   }
-  let asked = 0;   // the latest try: an earlier one that fails late says nothing
+  let asked = 0, got = false;   // the latest try; once any try is answered, the others say nothing
   load();
 
   async function load() {
@@ -73,11 +73,13 @@ export function renderTargets(container, ctx) {
     const mine = asked += 1;
     const empty = (title) => window.House.empty(host, { title, text: 'Check your connection and try again.', action: { label: 'Try again', onClick: load } });
     let list;
-    try { list = await within(ctx.load(), () => { if (host.isConnected && mine === asked) empty('No answer came.'); }); }
+    const mute = () => got || mine !== asked || !host.isConnected;
+    try { list = await within(ctx.load(), () => { if (!mute()) empty('No answer came.'); }); }
     catch (e) {
-      if (host.isConnected && mine === asked) empty("Couldn't load your targets.");
+      if (!mute()) empty("Couldn't load your targets.");
       return;
     }
+    got = true;
     if (host.isConnected) show(list);
   }
 

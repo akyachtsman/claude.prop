@@ -80,7 +80,8 @@ export function openShare(opener, { shares, dealId, report, own, otherPhoto }) {
 
 /** The page a link opens. ctx: { load, isCurrent } — load() resolves { report, until }
  *  or null; isCurrent() is false once the visitor has gone elsewhere. */
-export async function renderShared(container, { load, isCurrent }) {
+export async function renderShared(container, ctx) {
+  const { load, isCurrent } = ctx;
   const say = (title, words, action) => {
     const host = el('div', {});
     render(container, [host]);
@@ -88,13 +89,15 @@ export async function renderShared(container, { load, isCurrent }) {
   };
   render(container, [el('p', { class: 'view-note', role: 'status', text: 'Opening the report…' })]);
   let found, gaveUp = false;
-  const retry = { label: 'Try again', onClick: () => renderShared(container, { load, isCurrent }), primary: true };
-  try { found = await within(load(), () => { gaveUp = true; if (isCurrent()) say('No answer came.', 'Check your connection and try again.', retry); }); }
+  const retry = { label: 'Try again', onClick: () => renderShared(container, ctx), primary: true };
+  const mute = () => ctx.answered || !isCurrent();   // once any try is answered, the others say nothing
+  try { found = await within(load(), () => { gaveUp = true; if (!mute()) say('No answer came.', 'Check your connection and try again.', retry); }); }
   catch (e) {
     // After Try again was offered, a late failure has nothing to add.
-    if (isCurrent() && !gaveUp) say("Couldn't open the report.", 'Check your connection and try again.', retry);
+    if (!mute() && !gaveUp) say("Couldn't open the report.", 'Check your connection and try again.', retry);
     return;
   }
+  ctx.answered = true;
   if (!isCurrent()) return;
   const report = found && readReport(found.report);
   if (!report) { say('This link no longer works.', 'It has ended or was switched off. Ask the person who sent it for a new one.'); return; }
