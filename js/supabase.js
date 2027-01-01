@@ -9,7 +9,14 @@
 import { createClient } from './vendor/supabase-js.js';
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from './config.js';
 
+let asking = null;   // the secret of the reset link being asked for (resetPassword)
 export const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+  global: {
+    fetch: (url, init) => {
+      if (String(url).includes('auth/v1/recover')) asking = kept.getItem(VERIFIER_KEY);
+      return fetch(url, init);
+    },
+  },
   auth: {
     flowType: 'pkce',
     detectSessionInUrl: false,   // openLink() does it: the library's own way tells every open tab alike
@@ -25,7 +32,8 @@ export const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
 const OFFLINE = 'Network error — check your connection and try again.';
 const retryable = (error) => !!error && error.name === 'AuthRetryableFetchError';   // no answer, or a server fault (it has a status)
 const FAULT = 'The account service did not answer properly. Try again in a few minutes.';   // the library's own words for it are "{}"
-const outcome = ({ error }) => (error ? { ok: false, error: !retryable(error) ? error.message : error.status ? FAULT : OFFLINE } : { ok: true });
+// `lost`: nothing says whether it was done. `code`: the service's own name for a refusal.
+const outcome = ({ error }) => (error ? { ok: false, code: error.code, lost: retryable(error), error: !retryable(error) ? error.message : error.status ? FAULT : OFFLINE } : { ok: true });
 
 function redirectTo() {
   const { origin, pathname } = window.location;
@@ -44,13 +52,21 @@ export async function signUp(email, password) {
   const { data, error } = await supabase.auth.signUp({
     email, password, options: { emailRedirectTo: redirectTo() },
   });
-  if (error) return { ok: false, error: error.message };
+  if (error) return outcome({ error });
   return { ok: true, needsConfirm: !data.session };
 }
 
 /** Email a password-reset link (returns to the app in recovery mode). */
 export async function resetPassword(email) {
-  return outcome(await supabase.auth.resetPasswordForEmail(email, { redirectTo: redirectTo() }));
+  const before = kept.getItem(VERIFIER_KEY);
+  asking = null;
+  const r = outcome(await supabase.auth.resetPasswordForEmail(email, { redirectTo: redirectTo() }));
+  // The library drops the link's secret on any error. With no answer the email may be on its
+  // way, so its secret stays; a refusal sends none, so an earlier link keeps its own.
+  const good = r.lost ? asking : !r.ok && before;
+  if (good) kept.setItem(VERIFIER_KEY, good);
+  // Asked again within a minute, the service says to wait: a link went out already.
+  return /only request this after/i.test(r.error || '') ? { ...r, went: true } : r;
 }
 
 // Where the library keeps the sign-in, and under what name: this browser's storage, or the page's

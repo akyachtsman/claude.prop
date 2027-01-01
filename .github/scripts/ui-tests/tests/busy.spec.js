@@ -6,7 +6,7 @@
 // (S91) and Look up this address (S79).
 
 import { test, expect } from './_site.js';
-import { installSignedIn, installMapServices, sampleProspects, TEST_UID } from './_supabase-mock.js';
+import { installSignedIn, installMapServices, sampleProspects, TEST_UID, PROJECT_REF } from './_supabase-mock.js';
 import { sampleProperty } from '../../../../js/sample.js';
 
 test.describe.configure({ timeout: 90_000 });
@@ -566,5 +566,117 @@ test('S95 No answer — Targets: an answer that comes after a newer one does not
   await expect(tab('Kept')).toHaveText('Kept (0)');
   await expect(tab('Dismissed')).toHaveText('Dismissed (2)');
   expect(prospectRows.get('100-high-sacramento').status).toBe('dismissed');
+  expect(errors).toEqual([]);
+});
+
+// S96 — the act went through and only its answer was lost (design.md §4): pressing again says
+// it is done, not that it is there already. Each stand-in does what was asked, then drops the line.
+test('S96 Lost answer — a reset link, and a new account', async ({ page, renderWitness }) => {
+  renderWitness();
+  const errors = watchCrashes(page);
+  await installSignedIn(page);
+  await page.addInitScript(() => localStorage.clear());   // the sign-in page
+  await page.route('**/js/config.js', async (route) => {   // sign-ups are closed for now: opened for this page
+    const res = await route.fetch();
+    await route.fulfill({ response: res, body: (await res.text()).replace('SIGN_UPS_OPEN = false', 'SIGN_UPS_OPEN = true') });
+  });
+  const lostThen = (status, body) => { let n = 0; return (route) => (route.request().method() === 'OPTIONS' ? route.fallback()
+    : (n += 1) === 1 ? route.abort()
+    : route.fulfill({ status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(body) })); };
+  await page.route('**/auth/v1/recover**', lostThen(429, { error_code: 'over_email_send_rate_limit', msg: 'For security purposes, you can only request this after 42 seconds.' }));
+  await page.route('**/auth/v1/signup**', lostThen(422, { error_code: 'user_already_exists', msg: 'User already registered' }));
+  await page.goto('./', { waitUntil: 'load' });
+  const send = page.locator('.authgate__send'), why = page.locator('.authgate .inline-msg.err'), done = page.locator('.authgate .inline-msg.ok');
+  await page.getByLabel('Email').fill('me@example.com');
+
+  await page.locator('.authgate__link', { hasText: 'Forgot password?' }).click();
+  const secret = () => page.evaluate((ref) => localStorage.getItem(`sb-${ref}-auth-token-code-verifier`), PROJECT_REF);
+  await send.click();
+  await expect(why).toHaveText('Network error — check your connection and try again.');
+  const first = await secret();   // what the emailed link needs to open
+  expect(first).toContain('recovery');
+  await send.click();
+  await expect(done).toHaveText('Check your email for a link to set a new password. If it does not open, ask again in a minute.');
+  await expect(why).toHaveCount(0);
+  await isBack(send, 'Send reset link');
+  expect(await secret()).toBe(first);
+
+  await page.locator('.authgate__link', { hasText: 'Back to sign in' }).click();
+  await page.locator('.authgate__link', { hasText: 'Create an account' }).click();
+  await page.getByLabel('Password').fill('a long password');
+  await send.click();
+  await expect(why).toBeVisible();
+  await send.click();
+  await expect(done).toHaveText('Your account is made. Sign in with your password.');
+  await expect(why).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('S96 Lost answer — Import, pressed again after the deal was added', async ({ page, renderWitness }) => {
+  renderWitness();
+  const errors = watchCrashes(page);
+  const { rows } = await installSignedIn(page);
+  let added = 0, dropped = false;
+  await page.route('**/rest/v1/properties**', (route) => {
+    if (route.request().method() === 'GET' && dropped) return route.abort();   // and it stays down for a while
+    if (route.request().method() !== 'POST' || (added += 1) > 1) return route.fallback();
+    dropped = true;
+    for (const row of [JSON.parse(route.request().postData())].flat()) rows.set(row.id, { id: row.id, name: row.name, data: row.data });
+    return route.abort();
+  });
+  await page.goto('./#/properties', { waitUntil: 'load' });
+  const paste = async () => {
+    await page.goto('./#/properties', { waitUntil: 'load' });
+    await page.locator('button:has-text("Import listing or rent roll")').first().click();
+    await page.locator('.import-modal .import-ta').fill('https://www.crexi.com/properties/123456');
+    await page.locator('.import-modal .dialog-footer .btn-primary').click();
+  };
+  const offer = page.locator('.toast', { hasText: "Couldn't save that change" });
+  await paste();
+  await expect(offer).toBeVisible();   // nothing can say that it was saved
+  expect(rows.size).toBe(1);
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
+  dropped = false;   // the line is back, and the deals are read again: the deal is there
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect(page.locator('.lcard-grid .lcard')).toHaveCount(1, { timeout: 30_000 });
+  await paste();
+  await expect(page.locator('.toast', { hasText: 'Listing imported.' })).toBeVisible();
+  await expect(page.locator('dialog.reimport-modal')).toHaveCount(0);
+  expect(rows.size).toBe(1);
+  expect(errors).toEqual([]);
+});
+
+test('S96 Lost answer — what was read, saved but not heard of, is not "changed meanwhile"', async ({ page, renderWitness }) => {
+  renderWitness();
+  const errors = watchCrashes(page);
+  const { rows } = await installSignedIn(page, { seed: [{ ...sampleProperty(), id: 'a', name: 'Alpha', tenants: [], updatedAt: '2026-01-01T00:00:00.000Z' }] });
+  let dropped = false, writes = 0;
+  await page.route('**/rest/v1/properties**', (route) => {
+    const req = route.request();
+    if (req.method() === 'PATCH' && (writes += 1) === 1) {   // saved, and the line drops
+      rows.set('a', { ...rows.get('a'), ...JSON.parse(req.postData()) });
+      dropped = true;
+      return route.abort();
+    }
+    return req.method() === 'GET' && dropped ? route.abort() : route.fallback();   // and it stays down for a while
+  });
+  await page.goto('./#/properties', { waitUntil: 'load' });
+  await page.locator('button:has-text("Import listing or rent roll")').first().click();
+  await page.locator('.import-modal .import-ta').fill('Tenant\tSF\tRent\nBaker\t1,000\t2,000');
+  await page.locator('.import-modal .dialog-footer .btn-primary').click();
+  const review = page.locator('dialog.review-modal'), save = review.locator('.dialog-footer .btn-primary');
+  await review.getByLabel('Put it in').selectOption('a');
+  await save.click();
+  await expect(page.locator('.toast')).toContainText("Couldn't save that change");
+  await expect(review).toBeVisible();
+  await expect(save).toBeEnabled({ timeout: 30_000 });   // the review is back, the reload given up
+  dropped = false;   // the line is back, and the deals are read again
+  const read = page.waitForResponse((r) => /rest\/v1\/properties/.test(r.url()) && r.request().method() === 'GET');
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await (await read).finished();
+  await save.click();
+  await expect(review).toHaveCount(0);
+  await expect(page.locator('.toast', { hasText: 'changed meanwhile' })).toHaveCount(0);
+  expect(rows.get('a').data.tenants.map((t) => t.name)).toContain('Baker');
   expect(errors).toEqual([]);
 });
