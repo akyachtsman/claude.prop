@@ -4,8 +4,8 @@
 
 import { OPENS, el, clear, render, toast, busy, within, houseDialog, field, cancelButton, primaryButton } from './dom.js';
 import * as store from './store.js';
-import { setMarketData, marketOf } from './markets.js';
-import { setCriteria, criteria, applyDefaults, verdict } from './criteria.js';
+import { setMarketData, marketOf, sameRecord } from './markets.js';
+import { setCriteria, criteriaIn, applyDefaults, verdict } from './criteria.js';
 import { sampleProperty, demoProperties } from './sample.js';
 import { renderDashboard } from './views/dashboard.js';
 import { renderHome } from './views/home.js';
@@ -29,6 +29,8 @@ import { isOwned } from './owned.js';
 import { canKeep, deleteFilesOf, sinceDeleted, useFiles } from './filestore.js';
 import { pathsOf } from './dealfiles.js';
 import { openExchanges } from './exchange.js';
+import { drawPage, live } from './live.js';
+import { money } from './format.js';
 import { newProperty, normalizeLoans, isActive, isArchived, isSold } from './property.js';
 
 const view = document.getElementById('view');
@@ -107,6 +109,36 @@ function markPlace(route) {
   document.getElementById('nav-analysis').setAttribute('href', route === 'dashboard' ? location.hash : '#/analysis');
 }
 
+// The listings as last read, for the pages that draw them again, and whether they changed since (js/live.js).
+let listings = null, decided = 0;   // decided: how many of this tab's own decisions were saved
+const readings = (rows) => JSON.stringify(rows.map((r) => [r.id, r.updated_at]));
+async function loadListings() {
+  const uid = store.sessionUid(), before = decided;
+  const rows = await account.prospects.fetchAll();
+  if (before !== decided) return loadListings();   // read while a decision was on its way
+  if (uid === store.sessionUid()) listings = rows;
+  return rows;
+}
+async function readListings() {
+  if (!store.isOnline() || (listings && readings(await account.prospects.versions()) === readings(listings))) return false;
+  await loadListings();
+  return true;
+}
+const LISTED = new Set(['home', 'targets', 'map']);
+// What the page that is up shows of the account. The page behind a report's link asks by itself (js/views/share.js).
+function reads() {
+  const { route } = parseHash();
+  if (route === 'shared' || !signedIn() || account.needsAuthScreen()) return [];
+  return TARGETS_ON && LISTED.has(route) ? [account.readDeals, readListings] : [account.readDeals];
+}
+
+// The saved numbers everything is judged by; another device may have changed them.
+function useSettings() {
+  const settings = store.settings();
+  setCriteria(settings);
+  setMarketData(settings && settings.market);
+}
+
 // `opts.refresh`: the same page again with fresh data, not a new entry.
 function router(opts = {}) {
   // A report someone was sent: the one page that opens without signing in. It shows
@@ -122,14 +154,13 @@ function router(opts = {}) {
   if (account && account.needsAuthScreen()) {
     document.body.classList.add('is-gated');
     reportPicks = null;   // whoever signs in next starts a report over
+    listings = null;
     view.className = 'page';   // the sign-in wall is on the house style
     clear(center);
     return account.renderAuthScreen(view);
   }
   document.body.classList.remove('is-gated');
-  const settings = store.settings();   // another device may have changed them
-  setCriteria(settings);
-  setMarketData(settings && settings.market);
+  useSettings();
   const r = parseHash();
   markPlace(r.route);
   // Home, Properties, Compare, Archive, Markets and Targets take the house page box; the
@@ -141,15 +172,15 @@ function router(opts = {}) {
   clear(center);   // only the dashboard fills the top bar's centre
   if (r.route === 'dashboard') return showDashboard(r.id, { refresh: opts.refresh });
   if (r.route === 'report') return showReport(r.id);
-  if (r.route === 'compare') return showCompare(r.ids);
-  if (r.route === 'archive') return showArchive();
+  if (r.route === 'compare') return showCompare(r.ids, opts);
+  if (r.route === 'archive') return showArchive({ refresh: !!opts.refresh });
   if (r.route === 'owned') return showOwned();
   if (r.route === 'markets') return showMarkets();
-  if (r.route === 'targets') return showTargets();
-  if (r.route === 'map') return showMap();
+  if (r.route === 'targets') return showTargets(opts);
+  if (r.route === 'map') return showMap(opts);
   if (r.route === 'list') return showList();
   if (r.route === 'analysis') return showAnalysis();
-  return showHome();
+  return showHome(opts);
 }
 
 // ── views ────────────────────────────────────────────────────────────────
@@ -162,8 +193,9 @@ function showAnalysis() {
 }
 
 // Home (#/): where the app opens. One card for each place, with what is in it.
-function showHome() {
+function showHome({ refresh } = {}) {
   renderHome(view, {
+    refresh, listings: refresh ? listings : null,
     list: activeDeals,
     archivedCount: archivedDeals().length,
     owned: ownedDeals(),
@@ -218,10 +250,11 @@ function showList() {
   });
 }
 
-// Save part of the person's settings and redraw: every verdict may have changed.
-// Returns false when refused.
-function saveSettings(values, said) {
-  if (!store.saveSettings(values)) return false;
+// Change the person's settings (store.changeSettings) and redraw: every verdict may have changed.
+// Resolves to true, null when `change` had nothing to save, or false when a message has said why.
+async function saveSettings(change, said) {
+  const saved = await store.changeSettings(change);
+  if (!saved) return saved;
   if (store.isStorageOK()) toast(said); else warnStorage();
   router({ refresh: true });
   return true;
@@ -229,15 +262,21 @@ function saveSettings(values, said) {
 // Resolves to 'saved', 'memory' (this visit only) or false, when a message has said why.
 async function saveCensusKey(key, uid) {
   if (store.sessionUid() !== uid) { toast('You were signed out. Sign in again to change the key.', { error: true }); return false; }
-  const kept = store.saveSettings({ censusKey: key });
-  if (!kept || !(await store.landed(kept.id))) return false;
+  if (!await store.changeSettings(() => ({ censusKey: key }))) return false;
   return signedIn() || store.isStorageOK() ? 'saved' : 'memory';
 }
-function saveCriteria(changes) {
-  setCriteria(store.settings());   // the ones saved now, which another tab may have changed
-  const { loan, assumptions, releasing } = criteria();
-  return saveSettings({ ...changes, loan: { ...loan, ...changes.loan }, assumptions: { ...assumptions, ...changes.assumptions },
-    releasing: { ...releasing, ...changes.releasing } }, 'Buying criteria saved.');
+// `edits`: [{ path, was, now }], a number typed over the one the form showed. One that was changed elsewhere
+// meanwhile is never replaced: nothing is saved, and it resolves to those edits, each with the number `held`.
+async function saveCriteria(edits) {
+  let clash = [];
+  const saved = await saveSettings((values) => {
+    const all = criteriaIn(values), next = {};
+    clash = edits.map((e) => ({ ...e, held: e.path.reduce((o, k) => o[k], all) })).filter((e) => e.held !== e.was && e.held !== e.now);
+    if (clash.length) return null;
+    for (const { path: [group, key], now } of edits) next[group] = key ? { ...(next[group] || all[group]), [key]: now } : now;
+    return next;
+  }, 'Buying criteria saved.');
+  return saved === null ? clash : saved;
 }
 
 function showMarkets() {
@@ -248,9 +287,15 @@ function showMarkets() {
     newId: store.newId,
     dealsIn: (market) => activeDeals().filter((p) => marketOf(p) === market),
     saved: held,
-    saveConditions: (conditions) => saveSettings({ market: { ...held(), conditions } }, 'Market conditions saved.'),
-    /** `change` takes the saved markets and returns the new list. */
-    saveMarkets: (change, said) => saveSettings({ market: { ...held(), markets: change(held().markets || []) } }, said),
+    // Both resolve to null when what is saved is no longer `before`, the record the form or question was about.
+    saveConditions: (conditions, before) => saveSettings(({ market = {} }) =>
+      (sameRecord(market.conditions, before) || sameRecord(market.conditions, conditions) ? { market: { ...market, conditions } } : null), 'Market conditions saved.'),
+    /** `next` is the market to keep under this id, or null to delete it. */
+    saveMarket: (id, next, before, said) => saveSettings(({ market = {} }) => {
+      const list = market.markets || [], now = list.find((k) => k.id === id);
+      if (!sameRecord(now, before) && !(next ? sameRecord(now, next) : !now)) return null;
+      return { market: { ...market, markets: !next ? list.filter((k) => k.id !== id) : now ? list.map((k) => (k.id === id ? next : k)) : [...list, next] } };
+    }, said),
   });
 }
 
@@ -281,8 +326,9 @@ function showOwned() {
 
 const removing = new Map();   // id -> the press whose Delete is waiting
 const emptying = new Map();   // id -> how many presses may still be deleting its files, answered or not
-function showArchive() {
+function showArchive({ refresh = true } = {}) {
   renderArchive(view, {
+    refresh,
     archived: archivedDeals,
     removing: (id) => removing.has(id),
     open: openProperty,
@@ -367,26 +413,56 @@ function showArchive() {
 }
 
 // Targets: listings found on LoopNet and Crexi. Its writes go straight to the
-// account (no cache on the device), so each answers with what changed, or null
-// after saying why it did not.
-function showTargets() {
-  const update = async (p, patch) => {
-    if (!store.isOnline()) return { failed: "You're offline. Reconnect to edit." };
-    try { await account.prospects.update(p.id, patch); return { patch }; }
-    catch (e) { return { failed: `Couldn't save that change to ${p.name}. Try again.` }; }
-  };
+// account (no cache on the device), so each answers with the listing as it is now
+// (`patch`), and with why nothing was saved (`failed`).
+const unanswered = new Map();   // listing id -> when this tab wrote to it and never heard back: the account keeps that moment with the write
+const DECIDED = { new: 'put back in New', kept: 'kept', dismissed: 'dismissed', added: 'added to your properties' };
+// A listing that is not as it was on screen: nothing was saved over it.
+const changedElsewhere = (p, row) => ({ patch: row, failed: row.status !== p.status ? `${p.name} was ${DECIDED[row.status]} somewhere else, so nothing was changed.`
+  : `The price of ${p.name} is ${row.price ? money(row.price) : 'not stated'} now, so nothing was changed. Look at it again.` });
+const mine = (p, row) => row.price === p.price && (row.status === p.status || (unanswered.get(p.id) || new Set()).has(Date.parse(row.updated_at)));
+async function decide(p, patch) {
+  if (!store.isOnline()) return { failed: "You're offline. Reconnect to edit." };
+  if (!unanswered.has(p.id)) unanswered.set(p.id, new Set());
+  const at = new Date(), uid = store.sessionUid();
+  unanswered.get(p.id).add(at.getTime());
+  const save = (seen) => account.prospects.update(p.id, patch, seen, at);
+  try {
+    // Refused over a decision of this tab's own whose answer was lost: the person has decided again since.
+    const row = await save(p).catch((e) => { if (e.isStale && store.sessionUid() === uid && mine(p, e.row)) return save(e.row); throw e; });
+    unanswered.delete(p.id);
+    decided += 1;
+    if (listings) listings = listings.map((r) => (r.id === row.id ? row : r));
+    return { patch: row };
+  } catch (e) {
+    if (e.code || e.isStale) unanswered.delete(p.id);   // the account said no: nothing is on its way
+    return e.isStale ? changedElsewhere(p, e.row) : { failed: `Couldn't save that change to ${p.name}. Try again.` };
+  }
+}
+function showTargets({ refresh } = {}) {
   renderTargets(view, {
     signedIn: signedIn(),
-    load: () => account.prospects.fetchAll(),
-    update,
+    known: refresh ? listings : null,
+    load: loadListings,
+    update: decide,
     // The deal first, and only once it is in the account the mark: if the mark
     // fails, pressing again finds the deal already there (its id comes from the
     // listing's) and only marks it. A deal already imported from the same
-    // listing is linked instead of made again.
+    // listing is linked instead of made again. The listing and the deals are read again
+    // before, so no deal is made at an old price or from a listing put away.
     add: async (p) => {
+      const failed = `Couldn't add ${p.name}. Try again.`;
+      if (!store.isOnline()) return { failed: "You're offline. Reconnect to edit." };
+      const uid = store.sessionUid(), left = () => store.sessionUid() !== uid && { failed: 'You were signed out before that was finished.' };
+      let now;
+      try { [now] = await Promise.all([account.prospects.read(p.id), store.refresh()]); } catch (e) { return left() || { failed }; }
+      if (left()) return left();   // nothing of this account goes into whatever is open now
+      if (now.status === 'added' && store.get(now.property_id)) return { patch: now };   // pressed again, or added elsewhere: it is done
+      if (!mine(p, now)) return changedElsewhere(p, now);
       const deal = dealFor(p, store.list()) || store.save(prospectDeal(p));
-      if (!deal || !(await store.landed(deal.id))) return { failed: `Couldn't add ${p.name}. Try again.` };
-      return update(p, { status: 'added', property_id: deal.id });
+      if (!deal || !(await store.landed(deal.id)) || left()) return left() || { failed };
+      const done = await decide(p, { status: 'added', property_id: deal.id });
+      return done.patch && done.failed ? { ...done, failed: `${done.failed.split(', so nothing')[0]} while it was being added. The deal made from it is in your properties.` } : done;
     },
     hasDeal: (id) => !!id && !!store.get(id),
     exchanges: () => openExchanges(soldDeals(), { naming: true }),
@@ -399,15 +475,16 @@ function showTargets() {
 
 // The map (#/map). Where each address is was looked up once and is kept in the
 // settings, so no address is ever sent twice.
-function showMap() {
+function showMap({ refresh } = {}) {
   const uid = store.sessionUid();   // a search can outlast a sign-out: what it finds is this account's only
   renderMap(view, {
     signedIn: signedIn(),
     online: store.isOnline,
     deals: activeDeals,
-    loadListings: async () => (TARGETS_ON ? account.prospects.fetchAll() : []),
+    refresh, known: refresh ? listings : null,
+    loadListings: async () => (TARGETS_ON ? loadListings() : []),
     places: () => (store.settings() || {}).places,
-    savePlaces: (found) => store.sessionUid() === uid && store.saveSettings({ places: { ...(store.settings() || {}).places, ...found } }),
+    savePlaces: (found) => store.sessionUid() === uid && store.changeSettings((values) => ({ places: { ...values.places, ...found } })),
     open: openProperty,
   });
 }
@@ -435,14 +512,18 @@ function showReport(id) {
   const saved = store.get(id);
   if (!saved) { toast('That property no longer exists.', { error: true }); goList(); return; }
   if (!reportPicks || reportPicks.id !== id) reportPicks = { id, picks: startingPicks() };
-  const property = deepCopy(saved);
-  normalizeLoans(property);
   rememberDeal(id);
-  renderReport(view, { property, picks: reportPicks.picks, back: () => openProperty(id), shares: signedIn() ? account.shares : null });
+  const current = () => { const p = deepCopy(store.get(id)); if (p) normalizeLoans(p); return p; };
+  renderReport(view, {
+    property: current(), picks: reportPicks.picks, back: () => openProperty(id), shares: signedIn() ? account.shares : null,
+    // The deal as the account holds it at the moment it is printed or shared; null once it is gone.
+    latest: async () => { if (signedIn()) { if (!store.isOnline()) throw new Error('offline'); await store.refresh(); useSettings(); } return current(); },
+  });
 }
 
-function showCompare(ids) {
+function showCompare(ids, { refresh } = {}) {
   renderCompare(view, {
+    refresh,
     list: activeDeals, compareIds: ids,   // archived deals excluded from Compare
     open: openProperty,
     newProperty: createNew,
@@ -696,7 +777,7 @@ if (!store.probe() && parseHash().route !== 'shared') toast("Saving is off: the 
 // showing a dead gate.
 try {
   account = await import('./account.js');
-  useFiles(account.files, store.sessionUid, { ...store, refresh: account.refresh });
+  useFiles(account.files, store.sessionUid, store);
   await account.initAccount({ rerender: router });
 } catch (e) {
   account = null;
@@ -713,3 +794,4 @@ if (!account && store.backendKind() === 'local') {
 
 window.addEventListener('hashchange', () => router());
 router();
+live(view, reads, () => drawPage(() => router({ refresh: true })));

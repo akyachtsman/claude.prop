@@ -3,7 +3,7 @@
 // S89: what Import says when the sign-in has ended.
 
 import { test, expect } from './_site.js';
-import { installSignedIn, installShares, CLOUD_KEY } from './_supabase-mock.js';
+import { installSignedIn, installShares, sampleProspects, CLOUD_KEY } from './_supabase-mock.js';
 import { sampleProperty } from '../../../../js/sample.js';
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, SIGN_UPS_OPEN } from '../../../../js/config.js';
 
@@ -70,6 +70,28 @@ test('S92 A listing still being fetched when the session ends is dropped with it
   await page.waitForTimeout(300);
   await expect(page.locator('.toast', { hasText: 'Listing imported' })).toHaveCount(0);
   expect(await page.evaluate(() => JSON.stringify({ ...localStorage }))).not.toContain('Too late');
+});
+
+test('S92 A listing still being added when the session ends goes nowhere', async ({ page }) => {
+  const { rows } = await installSignedIn(page, { seed: [alpha()], prospects: sampleProspects() });
+  await page.goto('./#/targets', { waitUntil: 'load' });
+  const add = page.locator('button[aria-label="Add to my properties: Corner Shops"]');
+  await expect(add).toBeVisible();
+  let answer;
+  await page.route('**/rest/v1/prospects**', async (r) => {
+    if (!new URL(r.request().url()).searchParams.get('id')) return r.fallback();
+    await new Promise((done) => { answer = done; });
+    return r.fallback();
+  });
+  await add.click();
+  await expect.poll(() => !!answer).toBe(true);
+  await page.click('#topbar-menu');
+  await page.locator('#topbar-account button', { hasText: 'Sign out' }).click();
+  await expect(page.locator('.authgate__title')).toBeVisible();
+  answer();
+  await expect(page.locator('.toast', { hasText: 'You were signed out before that was finished.' })).toBeVisible();
+  expect(await page.evaluate(() => JSON.stringify({ ...localStorage }))).not.toContain('Corner Shops');
+  expect(rows.size).toBe(1);
 });
 
 test('S76 Report links — an ended one says so and can be removed, and opens nothing', async ({ page, browser, renderWitness }) => {

@@ -45,7 +45,7 @@ test('S73 Deal report — a page from the deal to print, holding only what is ti
   // On paper there is the report and nothing else, and the file takes the deal's name.
   await page.evaluate(() => { window.print = () => { window.printed = document.title; }; });
   await page.click('button:has-text("Print or save as PDF")');
-  expect(await page.evaluate(() => window.printed)).toBe('Alpha - Deal report');
+  await expect.poll(() => page.evaluate(() => window.printed)).toBe('Alpha - Deal report');   // once the newest figures are read
   await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
   await expect(page).toHaveTitle('Property Analytics');
   await page.emulateMedia({ media: 'print' });

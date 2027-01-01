@@ -3,6 +3,7 @@
 import { test, expect } from './_site.js';
 import { installSignedIn, sampleProspects } from './_supabase-mock.js';
 import { onLaptop, watchErrors, LAND_DEAL, kpis, archiveCard, openList, loadSample, setField } from './_steps.js';
+import { shortDate } from '../../../../js/format.js';   // a date of another year says its year
 import { sampleProperty } from '../../../../js/sample.js';
 
 onLaptop();
@@ -594,7 +595,7 @@ test('S63 Deal log — notes, an offer with its price and document links, kept w
   await expect(box).toContainText('Write what happened first.');
   await box.getByLabel('Price $').fill('1,150,000');
   await box.locator('button:has-text("Add to log")').click();
-  await expect(box.locator('.log-list li')).toHaveText(['Nov 2, Offer $1,150,000']);
+  await expect(box.locator('.log-list li')).toHaveText([`${shortDate('2026-11-02')}, Offer $1,150,000`]);
   await box.getByLabel('Link').fill('rent roll');
   await box.locator('button:has-text("Add link")').click();
   await expect(box).toContainText('Paste a link that starts with http');
@@ -613,9 +614,9 @@ test('S63 Deal log — notes, an offer with its price and document links, kept w
   await page.goto('./', { waitUntil: 'load' });
   await page.click('#home-analysis');
   await open.click();
-  await expect(box.locator('.log-entry')).toHaveText(['Nov 5, CallBroker says no', 'Nov 2, Offer $1,150,000', 'Rent roll ↗']);
+  await expect(box.locator('.log-entry')).toHaveText([`${shortDate('2026-11-05')}, CallBroker says no`, `${shortDate('2026-11-02')}, Offer $1,150,000`, 'Rent roll ↗']);
   await expect(box.locator('.log-entry a')).toHaveAttribute('href', 'https://example.com/roll.pdf');
-  await box.locator('button[aria-label="Remove call of Nov 5"]').click();
+  await box.locator(`button[aria-label="Remove call of ${shortDate('2026-11-05')}"]`).click();
   await box.locator('button:has-text("Cancel")').click();
   await expect(box).toHaveCount(0);
   await expect(open).toHaveText('Log (3)');

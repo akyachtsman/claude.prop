@@ -1,7 +1,7 @@
 // views/criteria-form.js — the "Buying criteria" dialog: the minimums a deal is
 // judged against and what a new deal starts from (js/criteria.js).
 
-import { el, houseDialog, field, cancelButton, primaryButton } from '../dom.js';
+import { el, houseDialog, field, cancelButton, primaryButton, saving } from '../dom.js';
 import * as fmt from '../format.js';
 import { commitNumericInput } from '../mathinput.js';
 import { keepNumber } from './fields.js';
@@ -44,14 +44,17 @@ export function exactInput(kind, start, blankZero = false, most = Infinity) {
   return { input: n.input, value: () => (n.input.value === shown ? start : Math.min(most, n.value())) };
 }
 
-/** Open it. `save(changes)` stores the ones that were changed, so another tab's
- *  own change to a different one stands, and returns false when refused. */
+/** Open it. `save([{ path, was, now }])` stores the ones that were changed, so another device's
+ *  own change to a different one stands. It resolves to true, to false when refused, or to
+ *  the edits somebody else changed meanwhile, each with the number now `held`. */
 export function openCriteria({ opener, save }) {
   const inputs = [];
   const build = (defs, blankZero) => el('div', { class: 'desc-grid' }, defs.map(([label, path, kind]) => {
-    const { input, show, value } = numberInput(kind, read(criteria(), path), blankZero);
-    const shown = input.value;
-    inputs.push({ path, show: (from) => show(read(from, path)), changed: () => input.value !== shown, value });
+    let was = read(criteria(), path);
+    const text = (v) => numberInput(kind, v, blankZero).input.value, { input, show, value } = numberInput(kind, was, blankZero);
+    inputs.push({ path, input, show: (from) => show(read(from, path)), edit: () => (input.value === text(was) ? null : { path, was, now: value() }),
+      // Changed elsewhere: nothing of theirs is replaced until the person has seen it and saves again.
+      meet: (held) => { was = held; window.House.message(input, `Changed to ${text(held) || 'blank'} somewhere else while this was open. Save again to use yours, or type ${text(held) || 'nothing'} to keep that one.`); } });
     return field(label, input);
   }));
   const reset = el('button', { class: 'btn', type: 'button', text: 'Use the standard numbers' });
@@ -74,9 +77,13 @@ export function openCriteria({ opener, save }) {
     footer: [cancelButton(), reset, saveBtn],
   });
   reset.addEventListener('click', () => { inputs.forEach((i) => i.show(DEFAULTS)); d.setDirty(true); });
-  saveBtn.addEventListener('click', () => {
-    const next = { loan: {}, assumptions: {}, releasing: {} };
-    inputs.filter((i) => i.changed()).forEach(({ path, value }) => { (path.length > 1 ? next[path[0]] : next)[path[path.length - 1]] = value(); });
-    if (save(next) !== false) d.close();
+  saveBtn.addEventListener('click', async () => {
+    inputs.forEach((i) => window.House.message(i.input, ''));
+    const saved = await saving(d, saveBtn, () => save(inputs.map((i) => i.edit()).filter(Boolean)));
+    if (saved === true) d.close();
+    if (!saved || !saved.length) return;
+    const theirs = saved.map((e) => ({ ...e, at: inputs.find((i) => i.path === e.path) }));
+    theirs.forEach(({ at, held }) => at.meet(held));
+    theirs[0].at.input.focus();
   });
 }

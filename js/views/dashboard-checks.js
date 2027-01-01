@@ -2,14 +2,15 @@
 // says how many of the deal's checks (js/checks.js) pass, opening the full list.
 // A dialog rather than more tiles keeps the dashboard on one screen (S11).
 
-import { OPENS, el, houseDialog } from '../dom.js';
+import { OPENS, el } from '../dom.js';
+import { fillWindow, showWindow } from '../live.js';
 import * as fmt from '../format.js';
 import { compute } from '../model.js';
 import { dealChecks, checkTally } from '../checks.js';
 import { conditionsAge, marketData, marketOf, ratesDate } from '../markets.js';
 import { ruleList } from './rule-list.js';
 import { compsLines, openComps } from './dashboard-comps.js';
-import { aroundLines, openAround } from './dashboard-around.js';
+import { aroundLines, keepAround, openAround } from './dashboard-around.js';
 
 // The groups, each under a heading that says what it is judged against.
 function groups(prop, checks) {
@@ -30,15 +31,16 @@ function groups(prop, checks) {
  *  its address; either takes its place. */
 export function checksCard({ prop, onEdit, loadListings, censusKey }) {
   const btn = el('button', { class: 'photos-btn checks-btn', type: 'button', ...OPENS });
-  btn.addEventListener('click', () => {
-    const toComps = async () => { d.close(); await d.done; openComps({ prop, onEdit, loadListings }, btn); };
-    const toAround = async () => { d.close(); await d.done; openAround({ prop, onEdit, censusKey }, btn); };
-    const d = houseDialog({
-      title: 'Deal checks', className: 'checks-modal', opener: btn,
-      // worked out now: this press may be what commits an edit, before the page repaints
-      body: [compsLines(prop, toComps), aroundLines(prop, toAround), ...groups(prop, dealChecks(prop, compute(prop)))],
-    });
+  // worked out when shown: the press may be what commits an edit, before the page repaints
+  const list = (close) => ({
+    title: 'Deal checks', className: 'checks-modal',
+    body: [compsLines(prop, async () => { await close(); openComps({ prop, onEdit, loadListings }, btn); }),
+      aroundLines(prop, async () => { await close(); openAround({ prop, onEdit, censusKey }, btn); }),
+      ...groups(prop, dealChecks(prop, compute(prop)))],
   });
+  btn.addEventListener('click', () => showWindow(`checks ${prop.id}`, btn, list));
+  fillWindow(`checks ${prop.id}`, btn, list);
+  keepAround({ prop, onEdit, censusKey }, btn);
   const card = el('section', { class: 'dash-card', 'aria-label': 'Deal checks' }, [
     el('div', { class: 'dash-card__head checks-head' }, [el('span', { class: 'eyebrow', text: 'Deal checks' }), btn]),
   ]);

@@ -3,7 +3,8 @@
 // a link opens (#/shared/<token>), with no sign-in. A link holds the report as it was
 // when it was made (js/report.js), never the deal, and ends after 30 days.
 
-import { el, render, houseDialog, primaryButton, cancelButton, toast, viewOnlyOffline, busy, within, NO_ANSWER } from '../dom.js';
+import { live, showWindow } from '../live.js';
+import { el, render, primaryButton, cancelButton, toast, viewOnlyOffline, busy, within, NO_ANSWER } from '../dom.js';
 import * as fmt from '../format.js';
 import { readReport } from '../report.js';
 import { printReport, reportSheet } from './report-sheet.js';
@@ -15,66 +16,107 @@ async function copy(address, input) {
   catch (e) { input.focus(); input.select(); toast("Couldn't copy it. The link is selected, so you can copy it yourself.", { error: true }); }
 }
 
-/** ctx: { shares, dealId, report, own } — `own` names the parts of the person's own
- *  view that are ticked, so they are told before it leaves; `otherPhoto` says its photo
- *  is a file of theirs, which a link does not carry. */
-export function openShare(opener, { shares, dealId, report, own, otherPhoto }) {
-  const links = el('ul', { class: 'share-links' });
+/** ctx: { shares, dealId, now, renew } — `now()` is { report, own, otherPhoto }: the report as it would be
+ *  shared, the parts of the person's own view ticked in it, so they are told before it leaves, and
+ *  whether its photo is a file of theirs, which a link does not carry. `renew()` reads the deal again first. */
+export function openShare(opener, ctx) {
+  const links = el('ul', { class: 'share-links' }), told = el('div');
   const status = el('p', { class: 'view-note', role: 'status', text: 'Looking for links…' });
   const make = primaryButton('Make a link');
-  const d = houseDialog({
-    title: 'Share a link', className: 'share-modal', opener,
+  let own, attempt = null;   // attempt: the mark of a link sent for with no answer yet, so it may be there
+  function tell() {
+    const { report, own: parts, otherPhoto } = ctx.now();
+    own = parts.join(', ');
+    render(told, [
+      own ? el('p', { class: 'neg', text: `Your own view is ticked, so it will be in the link: ${own}.` }) : null,
+      otherPhoto ? el('p', { class: 'view-note', text: `The photo is a file kept in your account, so the link ${report.photo ? 'shows the first of your photo links instead' : 'leaves it out'}.` }) : null,
+    ]);
+  }
+  tell();
+  const d = showWindow('share', opener, () => ({
+    title: 'Share a link', className: 'share-modal',
     body: [
       el('p', { text: 'Anyone with the link sees this report without signing in, as it is right now. Later changes to the deal do not show. The link stops after 30 days, or when you switch it off.' }),
-      own.length ? el('p', { class: 'neg', text: `Your own view is ticked, so it will be in the link: ${own.join(', ')}.` }) : null,
-      otherPhoto ? el('p', { class: 'view-note', text: `The photo is a file kept in your account, so the link ${report.photo ? 'shows the first of your photo links instead' : 'leaves it out'}.` }) : null,
-      links, status,
+      told, links, status,
     ],
     footer: [cancelButton('Done'), make],
-  });
+  }), null, (next) => { ctx = next; tell(); });
   const say = (text) => { status.textContent = text; status.hidden = !text; };
-  const count = () => say(links.children.length ? '' : 'No links yet.');
-  const add = (link, first) => {
+  const item = (token) => links.querySelector(`[data-token="${CSS.escape(token)}"]`);
+  // The links there are now, newest first: ones made or switched off on another device come and go here.
+  let shown = null;
+  function draw(all) {
+    shown = all;
+    [...links.children].forEach((li) => { if (!all.some((l) => l.token === li.dataset.token)) li.remove(); });
+    all.forEach((link, i) => { const li = item(link.token) || row(link); if (links.children[i] !== li) links.insertBefore(li, links.children[i] || null); });
+    say(all.length ? '' : 'No links yet.');
+  }
+  const load = () => ctx.shares.list(ctx.dealId);
+  let fresh = null;
+  live(d.box, () => [read], () => { if (fresh) draw(fresh); });
+  async function read() {
+    const before = shown;
+    fresh = await load();
+    if (before !== shown) return read();   // one was made or switched off here meanwhile
+    return JSON.stringify(fresh) !== JSON.stringify(shown);
+  }
+  function row(link) {
     const address = addressOf(link.token), made = fmt.shortDate(link.created_at), until = fmt.shortDate(link.expires_at);
     const ended = Date.parse(link.expires_at) <= Date.now();   // it opens nothing now, but the report is still kept until removed
     const input = el('input', { class: 'input', type: 'text', readonly: true, value: address, 'aria-label': `Link made ${made}` });
     const off = el('button', { class: 'btn', type: 'button', text: ended ? 'Remove' : 'Switch off', 'aria-label': ended ? `Remove the link made ${made}` : null });
-    const item = el('li', {}, [
-      el('span', { text: `Made ${made}, ${ended ? 'ended' : 'works until'} ${until}` }),
-      el('div', { class: 'share-row' }, ended ? [off] : [input, el('button', { class: 'btn', type: 'button', text: 'Copy', onclick: () => copy(address, input) }), off]),
-    ]);
     off.addEventListener('click', async () => {
       window.House.message(off, '');
       const done = busy(off, ended ? 'Removing…' : 'Switching off…', {
         why: ended ? NO_ANSWER : 'No answer came, so the link may still work. Try again.', after: off.closest('.share-row'),
       });
-      try { await shares.remove(link.token); item.remove(); count(); toast(ended ? 'Link removed.' : 'Link switched off.'); make.focus(); }
+      try { await ctx.shares.remove(link.token); draw(shown.filter((l) => l.token !== link.token)); toast(ended ? 'Link removed.' : 'Link switched off.'); make.focus(); }
       catch (e) {
         done();
         window.House.message(off, ended ? "Couldn't remove it. Try again." : "Couldn't switch it off, so the link still works. Try again.", { after: off.closest('.share-row') });
         off.focus();
       }
     });
-    if (first) links.prepend(item); else links.append(item);
-    return input;
-  };
+    return el('li', { 'data-token': link.token }, [
+      el('span', { text: `Made ${made}, ${ended ? 'ended' : 'works until'} ${until}` }),
+      el('div', { class: 'share-row' }, ended ? [off] : [input, el('button', { class: 'btn', type: 'button', text: 'Copy', onclick: () => copy(address, input) }), off]),
+    ]);
+  }
   make.addEventListener('click', async () => {
     window.House.message(make, '');
     d.setBusy(true);   // and not for longer than the button is
+    const said = (text) => window.House.message(make, text, { after: status });
     const done = busy(make, 'Making…', {
-      why: 'No answer came. Before you make another, close this and open it again to see whether it was made.',
+      why: 'No answer came. Press Make a link again: if it was made after all, it shows here and no other is made.',
       after: status, onLimit: () => d.setBusy(false),
     });
-    let input = null;
-    try { input = add(await shares.create(dealId, report), true); }
-    catch (e) { window.House.message(make, "Couldn't make the link. Check your connection and try again.", { after: status }); }
+    let link = null, words = 'Link made.', trouble = '';
+    try {
+      const all = attempt ? await load() : [], extra = all.find((l) => l.attempt === attempt);
+      const changed = !extra && await ctx.renew(), were = own;
+      if (extra) { link = extra; words = 'That link was made already. Here it is.'; draw(all); }
+      else {
+        tell();
+        // More of the person's own view than they were told of: they say yes to that first.
+        if (own !== were) trouble = 'The deal has changed, and so has what the link would show. Read it above, then make the link again.';
+        else {
+          attempt = attempt || crypto.randomUUID();
+          link = await ctx.shares.create(ctx.dealId, { ...ctx.now().report, attempt });
+          draw([link, ...(shown || []).filter((l) => l.token !== link.token)]);
+          if (changed) words = 'Link made, with the newest figures: the deal had changed since you opened this.';
+        }
+      }
+      if (link) attempt = null;
+    } catch (e) { trouble = "Couldn't make the link. Check your connection and try again."; }
     d.setBusy(false);
     done();
-    if (input) { count(); input.focus(); input.select(); toast('Link made.'); } else make.focus();
+    if (trouble) said(trouble);
+    const input = link && item(link.token).querySelector('.input');
+    if (input) { input.focus(); input.select(); toast(words); } else make.focus();
   });
-  within(shares.list(dealId), () => say('No answer came yet. Close this and try again.'))
-    .then((all) => { all.forEach((link) => add(link)); count(); })
-    .catch(() => say("Couldn't load the links you have made. Close this and try again."));
+  within(load(), () => say('No answer came yet. Close this and try again.'))
+    .then((all) => { if (!shown) draw(all); })
+    .catch(() => { if (!shown) say("Couldn't load the links you have made. Close this and try again."); });
   viewOnlyOffline(d);
 }
 
@@ -100,12 +142,17 @@ export async function renderShared(container, ctx) {
   if (ctx.answered || !isCurrent()) return;
   ctx.answered = true;
   const report = found && readReport(found.report);
-  if (!report) { say('This link no longer works.', 'It has ended or was switched off. Ask the person who sent it for a new one.'); return; }
-  render(container, [
+  const gone = () => say('This link no longer works.', 'It has ended or was switched off. Ask the person who sent it for a new one.');
+  if (!report) { gone(); return; }
+  const page = el('div', {}, [
     el('div', { class: 'report-controls report-controls--shared' }, [
       el('p', { class: 'view-note', text: `Shared with you. This link works until ${fmt.shortDate(found.until)}.` }),
       el('button', { class: 'btn', type: 'button', text: 'Print or save as PDF', onclick: (e) => printReport(report, e.currentTarget) }),
     ]),
     reportSheet(report),
   ]);
+  render(container, [page]);
+  // Its figures stay as they were sent; only whether the link still works is asked again.
+  live(page, () => [ended], gone);
+  async function ended() { return !(await load()); }
 }

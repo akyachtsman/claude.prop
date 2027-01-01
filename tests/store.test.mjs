@@ -392,7 +392,7 @@ test('a backup carries the markets and conditions; loading adds what is missing 
   reset();
   const reno = { id: 'k1', name: 'Reno, NV', type: 'Retail', capRate: 0.08 }, boise = { id: 'k2', name: 'Boise, ID', type: 'Office' };
   store.save({ ...deal('a'), marketId: 'k1' });
-  store.saveSettings({ minCap: 0.05, market: { conditions: { treasury10: 0.03 }, markets: [reno, boise] } });
+  store.changeSettings(() => ({ minCap: 0.05, market: { conditions: { treasury10: 0.03 }, markets: [reno, boise] } }));
   const file = store.exportAll();
   assert.equal(file.includes('minCap'), false, 'the buying criteria stay out');
 
@@ -402,7 +402,7 @@ test('a backup carries the markets and conditions; loading adds what is missing 
   assert.equal(store.get('a').marketId, 'k1');
 
   reset();                                                        // one with its own figures
-  store.saveSettings({ minCap: 0.07, market: { conditions: { treasury10: 0.04 }, markets: [{ ...reno, capRate: 0.09 }] } });
+  store.changeSettings(() => ({ minCap: 0.07, market: { conditions: { treasury10: 0.04 }, markets: [{ ...reno, capRate: 0.09 }] } }));
   store.importAll(file);
   assert.deepEqual(store.settings(), { minCap: 0.07, market: { conditions: { treasury10: 0.04 }, markets: [{ ...reno, capRate: 0.09 }, boise] } });
 
@@ -417,14 +417,14 @@ test('a backup over rates only the weekly run put here: what was typed into the 
   const typed = { asOf: '2026-12-01', treasury10: 0.05, commercialLoan: 0.075, apartmentLoan: null };
   const load = (conditions) => store.importAll(JSON.stringify({ properties: [deal('a')], market: { conditions, markets: [] } }));
   reset();
-  store.saveSettings({ market: { conditions: weekly, markets: [] } });
+  store.changeSettings(() => ({ market: { conditions: weekly, markets: [] } }));
   load(undefined);
   assert.deepEqual(store.settings().market.conditions, weekly);
   load({ ratesAsOf: '2026-12-28', treasury10: 0.05 });                                   // a backup of an earlier run's
   assert.deepEqual(store.settings().market.conditions, weekly);
   load(typed);
   assert.deepEqual(store.settings().market.conditions, typed);
-  store.saveSettings({ market: { conditions: { ...typed, ...weekly }, markets: [] } });   // the run, over typed ones
+  store.changeSettings(() => ({ market: { conditions: { ...typed, ...weekly }, markets: [] } }));   // the run, over typed ones
   load(typed);
   assert.deepEqual(store.settings().market.conditions, { ...typed, ...weekly });
   reset();                                                                               // a fresh browser takes either
@@ -454,4 +454,87 @@ test('a deal stored under a number instead of text is the same deal when its bac
   assert.equal(store.get('5').id, '5');
   const backup = JSON.stringify([deal(5)]);
   assert.deepEqual(store.previewImport(backup), { ok: true, count: 1, replaced: 1, removed: 0 });
+});
+
+// ── a save whose answer was lost, and settings changed in two places ───────
+// The account takes the save, but the answer never gets back.
+const loseAnswer = (ops) => { const { upsert } = ops; ops.upsert = async (...a) => { ops.upsert = upsert; await upsert.apply(ops, a); throw new Error('Failed to fetch'); }; };
+const readable = (ops) => Object.assign(ops, { row: async (id) => ops.held.get(id) || null });
+
+test('a save whose answer was lost counts as saved once the account shows that very version', async () => {
+  reset();
+  const ops = readable(versionedOps([{ ...deal('a'), updatedAt: 'v1' }]));
+  const seen = [];
+  store.setSession(session('u1'), ops, { notify: (m) => seen.push(m) });
+  await store.fetchAll();
+  loseAnswer(ops);
+  store.save({ ...store.get('a'), n: 1 });
+  assert.equal(await store.landed('a'), true);
+  assert.deepEqual([seen, store.get('a').n], [[], 1]);
+});
+
+test('pressing again after a lost answer is done, a new deal too, unless it would undo what that one changed', async () => {
+  reset();
+  const ops = readable(versionedOps([{ ...deal('a'), updatedAt: 'v1' }]));
+  const seen = [], { row, fetchAll } = ops;
+  store.setSession(session('u1'), ops, { notify: (m) => seen.push(m) });
+  await store.fetchAll();
+  const cut = async (rec, opts) => {       // the save arrives, its answer and every read after it do not
+    loseAnswer(ops); ops.row = ops.fetchAll = async () => { throw new Error('down'); };
+    store.save(rec, opts);
+    assert.equal(await store.landed(rec.id), false);
+    Object.assign(ops, { row, fetchAll });
+    await wait(5);                           // versions are a millisecond apart, as they always are over a network
+  };
+  const before = store.get('a');
+  await cut({ ...before, offer: { price: 5 } });
+  seen.length = 0;
+  store.save({ ...before, offer: { price: 5, fees: 2 } });
+  assert.equal(await store.landed('a'), true);
+  assert.deepEqual([seen, ops.held.get('a').offer], [[], { price: 5, fees: 2 }]);
+
+  const now = store.get('a');
+  await cut({ ...now, rent: 7 });
+  seen.length = 0;
+  store.save({ ...now, fees: 3 });          // made without the rent the account already took
+  assert.equal(await store.landed('a'), false);
+  assert.match(seen[0], /saved after all/);
+  assert.deepEqual([ops.held.get('a').rent, store.get('a').rent, store.get('a').fees], [7, 7, undefined]);
+
+  await cut(deal('new'), { asNew: true });
+  store.save(deal('new'), { asNew: true });
+  assert.equal(await store.landed('new'), true);
+
+  await cut({ ...store.get('a'), rent: 8 });
+  ops.held.set('a', { ...ops.held.get('a'), rent: 9, updatedAt: 'phone' });
+  store.save({ ...store.get('a'), rent: 8 });
+  assert.equal(await store.landed('a'), false);
+  assert.equal(ops.held.get('a').rent, 9, 'a change made elsewhere since is never replaced');
+});
+
+test('settings changed elsewhere: the change is made again on the newer ones, which it can refuse', async () => {
+  reset();
+  const settings = (values, updatedAt) => ({ id: 'app-settings', info: {}, offer: {}, values, updatedAt });
+  const ops = readable(versionedOps([settings({ minCap: 0.05, places: { a: 1 } }, 'v1')]));
+  const seen = [];
+  store.setSession(session('u1'), ops, { notify: (m) => seen.push(m) });
+  await store.fetchAll();
+  ops.held.set('app-settings', settings({ minCap: 0.09, places: { a: 1, b: 2 } }, 'v2'));
+  assert.equal(await store.changeSettings((v) => ({ places: { ...v.places, c: 3 } })), true);
+  assert.deepEqual(ops.held.get('app-settings').values, { minCap: 0.09, places: { a: 1, b: 2, c: 3 } });
+  ops.held.set('app-settings', settings({ minCap: 0.1 }, 'v3'));
+  assert.equal(await store.changeSettings((v) => (v.minCap === 0.09 ? { minCap: 0.06 } : null)), null);
+  assert.deepEqual([ops.held.get('app-settings').values, store.settings(), seen], [{ minCap: 0.1 }, { minCap: 0.1 }, []]);
+});
+
+test('a delete whose answer was lost is a delete', async () => {
+  reset();
+  const ops = readable(versionedOps([{ ...deal('a'), updatedAt: 'v1' }]));
+  const seen = [];
+  store.setSession(session('u1'), ops, { notify: (m) => seen.push(m) });
+  await store.fetchAll();
+  ops.remove = async (id) => { ops.held.delete(id); throw new Error('Failed to fetch'); };
+  store.remove('a');
+  assert.equal(await store.landed('a'), true);
+  assert.deepEqual(seen, []);
 });

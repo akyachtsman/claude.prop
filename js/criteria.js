@@ -27,7 +27,9 @@ function merged(base, over) {
 
 let current = DEFAULTS;
 /** Use these saved criteria from now on (null: the defaults). */
-export function setCriteria(saved) { current = merged(DEFAULTS, saved); }
+export function setCriteria(saved) { current = criteriaIn(saved); }
+/** The criteria in these saved settings, the defaults where there are none. */
+export const criteriaIn = (saved) => merged(DEFAULTS, saved);
 export const criteria = () => current;
 
 // The checks a verdict is made of: a compute() metric against a criterion.

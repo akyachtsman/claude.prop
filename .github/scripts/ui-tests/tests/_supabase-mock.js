@@ -22,9 +22,10 @@ const RECON_KEY = `propanalytics.reconciled.${TEST_UID}`;
  * @param {{ email?: string, seed?: object[], prospects?: object[], reconcile?: boolean }} opts
  *        seed = full property objects; prospects = rows of the prospects table; reconcile=true lets the first-sign-in
  *        gap-seed run (default false → suppressed for deterministic tests).
+ *        account = what an earlier call returned: this page is then a second device on the same account.
  * @returns {Promise<{ rows: Map, prospectRows: Map, shares: Map, files: object }>}  the live row maps (id -> row)
  */
-export async function installSignedIn(page, { email = 'tester@example.com', seed = [], prospects = [], reconcile = false } = {}) {
+export async function installSignedIn(page, { email = 'tester@example.com', seed = [], prospects = [], reconcile = false, account } = {}) {
   await page.addInitScript(([authKey, reconKey, addr, suppress]) => {
     if (window.origin === 'null') return;   // the map's sandboxed frame has no storage, by design
     const future = Math.floor(Date.now() / 1000) + 3600 * 24 * 365;
@@ -36,7 +37,7 @@ export async function installSignedIn(page, { email = 'tester@example.com', seed
     if (suppress) localStorage.setItem(reconKey, 'test');   // suppress the first-sign-in gap-seed
   }, [AUTH_KEY, RECON_KEY, email, !reconcile]);
 
-  const rows = new Map();
+  const rows = account ? account.rows : new Map();
   for (const p of seed) rows.set(p.id, { id: p.id, name: p.name || null, data: p });
 
   await page.route('**/auth/v1/**', (route) => {
@@ -49,7 +50,9 @@ export async function installSignedIn(page, { email = 'tester@example.com', seed
     const method = req.method();
     const url = new URL(req.url());
     const idFilter = (url.searchParams.get('id') || '').replace(/^eq\./, '');
-    const list = () => [...rows.values()];
+    // Only what was asked for: one row by id, or the ids and versions alone.
+    const brief = (url.searchParams.get('select') || '').startsWith('id,updatedAt:');
+    const list = () => [...rows.values()].filter((r) => !idFilter || r.id === idFilter).map((r) => (brief ? { id: r.id, updatedAt: r.data && r.data.updatedAt } : r));
     const range = () => { const n = rows.size; return `0-${Math.max(0, n - 1)}/${n}`; };
 
     if (method === 'GET') {
@@ -83,7 +86,7 @@ export async function installSignedIn(page, { email = 'tester@example.com', seed
     return route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
   });
 
-  const prospectRows = new Map(prospects.map((p) => [p.id, { ...p }]));
+  const prospectRows = account ? account.prospectRows : new Map(prospects.map((p) => [p.id, { ...p }]));
   await page.route('**/rest/v1/prospects**', (route) => {
     const req = route.request();
     const id = (new URL(req.url()).searchParams.get('id') || '').replace(/^eq\./, '');
@@ -95,15 +98,17 @@ export async function installSignedIn(page, { email = 'tester@example.com', seed
         headers: { 'content-range': `${hits.length ? '0-0' : '*'}/${hits.length}`, 'access-control-expose-headers': 'content-range' } });
     }
     const status = searchParams.get('status');
-    if (req.method() === 'GET') return answer([...prospectRows.values()].filter((r) => !status || 'eq.' + r.status === status));
-    if (req.method() === 'PATCH' && prospectRows.has(id)) {
-      prospectRows.set(id, { ...prospectRows.get(id), ...JSON.parse(req.postData() || '{}') });
-      return answer([{ id }]);
+    if (req.method() === 'GET') return answer([...prospectRows.values()].filter((r) => (!status || 'eq.' + r.status === status) && (!id || r.id === id)));
+    if (req.method() === 'PATCH' && prospectRows.has(id)) {      // only over the status and price the person saw
+      const row = prospectRows.get(id), is = (name, held) => [null, held == null ? 'is.null' : `eq.${held}`].includes(searchParams.get(name));
+      if (!is('status', row.status) || !is('price', row.price)) return answer([]);
+      prospectRows.set(id, { ...row, ...JSON.parse(req.postData() || '{}') });
+      return answer([prospectRows.get(id)]);
     }
     return answer([]);
   });
 
-  const shares = await installShares(page);
+  const shares = await installShares(page, account && account.shares);
   const files = await installFiles(page);
 
   // import-listing Edge Function — returns a canned property for a Crexi URL,
@@ -186,7 +191,7 @@ export async function installShares(page, shares = new Map()) {
     const answer = (status, body) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
     if (req.method() === 'POST') {
       const now = Date.now(), token = `00000000-0000-4000-8000-${String(shares.size + 1).padStart(12, '0')}`;
-      const row = { ...JSON.parse(req.postData()), token, created_at: new Date(now + shares.size).toISOString(), expires_at: new Date(now + 30 * 864e5).toISOString() };
+      const sent = JSON.parse(req.postData()), row = { ...sent, attempt: sent.report.attempt, token, created_at: new Date(now + shares.size).toISOString(), expires_at: new Date(now + 30 * 864e5).toISOString() };
       shares.set(token, row);
       return answer(201, [row]);
     }

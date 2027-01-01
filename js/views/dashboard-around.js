@@ -3,6 +3,7 @@
 // lives there, so the deal's page has nothing more on it. Nothing is sent before the
 // button that says what goes where; what comes back is saved as one undo step.
 
+import { fillWindow, showWindow } from '../live.js';
 import { OPENS, el, render, field, houseDialog, scrollWrap, cancelButton, primaryButton, toast, viewOnlyOffline, tableHead, busy, within, NO_ANSWER } from '../dom.js';
 import * as fmt from '../format.js';
 import { CHECK_RING, FLOOD_WORDS, RINGS, aroundAddress, aroundOf, peopleWords } from '../around.js';
@@ -98,9 +99,12 @@ function keyBox({ get, save }, changed) {
   } };
 }
 
+/** The window open on this deal, if any, goes on with the page drawn anew. */
+export const keepAround = (ctx, opener) => fillWindow(`around ${ctx.prop.id}`, opener, { ...ctx, opener });
+
 /** ctx: { prop, onEdit, censusKey: { get, save } } */
 export function openAround({ prop, onEdit, censusKey }, opener) {
-  const address = aroundAddress(prop);
+  let address = aroundAddress(prop);
   const found = el('div', { class: 'aftertax-answer' }), said = el('p', { class: 'view-note around-said', role: 'status' });
   const wrong = el('p', { class: 'inline-msg err around-said', role: 'alert' });
   const say = (text, bad) => { said.textContent = bad ? '' : text; wrong.textContent = bad ? text : ''; };
@@ -182,8 +186,8 @@ export function openAround({ prop, onEdit, censusKey }, opener) {
     if (!got.flood && !got.people) return;
     const next = { address, place: name, flood, people: n, ...(income && { income }) };
     if (!sameRecord(prop.around, next)) prop.around = next;   // the same answer again is no new step for Undo
-    const saved = onEdit();                      // when not saved, a message says why
-    if (!opener.isConnected) { d.close(); return; }   // refused: a newer copy of the deal has been drawn behind this window
+    const from = opener, saved = onEdit();       // when not saved, a message says why
+    if (opener !== from || !opener.isConnected) { d.close(); return; }   // refused: a newer copy of the deal has been drawn behind this window
     paint();
     if (!why && saved) say('Saved with this deal.');
   }
@@ -208,6 +212,13 @@ export function openAround({ prop, onEdit, censusKey }, opener) {
       ...(address ? [sends, keys.box] : []),
     ],
     footer: [cancelButton('Close'), ...(address ? [button] : [])],
+  });
+  showWindow(`around ${prop.id}`, opener, null, d, (next) => {
+    ({ prop, onEdit, censusKey, opener } = next);
+    const was = address;
+    address = aroundAddress(prop);
+    if (address !== was) { d.close(); openAround({ prop, onEdit, censusKey }, opener); return; }   // what is offered here is of the old one
+    paint(); if (address) tellSends();
   });
   paint();
   viewOnlyOffline(d);

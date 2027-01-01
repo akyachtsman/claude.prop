@@ -365,7 +365,7 @@ test('S95 No answer — a report\'s links: the list, Make a link and Switch off'
   await make.click();
   await outwait(page, links, make);
   await isBack(make, 'Make a link');
-  await expect(box.locator('.inline-msg.err')).toContainText('No answer came. Before you make another');
+  await expect(box.locator('.inline-msg.err')).toContainText('No answer came. Press Make a link again');
   await links.release();
   await expect(box.locator('.share-links li')).toHaveCount(1);
   await expect(box.locator('.inline-msg.err')).toHaveCount(0);
@@ -616,24 +616,28 @@ test('S96 Lost answer — Import, pressed again after the deal was added', async
   renderWitness();
   const errors = watchCrashes(page);
   const { rows } = await installSignedIn(page);
-  let added = 0;
+  let added = 0, dropped = false;
   await page.route('**/rest/v1/properties**', (route) => {
+    if (route.request().method() === 'GET' && dropped) return route.abort();   // and it stays down for a while
     if (route.request().method() !== 'POST' || (added += 1) > 1) return route.fallback();
+    dropped = true;
     for (const row of [JSON.parse(route.request().postData())].flat()) rows.set(row.id, { id: row.id, name: row.name, data: row.data });
     return route.abort();
   });
   await page.goto('./#/properties', { waitUntil: 'load' });
-  const paste = async () => {
-    await page.goto('./#/properties', { waitUntil: 'load' });
+  const paste = async () => {   // on the page that is up: WebKit loads it anew when sent to its own address
     await page.locator('button:has-text("Import listing or rent roll")').first().click();
     await page.locator('.import-modal .import-ta').fill('https://www.crexi.com/properties/123456');
     await page.locator('.import-modal .dialog-footer .btn-primary').click();
   };
   const offer = page.locator('.toast', { hasText: "Couldn't save that change" });
   await paste();
-  await expect(offer).toBeVisible();   // said, and the deals read again: the deal is there
-  await expect.poll(() => rows.size).toBe(1);
-  await page.locator('dialog[open] .dialog-footer button', { hasText: /Skip|Cancel/ }).click().catch(() => {});
+  await expect(offer).toBeVisible();   // nothing can say that it was saved
+  expect(rows.size).toBe(1);
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
+  dropped = false;   // the line is back, and the deals are read again: the deal is there
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect(page.locator('.lcard-grid .lcard')).toHaveCount(1, { timeout: 30_000 });
   await paste();
   await expect(page.locator('.toast', { hasText: 'Listing imported.' })).toBeVisible();
   await expect(page.locator('dialog.reimport-modal')).toHaveCount(0);
