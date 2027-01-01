@@ -625,8 +625,7 @@ test('S96 Lost answer — Import, pressed again after the deal was added', async
     return route.abort();
   });
   await page.goto('./#/properties', { waitUntil: 'load' });
-  const paste = async () => {
-    await page.goto('./#/properties', { waitUntil: 'load' });
+  const paste = async () => {   // on the page that is up: WebKit loads it anew when sent to its own address
     await page.locator('button:has-text("Import listing or rent roll")').first().click();
     await page.locator('.import-modal .import-ta').fill('https://www.crexi.com/properties/123456');
     await page.locator('.import-modal .dialog-footer .btn-primary').click();
