@@ -4,6 +4,7 @@ import { test, expect } from './_site.js';
 import { readFileSync } from 'fs';
 import { installSignedIn, sampleProspects } from './_supabase-mock.js';
 import { onLaptop, watchErrors, archiveCard, loadSample, setField } from './_steps.js';
+import { shortDate } from '../../../../js/format.js';   // a date of another year says its year
 import { sampleProperty } from '../../../../js/sample.js';
 
 onLaptop();
@@ -259,8 +260,8 @@ test('S55 Targets — listings are scored, ranked by loan coverage, searchable a
 
   // A price cut and a return, from what the weekly load kept.
   const cut = targetRow(page, '200 Low St');
-  await expect(cut.locator('.targets-cut')).toHaveText('Down $100,000 (6%) since Jun 4');
-  await expect(cut.locator('.targets-back')).toHaveText('Back Aug 10, last seen Jun 11');
+  await expect(cut.locator('.targets-cut')).toHaveText(`Down $100,000 (6%) since ${shortDate('2026-06-04')}`);
+  await expect(cut.locator('.targets-back')).toHaveText(`Back ${shortDate('2026-08-10')}, last seen ${shortDate('2026-06-11')}`);
   await expect(page.locator('.targets-cut')).toHaveCount(1);
 
   // On two sites at two prices: both links, both prices.
