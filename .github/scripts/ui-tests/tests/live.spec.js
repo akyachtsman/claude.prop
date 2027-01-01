@@ -300,6 +300,32 @@ test('S100 Older screen — a decision, a price, a criterion and a looked-up add
 
   await page.locator('dialog[open]').getByRole('button', { name: 'Not now' }).click();   // the offer to read its papers
 
+  // A decision that never left is not taken for the same one made elsewhere; one that arrived, its answer lost, is this tab's own.
+  const low = '200-low-sacramento';
+  let fate = 'never left';
+  await page.route('**/rest/v1/prospects**', (r) => {
+    if (r.request().method() !== 'PATCH' || !fate) return r.fallback();
+    if (fate === 'answer lost') d.prospectRows.set(low, { ...d.prospectRows.get(low), ...JSON.parse(r.request().postData()) });
+    fate = '';
+    return r.abort();
+  });
+  const why = page.locator('.inline-msg.err');
+  await page.locator('#targets-tab-new').click();
+  await button('Keep 200 Low St').click();
+  await expect(why).toContainText("Couldn't save that change to 200 Low St");
+  d.prospectRows.set(low, { ...d.prospectRows.get(low), status: 'kept', updated_at: '2026-01-01T00:00:00+00:00' });
+  await button('Dismiss 200 Low St').click();
+  await expect(page.locator('.toast.err').last()).toHaveText('200 Low St was kept somewhere else, so nothing was changed.');
+  expect(d.prospectRows.get(low).status).toBe('kept');
+  await page.locator('#targets-tab-kept').click();
+  fate = 'answer lost';
+  await button('Dismiss 200 Low St').click();
+  await expect(why).toContainText("Couldn't save that change to 200 Low St");
+  expect(d.prospectRows.get(low).status).toBe('dismissed');
+  await button('Add to my properties: 200 Low St').click();
+  await expect.poll(() => d.prospectRows.get(low).status).toBe('added');
+  await page.locator('dialog[open]').getByRole('button', { name: 'Not now' }).click();
+
   // Buying criteria: the same number changed elsewhere is told, never replaced unseen.
   await page.goto('./#/properties', { waitUntil: 'load' });
   await page.click('#btn-criteria');

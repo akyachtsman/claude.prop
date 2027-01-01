@@ -111,11 +111,11 @@ export const prospectOps = {
     return data[0];
   },
   /** Decide on a listing: `patch` is { status, property_id? }, `seen` the listing as the person saw
-   *  it. The account writes it only over that status and price. Resolves to the listing as it is now, also when it was
+   *  it, `at` the moment kept with the write. The account writes it only over that status and price. Resolves to the listing as it is now, also when it was
    *  decided that way already. Otherwise throws `isStale`, with the newer listing as `row`. */
-  async update(id, patch, seen) {
-    const at = supabase.from('prospects').update({ ...patch, updated_at: new Date().toISOString() }).eq('id', id).eq('status', seen.status);
-    const { data, error } = await (seen.price == null ? at.is('price', null) : at.eq('price', seen.price)).select(PROSPECT_COLUMNS);
+  async update(id, patch, seen, at) {
+    const over = supabase.from('prospects').update({ ...patch, updated_at: at.toISOString() }).eq('id', id).eq('status', seen.status);
+    const { data, error } = await (seen.price == null ? over.is('price', null) : over.eq('price', seen.price)).select(PROSPECT_COLUMNS);
     if (error) throw asCloudError(error);
     if (data.length) return data[0];
     const row = await prospectOps.read(id);

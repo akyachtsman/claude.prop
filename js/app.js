@@ -415,20 +415,21 @@ function showArchive({ refresh = true } = {}) {
 // Targets: listings found on LoopNet and Crexi. Its writes go straight to the
 // account (no cache on the device), so each answers with the listing as it is now
 // (`patch`), and with why nothing was saved (`failed`).
-const unanswered = new Map();   // listing id -> what this tab asked for it and never heard about
+const unanswered = new Map();   // listing id -> when this tab wrote to it and never heard back: the account keeps that moment with the write
 const DECIDED = { new: 'put back in New', kept: 'kept', dismissed: 'dismissed', added: 'added to your properties' };
 // A listing that is not as it was on screen: nothing was saved over it.
 const changedElsewhere = (p, row) => ({ patch: row, failed: row.status !== p.status ? `${p.name} was ${DECIDED[row.status]} somewhere else, so nothing was changed.`
   : `The price of ${p.name} is ${row.price ? money(row.price) : 'not stated'} now, so nothing was changed. Look at it again.` });
-const mine = (p, row) => row.price === p.price && (row.status === p.status || (unanswered.get(p.id) || new Set()).has(row.status));
+const mine = (p, row) => row.price === p.price && (row.status === p.status || (unanswered.get(p.id) || new Set()).has(Date.parse(row.updated_at)));
 async function decide(p, patch) {
   if (!store.isOnline()) return { failed: "You're offline. Reconnect to edit." };
   if (!unanswered.has(p.id)) unanswered.set(p.id, new Set());
-  unanswered.get(p.id).add(patch.status);
-  const save = (seen) => account.prospects.update(p.id, patch, seen);
+  const at = new Date(), uid = store.sessionUid();
+  unanswered.get(p.id).add(at.getTime());
+  const save = (seen) => account.prospects.update(p.id, patch, seen, at);
   try {
     // Refused over a decision of this tab's own whose answer was lost: the person has decided again since.
-    const row = await save(p).catch((e) => { if (e.isStale && mine(p, e.row)) return save(e.row); throw e; });
+    const row = await save(p).catch((e) => { if (e.isStale && store.sessionUid() === uid && mine(p, e.row)) return save(e.row); throw e; });
     unanswered.delete(p.id);
     decided += 1;
     if (listings) listings = listings.map((r) => (r.id === row.id ? row : r));
@@ -452,12 +453,14 @@ function showTargets({ refresh } = {}) {
     add: async (p) => {
       const failed = `Couldn't add ${p.name}. Try again.`;
       if (!store.isOnline()) return { failed: "You're offline. Reconnect to edit." };
+      const uid = store.sessionUid(), left = () => store.sessionUid() !== uid && { failed: 'You were signed out before that was finished.' };
       let now;
-      try { [now] = await Promise.all([account.prospects.read(p.id), store.refresh()]); } catch (e) { return { failed }; }
+      try { [now] = await Promise.all([account.prospects.read(p.id), store.refresh()]); } catch (e) { return left() || { failed }; }
+      if (left()) return left();   // nothing of this account goes into whatever is open now
       if (now.status === 'added' && store.get(now.property_id)) return { patch: now };   // pressed again, or added elsewhere: it is done
       if (!mine(p, now)) return changedElsewhere(p, now);
       const deal = dealFor(p, store.list()) || store.save(prospectDeal(p));
-      if (!deal || !(await store.landed(deal.id))) return { failed };
+      if (!deal || !(await store.landed(deal.id)) || left()) return left() || { failed };
       const done = await decide(p, { status: 'added', property_id: deal.id });
       return done.patch && done.failed ? { ...done, failed: `${done.failed.split(', so nothing')[0]} while it was being added. The deal made from it is in your properties.` } : done;
     },
