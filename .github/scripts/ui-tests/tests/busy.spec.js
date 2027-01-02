@@ -679,3 +679,94 @@ test('S96 Lost answer — what was read, saved but not heard of, is not "changed
   expect(rows.get('a').data.tenants.map((t) => t.name)).toContain('Baker');
   expect(errors).toEqual([]);
 });
+
+/** `line.lose(method)`: the next such write is stored, its answer is lost, and the deals and settings can't be read until `line.down` is false. */
+async function shakyLine(page, rows) {
+  const line = { down: false, next: null, lose: (method) => { line.next = method; } };
+  await page.route('**/rest/v1/properties**', (route) => {
+    const req = route.request();
+    if (req.method() === 'GET' && line.down) return route.abort();
+    if (req.method() !== line.next) return route.fallback();
+    const [row] = [JSON.parse(req.postData())].flat(), id = row.id || new URL(req.url()).searchParams.get('id').slice('eq.'.length);
+    rows.set(id, { ...rows.get(id), id, ...row });
+    line.next = null;
+    line.down = true;
+    return route.abort();
+  });
+  return line;
+}
+
+test('S96 Lost answer — settings: Buying criteria and a new market, pressed again, are saved', async ({ page, renderWitness }) => {
+  renderWitness();
+  const errors = watchCrashes(page);
+  const { rows } = await installSignedIn(page, { seed: [{ ...sampleProperty(), id: 'a', name: 'Alpha', updatedAt: '2026-01-01T00:00:00.000Z' }] });
+  const line = await shakyLine(page, rows), values = () => rows.get('app-settings').data.values;
+  const pressTwice = async (form, method, arrived, said) => {
+    const save = form.locator('.dialog-footer .btn-primary');
+    line.lose(method);
+    await save.click();
+    await expect.poll(() => line.down).toBe(true);
+    await expect(save).toBeEnabled({ timeout: 30_000 });
+    await expect(page.locator('.toast', { hasText: "Couldn't save that change" }).last()).toBeVisible();   // nothing can say that it was saved
+    arrived();
+    line.down = false;
+    await save.click();
+    await expect(page.locator('.toast', { hasText: said })).toBeVisible();
+    await expect(form).toHaveCount(0);
+    await expect(page.locator('.toast', { hasText: /somewhere else|before this one/ })).toHaveCount(0);
+    arrived();
+  };
+  await page.goto('./#/properties', { waitUntil: 'load' });
+  await page.click('#btn-criteria');   // the first settings this account ever saves
+  await page.locator('.criteria-modal').getByLabel('Minimum CAP %').fill('9');
+  await pressTwice(page.locator('.criteria-modal'), 'POST', () => expect(values().minCap).toBe(0.09), 'Buying criteria saved.');
+
+  await page.goto('./#/markets', { waitUntil: 'load' });
+  await page.locator('button', { hasText: 'Add' }).first().click();
+  await page.locator('.market-modal').getByLabel('Market', { exact: true }).fill('Reno, NV');
+  await pressTwice(page.locator('.market-modal'), 'PATCH', () => expect(values().market.markets.map((m) => m.name)).toEqual(['Reno, NV']), 'Reno, NV saved.');
+  expect(values().minCap).toBe(0.09);
+  expect(errors).toEqual([]);
+});
+
+test('S96 Lost answer — Add on Targets, pressed again, makes one deal and marks the listing', async ({ page, renderWitness }) => {
+  renderWitness();
+  const errors = watchCrashes(page);
+  const { rows, prospectRows } = await installSignedIn(page, { prospects: sampleProspects() });
+  const line = await shakyLine(page, rows);
+  const why = page.locator('.inline-msg.err'), added = page.locator('#targets-tab-added');
+  const pressAgain = async (add, count) => {
+    await add.click();
+    await expect(added).toHaveText(`Added (${count})`);
+    await page.locator('.papers-modal').getByRole('button', { name: 'Not now' }).click();
+    await expect(why).toHaveCount(0);
+    await expect(page.locator('.toast.err', { hasText: 'somewhere else' })).toHaveCount(0);
+    expect(rows.size).toBe(count);
+  };
+  await page.goto('./#/targets', { waitUntil: 'load' });
+
+  // The deal was made, and that is what was not heard of.
+  const shops = page.locator('button[aria-label="Add to my properties: Corner Shops"]');
+  line.lose('POST');
+  await shops.click();
+  await expect(why).toContainText("Couldn't add Corner Shops.", { timeout: 30_000 });
+  expect([rows.size, prospectRows.get('100-high-sacramento').status]).toEqual([1, 'new']);
+  line.down = false;
+  await pressAgain(shops, 1);
+  expect(prospectRows.get('100-high-sacramento')).toMatchObject({ status: 'added', property_id: [...rows.keys()][0] });
+
+  // The deal was made and the listing marked, and the mark was not heard of.
+  const low = '200-low-sacramento', lowSt = page.locator('button[aria-label="Add to my properties: 200 Low St"]');
+  let lose = true;
+  await page.route('**/rest/v1/prospects**', (route) => {
+    if (route.request().method() !== 'PATCH' || !lose) return route.fallback();
+    lose = false;
+    prospectRows.set(low, { ...prospectRows.get(low), ...JSON.parse(route.request().postData()) });
+    return route.abort();
+  });
+  await lowSt.click();
+  await expect(why).toContainText("Couldn't save that change to 200 Low St.");
+  expect([rows.size, prospectRows.get(low).status]).toEqual([2, 'added']);
+  await pressAgain(lowSt, 2);
+  expect(errors).toEqual([]);
+});
