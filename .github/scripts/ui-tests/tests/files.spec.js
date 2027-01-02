@@ -165,7 +165,8 @@ test('S82 Photos — uploaded photos sit beside links, show on the card and the 
   await page.locator('.share-modal button[aria-label="Close"]').click();
   await page.goto('./#/p/a');
   await button.click();
-  await box.locator('textarea').fill('https://ex.com/a.jpg');
+  await page.route('https://photos.example/**', (route) => route.fulfill({ contentType: 'image/png', body: PNG.buffer }));   // no real site is asked
+  await box.locator('textarea').fill('https://photos.example/a.jpg');
   await box.locator('button:text-is("Add photos")').click();
   await box.locator('button[aria-label="Remove photo 2"]').click();
   await expect(box.locator('.gallery__img')).toHaveCount(1);
